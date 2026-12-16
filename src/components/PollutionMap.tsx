@@ -1,0 +1,303 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import * as maplibregl from "maplibre-gl";
+import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { type AirGrid, sampleGrid } from "@/lib/grid";
+import { AIR, type AirKey, WATER, type WaterKey, WATER_STEPS, airColor, fmt } from "@/lib/pollutants";
+
+const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+
+export type EauData = {
+  updated: string | null;
+  columns: string[];
+  rows: (string | number | null)[][];
+};
+
+export type Place = { label: string; lat: number; lon: number; citycode?: string };
+
+type Props = {
+  mode: "air" | "eau";
+  airKey: AirKey;
+  airGrid: AirGrid | null;
+  timeIdx: number;
+  waterKey: WaterKey;
+  eau: EauData | null;
+  place: Place | null;
+  onPick: (p: Place) => void;
+};
+
+// Rend une image (dataURL) du champ de pollution pour une heure donnée
+function renderFrame(g: AirGrid, key: AirKey, t: number, canvas: HTMLCanvasElement): string {
+  const W = canvas.width;
+  const H = canvas.height;
+  const ctx = canvas.getContext("2d")!;
+  const img = ctx.createImageData(W, H);
+  const lonMin = g.lons[0];
+  const lonMax = g.lons[g.lons.length - 1];
+  const latMin = g.lats[0];
+  const latMax = g.lats[g.lats.length - 1];
+  for (let py = 0; py < H; py++) {
+    const lat = latMax - (py / (H - 1)) * (latMax - latMin);
+    for (let px = 0; px < W; px++) {
+      const lon = lonMin + (px / (W - 1)) * (lonMax - lonMin);
+      const v = sampleGrid(g, key, t, lat, lon) ?? 0;
+      const [r, gg, b] = airColor(key, v);
+      const i = (py * W + px) * 4;
+      img.data[i] = r;
+      img.data[i + 1] = gg;
+      img.data[i + 2] = b;
+      // plus c'est pollué, plus c'est opaque
+      const level = Math.min(1, v / AIR[key].bands[3]);
+      img.data[i + 3] = Math.round(70 + 150 * level);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas.toDataURL("image/png");
+}
+
+function toGeoJSON(eau: EauData, key: WaterKey): GeoJSON.FeatureCollection {
+  const c = eau.columns;
+  const iMax = c.indexOf(`${key}_max`);
+  const iLast = c.indexOf(`${key}_last`);
+  const iDate = c.indexOf(`${key}_date`);
+  const iN = c.indexOf(`${key}_n`);
+  const limit = WATER[key].limit;
+  const features: GeoJSON.Feature[] = [];
+  for (const r of eau.rows) {
+    const n = (r[iN] as number) || 0;
+    if (!n) continue;
+    const max = (r[iMax] as number) ?? 0;
+    features.push({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [r[2] as number, r[3] as number] },
+      properties: {
+        code: r[0],
+        nom: r[1],
+        max,
+        last: r[iLast],
+        date: r[iDate],
+        n,
+        ratio: max / limit,
+      },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey, eau, place, onPick }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MLMap | null>(null);
+  const readyRef = useRef(false);
+  const framesRef = useRef<{ key: string; frames: string[] } | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau };
+
+  // Initialisation de la carte
+  useEffect(() => {
+    if (!ref.current) return;
+    const map = new maplibregl.Map({
+      container: ref.current,
+      style: STYLE,
+      center: [2.4, 46.6],
+      zoom: 5.1,
+      minZoom: 3.5,
+      maxZoom: 13,
+      attributionControl: { compact: true },
+    });
+    mapRef.current = map;
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+
+    map.on("load", () => {
+      const layers = map.getStyle().layers ?? [];
+      const water = layers.find((l) => /water/i.test(l.id) && l.type === "fill");
+      const firstSymbol = layers.find((l) => l.type === "symbol");
+      const beforeAir = water?.id ?? firstSymbol?.id;
+
+      // Champ de pollution de l'air (image interpolée, la mer masque le large)
+      map.addSource("air", {
+        type: "image",
+        url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+        coordinates: [
+          [-5.5, 51.5],
+          [10, 51.5],
+          [10, 41],
+          [-5.5, 41],
+        ],
+      });
+      map.addLayer(
+        {
+          id: "air",
+          type: "raster",
+          source: "air",
+          paint: { "raster-opacity": 0.85, "raster-resampling": "linear", "raster-fade-duration": 0 },
+        },
+        beforeAir,
+      );
+
+      // Eau du robinet : un point lumineux par commune
+      map.addSource("eau", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      const colorExpr: maplibregl.ExpressionSpecification = [
+        "case",
+        ["<=", ["get", "ratio"], 0],
+        WATER_STEPS[0].color,
+        ["<=", ["get", "ratio"], 0.5],
+        WATER_STEPS[1].color,
+        ["<=", ["get", "ratio"], 1],
+        WATER_STEPS[2].color,
+        WATER_STEPS[3].color,
+      ];
+      map.addLayer({
+        id: "eau-glow",
+        type: "circle",
+        source: "eau",
+        filter: [">", ["get", "ratio"], 1],
+        paint: {
+          "circle-color": WATER_STEPS[3].color,
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 6, 8, 16, 12, 30],
+          "circle-blur": 1,
+          "circle-opacity": 0.55,
+        },
+      });
+      map.addLayer({
+        id: "eau-dots",
+        type: "circle",
+        source: "eau",
+        layout: { "circle-sort-key": ["get", "ratio"] },
+        paint: {
+          "circle-color": colorExpr,
+          "circle-radius": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            4,
+            ["case", [">", ["get", "ratio"], 1], 2.6, 1.2],
+            8,
+            ["case", [">", ["get", "ratio"], 1], 6, 3.5],
+            12,
+            ["case", [">", ["get", "ratio"], 1], 11, 7],
+          ],
+          "circle-opacity": ["case", ["<=", ["get", "ratio"], 0], 0.55, 0.95],
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0, 10, 1],
+          "circle-stroke-color": "rgba(0,0,0,0.5)",
+        },
+      });
+
+      const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10 });
+      map.on("mousemove", "eau-dots", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        const f = e.features?.[0];
+        if (!f) return;
+        const p = f.properties as Record<string, number | string>;
+        const w = WATER[stateRef.current.waterKey];
+        popup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${p.nom}</strong><br/>${w.short} : pire valeur ${fmt(+p.max, 3)} ${w.unit}<br/><span style="opacity:.7">limite ${fmt(w.limit, 3)} ${w.unit} · ${p.n} analyses sur 12 mois</span>`,
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "eau-dots", () => {
+        map.getCanvas().style.cursor = "";
+        popup.remove();
+      });
+      map.on("click", (e) => {
+        const hit = map.queryRenderedFeatures(e.point, { layers: ["eau-dots"] })[0];
+        if (hit && stateRef.current.mode === "eau") {
+          const p = hit.properties as Record<string, string>;
+          const [lon, lat] = (hit.geometry as GeoJSON.Point).coordinates;
+          onPickRef.current({ label: p.nom, lat, lon, citycode: p.code });
+        } else {
+          onPickRef.current({ label: "Point sur la carte", lat: e.lngLat.lat, lon: e.lngLat.lng });
+        }
+      });
+
+      readyRef.current = true;
+      syncAll();
+    });
+
+    function syncAll() {
+      syncMode();
+      syncAir();
+      syncEau();
+    }
+
+    return () => {
+      readyRef.current = false;
+      map.remove();
+    };
+  }, []);
+
+  function syncMode() {
+    const map = mapRef.current;
+    if (!map || !readyRef.current) return;
+    const m = stateRef.current.mode;
+    map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
+    for (const id of ["eau-dots", "eau-glow"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
+  }
+
+  function syncAir() {
+    const map = mapRef.current;
+    const { airGrid: g, airKey: k, timeIdx: t } = stateRef.current;
+    if (!map || !readyRef.current || !g) return;
+    const id = `${g.generatedAt}-${k}`;
+    if (framesRef.current?.key !== id) {
+      const canvas = document.createElement("canvas");
+      canvas.width = (g.lons.length - 1) * 8;
+      canvas.height = Math.round((g.lats.length - 1) * 8 * 1.4); // compense l'étirement en latitude
+      framesRef.current = { key: id, frames: new Array(g.times.length) };
+      (framesRef.current as { canvas?: HTMLCanvasElement }).canvas = canvas;
+    }
+    const cache = framesRef.current as { key: string; frames: string[]; canvas: HTMLCanvasElement };
+    if (!cache.frames[t]) cache.frames[t] = renderFrame(g, k, t, cache.canvas);
+    const src = map.getSource("air") as ImageSource | undefined;
+    src?.updateImage({
+      url: cache.frames[t],
+      coordinates: [
+        [g.lons[0], g.lats[g.lats.length - 1]],
+        [g.lons[g.lons.length - 1], g.lats[g.lats.length - 1]],
+        [g.lons[g.lons.length - 1], g.lats[0]],
+        [g.lons[0], g.lats[0]],
+      ],
+    });
+    // pré-calcul de l'heure suivante pour une animation fluide
+    const next = (t + 1) % g.times.length;
+    if (!cache.frames[next]) {
+      const cb = () => {
+        if (!cache.frames[next]) cache.frames[next] = renderFrame(g, k, next, cache.canvas);
+      };
+      if ("requestIdleCallback" in window) requestIdleCallback(cb);
+      else setTimeout(cb, 0);
+    }
+  }
+
+  function syncEau() {
+    const map = mapRef.current;
+    const { eau: e, waterKey: k } = stateRef.current;
+    if (!map || !readyRef.current || !e) return;
+    (map.getSource("eau") as GeoJSONSource | undefined)?.setData(toGeoJSON(e, k));
+  }
+
+  useEffect(syncMode, [mode]);
+  useEffect(syncAir, [airGrid, airKey, timeIdx]);
+  useEffect(syncEau, [eau, waterKey]);
+
+  // Marqueur et vol vers le lieu choisi
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !place) return;
+    if (!markerRef.current) {
+      const el = document.createElement("div");
+      el.className = "pp-marker";
+      markerRef.current = new maplibregl.Marker({ element: el });
+    }
+    markerRef.current.setLngLat([place.lon, place.lat]).addTo(map);
+    map.flyTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 9.5), speed: 1.4, curve: 1.6 });
+  }, [place]);
+
+  return <div ref={ref} className="absolute inset-0" />;
+}

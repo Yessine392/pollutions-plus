@@ -1,0 +1,355 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AirGrid } from "@/lib/grid";
+import { AIR, AIR_COLORS, type AirKey, WATER, WATER_STEPS, type WaterKey } from "@/lib/pollutants";
+import PlaceCard from "./PlaceCard";
+import type { EauData, Place } from "./PollutionMap";
+
+const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
+
+type Suggestion = { label: string; lat: number; lon: number; citycode: string };
+
+function useDebounced<T>(value: T, ms: number) {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return v;
+}
+
+function Search({ onPick }: { onPick: (p: Place) => void }) {
+  const [q, setQ] = useState("");
+  const [items, setItems] = useState<Suggestion[]>([]);
+  const dq = useDebounced(q, 220);
+
+  useEffect(() => {
+    if (dq.trim().length < 3) return;
+    const ctrl = new AbortController();
+    fetch(`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(dq)}&autocomplete=1&limit=6`, {
+      signal: ctrl.signal,
+    })
+      .then((r) => r.json())
+      .then((j) =>
+        setItems(
+          (j.features ?? []).map((f: { properties: Record<string, string>; geometry: { coordinates: number[] } }) => ({
+            label: f.properties.label,
+            citycode: f.properties.citycode,
+            lon: f.geometry.coordinates[0],
+            lat: f.geometry.coordinates[1],
+          })),
+        ),
+      )
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [dq]);
+
+  return (
+    <div className="relative">
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Votre adresse, votre commune…"
+        className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder-white/40 outline-none transition focus:border-teal-300/60 focus:bg-white/10"
+      />
+      {items.length > 0 && q.trim().length >= 3 && (
+        <ul className="glass absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl">
+          {items.map((s) => (
+            <li key={`${s.label}-${s.lat}`}>
+              <button
+                className="w-full px-4 py-2.5 text-left text-sm text-white/85 hover:bg-white/10"
+                onClick={() => {
+                  onPick(s);
+                  setItems([]);
+                  setQ(s.label);
+                }}
+              >
+                {s.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+        active ? "bg-white text-slate-900" : "bg-white/5 text-white/70 hover:bg-white/10 hover:text-white"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function formatHour(iso: string) {
+  const d = new Date(iso);
+  return d.toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit" }).replace(":00", " h");
+}
+
+export default function App() {
+  const [mode, setMode] = useState<"air" | "eau">("air");
+  const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
+  const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
+  const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
+  const [airError, setAirError] = useState(false);
+  const [eau, setEau] = useState<EauData | null>(null);
+  const [timeSel, setTimeSel] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [about, setAbout] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/air")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((g: AirGrid) => setAirGrid(g))
+      .catch(() => setAirError(true));
+    fetch("/data/eau.json")
+      .then((r) => r.json())
+      .then(setEau)
+      .catch(() => {});
+  }, []);
+
+  // Index de l'heure actuelle dans la série
+  const nowIdx = useMemo(() => {
+    if (!airGrid) return 0;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const key = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:00`;
+    const i = airGrid.times.indexOf(key);
+    return i >= 0 ? i : Math.floor(airGrid.times.length / 3);
+  }, [airGrid]);
+
+  const timeIdx = timeSel ?? nowIdx;
+
+  // Animation : une heure toutes les 280 ms
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => {
+    if (!playing || !airGrid) return;
+    timer.current = setInterval(() => setTimeSel((t) => ((t ?? nowIdx) + 1) % airGrid.times.length), 280);
+    return () => {
+      if (timer.current) clearInterval(timer.current);
+    };
+  }, [playing, airGrid, nowIdx]);
+
+  const waterStats = useMemo(() => {
+    if (!eau?.rows.length) return null;
+    const c = eau.columns;
+    const iMax = c.indexOf(`${waterKey}_max`);
+    const iN = c.indexOf(`${waterKey}_n`);
+    let tested = 0;
+    let over = 0;
+    for (const r of eau.rows) {
+      if (!r[iN]) continue;
+      tested++;
+      if (((r[iMax] as number) ?? 0) > WATER[waterKey].limit) over++;
+    }
+    return { tested, over };
+  }, [eau, waterKey]);
+
+  const onPick = useCallback((p: Place) => setPlace(p), []);
+  const a = AIR[airKey];
+  const w = WATER[waterKey];
+
+  return (
+    <main className="relative h-dvh w-full overflow-hidden bg-[#0b0f17] text-white">
+      <PollutionMap
+        mode={mode}
+        airKey={airKey}
+        airGrid={airGrid}
+        timeIdx={timeIdx}
+        waterKey={waterKey}
+        eau={eau}
+        place={place}
+        onPick={onPick}
+      />
+
+      {/* Panneau principal */}
+      <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-3 sm:flex-row sm:p-5">
+        <section className="glass pointer-events-auto flex w-full flex-col gap-5 rounded-3xl p-5 sm:w-[360px] sm:self-start">
+          <div>
+            <div className="flex items-center justify-between">
+              <h1 className="text-2xl font-semibold tracking-tight">
+                Pollutions<span className="text-teal-300">+</span>
+              </h1>
+              <button onClick={() => setAbout(true)} className="text-xs text-white/50 hover:text-white">
+                Sources et méthode
+              </button>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-white/60">
+              Ce que vous respirez. Ce que vous buvez. Les données publiques existent : on vous les montre, sans filtre.
+            </p>
+          </div>
+
+          <Search onPick={onPick} />
+
+          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white/5 p-1">
+            {(["air", "eau"] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => setMode(m)}
+                className={`rounded-xl py-2 text-sm font-medium transition ${
+                  mode === m ? "bg-white/15 text-white shadow-inner" : "text-white/50 hover:text-white"
+                }`}
+              >
+                {m === "air" ? "Air" : "Eau du robinet"}
+              </button>
+            ))}
+          </div>
+
+          {mode === "air" ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(AIR) as AirKey[]).map((k) => (
+                  <Pill key={k} active={airKey === k} onClick={() => setAirKey(k)}>
+                    {AIR[k].short}
+                  </Pill>
+                ))}
+              </div>
+              <div>
+                <p className="text-sm font-medium">{a.label}</p>
+                <p className="mt-1 text-xs leading-relaxed text-white/55">{a.blurb}</p>
+              </div>
+              <div>
+                <div
+                  className="h-2 rounded-full"
+                  style={{
+                    background: `linear-gradient(90deg, ${AIR_COLORS.map((c) => `rgb(${c.join(",")})`).join(",")})`,
+                  }}
+                />
+                <div className="mt-1 flex justify-between text-[10px] tabular-nums text-white/45">
+                  {a.bands.map((b) => (
+                    <span key={b}>{b}</span>
+                  ))}
+                </div>
+                <p className="mt-1 text-[11px] text-white/40">µg/m³ · {a.whoLabel}</p>
+              </div>
+              {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(WATER) as WaterKey[]).map((k) => (
+                  <Pill key={k} active={waterKey === k} onClick={() => setWaterKey(k)}>
+                    {WATER[k].short}
+                  </Pill>
+                ))}
+              </div>
+              {waterStats && (
+                <div className="rounded-2xl bg-rose-500/10 p-4 ring-1 ring-rose-400/20">
+                  <p className="text-3xl font-semibold tabular-nums text-rose-300">
+                    {waterStats.over.toLocaleString("fr-FR")}
+                  </p>
+                  <p className="text-xs leading-relaxed text-white/70">
+                    communes où l&apos;eau du robinet a dépassé la limite {w.short} au moins une fois en 12 mois, sur{" "}
+                    {waterStats.tested.toLocaleString("fr-FR")} communes analysées.
+                  </p>
+                </div>
+              )}
+              {!eau?.rows.length && (
+                <p className="text-xs text-white/50">
+                  Carte nationale en cours de préparation. Cherchez votre adresse pour voir les analyses de votre commune.
+                </p>
+              )}
+              <div>
+                <p className="text-sm font-medium">{w.label}</p>
+                <p className="mt-1 text-xs leading-relaxed text-white/55">{w.blurb}</p>
+              </div>
+              <ul className="space-y-1.5">
+                {WATER_STEPS.map((s) => (
+                  <li key={s.label} className="flex items-center gap-2 text-xs text-white/65">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color, boxShadow: `0 0 8px ${s.color}` }} />
+                    {s.label}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[11px] text-white/40">Pire valeur mesurée sur 12 mois, par commune.</p>
+            </div>
+          )}
+        </section>
+
+        <div className="flex-1" />
+
+        {place && (
+          <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
+            <PlaceCard key={`${place.lat},${place.lon}`} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
+          </div>
+        )}
+      </div>
+
+      {/* Frise temporelle (air) */}
+      {mode === "air" && airGrid && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3 sm:p-5">
+          <div className="glass pointer-events-auto flex w-full max-w-2xl items-center gap-4 rounded-2xl px-4 py-3">
+            <button
+              onClick={() => setPlaying((p) => !p)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-900 transition hover:scale-105"
+              aria-label={playing ? "Pause" : "Lecture"}
+            >
+              {playing ? "❚❚" : "▶"}
+            </button>
+            <div className="flex-1">
+              <input
+                type="range"
+                min={0}
+                max={airGrid.times.length - 1}
+                value={timeIdx}
+                onChange={(e) => {
+                  setPlaying(false);
+                  setTimeSel(+e.target.value);
+                }}
+                className="pp-range w-full"
+              />
+              <div className="mt-1 flex justify-between text-[10px] text-white/40">
+                <span>Hier</span>
+                <span>Maintenant</span>
+                <span>Dans 3 jours</span>
+              </div>
+            </div>
+            <div className="w-32 shrink-0 text-right">
+              <p className="text-sm font-medium tabular-nums">{formatHour(airGrid.times[timeIdx])}</p>
+              <p className="text-[10px] text-white/45">
+                {timeIdx < nowIdx ? "analyse" : timeIdx === nowIdx ? "maintenant" : "prévision"}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {about && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4" onClick={() => setAbout(false)}>
+          <div className="glass max-h-[85dvh] max-w-lg overflow-y-auto rounded-3xl p-6 text-sm leading-relaxed text-white/75" onClick={(e) => e.stopPropagation()}>
+            <h2 className="mb-3 text-lg font-semibold text-white">Sources et méthode</h2>
+            <p className="mb-3">
+              <strong className="text-white">Air.</strong> Prévisions et analyses horaires du service européen Copernicus (CAMS Europe, maille
+              d&apos;environ 10 km), récupérées via l&apos;API ouverte Open-Meteo. Couleurs selon les bornes de l&apos;indice européen de
+              l&apos;AEE ; fiches comparées aux valeurs guides de l&apos;OMS (2021). C&apos;est un modèle : il lisse les pics locaux
+              (rues, abords d&apos;usines).
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Eau du robinet.</strong> Résultats du contrôle sanitaire réglementaire des ARS (base SISE-Eaux),
+              via l&apos;API Hub&apos;Eau « Qualité de l&apos;eau potable ». Sur la carte : pire valeur mesurée sur 12 mois dans chaque
+              commune. Une commune peut être desservie par plusieurs réseaux : un dépassement ne concerne pas forcément tous les foyers.
+              {eau?.updated && ` Dernière mise à jour : ${new Date(eau.updated).toLocaleDateString("fr-FR")}.`}
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">PFAS.</strong> Paramètre « somme de 20 PFAS », limite de 0,1 µg/L applicable depuis janvier 2026
+              (directive européenne 2020/2184).
+            </p>
+            <p className="text-white/50">
+              Données sous Licence Ouverte 2.0 (Hub&apos;Eau) et CC BY 4.0 (Copernicus, Open-Meteo). Fond de carte © CARTO, ©
+              OpenStreetMap. Adresses : Géoplateforme IGN.
+            </p>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

@@ -1,36 +1,26 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Pollutions+
 
-## Getting Started
+Carte interactive de la pollution de l'air et de l'eau du robinet en France, construite à partir des données publiques.
 
-First, run the development server:
+- **Air** : champ animé heure par heure (hier, maintenant, 3 jours de prévision) pour PM2,5, PM10, NO₂ et O₃. Source : Copernicus CAMS Europe (~10 km) via l'API ouverte Open-Meteo, mise en cache 3 h.
+- **Eau du robinet** : un point par commune, coloré selon la pire valeur mesurée sur 12 mois pour les PFAS (somme de 20), les nitrates et les pesticides. Source : Hub'Eau « Qualité de l'eau potable » (contrôle sanitaire des ARS).
+- **Mon environnement** : recherche par adresse (Géoplateforme IGN) et fiche qui croise l'air et l'eau du lieu, comparés aux valeurs guides OMS et aux limites de qualité.
+
+## Lancer en local
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Données
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`public/data/eau.json` est produit par `scripts/build_eau.py` (Python, bibliothèque standard seule). Le workflow GitHub Actions `Données eau du robinet` le régénère le 5 de chaque mois, et à la demande (onglet Actions, « Run workflow »). Chaque commit relance le déploiement Vercel.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Déploiement
 
-## Learn More
+Projet Next.js standard : importer le dépôt dans Vercel, aucune variable d'environnement n'est nécessaire.
 
-To learn more about Next.js, take a look at the following resources:
+## Licences des données
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Hub'Eau : Licence Ouverte 2.0. Copernicus CAMS et Open-Meteo : CC BY 4.0 (Open-Meteo est gratuit pour un usage non commercial). Fond de carte © CARTO, © OpenStreetMap.
