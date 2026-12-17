@@ -672,7 +672,7 @@ export default function App() {
       {/* Frise temporelle (air) */}
       {mode === "air" && airGrid && (
         <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:flex sm:p-5 ${place ? "hidden" : "flex"}`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:flex sm:p-5 sm:pl-[400px] ${place ? "hidden sm:pr-[420px]" : "flex"}`}
         >
           <div className="glass pointer-events-auto flex w-full max-w-2xl items-center gap-4 rounded-2xl px-4 py-3">
             <button
