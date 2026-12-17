@@ -5,6 +5,12 @@ import { Suspense } from "react";
 import { INDUS, RIVER, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
 import { communeContext, communeSummary, featuredCommunes } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
+import { depOf, indiceCommune } from "@/lib/indice";
+import { frise } from "@/lib/usages";
+import { Frise } from "@/components/usages/Frise";
+import { ScoreCard } from "@/components/usages/ScoreCard";
+import { ShareBar } from "@/components/usages/ShareBar";
+import { SiteNav } from "@/components/usages/SiteNav";
 
 export async function generateStaticParams() {
   return (await featuredCommunes()).map((insee) => ({ insee }));
@@ -47,6 +53,8 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
     ...(ctx.dep ? [{ nom: ctx.dep.nom, href: `/territoire/dep/${ctx.dep.code}` }] : []),
     { nom: s.nom, href: `/commune/${s.code}` },
   ];
+  const dep = depOf(s.code);
+  const [x, serieNo3, serieGly] = await Promise.all([indiceCommune(insee), frise(dep, "no3"), frise(dep, "gly")]);
   const mapUrl = (vue: string, p: string) =>
     `/?vue=${vue}&p=${p}&lat=${s.lat.toFixed(5)}&lon=${s.lon.toFixed(5)}&lieu=${encodeURIComponent(s.nom)}&insee=${s.code}`;
 
@@ -63,6 +71,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           ...(ctx.dep ? { containedInPlace: { "@type": "AdministrativeArea", name: ctx.dep.nom, url: `${SITE}/territoire/dep/${ctx.dep.code}` } } : {}),
         }}
       />
+      <SiteNav />
       <header className="mb-8">
         <Breadcrumbs items={crumbs} />
         <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">Pollution à {s.nom}</h1>
@@ -76,7 +85,34 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         >
           Voir sur la carte, avec l&apos;air en direct →
         </Link>
+        <Link
+          href={`/comparer?c=${s.code}`}
+          className="ml-2 mt-5 inline-flex rounded-full bg-white/10 px-4 py-2 text-sm text-white/85 ring-1 ring-white/10 hover:bg-white/15"
+        >
+          Comparer avec une autre commune
+        </Link>
       </header>
+
+      {x && (
+        <section className="mb-10">
+          <h2 className="mb-4 text-xl font-semibold">{s.nom} en un coup d&apos;œil</h2>
+          <ScoreCard x={x} />
+        </section>
+      )}
+
+      <section className="mb-10">
+        <ShareBar
+          title={`Pollution à ${s.nom} · Pollutions+`}
+          text={
+            x
+              ? `${s.nom} : indice Pollutions+ ${x.score}/100 (note ${x.grade}). Eau du robinet, rivières, industrie, sols : les données publiques, sans filtre.`
+              : `${s.nom} : eau du robinet, rivières, industrie, sols. Les données publiques, sans filtre.`
+          }
+          path={`/commune/${s.code}`}
+          csv={`/api/export/${s.code}?format=csv`}
+          json={`/api/export/${s.code}?format=json`}
+        />
+      </section>
 
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">L&apos;eau du robinet</h2>
@@ -122,6 +158,28 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
               );
             })}
           </div>
+        </section>
+      )}
+
+      {(serieNo3 || serieGly) && (
+        <section className="mb-10">
+          <h2 className="mb-1 text-xl font-semibold">Les rivières du département, mois par mois</h2>
+          <p className="mb-4 text-sm text-white/55">
+            Toutes les analyses des stations de surveillance du département {dep}, comparées à la moyenne nationale.
+          </p>
+          {serieNo3 && (
+            <div className="mb-6">
+              <h3 className="mb-2 text-sm font-medium text-white/80">Nitrates (mg/L)</h3>
+              <Frise s={serieNo3} unit="mg/L" repere={50} label="Nitrates" />
+            </div>
+          )}
+          {serieGly && (
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-white/80">Glyphosate (µg/L)</h3>
+              <Frise s={serieGly} unit="µg/L" repere={0.1} label="Glyphosate" />
+            </div>
+          )}
+          <p className="mt-2 text-xs text-white/40">Hub&apos;Eau, qualité des cours d&apos;eau. Les derniers mois comptent moins d&apos;analyses publiées.</p>
         </section>
       )}
 

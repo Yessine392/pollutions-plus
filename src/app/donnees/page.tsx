@@ -210,7 +210,7 @@ const jour = (s: string | null) => (s ? new Date(s.slice(0, 10)).toLocaleDateStr
 export default async function Page() {
   const list = await etats();
   return (
-    <main className="mx-auto min-h-full max-w-4xl px-5 py-10 text-white/80 sm:py-14">
+    <main id="contenu" className="mx-auto min-h-full max-w-4xl px-5 py-10 text-white/80 sm:py-14">
       <Link href="/" className="text-sm text-white/50 hover:text-white">
         ← Pollutions<span className="text-teal-300">+</span>
       </Link>

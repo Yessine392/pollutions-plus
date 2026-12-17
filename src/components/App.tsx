@@ -844,6 +844,18 @@ export default function App() {
             <p className={`mt-2 text-sm leading-relaxed text-white/60 ${panelOpen ? "" : "hidden sm:block"}`}>
               Ce que vous respirez. Ce que vous buvez. Les données publiques existent : on vous les montre, sans filtre.
             </p>
+            <nav className={`mt-3 flex flex-wrap gap-1.5 text-xs ${panelOpen ? "" : "hidden sm:flex"}`} aria-label="Usages">
+              {[
+                ["/ma-commune", "Ma commune"],
+                ["/comparer", "Comparer"],
+                ["/classements", "Classements"],
+                ["/recits/pfas", "Récit PFAS"],
+              ].map(([href, label]) => (
+                <a key={href} href={href} className="rounded-full bg-white/5 px-2.5 py-1 text-white/65 ring-1 ring-white/10 hover:bg-white/10 hover:text-white">
+                  {label}
+                </a>
+              ))}
+            </nav>
           </div>
 
           <Search onPick={onPick} />
