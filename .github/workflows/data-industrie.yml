@@ -1,4 +1,4 @@
-name: Données (sites industriels IREP)
+name: "Données (industrie IREP, sols pollués)"
 
 on:
   schedule:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["scripts/build_industrie.py", ".github/workflows/data-industrie.yml"]
+    paths: ["scripts/build_industrie.py", "scripts/build_sols.py", ".github/workflows/data-industrie.yml"]
 
 permissions:
   contents: write
@@ -20,11 +20,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: python scripts/build_industrie.py
+      - run: python scripts/build_sols.py
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add public/data/industrie.json
+          git add public/data/industrie.json public/data/sols.json
           git diff --cached --quiet || git commit -m "Données industrie : mise à jour $(date +%Y-%m-%d)"
           git pull --rebase origin main
           git push
