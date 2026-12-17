@@ -50,6 +50,12 @@ export type IndusData = {
 
 export type Mode = "air" | "eau" | "rivieres" | "industrie";
 
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+
+export type Scale = "points" | "dep" | "reg";
+// Valeur affichée pour un territoire : couleur de l'aplat et texte de l'infobulle
+export type TerrVals = Record<string, { color: string; text: string; nom: string }>;
+
 export type Place = { label: string; lat: number; lon: number; citycode?: string };
 
 type Props = {
@@ -71,6 +77,8 @@ type Props = {
   dc: EauData | null;
   showDc: boolean;
   showWind: boolean;
+  scale: Scale;
+  terrVals: TerrVals | null;
 };
 
 // Rend une image (dataURL) du champ de pollution pour une heure donnée
@@ -250,6 +258,8 @@ export default function PollutionMap({
   dc,
   showDc,
   showWind,
+  scale,
+  terrVals,
 }: Props) {
   const windCanvasRef = useRef<HTMLCanvasElement>(null);
   const windRef = useRef<WindLayer | null>(null);
@@ -261,8 +271,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -422,6 +432,78 @@ export default function PollutionMap({
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 10, 1.6],
         },
       });
+      // Territoires : aplats par département ou région, colorés par l'état de la carte
+      const terrPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
+      for (const [id, file] of [
+        ["dep", "departements"],
+        ["reg", "regions"],
+      ] as const) {
+        map.addSource(`terr-${id}`, { type: "geojson", data: `/data/geo/${file}.geojson`, promoteId: "code" });
+        map.addLayer(
+          {
+            id: `terr-${id}-fill`,
+            type: "fill",
+            source: `terr-${id}`,
+            layout: { visibility: "none" },
+            paint: {
+              "fill-color": ["coalesce", ["feature-state", "color"], "rgba(255,255,255,0.03)"],
+              "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.92, 0.68],
+            },
+          },
+          beforeAir,
+        );
+        map.addLayer(
+          {
+            id: `terr-${id}-line`,
+            type: "line",
+            source: `terr-${id}`,
+            layout: { visibility: "none" },
+            paint: {
+              "line-color": ["case", ["boolean", ["feature-state", "hover"], false], "rgba(255,255,255,0.95)", "rgba(10,14,22,0.9)"],
+              "line-width": ["case", ["boolean", ["feature-state", "hover"], false], 1.8, 0.8],
+            },
+          },
+          firstSymbol?.id,
+        );
+        let hovered: string | null = null;
+        const unhover = () => {
+          if (hovered) map.setFeatureState({ source: `terr-${id}`, id: hovered }, { hover: false });
+          hovered = null;
+        };
+        map.on("mousemove", `terr-${id}-fill`, (e) => {
+          const f = e.features?.[0];
+          if (!f) return;
+          const code = String(f.id);
+          if (code !== hovered) {
+            unhover();
+            hovered = code;
+            map.setFeatureState({ source: `terr-${id}`, id: code }, { hover: true });
+          }
+          const v = stateRef.current.terrVals?.[code];
+          map.getCanvas().style.cursor = "pointer";
+          terrPopup
+            .setLngLat(e.lngLat)
+            .setHTML(
+              `<div style="font-weight:600">${esc(String(f.properties?.nom ?? ""))}</div>` +
+                (v ? `<div style="opacity:.8;font-size:12px;margin-top:2px">${esc(v.text)}</div>` : ""),
+            )
+            .addTo(map);
+        });
+        map.on("mouseleave", `terr-${id}-fill`, () => {
+          unhover();
+          map.getCanvas().style.cursor = "";
+          terrPopup.remove();
+        });
+        map.on("click", `terr-${id}-fill`, (e) => {
+          const g = e.features?.[0]?.geometry;
+          if (!g || (g.type !== "Polygon" && g.type !== "MultiPolygon")) return;
+          const b = new maplibregl.LngLatBounds();
+          const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+          for (const poly of polys) for (const pt of poly[0]) b.extend(pt as [number, number]);
+          map.fitBounds(b, { padding: { top: 60, bottom: 110, left: window.innerWidth >= 640 ? 420 : 30, right: 40 }, duration: 900 });
+        });
+      }
+
       // Air : valeurs du modèle semées sur la carte (façon Ventusky), sous les stations
       const baseFont = firstSymbol ? (map.getLayoutProperty(firstSymbol.id, "text-font") as string[] | undefined) : undefined;
       map.addSource("air-values", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -678,7 +760,7 @@ export default function PollutionMap({
         if (!el) return;
         const st = stateRef.current;
         const v =
-          st.mode === "air" && st.airGrid
+          st.mode === "air" && st.scale === "points" && st.airGrid
             ? sampleGridSmooth(st.airGrid, st.airKey, st.timeIdx, e.lngLat.lat, e.lngLat.lng)
             : null;
         if (v == null || map.queryRenderedFeatures(e.point, { layers: ["stations"] }).length) {
@@ -731,6 +813,7 @@ export default function PollutionMap({
       syncMode();
       syncAir();
       syncAirValues();
+      syncTerr();
       syncEau();
       syncStations();
       syncIndus();
@@ -750,7 +833,11 @@ export default function PollutionMap({
   function syncMode() {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
-    const m = stateRef.current.mode;
+    const sc = stateRef.current.scale;
+    // en vue par territoire, les aplats remplacent les points et le champ d'air
+    const m = sc === "points" ? stateRef.current.mode : ("territoires" as const);
+    for (const id of ["dep", "reg"] as const)
+      for (const l of ["fill", "line"]) map.setLayoutProperty(`terr-${id}-${l}`, "visibility", sc === id ? "visible" : "none");
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
     for (const id of ["eau-dots", "eau-glow", "eau-heat", "eau-core"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
@@ -811,7 +898,7 @@ export default function PollutionMap({
     const src = map.getSource("air-values") as GeoJSONSource | undefined;
     if (!src) return;
     const features: GeoJSON.Feature[] = [];
-    if (g && m === "air") {
+    if (g && m === "air" && stateRef.current.scale === "points") {
       // pas régulier en degrés, choisi pour garder environ 90 px entre deux valeurs
       const pxPerDeg = (512 * 2 ** map.getZoom()) / 360;
       const step = [4, 2, 1, 0.5, 0.25, 0.125, 0.0625].find((s) => s * pxPerDeg <= 110) ?? 0.0625;
@@ -886,7 +973,16 @@ export default function PollutionMap({
     (map.getSource("stations") as GeoJSONSource | undefined)?.setData(stationsGeoJSON(st, k));
   }
 
-  useEffect(syncMode, [mode, showSols, showDc]);
+  function syncTerr() {
+    const map = mapRef.current;
+    const { scale: sc, terrVals: tv } = stateRef.current;
+    if (!map || !readyRef.current || sc === "points" || !tv) return;
+    const source = `terr-${sc}`;
+    for (const [code, v] of Object.entries(tv)) map.setFeatureState({ source, id: code }, { color: v.color });
+  }
+
+  useEffect(syncMode, [mode, showSols, showDc, scale]);
+  useEffect(syncTerr, [scale, terrVals]);
 
   // Industrie : les halos « respirent », comme des panaches qui se diffusent
   useEffect(() => {
@@ -927,7 +1023,7 @@ export default function PollutionMap({
   useEffect(syncSols, [sols]);
   useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx]);
-  useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode]);
+  useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode, scale]);
   useEffect(syncEau, [eau, waterKey]);
   useEffect(syncIndus, [indus, indusKey]);
   useEffect(syncRiv, [riv, rivKey]);

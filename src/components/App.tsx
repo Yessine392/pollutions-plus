@@ -19,7 +19,7 @@ import {
   fmtMass,
 } from "@/lib/pollutants";
 import PlaceCard from "./PlaceCard";
-import type { EauData, IndusData, Mode, Place, Station } from "./PollutionMap";
+import type { EauData, IndusData, Mode, Place, Scale, Station, TerrVals } from "./PollutionMap";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 
@@ -32,6 +32,26 @@ function useDebounced<T>(value: T, ms: number) {
     return () => clearTimeout(id);
   }, [value, ms]);
   return v;
+}
+
+type Terr = {
+  nom: string;
+  pts: [number, number][];
+  eau: Record<WaterKey, [number, number, number]>;
+  riv: Record<RiverKey, [number, number, number]>;
+  ind: Record<IndusKey | "n", number>;
+  sols: number;
+  dc: number;
+};
+type TerrData = { dep: Record<string, Terr>; reg: Record<string, Terr> };
+
+// Dégradé commun aux aplats par territoire : mêmes teintes que le champ d'air
+function ramp(t: number): string {
+  const x = Math.max(0, Math.min(1, t)) * (AIR_COLORS.length - 1);
+  const i = Math.min(AIR_COLORS.length - 2, Math.floor(x));
+  const f = x - i;
+  const c = [0, 1, 2].map((k) => Math.round(AIR_COLORS[i][k] + (AIR_COLORS[i + 1][k] - AIR_COLORS[i][k]) * f));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 
 // Les 30 plus grandes villes : sert au classement en direct de la vue Air
@@ -157,6 +177,8 @@ export default function App() {
   const [dc, setDc] = useState<EauData | null>(null);
   const [showDc, setShowDc] = useState(true);
   const [showWind, setShowWind] = useState(true);
+  const [scale, setScale] = useState<Scale>("points");
+  const [terr, setTerr] = useState<TerrData | null>(null);
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -211,6 +233,15 @@ export default function App() {
         .catch(() => {});
     }
   }, [mode, place]);
+
+  useEffect(() => {
+    if (scale === "points" || loaded.current.has("territoires")) return;
+    loaded.current.add("territoires");
+    fetch("/data/territoires.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setTerr(d as TerrData))
+      .catch(() => {});
+  }, [scale]);
 
   // Index de l'heure actuelle dans la série
   const nowIdx = useMemo(() => {
@@ -284,6 +315,69 @@ export default function App() {
       .sort((a, b) => b.v - a.v)
       .slice(0, 5);
   }, [airGrid, airKey, timeIdx]);
+  // Valeur de chaque département ou région pour la vue en cours
+  const terrList = useMemo(() => {
+    if (scale === "points" || !terr) return null;
+    const zones = Object.entries(terr[scale]);
+    const indMax = Math.max(1, ...zones.map(([, z]) => z.ind[indusKey] || 0));
+    return zones.map(([code, z]) => {
+      let v = 0; // valeur servant au classement
+      let t = 0; // position dans le dégradé, 0 à 1
+      let text = "pas de donnée";
+      let short = "–";
+      let has = false;
+      if (mode === "air") {
+        if (airGrid && z.pts.length) {
+          const vals = z.pts.map(([lon, lat]) => sampleGridSmooth(airGrid, airKey, timeIdx, lat, lon)).filter((x): x is number => x != null);
+          if (vals.length) {
+            v = vals.reduce((a, b) => a + b, 0) / vals.length;
+            has = true;
+            short = `${Math.round(v)} µg/m³`;
+            text = `${AIR[airKey].short} : ${Math.round(v)} µg/m³ en moyenne sur le territoire`;
+          }
+        }
+      } else if (mode === "eau") {
+        const [n, over, max] = z.eau[waterKey];
+        if (n) {
+          v = over / n;
+          t = Math.sqrt(Math.min(1, v / 0.2));
+          has = true;
+          short = `${over} sur ${n}`;
+          text = `${over} commune${over > 1 ? "s" : ""} sur ${n} testées au-dessus de la limite · maximum ${fmt(max, 2)} ${WATER[waterKey].unit}`;
+        }
+      } else if (mode === "rivieres") {
+        const [n, found, over] = z.riv[rivKey];
+        if (n) {
+          v = over / n;
+          t = Math.sqrt(Math.min(1, v / 0.6));
+          has = true;
+          short = `${Math.round(v * 100)} %`;
+          text = `${over} station${over > 1 ? "s" : ""} sur ${n} au-dessus du repère · détection dans ${found}`;
+        }
+      } else {
+        v = z.ind[indusKey] || 0;
+        t = Math.sqrt(v / indMax);
+        has = v > 0;
+        short = fmtMass(v);
+        text = v > 0 ? `${fmtMass(v)} de ${INDUS[indusKey].short} déclarés · ${z.ind.n} sites industriels suivis` : "aucun rejet déclaré";
+      }
+      let color = has ? ramp(t) : "rgba(255,255,255,0.04)";
+      if (mode === "air" && has) {
+        const [r, g, b] = airColor(airKey, v);
+        color = `rgb(${r},${g},${b})`;
+      }
+      return { code, nom: z.nom, v, has, color, text, short };
+    });
+  }, [scale, terr, mode, airGrid, airKey, timeIdx, waterKey, rivKey, indusKey]);
+  const terrVals = useMemo<TerrVals | null>(
+    () => terrList && Object.fromEntries(terrList.map((z) => [z.code, { color: z.color, text: z.text, nom: z.nom }])),
+    [terrList],
+  );
+  const terrTop = useMemo(
+    () => (terrList ? terrList.filter((z) => z.has && z.v > 0).sort((a, b) => b.v - a.v).slice(0, 8) : []),
+    [terrList],
+  );
+
   const rivStats = useMemo(() => {
     if (!riv?.rows.length) return null;
     const c = riv.columns;
@@ -327,6 +421,8 @@ export default function App() {
     const p = q.get("p");
     const t = setTimeout(() => {
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres") setMode(vue);
+      const ech = q.get("echelle");
+      if (ech === "dep" || ech === "reg") setScale(ech);
       if (p && p in RIVER && vue === "rivieres") setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
@@ -342,6 +438,7 @@ export default function App() {
     const q = new URLSearchParams();
     q.set("vue", mode);
     q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : indusKey);
+    if (scale !== "points") q.set("echelle", scale);
     if (place) {
       q.set("lat", place.lat.toFixed(5));
       q.set("lon", place.lon.toFixed(5));
@@ -349,7 +446,7 @@ export default function App() {
       if (place.citycode) q.set("insee", place.citycode);
     }
     window.history.replaceState(null, "", `?${q}`);
-  }, [mode, airKey, waterKey, indusKey, rivKey, place]);
+  }, [mode, airKey, waterKey, indusKey, rivKey, place, scale]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
 
@@ -374,6 +471,8 @@ export default function App() {
         dc={dc}
         showDc={showDc}
         showWind={showWind}
+        scale={scale}
+        terrVals={terrVals}
       />
 
       {/* Panneau principal */}
@@ -419,6 +518,57 @@ export default function App() {
           </div>
 
           <div className={panelOpen ? "contents" : "hidden sm:contents"}>
+          <div className="flex items-center gap-2 text-[11px]">
+            <span className="uppercase tracking-[0.15em] text-white/40">Échelle</span>
+            <div className="flex flex-1 gap-1 rounded-xl bg-white/5 p-0.5">
+              {(
+                [
+                  ["points", "Détail"],
+                  ["dep", "Départements"],
+                  ["reg", "Régions"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  onClick={() => setScale(k)}
+                  className={`flex-1 rounded-lg py-1.5 font-medium transition ${
+                    scale === k ? "bg-white/15 text-white" : "text-white/50 hover:text-white"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {scale !== "points" && (
+            <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+              <p className="text-xs leading-relaxed text-white/65">
+                {mode === "air"
+                  ? `Moyenne du modèle sur chaque ${scale === "dep" ? "département" : "région"}, à l'heure choisie.`
+                  : mode === "eau"
+                    ? `Part des communes testées où ${WATER[waterKey].short} a dépassé la limite.`
+                    : mode === "rivieres"
+                      ? `Part des stations où ${RIVER[rivKey].short} a dépassé le repère en 24 mois.`
+                      : `Rejets de ${INDUS[indusKey].short} déclarés par les sites industriels.`}
+              </p>
+              {!terr && <p className="mt-2 text-xs text-white/50">Chargement des territoires…</p>}
+              {terrTop.length > 0 && (
+                <ol className="mt-2 space-y-0.5">
+                  {terrTop.map((z, i) => (
+                    <li key={z.code} className="flex items-center gap-2 px-1 py-0.5 text-xs" title={z.text}>
+                      <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
+                      <span className="h-2 w-2 rounded-full" style={{ background: z.color, boxShadow: `0 0 8px ${z.color}` }} />
+                      <span className="flex-1 truncate text-white/80">{z.nom}</span>
+                      <span className="tabular-nums text-white/90">{z.short}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {terr && terrTop.length === 0 && mode !== "air" && (
+                <p className="mt-2 text-xs text-white/50">Aucun dépassement relevé à cette échelle.</p>
+              )}
+            </div>
+          )}
           {mode === "air" ? (
             <div className="space-y-3">
               <div className="flex flex-wrap gap-1.5">
