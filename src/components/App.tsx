@@ -173,10 +173,6 @@ export default function App() {
         setStationsUpdated(live.updated);
       })
       .catch(() => {});
-    fetch("/data/sols.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setSols)
-      .catch(() => {});
     fetch("/data/rivieres.json")
       .then((r) => (r.ok ? r.json() : null))
       .then(setRiv)
@@ -190,6 +186,18 @@ export default function App() {
       .then(setEau)
       .catch(() => {});
   }, []);
+
+  // Sols pollués : fichier lourd, chargé seulement quand on en a besoin
+  const solsWanted = mode === "industrie" || place != null;
+  const solsLoading = useRef(false);
+  useEffect(() => {
+    if (!solsWanted || solsLoading.current) return;
+    solsLoading.current = true;
+    fetch("/data/sols.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setSols)
+      .catch(() => {});
+  }, [solsWanted]);
 
   // Index de l'heure actuelle dans la série
   const nowIdx = useMemo(() => {

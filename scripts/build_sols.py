@@ -75,8 +75,8 @@ def main():
             desc = text(f, "description")
             pols = [name for name, pat in POLLUANTS if re.search(pat, desc, re.I)]
             # premier extrait lisible de la description
-            snippet = re.sub(r"\s+", " ", desc)[:240]
-            if len(desc) > 240:
+            snippet = re.sub(r"\s+", " ", desc)[:160]
+            if len(desc) > 160:
                 snippet = snippet.rsplit(" ", 1)[0] + "…"
             rows.append([
                 text(f, "code_metier"),
