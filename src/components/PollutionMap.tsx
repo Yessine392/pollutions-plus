@@ -1,5 +1,6 @@
 "use client";
 
+import { tuneBasemap } from "@/lib/basemap";
 import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
@@ -8,6 +9,7 @@ import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
 import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
 import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
+import { type TerrLayers, type TerrKey, addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoire";
 import {
   AIR,
   type AirKey,
@@ -33,6 +35,16 @@ maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 
 const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
+// Tuiles communales du site : le code INSEE devient un nombre (2A004 → 200004, 2B004 → 201004),
+// même règle que scripts/build_communes_tiles.py
+const comIdNum = (code: string) => Number(code.replace("2A", "200").replace("2B", "201"));
+function comCode(f: maplibregl.MapGeoJSONFeature): string {
+  if (f.properties?.code_insee) return String(f.properties.code_insee);
+  const n = Number(f.id);
+  if (n >= 200000) return (n >= 201000 ? "2B" : "2A") + String(n % 1000).padStart(3, "0");
+  return String(n).padStart(5, "0");
+}
+
 export type EauData = {
   updated: string | null;
   columns: string[];
@@ -56,7 +68,7 @@ export type IndusData = {
   rows: (string | number | [string, string, number][])[][];
 };
 
-export type Mode = "air" | "eau" | "rivieres" | "industrie";
+export type Mode = "air" | "eau" | "rivieres" | "industrie" | "territoire";
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
@@ -106,6 +118,8 @@ type Props = {
   showParcs: boolean;
   sat: SatData | null;
   showSat: boolean;
+  terrKey: TerrKey;
+  terrData: TerrLayers;
 };
 
 // Rend l'image du NO2 satellite : une maille par pixel en longitude, lignes rééchantillonnées en Mercator
@@ -465,9 +479,12 @@ export default function PollutionMap({
   showParcs,
   sat,
   showSat,
+  terrKey,
+  terrData,
 }: Props) {
   const parcsLoadedRef = useRef(false);
   const communesLoadedRef = useRef(false);
+  const terrLoadedRef = useRef(new Set<string>());
   const satDoneRef = useRef<SatData | null>(null);
   const comHintRef = useRef<HTMLDivElement>(null);
   const comIndexRef = useRef<{ src: EauData; idx: Map<string, EauData["rows"][number]> } | null>(null);
@@ -483,8 +500,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat, terrKey, terrData });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat, terrKey, terrData };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -519,6 +536,7 @@ export default function PollutionMap({
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
     map.on("load", () => {
+      tuneBasemap(map);
       const layers = map.getStyle().layers ?? [];
       const water = layers.find((l) => /water/i.test(l.id) && l.type === "fill");
       const firstSymbol = layers.find((l) => l.type === "symbol");
@@ -737,14 +755,22 @@ export default function PollutionMap({
         parcPopup.remove();
       });
 
-      // Robinet par commune. Vue d'ensemble : contours simplifiés servis par le site (les tuiles IGN pèsent
-      // plusieurs Mo chacune à l'échelle nationale). En zoomant : contours précis des tuiles IGN Admin Express.
-      map.addSource("communes-fr", { type: "geojson", data: { type: "FeatureCollection", features: [] }, tolerance: 0.5 });
+      // Robinet par commune. Jusqu'au zoom 9 : tuiles vectorielles statiques servies par le site
+      // (scripts/build_communes_tiles.py, moins d'1 Mo pour la France entière, rien à découper
+      // dans le navigateur). Au-delà : contours précis des tuiles IGN Admin Express.
+      map.addSource("communes-fr", {
+        type: "vector",
+        tiles: [`${window.location.origin}/data/geo/communes/{z}/{x}/{y}.pbf`],
+        minzoom: 3,
+        maxzoom: 8,
+        bounds: [-5.2, 41.3, 9.6, 51.1], // métropole et Corse : pas de requête hors de la carte
+      });
       map.addLayer(
         {
           id: "com-fill-fr",
           type: "fill",
           source: "communes-fr",
+          "source-layer": "commune",
           layout: { visibility: "none" },
           maxzoom: 9,
           paint: { "fill-color": "rgba(255,255,255,0.03)", "fill-opacity": 0.85, "fill-antialias": false },
@@ -756,6 +782,7 @@ export default function PollutionMap({
           id: "com-line-fr",
           type: "line",
           source: "communes-fr",
+          "source-layer": "commune",
           layout: { visibility: "none" },
           minzoom: 7,
           maxzoom: 9,
@@ -803,10 +830,11 @@ export default function PollutionMap({
       };
       const comLayers = ["com-fill", "com-fill-fr"];
       map.on("mousemove", comLayers, (e) => {
-        const p = e.features?.[0]?.properties;
-        if (!p) return;
+        const f = e.features?.[0];
+        const p = f?.properties;
+        if (!f || !p) return;
         const st = stateRef.current;
-        const row = comRow(String(p.code_insee));
+        const row = comRow(comCode(f));
         const c = st.eau?.columns ?? [];
         const w = WATER[st.waterKey];
         const n = row ? ((row[c.indexOf(`${st.waterKey}_n`)] as number) ?? 0) : 0;
@@ -829,10 +857,15 @@ export default function PollutionMap({
         comPopup.remove();
       });
       map.on("click", comLayers, (e) => {
-        const p = e.features?.[0]?.properties;
-        if (!p) return;
-        onPickRef.current({ label: String(p.nom_officiel ?? comRow(String(p.code_insee))?.[1] ?? "Commune"), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: String(p.code_insee) });
+        const f = e.features?.[0];
+        if (!f) return;
+        const code = comCode(f);
+        onPickRef.current({ label: String(f.properties?.nom_officiel ?? comRow(code)?.[1] ?? "Commune"), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: code });
       });
+
+      // Vue Territoire : aplats par commune (pesticides, anciens sites industriels, radon) et points (baignade, SIS)
+      addTerritoireLayers(map, beforeAir, firstSymbol?.id);
+      bindTerritoirePopups(map, () => ({ active: stateRef.current.mode === "territoire", key: stateRef.current.terrKey, data: stateRef.current.terrData }));
 
       // Rivières en rubans : le tracé des grands cours d'eau, coloré par les stations qui le jalonnent
       map.addSource("rubans", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -961,11 +994,9 @@ export default function PollutionMap({
 
       // Territoires : aplats par département ou région, colorés par l'état de la carte
       const terrPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
-      for (const [id, file] of [
-        ["dep", "departements"],
-        ["reg", "regions"],
-      ] as const) {
-        map.addSource(`terr-${id}`, { type: "geojson", data: `/data/geo/${file}.geojson`, promoteId: "code" });
+      for (const id of ["dep", "reg"] as const) {
+        // contours chargés à la première ouverture de la vue (syncMode), pas au démarrage de la carte
+        map.addSource(`terr-${id}`, { type: "geojson", data: { type: "FeatureCollection", features: [] }, promoteId: "code" });
         map.addLayer(
           {
             id: `terr-${id}-fill`,
@@ -1326,10 +1357,13 @@ export default function PollutionMap({
       });
       map.on("click", (e) => {
         const hit = map.queryRenderedFeatures(e.point, { layers: ["eau-dots"] })[0];
+        const tc = stateRef.current.mode === "territoire" ? map.queryRenderedFeatures(e.point, { layers: ["tc-fill"] })[0] : undefined;
         if (hit && stateRef.current.mode === "eau") {
           const p = hit.properties as Record<string, string>;
           const [lon, lat] = (hit.geometry as GeoJSON.Point).coordinates;
           onPickRef.current({ label: p.nom, lat, lon, citycode: p.code });
+        } else if (tc?.properties?.nom_officiel) {
+          onPickRef.current({ label: String(tc.properties.nom_officiel), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: String(tc.properties.code_insee) });
         } else {
           onPickRef.current({ label: "Point sur la carte", lat: e.lngLat.lat, lon: e.lngLat.lng });
         }
@@ -1341,6 +1375,7 @@ export default function PollutionMap({
 
     function syncAll() {
       syncMode();
+      if (mapRef.current) syncTerritoire(mapRef.current, { active: stateRef.current.mode === "territoire", key: stateRef.current.terrKey, data: stateRef.current.terrData });
       syncAir();
       syncAirValues();
       syncTerr();
@@ -1373,6 +1408,17 @@ export default function PollutionMap({
     const m = sc === "points" ? stateRef.current.mode : ("territoires" as const);
     for (const id of ["dep", "reg"] as const)
       for (const l of ["fill", "line"]) map.setLayoutProperty(`terr-${id}-${l}`, "visibility", sc === id ? "visible" : "none");
+    for (const id of ["dep", "reg"] as const) {
+      if (sc !== id || terrLoadedRef.current.has(id)) continue;
+      terrLoadedRef.current.add(id);
+      (map.getSource(`terr-${id}`) as GeoJSONSource | undefined)?.setData(`/data/geo/${id === "dep" ? "departements" : "regions"}.geojson`);
+      const done = (e: maplibregl.MapSourceDataEvent) => {
+        if (e.sourceId !== `terr-${id}` || !map.isSourceLoaded(`terr-${id}`)) return;
+        map.off("sourcedata", done);
+        syncTerr();
+      };
+      map.on("sourcedata", done);
+    }
     for (const l of ["hex-fill", "hex-line"]) map.setLayoutProperty(l, "visibility", sc === "hex" || sc === "bassins" ? "visible" : "none");
     for (const l of ["parc-fill", "parc-line"]) map.setLayoutProperty(l, "visibility", stateRef.current.showParcs ? "visible" : "none");
     if (stateRef.current.showParcs && !parcsLoadedRef.current) {
@@ -1380,10 +1426,9 @@ export default function PollutionMap({
       (map.getSource("parcs") as GeoJSONSource | undefined)?.setData("/data/geo/parcs.geojson");
     }
     for (const l of ["com-fill", "com-line", "com-fill-fr", "com-line-fr"]) map.setLayoutProperty(l, "visibility", sc === "communes" ? "visible" : "none");
-    if (sc === "communes" && !communesLoadedRef.current) {
+    if ((sc === "communes" || m === "territoire") && !communesLoadedRef.current) {
       communesLoadedRef.current = true;
-      (map.getSource("communes-fr") as GeoJSONSource | undefined)?.setData("/data/geo/communes.geojson");
-      // 35 000 contours : quelques secondes de préparation, on le dit plutôt que de laisser une carte vide
+      // premières tuiles : on le dit plutôt que de laisser une carte vide
       const hint = comHintRef.current;
       if (hint) hint.style.opacity = "1";
       const done = (e: maplibregl.MapSourceDataEvent) => {
@@ -1393,7 +1438,7 @@ export default function PollutionMap({
       };
       map.on("sourcedata", done);
     }
-    if (sc !== "communes" && comHintRef.current) comHintRef.current.style.opacity = "0";
+    if (sc !== "communes" && m !== "territoire" && comHintRef.current) comHintRef.current.style.opacity = "0";
     for (const l of ["rub-glow", "rub-line", "rub-flow"]) map.setLayoutProperty(l, "visibility", sc === "rubans" ? "visible" : "none");
     const satOn = m === "air" && stateRef.current.showSat && !!stateRef.current.sat;
     map.setPaintProperty("air", "raster-opacity", m === "air" && !satOn ? 0.85 : 0.0);
@@ -1563,12 +1608,19 @@ export default function PollutionMap({
       while (j < bounds.length - 1 && ratio > bounds[j]) j++;
       classes[j].push(r[0] as string);
     }
-    const expr: unknown[] = ["match", ["get", "code_insee"]];
+    // tuiles du site : identifiant numérique ; tuiles IGN : code INSEE en propriété
+    const byId: unknown[] = ["match", ["id"]];
+    const byCode: unknown[] = ["match", ["get", "code_insee"]];
     classes.forEach((codes, j) => {
-      if (codes.length) expr.push(codes, mix(WATER_RAMP, j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
+      if (!codes.length) return;
+      const col = mix(WATER_RAMP, j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2);
+      byId.push(codes.map(comIdNum), col);
+      byCode.push(codes, col);
     });
-    expr.push("rgba(255,255,255,0.03)");
-    for (const l of ["com-fill", "com-fill-fr"]) map.setPaintProperty(l, "fill-color", expr as maplibregl.ExpressionSpecification);
+    byId.push("rgba(255,255,255,0.03)");
+    byCode.push("rgba(255,255,255,0.03)");
+    map.setPaintProperty("com-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
+    map.setPaintProperty("com-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
   }
 
   function syncRubans() {
@@ -1613,6 +1665,11 @@ export default function PollutionMap({
 
   useEffect(syncMode, [mode, showSols, showDc, scale, showParcs, sat, showSat]);
   useEffect(syncTerr, [scale, terrVals]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !readyRef.current) return;
+    syncTerritoire(map, { active: mode === "territoire", key: terrKey, data: terrData });
+  }, [mode, terrKey, terrData]);
   useEffect(syncRubans, [rubans, rivKey]);
   useEffect(syncCommunes, [scale, eau, waterKey]);
   // le courant : des tirets clairs glissent de l'amont vers l'aval
@@ -1732,13 +1789,13 @@ export default function PollutionMap({
       <div ref={ref} className="h-full w-full" />
       <div
         ref={probeRef}
-        className="pointer-events-none absolute left-0 top-0 rounded-full border border-white/10 bg-[#0c101a]/90 px-2.5 py-1 text-xs tabular-nums text-white opacity-0 transition-opacity"
+        className="pointer-events-none absolute left-0 top-0 rounded-full border border-white/10 bg-[#0c101a]/90 px-2.5 py-1 font-mono text-xs tabular-nums shadow-lg backdrop-blur text-white opacity-0 transition-opacity"
       />
       <div
         ref={comHintRef}
         className="pointer-events-none absolute left-1/2 top-6 -translate-x-1/2 rounded-full border border-white/10 bg-[#0c101a]/90 px-4 py-2 text-xs text-white/80 opacity-0 transition-opacity duration-300"
       >
-        Tracé des 35 000 communes en cours…
+        Chargement des communes…
       </div>
       <canvas ref={windCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
       <canvas ref={plumeCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />

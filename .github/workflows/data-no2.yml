@@ -14,6 +14,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,6 +22,8 @@ jobs:
           python-version: "3.12"
       - run: pip install rasterio numpy
       - run: python scripts/build_no2.py
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: python scripts/check_data.py --fix --only no2_sat
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"

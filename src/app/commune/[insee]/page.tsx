@@ -217,7 +217,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
 
 export default function Page({ params }: PageProps<"/commune/[insee]">) {
   return (
-    <main className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-10 text-white sm:px-10">
+    <main className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-10 text-white sm:px-10">
       <div className="mx-auto max-w-3xl">
         <Suspense fallback={<p className="text-white/50">Chargement…</p>}>
           <Content params={params} />
