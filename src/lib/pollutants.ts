@@ -11,8 +11,7 @@ export const AIR: Record<
     short: "PM2,5",
     who: 15,
     whoLabel: "Valeur guide OMS : 15 µg/m³ sur 24 h",
-    // Bornes de l'indice européen (AEE), en µg/m³
-    bands: [0, 10, 20, 25, 50, 75],
+    bands: [0, 4, 8, 15, 30, 60, 120],
     blurb: "Assez fines pour passer dans le sang. Premier facteur environnemental de mortalité en France.",
   },
   pm10: {
@@ -20,7 +19,7 @@ export const AIR: Record<
     short: "PM10",
     who: 45,
     whoLabel: "Valeur guide OMS : 45 µg/m³ sur 24 h",
-    bands: [0, 20, 40, 50, 100, 150],
+    bands: [0, 10, 20, 45, 90, 180, 360],
     blurb: "Chauffage au bois, trafic, chantiers, épandages : elles irritent les voies respiratoires.",
   },
   nitrogen_dioxide: {
@@ -28,7 +27,7 @@ export const AIR: Record<
     short: "NO₂",
     who: 25,
     whoLabel: "Valeur guide OMS : 25 µg/m³ sur 24 h",
-    bands: [0, 40, 90, 120, 230, 340],
+    bands: [0, 6, 12, 25, 50, 100, 200],
     blurb: "La signature du trafic routier. Il dessine les autoroutes et les grandes villes.",
   },
   ozone: {
@@ -36,19 +35,21 @@ export const AIR: Record<
     short: "O₃",
     who: 100,
     whoLabel: "Valeur guide OMS : 100 µg/m³ sur 8 h",
-    bands: [0, 50, 100, 130, 240, 380],
+    bands: [0, 30, 60, 100, 140, 180, 240],
     blurb: "Polluant de l'été, formé au soleil à partir des gaz d'échappement et industriels.",
   },
 };
 
-// Palette continue sur fond sombre : bleu-vert (bon) → jaune → rouge → magenta (extrême)
+// Palette continue sur fond sombre, bornes relatives à la valeur guide OMS
+// (¼, ½, 1, 2, 4, 8 fois la valeur guide) : bleu nuit → turquoise → jaune → orange → rouge → magenta
 export const AIR_COLORS: [number, number, number][] = [
-  [40, 200, 200],
-  [80, 220, 140],
-  [240, 220, 80],
-  [255, 140, 60],
-  [240, 50, 80],
-  [170, 40, 160],
+  [30, 70, 140],
+  [30, 150, 190],
+  [60, 210, 170],
+  [245, 220, 80],
+  [255, 140, 50],
+  [235, 45, 75],
+  [190, 40, 190],
 ];
 
 export function airColor(key: AirKey, v: number): [number, number, number] {

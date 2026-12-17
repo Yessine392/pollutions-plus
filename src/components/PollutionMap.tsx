@@ -50,9 +50,10 @@ function renderFrame(g: AirGrid, key: AirKey, t: number, canvas: HTMLCanvasEleme
       img.data[i] = r;
       img.data[i + 1] = gg;
       img.data[i + 2] = b;
-      // plus c'est pollué, plus c'est opaque
-      const level = Math.min(1, v / AIR[key].bands[3]);
-      img.data[i + 3] = Math.round(70 + 150 * level);
+      // plus c'est pollué, plus c'est opaque ; bords fondus vers la transparence
+      const level = Math.min(1, v / AIR[key].who);
+      const edge = Math.min(px, W - 1 - px, py, H - 1 - py) / (Math.min(W, H) * 0.1);
+      img.data[i + 3] = Math.round((95 + 140 * level) * Math.min(1, edge));
     }
   }
   ctx.putImageData(img, 0, 0);

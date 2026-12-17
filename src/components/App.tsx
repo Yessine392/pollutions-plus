@@ -21,6 +21,19 @@ function useDebounced<T>(value: T, ms: number) {
 }
 
 function Search({ onPick }: { onPick: (p: Place) => void }) {
+  const [locating, setLocating] = useState(false);
+  const locate = () => {
+    if (!navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        onPick({ label: "Autour de moi", lat: pos.coords.latitude, lon: pos.coords.longitude });
+      },
+      () => setLocating(false),
+      { enableHighAccuracy: false, timeout: 10000 },
+    );
+  };
   const [q, setQ] = useState("");
   const [items, setItems] = useState<Suggestion[]>([]);
   const dq = useDebounced(q, 220);
@@ -48,11 +61,23 @@ function Search({ onPick }: { onPick: (p: Place) => void }) {
 
   return (
     <div className="relative">
+      <button
+        onClick={locate}
+        title="Autour de moi"
+        aria-label="Me localiser"
+        className="absolute right-2 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-teal-300"
+      >
+        <svg viewBox="0 0 24 24" className={`h-4 w-4 ${locating ? "animate-pulse text-teal-300" : ""}`} fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+          <circle cx="12" cy="12" r="7" />
+        </svg>
+      </button>
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Votre adresse, votre commune…"
-        className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder-white/40 outline-none transition focus:border-teal-300/60 focus:bg-white/10"
+        className="w-full rounded-2xl border border-white/10 bg-white/5 py-3 pl-4 pr-12 text-sm text-white placeholder-white/40 outline-none transition focus:border-teal-300/60 focus:bg-white/10"
       />
       {items.length > 0 && q.trim().length >= 3 && (
         <ul className="glass absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl">
@@ -155,6 +180,36 @@ export default function App() {
   }, [eau, waterKey]);
 
   const onPick = useCallback((p: Place) => setPlace(p), []);
+
+  // Lien partageable : ?lat=…&lon=…&lieu=…&vue=eau&p=pfas
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const lat = parseFloat(q.get("lat") ?? "");
+    const lon = parseFloat(q.get("lon") ?? "");
+    const vue = q.get("vue");
+    const p = q.get("p");
+    const t = setTimeout(() => {
+      if (vue === "eau" || vue === "air") setMode(vue);
+      if (p && p in AIR) setAirKey(p as AirKey);
+      if (p && p in WATER) setWaterKey(p as WaterKey);
+      if (Number.isFinite(lat) && Number.isFinite(lon))
+        setPlace({ label: q.get("lieu") ?? "Lieu partagé", lat, lon, citycode: q.get("insee") ?? undefined });
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    const q = new URLSearchParams();
+    q.set("vue", mode);
+    q.set("p", mode === "air" ? airKey : waterKey);
+    if (place) {
+      q.set("lat", place.lat.toFixed(5));
+      q.set("lon", place.lon.toFixed(5));
+      q.set("lieu", place.label);
+      if (place.citycode) q.set("insee", place.citycode);
+    }
+    window.history.replaceState(null, "", `?${q}`);
+  }, [mode, airKey, waterKey, place]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
 
@@ -218,18 +273,21 @@ export default function App() {
                 <p className="mt-1 text-xs leading-relaxed text-white/55">{a.blurb}</p>
               </div>
               <div>
-                <div
-                  className="h-2 rounded-full"
-                  style={{
-                    background: `linear-gradient(90deg, ${AIR_COLORS.map((c) => `rgb(${c.join(",")})`).join(",")})`,
-                  }}
-                />
+                <div className="relative">
+                  <div
+                    className="h-2 rounded-full"
+                    style={{
+                      background: `linear-gradient(90deg, ${AIR_COLORS.map((c) => `rgb(${c.join(",")})`).join(",")})`,
+                    }}
+                  />
+                  <div className="absolute -top-1 left-1/2 h-4 w-0.5 -translate-x-1/2 rounded bg-white shadow-[0_0_6px_white]" />
+                </div>
                 <div className="mt-1 flex justify-between text-[10px] tabular-nums text-white/45">
                   {a.bands.map((b) => (
                     <span key={b}>{b}</span>
                   ))}
                 </div>
-                <p className="mt-1 text-[11px] text-white/40">µg/m³ · {a.whoLabel}</p>
+                <p className="mt-1 text-[11px] text-white/40">µg/m³ · repère blanc = {a.whoLabel.toLowerCase()}</p>
               </div>
               {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
             </div>

@@ -1,10 +1,10 @@
 // Grille régulière couvrant la France métropolitaine (et ses voisins immédiats)
 export const GRID = {
-  latMin: 41.0,
-  latMax: 51.2,
-  lonMin: -5.4,
-  lonMax: 9.6,
-  step: 0.6,
+  latMin: 40.4,
+  latMax: 52.3,
+  lonMin: -7.2,
+  lonMax: 11.0,
+  step: 0.7,
 };
 
 export const LATS = Array.from(
