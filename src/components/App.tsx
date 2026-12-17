@@ -173,31 +173,27 @@ export default function App() {
         setStationsUpdated(live.updated);
       })
       .catch(() => {});
-    fetch("/data/rivieres.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setRiv)
-      .catch(() => {});
-    fetch("/data/industrie.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setIndus)
-      .catch(() => {});
-    fetch("/data/eau.json")
-      .then((r) => r.json())
-      .then(setEau)
-      .catch(() => {});
   }, []);
 
-  // Sols pollués : fichier lourd, chargé seulement quand on en a besoin
-  const solsWanted = mode === "industrie" || place != null;
-  const solsLoading = useRef(false);
+  // Fichiers nationaux : chargés seulement quand la vue (ou une fiche lieu) en a besoin
+  const loaded = useRef(new Set<string>());
   useEffect(() => {
-    if (!solsWanted || solsLoading.current) return;
-    solsLoading.current = true;
-    fetch("/data/sols.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setSols)
-      .catch(() => {});
-  }, [solsWanted]);
+    const need: [string, (d: never) => void][] = [];
+    if (mode === "eau") need.push(["eau", setEau as (d: never) => void]);
+    if (mode === "rivieres" || place) need.push(["rivieres", setRiv as (d: never) => void]);
+    if (mode === "industrie" || place) {
+      need.push(["industrie", setIndus as (d: never) => void]);
+      need.push(["sols", setSols as (d: never) => void]);
+    }
+    for (const [name, set] of need) {
+      if (loaded.current.has(name)) continue;
+      loaded.current.add(name);
+      fetch(`/data/${name}.json`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && set(d as never))
+        .catch(() => {});
+    }
+  }, [mode, place]);
 
   // Index de l'heure actuelle dans la série
   const nowIdx = useMemo(() => {
@@ -439,7 +435,7 @@ export default function App() {
                   </p>
                 </div>
               )}
-              {!riv && <p className="text-xs text-white/50">Carte des rivières en cours de préparation.</p>}
+              {!riv && <p className="text-xs text-white/50">Chargement des stations de mesure…</p>}
               <div>
                 <p className="text-sm font-medium">{RIVER[rivKey].label}</p>
                 <p className="mt-1 text-xs leading-relaxed text-white/55">{RIVER[rivKey].blurb}</p>
@@ -500,7 +496,7 @@ export default function App() {
                   ))}
                 </ol>
               )}
-              {!indus && <p className="text-xs text-white/50">Données industrielles en cours de préparation.</p>}
+              {!indus && <p className="text-xs text-white/50">Chargement des sites industriels…</p>}
               {sols && (
                 <button
                   onClick={() => setShowSols((v) => !v)}
@@ -545,7 +541,7 @@ export default function App() {
               )}
               {!eau?.rows.length && (
                 <p className="text-xs text-white/50">
-                  Carte nationale en cours de préparation. Cherchez votre adresse pour voir les analyses de votre commune.
+                  Chargement de la carte nationale…
                 </p>
               )}
               <div>
