@@ -78,6 +78,8 @@ def blank():
         "ind": {"n": 0, **{k: 0 for k in INDUS}},
         "sols": 0,
         "dc": 0,
+        "topInd": [],  # [nom, commune, co2] des plus gros émetteurs de CO2
+        "topEau": [],  # [code, nom, paramètre, maximum, rapport à la limite] des pires communes
     }
 
 
@@ -119,6 +121,8 @@ def main():
                 if mx > lim:
                     e[1] += 1
                 e[2] = max(e[2], mx)
+                if mx > lim:
+                    t["topEau"].append([code, r[1], k, mx, round(mx / lim, 2)])
 
     riv = load("rivieres.json")
     c = riv["columns"]
@@ -142,6 +146,8 @@ def main():
     for r in ind["rows"]:
         for t in both(deps.find(r[ilon], r[ilat])):
             t["ind"]["n"] += 1
+            if r[c.index("co2")]:
+                t["topInd"].append([r[c.index("nom")], r[c.index("commune")], r[c.index("co2")]])
             for k in INDUS:
                 t["ind"][k] += r[c.index(k)] or 0
 
@@ -157,6 +163,8 @@ def main():
         for t in grp.values():
             for k in INDUS:
                 t["ind"][k] = round(t["ind"][k])
+            t["topInd"] = sorted(t["topInd"], key=lambda x: -x[2])[:5]
+            t["topEau"] = sorted(t["topEau"], key=lambda x: -x[4])[:6]
     out["updated"] = date.today().isoformat()
     out["annee_industrie"] = ind.get("annee")
     with open(os.path.join(ROOT, "territoires.json"), "w", encoding="utf-8") as f:

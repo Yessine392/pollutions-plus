@@ -341,7 +341,7 @@ export default function App() {
         if (n) {
           v = over / n;
           t = Math.sqrt(Math.min(1, v / 0.2));
-          has = true;
+          has = n >= 5; // trop peu de communes testées : pas de pourcentage, aplat grisé
           short = `${over} sur ${n}`;
           text = `${over} commune${over > 1 ? "s" : ""} sur ${n} testées au-dessus de la limite · maximum ${fmt(max, 2)} ${WATER[waterKey].unit}`;
         }
@@ -350,7 +350,7 @@ export default function App() {
         if (n) {
           v = over / n;
           t = Math.sqrt(Math.min(1, v / 0.6));
-          has = true;
+          has = n >= 5; // trop peu de stations : pas de pourcentage, aplat grisé
           short = `${Math.round(v * 100)} %`;
           text = `${over} station${over > 1 ? "s" : ""} sur ${n} au-dessus du repère · détection dans ${found}`;
         }
@@ -555,11 +555,17 @@ export default function App() {
               {terrTop.length > 0 && (
                 <ol className="mt-2 space-y-0.5">
                   {terrTop.map((z, i) => (
-                    <li key={z.code} className="flex items-center gap-2 px-1 py-0.5 text-xs" title={z.text}>
-                      <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
-                      <span className="h-2 w-2 rounded-full" style={{ background: z.color, boxShadow: `0 0 8px ${z.color}` }} />
-                      <span className="flex-1 truncate text-white/80">{z.nom}</span>
-                      <span className="tabular-nums text-white/90">{z.short}</span>
+                    <li key={z.code}>
+                      <a
+                        href={`/territoire/${scale}/${z.code}`}
+                        title={`${z.text}. Ouvrir la fiche.`}
+                        className="flex items-center gap-2 rounded-lg px-1 py-0.5 text-xs hover:bg-white/5"
+                      >
+                        <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
+                        <span className="h-2 w-2 rounded-full" style={{ background: z.color, boxShadow: `0 0 8px ${z.color}` }} />
+                        <span className="flex-1 truncate text-white/80">{z.nom}</span>
+                        <span className="tabular-nums text-white/90">{z.short}</span>
+                      </a>
                     </li>
                   ))}
                 </ol>

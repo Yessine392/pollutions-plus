@@ -135,3 +135,44 @@ export async function allCommunes(): Promise<string[]> {
   const eau = await load("eau");
   return eau ? eau.rows.map((r) => r[0] as string) : [];
 }
+
+export type Territoire = {
+  nom: string;
+  reg?: string;
+  eau: Record<"pfas" | "no3" | "pest", [number, number, number]>;
+  riv: Record<"no3" | "gly" | "ampa", [number, number, number]>;
+  ind: Record<string, number>;
+  sols: number;
+  dc: number;
+  topInd: [string, string, number][];
+  topEau: [string, string, "pfas" | "no3" | "pest", number, number][];
+};
+type Territoires = { dep: Record<string, Territoire>; reg: Record<string, Territoire>; annee_industrie?: number };
+
+let terrMemo: Promise<Territoires | null> | null = null;
+function loadTerr() {
+  terrMemo ??= readFile(join(process.cwd(), "public", "data", "territoires.json"), "utf8")
+    .then((t) => JSON.parse(t) as Territoires)
+    .catch(() => null);
+  return terrMemo;
+}
+
+export async function territoire(type: string, code: string) {
+  "use cache";
+  cacheLife("days");
+  const d = await loadTerr();
+  if (!d || (type !== "dep" && type !== "reg")) return null;
+  const t = d[type][code];
+  if (!t) return null;
+  const deps = type === "reg" ? Object.entries(d.dep).filter(([, x]) => x.reg === code).map(([c, x]) => ({ code: c, nom: x.nom })) : [];
+  const region = type === "dep" && t.reg && d.reg[t.reg] ? { code: t.reg, nom: d.reg[t.reg].nom } : null;
+  return { t, deps, region, annee: d.annee_industrie ?? null };
+}
+
+export async function allTerritoires() {
+  "use cache";
+  cacheLife("days");
+  const d = await loadTerr();
+  if (!d) return [];
+  return [...Object.keys(d.reg).map((code) => ({ type: "reg", code })), ...Object.keys(d.dep).map((code) => ({ type: "dep", code }))];
+}
