@@ -244,13 +244,13 @@ export default function PlaceCard({
     : 0;
 
   return (
-    <aside className="glass pointer-events-auto flex max-h-full w-full flex-col overflow-hidden rounded-3xl sm:w-[380px]">
+    <aside className="glass pp-panel pp-slide-right pointer-events-auto flex max-h-full w-full flex-col overflow-hidden rounded-3xl sm:w-[380px]">
       <header className="flex items-start justify-between gap-3 border-b border-white/10 p-5">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-white/50">Mon environnement</p>
-          <h2 className="mt-1 text-xl font-semibold leading-tight">{label}</h2>
+          <p className="pp-eyebrow">Mon environnement</p>
+          <h2 className="pp-display mt-1 text-[1.9rem] leading-[1.05]">{label}</h2>
           {insee && (
-            <a href={`/commune/${insee}`} className="mt-1 inline-block text-xs text-teal-300/80 hover:text-teal-200">
+            <a href={`/commune/${insee}`} className="mt-1 inline-block text-xs pp-accent-text opacity-85 hover:opacity-100">
               Fiche complète de la commune →
             </a>
           )}
@@ -318,7 +318,7 @@ export default function PlaceCard({
           </ul>
           <p className="mt-2 text-[11px] text-white/40">Courbe d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Modèle CAMS Europe, maille ~10 km.</p>
           {nearest && (
-            <div className="mt-3 rounded-2xl bg-white/5 p-3 text-xs ring-1 ring-white/10">
+            <div className="mt-3 pp-card p-3 text-xs">
               <p className="text-white/80">
                 Station la plus proche : <strong className="text-white">{nearest.s.nom}</strong>{" "}
                 <span className="text-white/40">à {fmt(nearest.d, 1)} km</span>
