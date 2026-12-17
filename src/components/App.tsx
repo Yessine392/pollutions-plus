@@ -177,6 +177,7 @@ export default function App() {
   const [dc, setDc] = useState<EauData | null>(null);
   const [showDc, setShowDc] = useState(true);
   const [showWind, setShowWind] = useState(true);
+  const [showPlumes, setShowPlumes] = useState(true);
   const [scaleSel, setScale] = useState<Scale>("points");
   const [terr, setTerr] = useState<TerrData | null>(null);
   // la maille n'a pas de sens pour l'air, qui est déjà un champ continu
@@ -473,6 +474,7 @@ export default function App() {
         dc={dc}
         showDc={showDc}
         showWind={showWind}
+        showPlumes={showPlumes}
         scale={scale}
         terrVals={terrVals}
       />
@@ -786,6 +788,21 @@ export default function App() {
                 </ol>
               )}
               {!indus && <p className="text-xs text-white/50">Chargement des sites industriels…</p>}
+              {scale === "points" && indusKey !== "metaux" && indusKey !== "pfas" && airGrid?.wind && (
+                <button
+                  onClick={() => setShowPlumes((v) => !v)}
+                  className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
+                    showPlumes ? "bg-orange-500/10 ring-orange-300/25" : "bg-white/5 ring-white/10"
+                  }`}
+                >
+                  <span className={`h-3 w-3 shrink-0 rounded-full ${showPlumes ? "bg-orange-300 shadow-[0_0_8px_#fdba74]" : "bg-white/20"}`} />
+                  <span className="flex-1 text-white/75">
+                    Panaches : les 150 plus gros émetteurs soufflent dans le sens du vent du moment.{" "}
+                    <span className="text-white/45">Illustration, pas un calcul de dispersion.</span>
+                  </span>
+                  <span className="text-white/40">{showPlumes ? "masquer" : "afficher"}</span>
+                </button>
+              )}
               {dc && (
                 <button
                   onClick={() => setShowDc((v) => !v)}

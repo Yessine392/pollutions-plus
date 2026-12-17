@@ -5,6 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
+import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
 import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
 import {
@@ -80,6 +81,7 @@ type Props = {
   showWind: boolean;
   scale: Scale;
   terrVals: TerrVals | null;
+  showPlumes: boolean;
 };
 
 // Rend une image (dataURL) du champ de pollution pour une heure donnée
@@ -368,7 +370,10 @@ export default function PollutionMap({
   showWind,
   scale,
   terrVals,
+  showPlumes,
 }: Props) {
+  const plumeCanvasRef = useRef<HTMLCanvasElement>(null);
+  const plumeRef = useRef<PlumeLayer | null>(null);
   const windCanvasRef = useRef<HTMLCanvasElement>(null);
   const windRef = useRef<WindLayer | null>(null);
   const probeRef = useRef<HTMLDivElement>(null);
@@ -409,6 +414,7 @@ export default function PollutionMap({
     }
     mapRef.current = map;
     if (windCanvasRef.current) windRef.current = new WindLayer(map, windCanvasRef.current);
+    if (plumeCanvasRef.current) plumeRef.current = new PlumeLayer(map, plumeCanvasRef.current);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
     map.on("load", () => {
@@ -996,6 +1002,8 @@ export default function PollutionMap({
     }
 
     return () => {
+      plumeRef.current?.destroy();
+      plumeRef.current = null;
       windRef.current?.destroy();
       windRef.current = null;
       readyRef.current = false;
@@ -1170,7 +1178,7 @@ export default function PollutionMap({
 
   // Industrie : les halos « respirent », comme des panaches qui se diffusent
   useEffect(() => {
-    if (mode !== "industrie" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (mode !== "industrie" || showPlumes || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let raf = 0;
     let last = 0;
     const tick = (now: number) => {
@@ -1195,7 +1203,7 @@ export default function PollutionMap({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [mode]);
+  }, [mode, showPlumes]);
   useEffect(syncDc, [dc]);
   useEffect(() => {
     const w = windRef.current;
@@ -1204,6 +1212,30 @@ export default function PollutionMap({
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     w.setActive(mode === "air" && showWind && !!airGrid?.wind && !calm);
   }, [mode, showWind, airGrid, timeIdx]);
+  // Panaches : les 150 plus gros émetteurs dans l'air soufflent dans le sens du vent réel
+  useEffect(() => {
+    const pl = plumeRef.current;
+    if (!pl) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const airborne = indusKey !== "metaux" && indusKey !== "pfas";
+    const on = mode === "industrie" && scale === "points" && showPlumes && airborne && !!indus && !!airGrid?.wind && !calm;
+    if (on && indus) {
+      const c = indus.columns;
+      const i = c.indexOf(indusKey);
+      const iLon = c.indexOf("lon");
+      const iLat = c.indexOf("lat");
+      const top = indus.rows
+        .map((r) => ({ lon: r[iLon] as number, lat: r[iLat] as number, v: (r[i] as number) || 0 }))
+        .filter((e) => e.v > 0)
+        .sort((a, b) => b.v - a.v)
+        .slice(0, 150);
+      const max = top[0]?.v || 1;
+      const em: Emitter[] = top.map((e, j) => ({ lon: e.lon, lat: e.lat, w: Math.sqrt(e.v / max), rank: 1 - j / top.length }));
+      pl.setEmitters(em);
+      pl.setWind(airGrid?.wind ?? null, timeIdx);
+    }
+    pl.setActive(on);
+  }, [mode, scale, showPlumes, indus, indusKey, airGrid, timeIdx]);
   useEffect(syncSols, [sols]);
   useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx]);
@@ -1234,6 +1266,7 @@ export default function PollutionMap({
         className="pointer-events-none absolute left-0 top-0 rounded-full border border-white/10 bg-[#0c101a]/90 px-2.5 py-1 text-xs tabular-nums text-white opacity-0 transition-opacity"
       />
       <canvas ref={windCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
+      <canvas ref={plumeCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
     </div>
   );
 }
