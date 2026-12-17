@@ -10,6 +10,7 @@ from datetime import date
 ROOT = os.path.join(os.path.dirname(__file__), "..", "public", "data")
 WATER_LIM = {"pfas": 0.1, "no3": 50, "pest": 0.5}
 RIVER_REF = {"no3": 50, "gly": 0.1, "ampa": 0.1}
+NAPPE_REF = {"nno3": 50, "ades": 0.1, "npfas": 0.1}  # eaux souterraines, rangées avec les rivières
 INDUS = ["co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas"]
 
 
@@ -112,7 +113,7 @@ def tile_grid(centres, cols=12, rows=12):
 def blank():
     return {
         "eau": {k: [0, 0, 0] for k in WATER_LIM},  # communes testées, au-dessus de la limite, maximum
-        "riv": {k: [0, 0, 0] for k in RIVER_REF},  # stations testées, avec détection, au-dessus du repère
+        "riv": {k: [0, 0, 0] for k in {**RIVER_REF, **NAPPE_REF}},  # stations testées, avec détection, au-dessus du repère
         "ind": {"n": 0, **{k: 0 for k in INDUS}},
         "sols": 0,
         "dc": 0,
@@ -165,21 +166,24 @@ def main():
                 if mx > lim:
                     t["topEau"].append([code, r[1], k, mx, round(mx / lim, 2)])
 
-    riv = load("rivieres.json")
-    c = riv["columns"]
-    ilon, ilat = c.index("lon"), c.index("lat")
-    for r in riv["rows"]:
-        dep = deps.find(r[ilon], r[ilat])
-        for t in both(dep):
-            for k, ref in RIVER_REF.items():
-                if not r[c.index(f"{k}_n")]:
-                    continue
-                e = t["riv"][k]
-                e[0] += 1
-                if (r[c.index(f"{k}_nq")] or 0) > 0:
-                    e[1] += 1
-                if (r[c.index(f"{k}_max")] or 0) > ref:
-                    e[2] += 1
+    for fichier, refs in (("rivieres.json", RIVER_REF), ("nappes.json", NAPPE_REF)):
+        if not os.path.exists(os.path.join(ROOT, fichier)):
+            continue
+        riv = load(fichier)
+        c = riv["columns"]
+        ilon, ilat = c.index("lon"), c.index("lat")
+        for r in riv["rows"]:
+            dep = deps.find(r[ilon], r[ilat])
+            for t in both(dep):
+                for k, ref in refs.items():
+                    if not r[c.index(f"{k}_n")]:
+                        continue
+                    e = t["riv"][k]
+                    e[0] += 1
+                    if (r[c.index(f"{k}_nq")] or 0) > 0:
+                        e[1] += 1
+                    if (r[c.index(f"{k}_max")] or 0) > ref:
+                        e[2] += 1
 
     ind = load("industrie.json")
     c = ind["columns"]
