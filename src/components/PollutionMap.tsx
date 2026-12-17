@@ -420,6 +420,7 @@ export default function PollutionMap({
   showParcs,
 }: Props) {
   const parcsLoadedRef = useRef(false);
+  const communesLoadedRef = useRef(false);
   const comIndexRef = useRef<{ src: EauData; idx: Map<string, EauData["rows"][number]> } | null>(null);
   const plumeCanvasRef = useRef<HTMLCanvasElement>(null);
   const plumeRef = useRef<PlumeLayer | null>(null);
@@ -670,11 +671,36 @@ export default function PollutionMap({
         parcPopup.remove();
       });
 
-      // Robinet par commune : les vrais contours communaux (tuiles vectorielles IGN Admin Express)
+      // Robinet par commune. Vue d'ensemble : contours simplifiés servis par le site (les tuiles IGN pèsent
+      // plusieurs Mo chacune à l'échelle nationale). En zoomant : contours précis des tuiles IGN Admin Express.
+      map.addSource("communes-fr", { type: "geojson", data: { type: "FeatureCollection", features: [] }, tolerance: 0.5 });
+      map.addLayer(
+        {
+          id: "com-fill-fr",
+          type: "fill",
+          source: "communes-fr",
+          layout: { visibility: "none" },
+          maxzoom: 9,
+          paint: { "fill-color": "rgba(255,255,255,0.03)", "fill-opacity": 0.85, "fill-antialias": false },
+        },
+        beforeAir,
+      );
+      map.addLayer(
+        {
+          id: "com-line-fr",
+          type: "line",
+          source: "communes-fr",
+          layout: { visibility: "none" },
+          minzoom: 7,
+          maxzoom: 9,
+          paint: { "line-color": "rgba(10,14,22,0.7)", "line-width": 0.3 },
+        },
+        beforeAir,
+      );
       map.addSource("communes", {
         type: "vector",
         tiles: ["https://data.geopf.fr/tms/1.0.0/ADMIN_EXPRESS/{z}/{x}/{y}.pbf"],
-        minzoom: 2,
+        minzoom: 9,
         maxzoom: 12,
         attribution: "© IGN Admin Express",
       });
@@ -685,6 +711,7 @@ export default function PollutionMap({
           source: "communes",
           "source-layer": "commune",
           layout: { visibility: "none" },
+          minzoom: 9,
           paint: { "fill-color": "rgba(255,255,255,0.03)", "fill-opacity": 0.85 },
         },
         beforeAir,
@@ -696,8 +723,8 @@ export default function PollutionMap({
           source: "communes",
           "source-layer": "commune",
           layout: { visibility: "none" },
-          minzoom: 7,
-          paint: { "line-color": "rgba(10,14,22,0.7)", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.2, 11, 0.9] },
+          minzoom: 9,
+          paint: { "line-color": "rgba(10,14,22,0.7)", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 11, 0.9] },
         },
         beforeAir,
       );
@@ -708,7 +735,8 @@ export default function PollutionMap({
         if (comIndexRef.current?.src !== st.eau) comIndexRef.current = { src: st.eau, idx: new Map(st.eau.rows.map((r) => [r[0] as string, r])) };
         return comIndexRef.current.idx.get(code) ?? null;
       };
-      map.on("mousemove", "com-fill", (e) => {
+      const comLayers = ["com-fill", "com-fill-fr"];
+      map.on("mousemove", comLayers, (e) => {
         const p = e.features?.[0]?.properties;
         if (!p) return;
         const st = stateRef.current;
@@ -721,7 +749,7 @@ export default function PollutionMap({
         comPopup
           .setLngLat(e.lngLat)
           .setHTML(
-            `<div style="font-weight:600">${esc(String(p.nom_officiel ?? ""))}</div><div style="opacity:.8;font-size:12px;margin-top:2px">` +
+            `<div style="font-weight:600">${esc(String(p.nom_officiel ?? row?.[1] ?? ""))}</div><div style="opacity:.8;font-size:12px;margin-top:2px">` +
               (n
                 ? `${esc(w.short)} : pire valeur ${max > 0 ? `${fmt(max, 3)} ${w.unit}` : "non détectée"} sur ${n} analyse${n > 1 ? "s" : ""}` +
                   (max > w.limit ? ` · <span style="color:#fda4af">${fmt(max / w.limit, 1)} × la limite</span>` : "")
@@ -730,14 +758,14 @@ export default function PollutionMap({
           )
           .addTo(map);
       });
-      map.on("mouseleave", "com-fill", () => {
+      map.on("mouseleave", comLayers, () => {
         map.getCanvas().style.cursor = "";
         comPopup.remove();
       });
-      map.on("click", "com-fill", (e) => {
+      map.on("click", comLayers, (e) => {
         const p = e.features?.[0]?.properties;
         if (!p) return;
-        onPickRef.current({ label: String(p.nom_officiel ?? "Commune"), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: String(p.code_insee) });
+        onPickRef.current({ label: String(p.nom_officiel ?? comRow(String(p.code_insee))?.[1] ?? "Commune"), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: String(p.code_insee) });
       });
 
       // Rivières en rubans : le tracé des grands cours d'eau, coloré par les stations qui le jalonnent
@@ -1282,7 +1310,11 @@ export default function PollutionMap({
       parcsLoadedRef.current = true;
       (map.getSource("parcs") as GeoJSONSource | undefined)?.setData("/data/geo/parcs.geojson");
     }
-    for (const l of ["com-fill", "com-line"]) map.setLayoutProperty(l, "visibility", sc === "communes" ? "visible" : "none");
+    for (const l of ["com-fill", "com-line", "com-fill-fr", "com-line-fr"]) map.setLayoutProperty(l, "visibility", sc === "communes" ? "visible" : "none");
+    if (sc === "communes" && !communesLoadedRef.current) {
+      communesLoadedRef.current = true;
+      (map.getSource("communes-fr") as GeoJSONSource | undefined)?.setData("/data/geo/communes.geojson");
+    }
     for (const l of ["rub-glow", "rub-line", "rub-flow"]) map.setLayoutProperty(l, "visibility", sc === "rubans" ? "visible" : "none");
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
@@ -1442,7 +1474,7 @@ export default function PollutionMap({
       if (codes.length) expr.push(codes, mix(WATER_RAMP, j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
     });
     expr.push("rgba(255,255,255,0.03)");
-    map.setPaintProperty("com-fill", "fill-color", expr as maplibregl.ExpressionSpecification);
+    for (const l of ["com-fill", "com-fill-fr"]) map.setPaintProperty(l, "fill-color", expr as maplibregl.ExpressionSpecification);
   }
 
   function syncRubans() {
