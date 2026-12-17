@@ -14,6 +14,7 @@ import {
   INDUS,
   type IndusKey,
   RIVER,
+  isMg,
   bassinStats,
   type RiverKey,
   WATER,
@@ -282,7 +283,7 @@ function hexGeoJSON(st: HexState, zoom: number): GeoJSON.FeatureCollection {
           geometry: { type: "Polygon", coordinates: [c.ring] },
           properties: {
             color: mix(WATER_RAMP, Math.sqrt(b.over / b.n) * 1.6),
-            text: `Bassin ${b.nom} : ${b.over} stations sur ${b.n} au-dessus du repère, moyenne ${fmt(b.moy, st.rivKey === "no3" ? 1 : 3)} ${RIVER[st.rivKey].unit}`,
+            text: `Bassin ${b.nom} : ${b.over} stations sur ${b.n} au-dessus du repère, moyenne ${fmt(b.moy, isMg(st.rivKey) ? 1 : 3)} ${RIVER[st.rivKey].unit}`,
             has: true,
             over: false,
           },
@@ -820,7 +821,7 @@ export default function PollutionMap({
             `<div style="font-weight:600">${esc(String(p.nom))}</div><div style="opacity:.8;font-size:12px;margin-top:2px">` +
               (r < 0
                 ? "tronçon sans station à proximité"
-                : `${esc(RIVER[k].short)} : environ ${fmt(r * RIVER[k].ref, k === "no3" ? 1 : 3)} ${RIVER[k].unit} en moyenne<br/><span style="opacity:.7">estimation entre les stations voisines</span>`) +
+                : `${esc(RIVER[k].short)} : environ ${fmt(r * RIVER[k].ref, isMg(k) ? 1 : 3)} ${RIVER[k].unit} en moyenne<br/><span style="opacity:.7">estimation entre les stations voisines</span>`) +
               "</div>",
           )
           .addTo(map);

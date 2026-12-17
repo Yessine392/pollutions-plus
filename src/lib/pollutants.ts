@@ -179,9 +179,10 @@ export function fmtMass(kg: number) {
 }
 
 // Qualité des rivières (Hub'Eau, stations de surveillance des cours d'eau)
-export type RiverKey = "no3" | "gly" | "ampa";
+export type RiverKey = "no3" | "gly" | "ampa" | "nno3" | "ades" | "npfas";
+export type Milieu = "riv" | "nap";
 
-export const RIVER: Record<RiverKey, { label: string; short: string; unit: string; ref: number; refLabel: string; blurb: string }> = {
+export const RIVER: Record<RiverKey, { label: string; short: string; unit: string; ref: number; refLabel: string; blurb: string; milieu?: Milieu }> = {
   no3: {
     label: "Nitrates dans les rivières",
     short: "Nitrates",
@@ -207,7 +208,40 @@ export const RIVER: Record<RiverKey, { label: string; short: string; unit: strin
     refLabel: "0,1 µg/L, la limite fixée pour l'eau du robinet",
     blurb: "Produit de dégradation du glyphosate (et de certains détergents). Souvent la molécule la plus détectée.",
   },
+  // Eaux souterraines (Hub'Eau, banque ADES) : mêmes repères, autre milieu
+  nno3: {
+    label: "Nitrates dans les nappes",
+    short: "Nitrates",
+    unit: "mg/L",
+    ref: 50,
+    refLabel: "50 mg/L, la limite de qualité de l'eau du robinet et des eaux souterraines",
+    blurb: "Les nitrates des engrais mettent des années à descendre jusqu'aux nappes, et autant à en repartir. Deux tiers de l'eau du robinet viennent de là.",
+    milieu: "nap",
+  },
+  ades: {
+    label: "Atrazine déséthyl dans les nappes",
+    short: "Atrazine déséthyl",
+    unit: "µg/L",
+    ref: 0.1,
+    refLabel: "0,1 µg/L, la norme par pesticide dans les eaux souterraines",
+    blurb: "Résidu de l'atrazine, herbicide du maïs interdit en France depuis 2003. Plus de vingt ans après, il reste l'un des pesticides les plus retrouvés dans les nappes.",
+    milieu: "nap",
+  },
+  npfas: {
+    label: "PFAS dans les nappes",
+    short: "PFAS",
+    unit: "µg/L",
+    ref: 0.1,
+    refLabel: "0,1 µg/L pour la somme de 20 PFAS, la limite fixée pour l'eau du robinet",
+    blurb: "Les « polluants éternels » ne se dégradent pas : une fois dans la nappe, ils y restent. La surveillance des eaux souterraines ne fait que commencer.",
+    milieu: "nap",
+  },
 };
+
+/** Paramètres d'un milieu : rivières ou nappes. */
+export const riverKeys = (m: Milieu) => (Object.keys(RIVER) as RiverKey[]).filter((k) => (RIVER[k].milieu ?? "riv") === m);
+/** Les nitrates se lisent en mg/L, sans décimales inutiles. */
+export const isMg = (k: RiverKey) => RIVER[k].unit === "mg/L";
 
 // Grands bassins hydrographiques : les deux premiers chiffres du code d'une station désignent son agence de l'eau
 export const BASSINS: Record<string, string> = {

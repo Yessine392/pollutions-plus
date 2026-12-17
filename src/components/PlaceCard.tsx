@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
-import { AIR, type AirKey, RIVER, type RiverKey, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor } from "@/lib/pollutants";
+import { AIR, type AirKey, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 
 function distKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
@@ -213,7 +213,7 @@ export default function PlaceCard({
     }
     if (!best) return null;
     const c = riv.columns;
-    const vals = (Object.keys(RIVER) as RiverKey[]).map((k) => ({
+    const vals = riverKeys("riv").map((k) => ({
       k,
       max: best.r[c.indexOf(`${k}_max`)] as number | null,
       n: (best.r[c.indexOf(`${k}_n`)] as number) || 0,
@@ -393,7 +393,7 @@ export default function PlaceCard({
                   <div key={k} className="rounded-xl bg-white/5 px-2 py-2 text-center">
                     <p className="text-[10px] text-white/45">{RIVER[k].short}</p>
                     <p className={`text-sm tabular-nums ${over ? "text-rose-300" : "text-white/90"}`}>
-                      {!n ? "–" : max && max > 0 ? fmt(max, k === "no3" ? 0 : 2) : "n.q."}
+                      {!n ? "–" : max && max > 0 ? fmt(max, isMg(k) ? 0 : 2) : "n.q."}
                     </p>
                     <p className="text-[10px] text-white/35">{n ? `${nq}/${n} détections` : "non suivi"}</p>
                   </div>

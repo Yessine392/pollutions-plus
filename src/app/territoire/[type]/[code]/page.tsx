@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { INDUS, type IndusKey, RIVER, type RiverKey, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
+import { INDUS, type IndusKey, RIVER, riverKeys, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
 import { allTerritoires, territoire } from "@/lib/server-data";
 
 type P = PageProps<"/territoire/[type]/[code]">;
@@ -108,8 +108,8 @@ async function Content({ params }: { params: P["params"] }) {
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">Les rivières</h2>
         <div className="grid gap-3 sm:grid-cols-3">
-          {(Object.keys(RIVER) as RiverKey[]).map((k) => {
-            const [n, found, over] = t.riv[k];
+          {riverKeys("riv").map((k) => {
+            const [n, found, over] = t.riv[k] ?? [0, 0, 0];
             return (
               <Tile
                 key={k}
@@ -127,6 +127,31 @@ async function Content({ params }: { params: P["params"] }) {
         </div>
         <p className="mt-2 text-xs text-white/40">Stations de surveillance des cours d&apos;eau (Hub&apos;Eau), 24 derniers mois.</p>
       </section>
+
+      {riverKeys("nap").some((k) => t.riv[k]?.[0]) && (
+      <section className="mb-10">
+        <h2 className="mb-4 text-xl font-semibold">Les nappes phréatiques</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {riverKeys("nap").map((k) => {
+            const [n, found, over] = t.riv[k] ?? [0, 0, 0];
+            return (
+              <Tile
+                key={k}
+                label={RIVER[k].short}
+                value={n ? `${over} point${over > 1 ? "s" : ""}` : "–"}
+                sub={
+                  n
+                    ? `au-dessus de ${fmt(RIVER[k].ref, 2)} ${RIVER[k].unit} sur ${n} suivis · détection dans ${found}`
+                    : "aucun point suivi"
+                }
+                alert={n > 0 && over / n > 0.25}
+              />
+            );
+          })}
+        </div>
+        <p className="mt-2 text-xs text-white/40">Forages, sources et captages suivis dans la banque ADES (Hub&apos;Eau), 24 derniers mois.</p>
+      </section>
+      )}
 
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">Les rejets industriels{annee ? ` déclarés en ${annee}` : ""}</h2>

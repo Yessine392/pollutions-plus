@@ -14,8 +14,8 @@ from pathlib import Path
 API = "https://hubeau.eaufrance.fr/api/v1/qualite_nappes/analyses"
 OUT = Path(__file__).resolve().parent.parent / "public" / "data" / "nappes.json"
 UA = {"User-Agent": "pollutions-plus-data-build"}
-# clé -> (code Sandre du paramètre, code Sandre de l'unité attendue : 162 mg/L, 133 µg/L)
-PARAMS = {"nno3": ("1340", "162"), "ades": ("1108", "133"), "npfas": ("8847", "133")}
+# clé -> (code Sandre du paramètre, codes Sandre des unités attendues : 162 mg/L, 173 mg de nitrate/L, 133 µg/L)
+PARAMS = {"nno3": ("1340", ("162", "173")), "ades": ("1108", ("133",)), "npfas": ("8847", ("133",))}
 FIELDS = "bss_id,nom_commune_actuel,noms_masse_eau_edl,longitude,latitude,date_debut_prelevement,resultat,code_remarque_analyse,code_unite"
 
 
@@ -64,13 +64,13 @@ def main():
     end = dt.date.today()
     start = end - dt.timedelta(days=730)
     points = {}
-    for key, (code, unite) in PARAMS.items():
+    for key, (code, unites) in PARAMS.items():
         rows = fetch(code, start, end)
         kept = 0
         for r in rows:
             pid = r.get("bss_id")
             lon, lat, v = r.get("longitude"), r.get("latitude"), r.get("resultat")
-            if not pid or lon is None or lat is None or v is None or str(r.get("code_unite")) != unite:
+            if not pid or lon is None or lat is None or v is None or str(r.get("code_unite")) not in unites:
                 continue
             kept += 1
             if pid not in points:
@@ -93,6 +93,9 @@ def main():
             if date > agg["date"]:
                 agg["date"] = date
         print(f"{key} ({code}) : {len(rows)} analyses, {kept} retenues")
+
+        if not kept:
+            raise SystemExit(f"aucune analyse retenue pour {key} : unité inattendue ? On ne remplace rien")
 
     if len(points) < 500:
         raise SystemExit("trop peu de points : réponse Hub'Eau suspecte, on ne remplace rien")

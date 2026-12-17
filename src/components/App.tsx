@@ -12,6 +12,9 @@ import {
   INDUS,
   type IndusKey,
   RIVER,
+  type Milieu,
+  isMg,
+  riverKeys,
   bassinStats,
   type RiverKey,
   WATER,
@@ -202,6 +205,9 @@ export default function App() {
   const [indus, setIndus] = useState<IndusData | null>(null);
   const [rivKey, setRivKey] = useState<RiverKey>("no3");
   const [riv, setRiv] = useState<EauData | null>(null);
+  const [nap, setNap] = useState<EauData | null>(null);
+  const [milieu, setMilieu] = useState<Milieu>("riv"); // la vue « rivieres » sert aussi aux nappes
+  const rivData = milieu === "nap" ? nap : riv;
   const [sols, setSols] = useState<EauData | null>(null);
   const [showSols, setShowSols] = useState(true);
   const [dc, setDc] = useState<EauData | null>(null);
@@ -217,7 +223,7 @@ export default function App() {
   const [moisIdx, setMoisIdx] = useState<number | null>(null); // null : bilan des 24 mois
   const [moisPlay, setMoisPlay] = useState(false);
   // la maille n'a pas de sens pour l'air (champ déjà continu), les rubans n'existent que pour les rivières
-  const scale: Scale = (mode === "air" && scaleSel === "hex") || (mode !== "rivieres" && (scaleSel === "rubans" || scaleSel === "bassins")) || (mode !== "eau" && scaleSel === "communes") ? "points" : scaleSel;
+  const scale: Scale = (mode === "air" && scaleSel === "hex") || ((mode !== "rivieres" || milieu === "nap") && (scaleSel === "rubans" || scaleSel === "bassins")) || (mode !== "eau" && scaleSel === "communes") ? "points" : scaleSel;
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -257,7 +263,8 @@ export default function App() {
   useEffect(() => {
     const need: [string, (d: never) => void][] = [];
     if (mode === "eau") need.push(["eau", setEau as (d: never) => void]);
-    if (mode === "rivieres" || place) need.push(["rivieres", setRiv as (d: never) => void]);
+    if ((mode === "rivieres" && milieu === "riv") || place) need.push(["rivieres", setRiv as (d: never) => void]);
+    if (mode === "rivieres" && milieu === "nap") need.push(["nappes", setNap as (d: never) => void]);
     if (mode === "industrie" || place) {
       need.push(["industrie", setIndus as (d: never) => void]);
       need.push(["sols", setSols as (d: never) => void]);
@@ -271,7 +278,7 @@ export default function App() {
         .then((d) => d && set(d as never))
         .catch(() => {});
     }
-  }, [mode, place]);
+  }, [mode, place, milieu]);
 
   useEffect(() => {
     if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || loaded.current.has("territoires")) return;
@@ -387,7 +394,7 @@ export default function App() {
       .slice(0, 5);
   }, [airGrid, airKey, timeIdx]);
   // le mois par mois se lit sur les départements (carte ou tuiles)
-  const moisOn = mode === "rivieres" && moisIdx != null && !!mois && (scale === "dep" || scale === "tiles");
+  const moisOn = mode === "rivieres" && milieu === "riv" && moisIdx != null && !!mois && (scale === "dep" || scale === "tiles");
   // Valeur de chaque département ou région pour la vue en cours
   const terrList = useMemo(() => {
     if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || !terr) return null;
@@ -425,11 +432,11 @@ export default function App() {
           v = cell[2] / RIVER[rivKey].ref;
           t = Math.sqrt(Math.min(1, v / 1.2));
           has = true;
-          short = `${fmt(cell[2], rivKey === "no3" ? 0 : 2)} ${RIVER[rivKey].unit}`;
-          text = `${moisLabel(mois.months[moisIdx!])} : moyenne ${fmt(cell[2], rivKey === "no3" ? 1 : 3)} ${RIVER[rivKey].unit} sur ${cell[0]} analyses, ${cell[1]} au-dessus du repère`;
+          short = `${fmt(cell[2], isMg(rivKey) ? 0 : 2)} ${RIVER[rivKey].unit}`;
+          text = `${moisLabel(mois.months[moisIdx!])} : moyenne ${fmt(cell[2], isMg(rivKey) ? 1 : 3)} ${RIVER[rivKey].unit} sur ${cell[0]} analyses, ${cell[1]} au-dessus du repère`;
         } else text = `${moisLabel(mois.months[moisIdx!])} : trop peu d'analyses`;
       } else if (mode === "rivieres") {
-        const [n, found, over] = z.riv[rivKey];
+        const [n, found, over] = z.riv[rivKey] ?? [0, 0, 0];
         if (n) {
           v = over / n;
           t = Math.sqrt(Math.min(1, v / 0.6));
@@ -484,7 +491,8 @@ export default function App() {
   const tileMax = useMemo(() => (tileSeries ? Math.max(1, ...Object.values(tileSeries).flat()) : 1), [tileSeries]);
 
   const rivStats = useMemo(() => {
-    if (!riv?.rows.length) return null;
+    if (!rivData?.rows.length) return null;
+    const riv = rivData;
     const c = riv.columns;
     const [iMax, iN, iNq] = ["max", "n", "nq"].map((x) => c.indexOf(`${rivKey}_${x}`));
     let tested = 0;
@@ -502,7 +510,7 @@ export default function App() {
       .slice(0, 5)
       .map((r) => ({ code: r[0] as string, nom: r[1] as string, lon: r[2] as number, lat: r[3] as number, v: r[iMax] as number }));
     return { tested, over, found, top };
-  }, [riv, rivKey]);
+  }, [rivData, rivKey]);
   const indusAvail = useMemo(() => {
     if (!indus) return Object.keys(INDUS) as IndusKey[];
     return (Object.keys(INDUS) as IndusKey[]).filter((k) => {
@@ -526,10 +534,15 @@ export default function App() {
     const p = q.get("p");
     const t = setTimeout(() => {
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres") setMode(vue);
+      if (vue === "nappes") {
+        setMode("rivieres");
+        setMilieu("nap");
+        setRivKey(p && p in RIVER && RIVER[p as RiverKey].milieu === "nap" ? (p as RiverKey) : "nno3");
+      }
       if (q.get("parcs") === "1") setShowParcs(true);
       const ech = q.get("echelle");
       if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes") setScale(ech);
-      if (p && p in RIVER && vue === "rivieres") setRivKey(p as RiverKey);
+      if (p && p in RIVER && vue === "rivieres" && !RIVER[p as RiverKey].milieu) setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
       if (p && p in WATER && vue === "eau") setWaterKey(p as WaterKey);
@@ -542,7 +555,7 @@ export default function App() {
 
   useEffect(() => {
     const q = new URLSearchParams();
-    q.set("vue", mode);
+    q.set("vue", mode === "rivieres" && milieu === "nap" ? "nappes" : mode);
     q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : indusKey);
     if (scale !== "points") q.set("echelle", scale);
     if (showParcs) q.set("parcs", "1");
@@ -571,7 +584,7 @@ export default function App() {
         stations={stations}
         indus={indus}
         indusKey={indusKey}
-        riv={riv}
+        riv={rivData}
         rivKey={rivKey}
         sols={sols}
         showSols={showSols}
@@ -669,18 +682,28 @@ export default function App() {
 
           <Search onPick={onPick} />
 
-          <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white/5 p-1">
-            {(["air", "eau", "rivieres", "industrie"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                className={`rounded-xl py-2 text-[13px] font-medium transition ${
-                  mode === m ? "bg-white/15 text-white shadow-inner" : "text-white/50 hover:text-white"
-                }`}
-              >
-                {m === "air" ? "Air" : m === "eau" ? "Robinet" : m === "rivieres" ? "Rivières" : "Industrie"}
-              </button>
-            ))}
+          <div className="grid grid-cols-5 gap-1 rounded-2xl bg-white/5 p-1">
+            {(["air", "eau", "rivieres", "nappes", "industrie"] as const).map((m) => {
+              const active = m === "nappes" ? mode === "rivieres" && milieu === "nap" : m === "rivieres" ? mode === m && milieu === "riv" : mode === m;
+              return (
+                <button
+                  key={m}
+                  onClick={() => {
+                    if (m === "nappes" || m === "rivieres") {
+                      const mi: Milieu = m === "nappes" ? "nap" : "riv";
+                      setMode("rivieres");
+                      setMilieu(mi);
+                      if ((RIVER[rivKey].milieu ?? "riv") !== mi) setRivKey(riverKeys(mi)[0]);
+                    } else setMode(m);
+                  }}
+                  className={`rounded-xl py-2 text-[12px] font-medium transition ${
+                    active ? "bg-white/15 text-white shadow-inner" : "text-white/50 hover:text-white"
+                  }`}
+                >
+                  {m === "air" ? "Air" : m === "eau" ? "Robinet" : m === "rivieres" ? "Rivières" : m === "nappes" ? "Nappes" : "Industrie"}
+                </button>
+              );
+            })}
           </div>
 
           <div className={panelOpen ? "contents" : "hidden sm:contents"}>
@@ -699,7 +722,7 @@ export default function App() {
                   ["tiles", "Tuiles"],
                 ] as const
               )
-                .filter(([k]) => (k !== "hex" || mode !== "air") && ((k !== "rubans" && k !== "bassins") || mode === "rivieres") && (k !== "communes" || mode === "eau"))
+                .filter(([k]) => (k !== "hex" || mode !== "air") && ((k !== "rubans" && k !== "bassins") || (mode === "rivieres" && milieu === "riv")) && (k !== "communes" || mode === "eau"))
                 .map(([k, label]) => (
                 <button
                   key={k}
@@ -759,7 +782,7 @@ export default function App() {
                         <span className="flex-1 truncate text-white/80">{f.nom}</span>
                         {f[rivKey].over > 0 && <span className="text-[10px] text-rose-300/90">{f[rivKey].over} dépassements</span>}
                         <span className="tabular-nums text-sky-300">
-                          {fmt(f[rivKey].moy ?? 0, rivKey === "no3" ? 1 : 3)} {RIVER[rivKey].unit}
+                          {fmt(f[rivKey].moy ?? 0, isMg(rivKey) ? 1 : 3)} {RIVER[rivKey].unit}
                         </span>
                       </li>
                     ))}
@@ -796,7 +819,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {scale === "bassins" && riv && (
+          {scale === "bassins" && riv && milieu === "riv" && (
             <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
               <p className="text-xs leading-relaxed text-white/65">
                 Les six grands bassins hydrographiques, dessinés par leurs propres stations de mesure. La couleur donne la part des
@@ -808,7 +831,7 @@ export default function App() {
                     <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                     <span className="flex-1 truncate text-white/80">{b.nom}</span>
                     <span className="text-[10px] text-white/40">
-                      moy. {fmt(b.moy, rivKey === "no3" ? 1 : 3)} {RIVER[rivKey].unit}
+                      moy. {fmt(b.moy, isMg(rivKey) ? 1 : 3)} {RIVER[rivKey].unit}
                     </span>
                     <span className="tabular-nums text-sky-300">{Math.round((b.over / b.n) * 100)} %</span>
                   </li>
@@ -942,7 +965,7 @@ export default function App() {
           ) : mode === "rivieres" ? (
             <div className="space-y-3">
               <div className="flex flex-wrap gap-1.5">
-                {(Object.keys(RIVER) as RiverKey[]).map((k) => (
+                {riverKeys(milieu).map((k) => (
                   <Pill key={k} active={rivKey === k} onClick={() => setRivKey(k)}>
                     {RIVER[k].short}
                   </Pill>
@@ -954,7 +977,7 @@ export default function App() {
                     {Math.round((rivStats.found / Math.max(1, rivStats.tested)) * 100)} %
                   </p>
                   <p className="text-xs leading-relaxed text-white/70">
-                    des {rivStats.tested.toLocaleString("fr-FR")} points de mesure ont détecté {rivKey === "no3" ? "des nitrates" : "la molécule"} en 24
+                    des {rivStats.tested.toLocaleString("fr-FR")} points de mesure ont détecté {isMg(rivKey) ? "des nitrates" : "la molécule"} en 24
                     mois ; {rivStats.over.toLocaleString("fr-FR")} ont dépassé {fmt(RIVER[rivKey].ref, 2)} {RIVER[rivKey].unit}.
                   </p>
                 </div>
@@ -972,7 +995,7 @@ export default function App() {
                           <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                           <span className="flex-1 truncate text-white/80">{t.nom}</span>
                           <span className="tabular-nums text-sky-300">
-                            {fmt(t.v, rivKey === "no3" ? 0 : 2)} {RIVER[rivKey].unit}
+                            {fmt(t.v, isMg(rivKey) ? 0 : 2)} {RIVER[rivKey].unit}
                           </span>
                         </button>
                       </li>
@@ -996,7 +1019,7 @@ export default function App() {
                               setMoisIdx(moisIdx === i ? null : i);
                               if (scale !== "dep" && scale !== "tiles") setScale("dep");
                             }}
-                            title={`${moisLabel(mois.months[i])} : moyenne ${c[2] == null ? "–" : fmt(c[2], rivKey === "no3" ? 1 : 3)} ${RIVER[rivKey].unit} sur ${c[0].toLocaleString("fr-FR")} analyses, ${c[1].toLocaleString("fr-FR")} au-dessus du repère`}
+                            title={`${moisLabel(mois.months[i])} : moyenne ${c[2] == null ? "–" : fmt(c[2], isMg(rivKey) ? 1 : 3)} ${RIVER[rivKey].unit} sur ${c[0].toLocaleString("fr-FR")} analyses, ${c[1].toLocaleString("fr-FR")} au-dessus du repère`}
                             className={`flex-1 rounded-t transition ${moisIdx === i ? "bg-white" : "bg-sky-400/70 hover:bg-sky-300"}`}
                             style={{ height: `${Math.max(3, ((c[2] ?? 0) / max) * 100)}%` }}
                           />
@@ -1024,7 +1047,7 @@ export default function App() {
                   </button>
                 </div>
               )}
-              {!riv && <p className="text-xs text-white/50">Chargement des stations de mesure…</p>}
+              {!rivData && <p className="text-xs text-white/50">Chargement des points de mesure…</p>}
               <div>
                 <p className="text-sm font-medium">{RIVER[rivKey].label}</p>
                 <p className="mt-1 text-xs leading-relaxed text-white/55">{RIVER[rivKey].blurb}</p>
@@ -1042,7 +1065,7 @@ export default function App() {
                   </li>
                 ))}
               </ul>
-              <p className="text-[11px] text-white/40">Repère : {RIVER[rivKey].refLabel}. Pire valeur sur 24 mois par station.</p>
+              <p className="text-[11px] text-white/40">Repère : {RIVER[rivKey].refLabel}. Pire valeur sur 24 mois par {milieu === "nap" ? "point de mesure (forage, source ou captage)" : "station"}.</p>
             </div>
           ) : mode === "industrie" ? (
             <div className="space-y-3">
@@ -1339,6 +1362,11 @@ export default function App() {
               <strong className="text-white">Rivières.</strong> Analyses des réseaux de surveillance des cours d&apos;eau (agences de
               l&apos;eau, OFB) via l&apos;API Hub&apos;Eau « Qualité des cours d&apos;eau ». Les données arrivent avec plusieurs mois de
               décalage. Une valeur « non quantifiée » est sous le seuil de mesure du laboratoire.
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Nappes phréatiques.</strong> Analyses des eaux souterraines de la banque ADES (BRGM,
+              agences de l&apos;eau, ARS) via l&apos;API Hub&apos;Eau « Qualité des nappes », sur 24 mois : nitrates, atrazine déséthyl et somme
+              de 20 PFAS. Un point de mesure est un forage, une source ou un captage ; ce n&apos;est pas l&apos;eau distribuée au robinet.
             </p>
             <p className="mb-3">
               <strong className="text-white">Industrie.</strong> Registre français des émissions polluantes (IREP, Géorisques) : quantités

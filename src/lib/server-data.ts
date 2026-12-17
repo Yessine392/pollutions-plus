@@ -140,7 +140,7 @@ export type Territoire = {
   nom: string;
   reg?: string;
   eau: Record<"pfas" | "no3" | "pest", [number, number, number]>;
-  riv: Record<"no3" | "gly" | "ampa", [number, number, number]>;
+  riv: Partial<Record<string, [number, number, number]>>;
   ind: Record<string, number>;
   sols: number;
   dc: number;
