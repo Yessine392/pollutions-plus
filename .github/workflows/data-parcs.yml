@@ -1,0 +1,30 @@
+name: "Données (parcs nationaux et régionaux)"
+
+on:
+  schedule:
+    - cron: "0 5 8 * *" # le 8 de chaque mois
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_parcs.py", ".github/workflows/data-parcs.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_parcs.py
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/parcs.json public/data/geo/parcs.geojson
+          git diff --cached --quiet || git commit -m "Données parcs : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push
