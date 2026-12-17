@@ -5,6 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
+import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
 import {
   AIR,
@@ -52,7 +53,7 @@ export type Mode = "air" | "eau" | "rivieres" | "industrie";
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-export type Scale = "points" | "dep" | "reg";
+export type Scale = "points" | "hex" | "dep" | "reg";
 // Valeur affichée pour un territoire : couleur de l'aplat et texte de l'infobulle
 export type TerrVals = Record<string, { color: string; text: string; nom: string }>;
 
@@ -202,6 +203,113 @@ function rivGeoJSON(d: EauData, key: RiverKey): GeoJSON.FeatureCollection {
     });
   }
   return { type: "FeatureCollection", features };
+}
+
+// Dégradé continu entre des couleurs repères
+function mix(stops: [number, [number, number, number]][], t: number): string {
+  if (t <= stops[0][0]) return `rgb(${stops[0][1].join(",")})`;
+  for (let i = 1; i < stops.length; i++) {
+    if (t <= stops[i][0]) {
+      const f = (t - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]);
+      const a = stops[i - 1][1];
+      const b = stops[i][1];
+      return `rgb(${[0, 1, 2].map((k) => Math.round(a[k] + (b[k] - a[k]) * f)).join(",")})`;
+    }
+  }
+  return `rgb(${stops[stops.length - 1][1].join(",")})`;
+}
+// eau : du bleu nuit (rien) au bleu vif (moitié de la limite), ambre (limite), rose (au-delà)
+const WATER_RAMP: [number, [number, number, number]][] = [
+  [0, [44, 62, 84]],
+  [0.5, [56, 189, 248]],
+  [1, [251, 191, 36]],
+  [1.6, [244, 63, 94]],
+];
+const INDUS_RAMP: [number, [number, number, number]][] = [
+  [0, [120, 70, 40]],
+  [0.35, [251, 146, 60]],
+  [0.7, [244, 63, 94]],
+  [1, [217, 70, 239]],
+];
+
+type HexState = {
+  mode: Mode;
+  eau: EauData | null;
+  waterKey: WaterKey;
+  riv: EauData | null;
+  rivKey: RiverKey;
+  indus: IndusData | null;
+  indusKey: IndusKey;
+};
+
+// Résume la vue en cours dans une maille hexagonale
+function hexGeoJSON(st: HexState, zoom: number): GeoJSON.FeatureCollection {
+  const pts: HexPoint[] = [];
+  let unit = "";
+  let ref = 1;
+  if (st.mode === "eau" && st.eau) {
+    const c = st.eau.columns;
+    const iMax = c.indexOf(`${st.waterKey}_max`);
+    const iN = c.indexOf(`${st.waterKey}_n`);
+    ref = WATER[st.waterKey].limit;
+    unit = WATER[st.waterKey].unit;
+    for (const r of st.eau.rows) {
+      const tested = !!r[iN];
+      const v = (r[iMax] as number) ?? 0;
+      pts.push({ lon: r[2] as number, lat: r[3] as number, v: tested ? v : null, over: tested && v > ref });
+    }
+  } else if (st.mode === "rivieres" && st.riv) {
+    const c = st.riv.columns;
+    const [iMax, iMoy, iN] = ["max", "moy", "n"].map((x) => c.indexOf(`${st.rivKey}_${x}`));
+    ref = RIVER[st.rivKey].ref;
+    unit = RIVER[st.rivKey].unit;
+    for (const r of st.riv.rows) {
+      const tested = !!r[iN];
+      pts.push({
+        lon: r[2] as number,
+        lat: r[3] as number,
+        v: tested ? ((r[iMoy] as number) ?? 0) : null,
+        over: tested && ((r[iMax] as number) ?? 0) > ref,
+      });
+    }
+  } else if (st.mode === "industrie" && st.indus) {
+    const c = st.indus.columns;
+    const i = c.indexOf(st.indusKey);
+    const iLon = c.indexOf("lon");
+    const iLat = c.indexOf("lat");
+    for (const r of st.indus.rows) {
+      const v = (r[i] as number) || 0;
+      if (v > 0) pts.push({ lon: r[iLon] as number, lat: r[iLat] as number, v });
+    }
+  }
+  const cells = hexBin(pts, hexRadius(Math.floor(zoom)));
+  const maxSum = Math.max(1, ...cells.map((c) => c.sum));
+  const what = st.mode === "eau" ? "commune" : st.mode === "rivieres" ? "station" : "site";
+  return {
+    type: "FeatureCollection",
+    features: cells.map((c) => {
+      const s = (n: number) => (n > 1 ? "s" : "");
+      let color = "rgba(0,0,0,0)";
+      let text: string;
+      if (!c.n) text = `${c.empty} ${what}${s(c.empty)} sans analyse`;
+      else if (st.mode === "industrie") {
+        color = mix(INDUS_RAMP, Math.sqrt(c.sum / maxSum));
+        text = `${fmtMass(c.sum)} déclarés par ${c.n} site${s(c.n)}`;
+      } else {
+        color = mix(WATER_RAMP, c.mean / ref);
+        const digits = unit === "mg/L" ? 1 : 3;
+        text =
+          `moyenne ${fmt(c.mean, digits)} ${unit} sur ${c.n} ${what}${s(c.n)}` +
+          (c.over ? ` · ${c.over} au-dessus ${st.mode === "eau" ? "de la limite" : "du repère"}` : "") +
+          (st.mode === "eau" ? ` · pire valeur ${fmt(c.max, digits)} ${unit}` : "");
+      }
+      return {
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [c.ring] },
+        properties: { color, text, has: c.n > 0, over: c.over > 0 },
+      };
+    }),
+  };
 }
 
 function indusGeoJSON(d: IndusData, key: IndusKey): GeoJSON.FeatureCollection {
@@ -432,6 +540,70 @@ export default function PollutionMap({
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 10, 1.6],
         },
       });
+      // Maille hexagonale : mosaïque lumineuse qui résume les points mesurés
+      map.addSource("hex", { type: "geojson", data: { type: "FeatureCollection", features: [] }, generateId: true });
+      map.addLayer(
+        {
+          id: "hex-fill",
+          type: "fill",
+          source: "hex",
+          layout: { visibility: "none" },
+          paint: {
+            "fill-color": ["get", "color"],
+            "fill-opacity": ["case", ["!", ["get", "has"]], 0, ["boolean", ["feature-state", "hover"], false], 1, 0.82],
+          },
+        },
+        firstSymbol?.id,
+      );
+      map.addLayer(
+        {
+          id: "hex-line",
+          type: "line",
+          source: "hex",
+          layout: { visibility: "none" },
+          paint: {
+            // rose si un dépassement se cache dans la moyenne, pointillé discret là où rien n'est mesuré
+            "line-color": [
+              "case",
+              ["boolean", ["feature-state", "hover"], false],
+              "rgba(255,255,255,0.95)",
+              ["get", "over"],
+              "rgba(255,120,150,0.95)",
+              ["get", "has"],
+              "rgba(255,255,255,0.10)",
+              "rgba(255,255,255,0.22)",
+            ],
+            "line-width": ["case", ["boolean", ["feature-state", "hover"], false], 2, ["get", "over"], 1.4, 0.7],
+          },
+        },
+        firstSymbol?.id,
+      );
+      const hexPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
+      let hexHover: number | string | undefined;
+      map.on("mousemove", "hex-fill", (e) => {
+        const f = e.features?.[0];
+        if (!f) return;
+        if (f.id !== hexHover) {
+          if (hexHover !== undefined) map.setFeatureState({ source: "hex", id: hexHover }, { hover: false });
+          hexHover = f.id;
+          if (hexHover !== undefined) map.setFeatureState({ source: "hex", id: hexHover }, { hover: true });
+        }
+        hexPopup.setLngLat(e.lngLat).setHTML(`<div style="font-size:12px">${esc(String(f.properties?.text ?? ""))}</div>`).addTo(map);
+      });
+      map.on("mouseleave", "hex-fill", () => {
+        if (hexHover !== undefined) map.setFeatureState({ source: "hex", id: hexHover }, { hover: false });
+        hexHover = undefined;
+        hexPopup.remove();
+      });
+      let hexZoom = Math.floor(map.getZoom());
+      map.on("zoomend", () => {
+        const z = Math.floor(map.getZoom());
+        if (z !== hexZoom) {
+          hexZoom = z;
+          syncHex();
+        }
+      });
+
       // Territoires : aplats par département ou région, colorés par l'état de la carte
       const terrPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
       for (const [id, file] of [
@@ -814,6 +986,7 @@ export default function PollutionMap({
       syncAir();
       syncAirValues();
       syncTerr();
+      syncHex();
       syncEau();
       syncStations();
       syncIndus();
@@ -838,6 +1011,7 @@ export default function PollutionMap({
     const m = sc === "points" ? stateRef.current.mode : ("territoires" as const);
     for (const id of ["dep", "reg"] as const)
       for (const l of ["fill", "line"]) map.setLayoutProperty(`terr-${id}-${l}`, "visibility", sc === id ? "visible" : "none");
+    for (const l of ["hex-fill", "hex-line"]) map.setLayoutProperty(l, "visibility", sc === "hex" ? "visible" : "none");
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
     for (const id of ["eau-dots", "eau-glow", "eau-heat", "eau-core"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
@@ -973,16 +1147,26 @@ export default function PollutionMap({
     (map.getSource("stations") as GeoJSONSource | undefined)?.setData(stationsGeoJSON(st, k));
   }
 
+  function syncHex() {
+    const map = mapRef.current;
+    const st = stateRef.current;
+    if (!map || !readyRef.current) return;
+    const src = map.getSource("hex") as GeoJSONSource | undefined;
+    if (!src) return;
+    src.setData(st.scale === "hex" ? hexGeoJSON(st, map.getZoom()) : { type: "FeatureCollection", features: [] });
+  }
+
   function syncTerr() {
     const map = mapRef.current;
     const { scale: sc, terrVals: tv } = stateRef.current;
-    if (!map || !readyRef.current || sc === "points" || !tv) return;
+    if (!map || !readyRef.current || (sc !== "dep" && sc !== "reg") || !tv) return;
     const source = `terr-${sc}`;
     for (const [code, v] of Object.entries(tv)) map.setFeatureState({ source, id: code }, { color: v.color });
   }
 
   useEffect(syncMode, [mode, showSols, showDc, scale]);
   useEffect(syncTerr, [scale, terrVals]);
+  useEffect(syncHex, [scale, mode, eau, waterKey, riv, rivKey, indus, indusKey]);
 
   // Industrie : les halos « respirent », comme des panaches qui se diffusent
   useEffect(() => {

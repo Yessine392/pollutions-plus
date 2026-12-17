@@ -177,8 +177,10 @@ export default function App() {
   const [dc, setDc] = useState<EauData | null>(null);
   const [showDc, setShowDc] = useState(true);
   const [showWind, setShowWind] = useState(true);
-  const [scale, setScale] = useState<Scale>("points");
+  const [scaleSel, setScale] = useState<Scale>("points");
   const [terr, setTerr] = useState<TerrData | null>(null);
+  // la maille n'a pas de sens pour l'air, qui est déjà un champ continu
+  const scale: Scale = mode === "air" && scaleSel === "hex" ? "points" : scaleSel;
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -235,7 +237,7 @@ export default function App() {
   }, [mode, place]);
 
   useEffect(() => {
-    if (scale === "points" || loaded.current.has("territoires")) return;
+    if ((scale !== "dep" && scale !== "reg") || loaded.current.has("territoires")) return;
     loaded.current.add("territoires");
     fetch("/data/territoires.json")
       .then((r) => (r.ok ? r.json() : null))
@@ -317,7 +319,7 @@ export default function App() {
   }, [airGrid, airKey, timeIdx]);
   // Valeur de chaque département ou région pour la vue en cours
   const terrList = useMemo(() => {
-    if (scale === "points" || !terr) return null;
+    if ((scale !== "dep" && scale !== "reg") || !terr) return null;
     const zones = Object.entries(terr[scale]);
     const indMax = Math.max(1, ...zones.map(([, z]) => z.ind[indusKey] || 0));
     return zones.map(([code, z]) => {
@@ -422,7 +424,7 @@ export default function App() {
     const t = setTimeout(() => {
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres") setMode(vue);
       const ech = q.get("echelle");
-      if (ech === "dep" || ech === "reg") setScale(ech);
+      if (ech === "dep" || ech === "reg" || ech === "hex") setScale(ech);
       if (p && p in RIVER && vue === "rivieres") setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
@@ -524,10 +526,13 @@ export default function App() {
               {(
                 [
                   ["points", "Détail"],
+                  ["hex", "Maille"],
                   ["dep", "Départements"],
                   ["reg", "Régions"],
                 ] as const
-              ).map(([k, label]) => (
+              )
+                .filter(([k]) => k !== "hex" || mode !== "air")
+                .map(([k, label]) => (
                 <button
                   key={k}
                   onClick={() => setScale(k)}
@@ -540,7 +545,30 @@ export default function App() {
               ))}
             </div>
           </div>
-          {scale !== "points" && (
+          {scale === "hex" && mode !== "air" && (
+            <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+              <p className="text-xs leading-relaxed text-white/65">
+                {mode === "industrie"
+                  ? `Chaque hexagone additionne les rejets de ${INDUS[indusKey].short} déclarés par les sites qu'il contient.`
+                  : mode === "eau"
+                    ? `Chaque hexagone fait la moyenne des pires valeurs de ses communes pour ${WATER[waterKey].short}. Contour rose : au moins une commune dépasse la limite. Contour seul : rien n'est mesuré.`
+                    : `Chaque hexagone fait la moyenne de ses stations pour ${RIVER[rivKey].short}. Contour rose : au moins une station a dépassé le repère.`}{" "}
+                La maille se resserre quand on zoome.
+              </p>
+              {mode !== "industrie" && (
+                <div className="mt-2">
+                  <div className="h-1.5 rounded-full" style={{ background: "linear-gradient(90deg,#2c3e54,#38bdf8 31%,#fbbf24 62%,#f43f5e)" }} />
+                  <div className="mt-1 flex justify-between text-[10px] text-white/40">
+                    <span>0</span>
+                    <span>moitié</span>
+                    <span>{mode === "eau" ? "limite" : "repère"}</span>
+                    <span>au-delà</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {(scale === "dep" || scale === "reg") && (
             <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
               <p className="text-xs leading-relaxed text-white/65">
                 {mode === "air"
