@@ -242,7 +242,8 @@ def build_baignade():
         raise RuntimeError(f"baignade : seulement {len(out)} sites")
     write("baignade.json", {
         "source": "Ministère de la Santé (contrôle sanitaire des ARS), dernier classement publié, via data.gouv.fr (TACCT), Licence Ouverte",
-        "updated": (modif or TODAY)[:10],
+        "updated": TODAY,
+        "publie": (modif or "")[:10],
         # qualité : 4 excellente, 3 bonne, 2 suffisante, 1 insuffisante, 0 non classé
         "columns": ["nom", "commune", "insee", "eau", "qualite", "lon", "lat"],
         "rows": out,

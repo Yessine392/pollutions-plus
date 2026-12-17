@@ -91,15 +91,15 @@ export default function TerritoirePanel({
   const sources = t.files.map((f) => data[f]?.source).filter(Boolean) as string[];
 
   return (
-    <div className="space-y-3">
+    <div className="pp-stagger space-y-3">
       <div className="flex flex-wrap gap-1.5">
         {terrKeys.map((k) => (
           <button
             key={k}
             onClick={() => setTerrKey(k)}
-            className={`rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition ${
-              terrKey === k ? "bg-white text-[#0b0f17] ring-white" : "bg-white/5 text-white/70 ring-white/10 hover:bg-white/10"
-            }`}
+            data-active={terrKey === k}
+            aria-pressed={terrKey === k}
+            className="pp-chip"
           >
             {TERR[k].short}
           </button>
@@ -108,8 +108,8 @@ export default function TerritoirePanel({
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
       {!ready && <p className="text-xs text-white/45">Chargement des données…</p>}
       {stat && (
-        <div className="rounded-2xl bg-fuchsia-500/10 p-4 ring-1 ring-fuchsia-400/20">
-          <p className="text-3xl font-semibold tabular-nums text-fuchsia-200">{stat.big}</p>
+        <div className="pp-kpi">
+          <p className="pp-accent-text">{stat.big}</p>
           <p className="text-xs leading-relaxed text-white/70">{stat.text}</p>
         </div>
       )}
@@ -131,7 +131,7 @@ export default function TerritoirePanel({
       )}
       {stat && stat.top.length > 0 && (
         <div>
-          <p className="mb-1 text-[11px] uppercase tracking-[0.15em] text-white/40">{stat.topTitle}</p>
+          <p className="mb-1 pp-eyebrow">{stat.topTitle}</p>
           <ol className="space-y-0.5">
             {stat.top.map((r) => {
               const pl = (r as { place?: Place }).place;
@@ -140,10 +140,10 @@ export default function TerritoirePanel({
                   <button
                     disabled={!pl}
                     onClick={() => pl && onPick(pl)}
-                    className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left text-xs enabled:hover:bg-white/5"
+                    className="flex w-full items-baseline gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs"
                   >
                     <span className="flex-1 truncate text-white/80">{r.label}</span>
-                    <span className="tabular-nums text-white/50">{r.value}</span>
+                    <span className="pp-num text-white/55">{r.value}</span>
                   </button>
                 </li>
               );

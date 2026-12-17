@@ -23,6 +23,10 @@ jobs:
       # chaque couche est indépendante : une source en panne n'empêche pas d'écrire les autres
       - run: python scripts/build_territoire.py
         continue-on-error: true
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: |
+          ONLY=$(for f in radon casias sis baignade pesticides; do [ -f "public/data/$f.json" ] && printf "%s," "$f"; done)
+          [ -z "$ONLY" ] || python scripts/check_data.py --fix --only "${ONLY%,}"
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"

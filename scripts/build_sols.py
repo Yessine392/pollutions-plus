@@ -47,6 +47,24 @@ def text(el, tag):
     return (t.text or "").strip() if t is not None and t.text else ""
 
 
+def fusionner(rows):
+    """Le WFS renvoie un même site une fois par commune concernée, et la pagination sans tri
+    renvoie parfois deux fois la même ligne : on garde un point par site (code et position),
+    avec la liste de ses communes."""
+    out, index = [], {}
+    for r in rows:
+        key = (r[0], r[4], r[5])
+        if key not in index:
+            index[key] = len(out)
+            out.append(list(r))
+            continue
+        kept = out[index[key]]
+        communes = kept[2].split(", ") if kept[2] else []
+        if r[2] and r[2] not in communes:
+            kept[2] = ", ".join(communes + [r[2]])
+    return out
+
+
 def main():
     rows = []
     start = 0
@@ -92,6 +110,9 @@ def main():
         if len(feats) < PAGE:
             break
         start += PAGE
+    avant = len(rows)
+    rows = fusionner(rows)
+    print(f"{avant - len(rows)} doublons fusionnés (même site, plusieurs communes ou page répétée)")
     statuts = {}
     for r in rows:
         statuts[r[3]] = statuts.get(r[3], 0) + 1

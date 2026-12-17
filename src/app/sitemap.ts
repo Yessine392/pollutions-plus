@@ -8,6 +8,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const terr = await allTerritoires();
   return [
     { url: BASE, changeFrequency: "daily", priority: 1 },
+    { url: `${BASE}/donnees`, changeFrequency: "weekly", priority: 0.5 },
     ...terr.map((t) => ({ url: `${BASE}/territoire/${t.type}/${t.code}`, changeFrequency: "monthly" as const, priority: 0.8 })),
     ...communes.map((c) => ({ url: `${BASE}/commune/${c}`, changeFrequency: "monthly" as const, priority: 0.6 })),
   ];
