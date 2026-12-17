@@ -2,11 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AirGrid } from "@/lib/grid";
+import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
 import {
   fmt,
   AIR,
   AIR_COLORS,
+  airColor,
   type AirKey,
   INDUS,
   type IndusKey,
@@ -32,6 +33,18 @@ function useDebounced<T>(value: T, ms: number) {
   }, [value, ms]);
   return v;
 }
+
+// Les 30 plus grandes villes : sert au classement en direct de la vue Air
+const CITIES: [string, number, number][] = [
+  ["Paris", 48.857, 2.352], ["Marseille", 43.296, 5.37], ["Lyon", 45.764, 4.836], ["Toulouse", 43.605, 1.444],
+  ["Nice", 43.704, 7.266], ["Nantes", 47.218, -1.554], ["Montpellier", 43.611, 3.877], ["Strasbourg", 48.573, 7.752],
+  ["Bordeaux", 44.838, -0.579], ["Lille", 50.629, 3.057], ["Rennes", 48.117, -1.678], ["Reims", 49.258, 4.032],
+  ["Toulon", 43.125, 5.93], ["Saint-Étienne", 45.44, 4.387], ["Le Havre", 49.494, 0.108], ["Grenoble", 45.188, 5.725],
+  ["Dijon", 47.322, 5.041], ["Angers", 47.474, -0.554], ["Nîmes", 43.837, 4.36], ["Clermont-Ferrand", 45.778, 3.087],
+  ["Le Mans", 48.006, 0.2], ["Aix-en-Provence", 43.53, 5.447], ["Brest", 48.39, -4.486], ["Tours", 47.394, 0.685],
+  ["Amiens", 49.894, 2.296], ["Limoges", 45.834, 1.262], ["Annecy", 45.899, 6.129], ["Metz", 49.119, 6.176],
+  ["Perpignan", 42.689, 2.895], ["Rouen", 49.443, 1.1],
+];
 
 function Search({ onPick }: { onPick: (p: Place) => void }) {
   const [locating, setLocating] = useState(false);
@@ -265,6 +278,12 @@ export default function App() {
     const top10 = list.slice(0, 10).reduce((s, r) => s + (r[i] as number), 0);
     return { n: list.length, total, top, share10: total ? top10 / total : 0 };
   }, [indus, indusKey]);
+  const airTop = useMemo(() => {
+    if (!airGrid) return [];
+    return CITIES.map(([nom, lat, lon]) => ({ nom, lat, lon, v: sampleGridSmooth(airGrid, airKey, timeIdx, lat, lon) ?? 0 }))
+      .sort((a, b) => b.v - a.v)
+      .slice(0, 5);
+  }, [airGrid, airKey, timeIdx]);
   const rivStats = useMemo(() => {
     if (!riv?.rows.length) return null;
     const c = riv.columns;
@@ -450,6 +469,33 @@ export default function App() {
                   <span className="flex-1 text-white/75">Vent : les particules montrent où part la pollution</span>
                   <span className="text-white/40">{showWind ? "masquer" : "afficher"}</span>
                 </button>
+              )}
+              {airTop.length > 0 && (
+                <div>
+                  <p className="mb-1 text-[11px] uppercase tracking-[0.15em] text-white/40">
+                    Grandes villes les plus exposées · {timeIdx === nowIdx ? "maintenant" : formatHour(airGrid!.times[timeIdx])}
+                  </p>
+                  <ol className="space-y-0.5">
+                    {airTop.map((t, i) => {
+                      const [r, g, b] = airColor(airKey, t.v);
+                      const x = t.v / AIR[airKey].who;
+                      return (
+                        <li key={t.nom}>
+                          <button
+                            onClick={() => onPick({ label: t.nom, lat: t.lat, lon: t.lon })}
+                            className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/5"
+                          >
+                            <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
+                            <span className="h-2 w-2 rounded-full" style={{ background: `rgb(${r},${g},${b})`, boxShadow: `0 0 8px rgb(${r},${g},${b})` }} />
+                            <span className="flex-1 truncate text-white/80">{t.nom}</span>
+                            {x >= 1 && <span className="text-[10px] text-white/40">{fmt(x, 1)} × le repère OMS</span>}
+                            <span className="tabular-nums text-white/90">{Math.round(t.v)} µg/m³</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
               )}
               {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
             </div>
