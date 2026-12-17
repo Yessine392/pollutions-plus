@@ -123,3 +123,57 @@ export function normalizeCommune(code: string): string {
 
 export const fmt = (v: number | null | undefined, digits = 2) =>
   v == null ? "–" : v.toLocaleString("fr-FR", { maximumFractionDigits: digits });
+
+// Rejets industriels déclarés (registre IREP). Quantités en kg/an dans les données.
+export type IndusKey = "co2" | "nox" | "so2" | "pm10" | "nh3" | "cov" | "metaux" | "pfas";
+
+export const INDUS: Record<IndusKey, { label: string; short: string; blurb: string }> = {
+  co2: {
+    label: "CO₂ : climat",
+    short: "CO₂",
+    blurb: "Gaz à effet de serre rejeté par les aciéries, raffineries, cimenteries, centrales et incinérateurs.",
+  },
+  nox: {
+    label: "Oxydes d'azote (NOx)",
+    short: "NOx",
+    blurb: "Issus de la combustion. Irritants pour les poumons, ils fabriquent aussi de l'ozone et des particules.",
+  },
+  so2: {
+    label: "Dioxyde de soufre (SO₂)",
+    short: "SO₂",
+    blurb: "Raffinage, métallurgie, combustion de fioul et de charbon. Irrite les voies respiratoires, acidifie les pluies.",
+  },
+  pm10: {
+    label: "Particules (PM10)",
+    short: "PM10",
+    blurb: "Poussières fines rejetées par les cheminées et les procédés (carrières, métallurgie, cimenteries).",
+  },
+  nh3: {
+    label: "Ammoniac (NH₃)",
+    short: "NH₃",
+    blurb: "Surtout les élevages industriels. Il se combine dans l'air pour former des particules fines au printemps.",
+  },
+  cov: {
+    label: "Composés organiques volatils",
+    short: "COV",
+    blurb: "Solvants, peintures, chimie, raffinage. Certains (benzène) sont cancérogènes ; tous participent à l'ozone.",
+  },
+  metaux: {
+    label: "Métaux toxiques",
+    short: "Métaux",
+    blurb: "Mercure, plomb, cadmium, arsenic, nickel, chrome : rejetés dans l'air, l'eau ou le sol. Ils ne se dégradent pas.",
+  },
+  pfas: {
+    label: "PFAS déclarés",
+    short: "PFAS",
+    blurb: "Rejets de PFAS déclarés par les industriels (PFOS, PFOA…). Encore très partiels : la déclaration se généralise.",
+  },
+};
+
+export function fmtMass(kg: number) {
+  if (kg >= 1e9) return `${fmt(kg / 1e9, 1)} Mt`;
+  if (kg >= 1e6) return `${fmt(kg / 1e6, 1)} kt`;
+  if (kg >= 1e3) return `${fmt(kg / 1e3, 1)} t`;
+  if (kg >= 1) return `${fmt(kg, 0)} kg`;
+  return `${fmt(kg * 1000, 0)} g`;
+}

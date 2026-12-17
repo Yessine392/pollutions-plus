@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { type AirGrid, sampleGrid } from "@/lib/grid";
-import { AIR, type AirKey, WATER, type WaterKey, fmt, normalizeCommune, waterColor } from "@/lib/pollutants";
-import type { Place, Station } from "./PollutionMap";
+import { AIR, type AirKey, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor } from "@/lib/pollutants";
+import type { IndusData, Place, Station } from "./PollutionMap";
 
 function distKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const R = 6371;
@@ -79,8 +79,10 @@ export default function PlaceCard({
   nowIdx,
   onClose,
   stations,
+  indus,
 }: {
   stations: Station[];
+  indus: IndusData | null;
   place: Place;
   airGrid: AirGrid | null;
   nowIdx: number;
@@ -128,6 +130,26 @@ export default function PlaceCard({
     .map((s) => ({ s, d: distKm(place, s) }))
     .filter((x) => x.d < 20)
     .sort((a, b) => a.d - b.d)[0];
+
+  const neighbours = (() => {
+    if (!indus) return [];
+    const c = indus.columns;
+    const [iN, iC, iA, iLo, iLa, iCo2, iNa, iNe] = ["nom", "commune", "activite", "lon", "lat", "co2", "nair", "neau"].map((k) =>
+      c.indexOf(k),
+    );
+    return indus.rows
+      .map((r) => ({
+        nom: r[iN] as string,
+        commune: r[iC] as string,
+        activite: r[iA] as string,
+        co2: (r[iCo2] as number) || 0,
+        n: ((r[iNa] as number) || 0) + ((r[iNe] as number) || 0),
+        top: (r[c.indexOf("top")] as [string, string, number][]) ?? [],
+        d: distKm(place, { lat: r[iLa] as number, lon: r[iLo] as number }),
+      }))
+      .filter((x) => x.d < 10)
+      .sort((a, b) => a.d - b.d);
+  })();
 
   const airAlerts = air.filter((a) => a.peak != null && a.peak > AIR[a.k].who).length;
   const waterAlerts = water
@@ -235,6 +257,43 @@ export default function PlaceCard({
             Trait blanc : limite de qualité. Contrôle sanitaire des ARS sur 2 ans (Hub&apos;Eau, ministère de la Santé).
           </p>
         </section>
+
+        {indus && (
+          <section>
+            <h3 className="mb-3 text-sm font-medium text-white/80">Les industriels autour</h3>
+            {neighbours.length === 0 ? (
+              <p className="text-sm text-white/50">Aucun site déclarant des rejets dans un rayon de 10 km.</p>
+            ) : (
+              <>
+                <p className="mb-2 text-sm text-white/70">
+                  <strong className="text-orange-300">{neighbours.length}</strong> site{neighbours.length > 1 ? "s" : ""} déclarant
+                  des rejets à moins de 10 km.
+                </p>
+                <ul className="space-y-2">
+                  {neighbours.slice(0, 4).map((x, i) => (
+                    <li key={`${x.nom}-${i}`} className="rounded-xl bg-white/5 px-3 py-2">
+                      <div className="flex items-baseline justify-between gap-2 text-sm">
+                        <span className="truncate text-white/90">{x.nom}</span>
+                        <span className="shrink-0 text-[11px] tabular-nums text-white/45">{fmt(x.d, 1)} km</span>
+                      </div>
+                      <p className="truncate text-[11px] text-white/45">{x.activite || x.commune}</p>
+                      {x.top.length > 0 && (
+                        <p className="mt-0.5 text-[11px] text-orange-200/80">
+                          {x.top
+                            .slice(0, 2)
+                            .map(([, pol, q]) => `${pol.replace(/\s*\(.*$/, "")} ${fmtMass(q)}`)
+                            .join(" · ")}
+                          {x.co2 > 0 && ` · CO₂ ${fmtMass(x.co2)}`}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <p className="mt-3 text-[11px] text-white/40">Rejets annuels déclarés (registre IREP, Géorisques).</p>
+          </section>
+        )}
       </div>
     </aside>
   );

@@ -3,9 +3,19 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AirGrid } from "@/lib/grid";
-import { AIR, AIR_COLORS, type AirKey, WATER, WATER_STEPS, type WaterKey } from "@/lib/pollutants";
+import {
+  AIR,
+  AIR_COLORS,
+  type AirKey,
+  INDUS,
+  type IndusKey,
+  WATER,
+  WATER_STEPS,
+  type WaterKey,
+  fmtMass,
+} from "@/lib/pollutants";
 import PlaceCard from "./PlaceCard";
-import type { EauData, Place, Station } from "./PollutionMap";
+import type { EauData, IndusData, Mode, Place, Station } from "./PollutionMap";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 
@@ -120,7 +130,9 @@ function formatHour(iso: string) {
 }
 
 export default function App() {
-  const [mode, setMode] = useState<"air" | "eau">("air");
+  const [mode, setMode] = useState<Mode>("air");
+  const [indusKey, setIndusKey] = useState<IndusKey>("co2");
+  const [indus, setIndus] = useState<IndusData | null>(null);
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -152,6 +164,10 @@ export default function App() {
         setStations(list);
         setStationsUpdated(live.updated);
       })
+      .catch(() => {});
+    fetch("/data/industrie.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setIndus)
       .catch(() => {});
     fetch("/data/eau.json")
       .then((r) => r.json())
@@ -196,6 +212,31 @@ export default function App() {
     return { tested, over };
   }, [eau, waterKey]);
 
+  const indusStats = useMemo(() => {
+    if (!indus) return null;
+    const c = indus.columns;
+    const i = c.indexOf(indusKey);
+    const list = indus.rows.filter((r) => ((r[i] as number) || 0) > 0);
+    list.sort((a, b) => (b[i] as number) - (a[i] as number));
+    const total = list.reduce((s, r) => s + (r[i] as number), 0);
+    const top = list.slice(0, 5).map((r) => ({
+      nom: r[c.indexOf("nom")] as string,
+      commune: r[c.indexOf("commune")] as string,
+      lon: r[c.indexOf("lon")] as number,
+      lat: r[c.indexOf("lat")] as number,
+      v: r[i] as number,
+    }));
+    const top10 = list.slice(0, 10).reduce((s, r) => s + (r[i] as number), 0);
+    return { n: list.length, total, top, share10: total ? top10 / total : 0 };
+  }, [indus, indusKey]);
+  const indusAvail = useMemo(() => {
+    if (!indus) return Object.keys(INDUS) as IndusKey[];
+    return (Object.keys(INDUS) as IndusKey[]).filter((k) => {
+      const i = indus.columns.indexOf(k);
+      return i >= 0 && indus.rows.some((r) => ((r[i] as number) || 0) > 0);
+    });
+  }, [indus]);
+
   const onPick = useCallback((p: Place) => setPlace(p), []);
 
   // Lien partageable : ?lat=…&lon=…&lieu=…&vue=eau&p=pfas
@@ -206,9 +247,10 @@ export default function App() {
     const vue = q.get("vue");
     const p = q.get("p");
     const t = setTimeout(() => {
-      if (vue === "eau" || vue === "air") setMode(vue);
+      if (vue === "eau" || vue === "air" || vue === "industrie") setMode(vue);
+      if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
-      if (p && p in WATER) setWaterKey(p as WaterKey);
+      if (p && p in WATER && vue === "eau") setWaterKey(p as WaterKey);
       if (Number.isFinite(lat) && Number.isFinite(lon))
         setPlace({ label: q.get("lieu") ?? "Lieu partagé", lat, lon, citycode: q.get("insee") ?? undefined });
     }, 0);
@@ -218,7 +260,7 @@ export default function App() {
   useEffect(() => {
     const q = new URLSearchParams();
     q.set("vue", mode);
-    q.set("p", mode === "air" ? airKey : waterKey);
+    q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : indusKey);
     if (place) {
       q.set("lat", place.lat.toFixed(5));
       q.set("lon", place.lon.toFixed(5));
@@ -226,7 +268,7 @@ export default function App() {
       if (place.citycode) q.set("insee", place.citycode);
     }
     window.history.replaceState(null, "", `?${q}`);
-  }, [mode, airKey, waterKey, place]);
+  }, [mode, airKey, waterKey, indusKey, place]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
 
@@ -242,6 +284,8 @@ export default function App() {
         place={place}
         onPick={onPick}
         stations={stations}
+        indus={indus}
+        indusKey={indusKey}
       />
 
       {/* Panneau principal */}
@@ -263,8 +307,8 @@ export default function App() {
 
           <Search onPick={onPick} />
 
-          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white/5 p-1">
-            {(["air", "eau"] as const).map((m) => (
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white/5 p-1">
+            {(["air", "eau", "industrie"] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => setMode(m)}
@@ -272,7 +316,7 @@ export default function App() {
                   mode === m ? "bg-white/15 text-white shadow-inner" : "text-white/50 hover:text-white"
                 }`}
               >
-                {m === "air" ? "Air" : "Eau du robinet"}
+                {m === "air" ? "Air" : m === "eau" ? "Eau du robinet" : "Industrie"}
               </button>
             ))}
           </div>
@@ -315,6 +359,53 @@ export default function App() {
                 </p>
               )}
               {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
+            </div>
+          ) : mode === "industrie" ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                {indusAvail.map((k) => (
+                  <Pill key={k} active={indusKey === k} onClick={() => setIndusKey(k)}>
+                    {INDUS[k].short}
+                  </Pill>
+                ))}
+              </div>
+              {indusStats && indusStats.n > 0 && (
+                <div className="rounded-2xl bg-orange-500/10 p-4 ring-1 ring-orange-400/20">
+                  <p className="text-3xl font-semibold tabular-nums text-orange-300">{fmtMass(indusStats.total)}</p>
+                  <p className="text-xs leading-relaxed text-white/70">
+                    de {INDUS[indusKey].short} déclarés en {indus?.annee} par {indusStats.n.toLocaleString("fr-FR")} sites.
+                    {indusStats.n > 20 &&
+                      ` Les 10 plus gros en rejettent ${Math.round(indusStats.share10 * 100)} %.`}
+                  </p>
+                </div>
+              )}
+              <div>
+                <p className="text-sm font-medium">{INDUS[indusKey].label}</p>
+                <p className="mt-1 text-xs leading-relaxed text-white/55">{INDUS[indusKey].blurb}</p>
+              </div>
+              {indusStats && indusStats.top.length > 0 && (
+                <ol className="space-y-1">
+                  {indusStats.top.map((t, i) => (
+                    <li key={`${t.nom}-${i}`}>
+                      <button
+                        onClick={() => onPick({ label: `${t.nom}, ${t.commune}`, lat: t.lat, lon: t.lon })}
+                        className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/5"
+                      >
+                        <span className="w-3 text-white/35 tabular-nums">{i + 1}</span>
+                        <span className="flex-1 truncate text-white/80">
+                          {t.nom} <span className="text-white/40">· {t.commune}</span>
+                        </span>
+                        <span className="tabular-nums text-orange-300">{fmtMass(t.v)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {!indus && <p className="text-xs text-white/50">Données industrielles en cours de préparation.</p>}
+              <p className="text-[11px] text-white/40">
+                Surface des disques proportionnelle aux quantités annuelles déclarées. Seuls les gros sites ont l&apos;obligation de
+                déclarer.
+              </p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -362,7 +453,7 @@ export default function App() {
 
         {place && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
+            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
           </div>
         )}
       </div>
@@ -421,6 +512,16 @@ export default function App() {
               via l&apos;API Hub&apos;Eau « Qualité de l&apos;eau potable ». Sur la carte : pire valeur mesurée sur 12 mois dans chaque
               commune. Une commune peut être desservie par plusieurs réseaux : un dépassement ne concerne pas forcément tous les foyers.
               {eau?.updated && ` Dernière mise à jour : ${new Date(eau.updated).toLocaleDateString("fr-FR")}.`}
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Stations de mesure.</strong> Concentrations horaires mesurées par les associations agréées
+              (AASQA), diffusées en temps réel par le LCSQA (données non encore validées).
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Industrie.</strong> Registre français des émissions polluantes (IREP, Géorisques) : quantités
+              annuelles déclarées par les exploitants des principales installations classées, au-dessus de seuils réglementaires.
+              {indus && ` Déclarations ${indus.annee}.`} Un rejet déclaré n&apos;est pas une infraction : c&apos;est une donnée de
+              transparence.
             </p>
             <p className="mb-3">
               <strong className="text-white">PFAS.</strong> Paramètre « somme de 20 PFAS », limite de 0,1 µg/L applicable depuis janvier 2026
