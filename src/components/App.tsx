@@ -537,7 +537,7 @@ export default function App() {
 
         {place && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
+            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
           </div>
         )}
       </div>
