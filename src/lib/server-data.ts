@@ -83,6 +83,10 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
       if (d < 3) solsNear.push({ nom: (r[1] as string) || "Site sans nom", statut: r[3] as string, d, polluants: (r[6] as string[]) ?? [] });
     }
     solsNear.sort((a, b) => a.d - b.d);
+    // un même site peut compter plusieurs fiches (une par parcelle) : on garde la plus proche
+    const seen = new Set<string>();
+    const unique = solsNear.filter((x) => !seen.has(x.nom) && seen.add(x.nom));
+    solsNear.splice(0, solsNear.length, ...unique);
   }
   let riviere: CommuneSummary["riviere"] = null;
   if (riv) {

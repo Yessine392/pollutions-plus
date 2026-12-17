@@ -230,7 +230,8 @@ export default function PlaceCard({
       d: distKm(place, { lat: r[5] as number, lon: r[4] as number }),
     }))
     .filter((x) => x.d < 2)
-    .sort((a, b) => a.d - b.d);
+    .sort((a, b) => a.d - b.d)
+    .filter((x, i, arr) => arr.findIndex((y) => y.nom === x.nom) === i);
 
   const dcNear = (dc?.rows ?? [])
     .map((r) => ({ nom: (r[0] as string) || "Data center", d: distKm(place, { lat: r[3] as number, lon: r[2] as number }) }))
