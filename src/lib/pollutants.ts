@@ -208,3 +208,34 @@ export const RIVER: Record<RiverKey, { label: string; short: string; unit: strin
     blurb: "Produit de dégradation du glyphosate (et de certains détergents). Souvent la molécule la plus détectée.",
   },
 };
+
+// Grands bassins hydrographiques : les deux premiers chiffres du code d'une station désignent son agence de l'eau
+export const BASSINS: Record<string, string> = {
+  "01": "Artois-Picardie",
+  "02": "Rhin-Meuse",
+  "03": "Seine-Normandie",
+  "04": "Loire-Bretagne",
+  "05": "Adour-Garonne",
+  "06": "Rhône-Méditerranée-Corse",
+};
+
+export type BassinStat = { code: string; nom: string; n: number; over: number; found: number; moy: number };
+
+/** Bilan d'un paramètre par grand bassin, à partir du tableau des stations de rivières. */
+export function bassinStats(riv: { columns: string[]; rows: (string | number | null)[][] }, key: RiverKey): BassinStat[] {
+  const c = riv.columns;
+  const [iMax, iMoy, iN, iNq] = ["max", "moy", "n", "nq"].map((x) => c.indexOf(`${key}_${x}`));
+  const acc: Record<string, { n: number; over: number; found: number; sum: number }> = {};
+  for (const r of riv.rows) {
+    const b = String(r[0]).slice(0, 2);
+    if (!(b in BASSINS) || !r[iN]) continue;
+    const a = (acc[b] ??= { n: 0, over: 0, found: 0, sum: 0 });
+    a.n++;
+    a.sum += (r[iMoy] as number) ?? 0;
+    if (((r[iNq] as number) || 0) > 0) a.found++;
+    if (((r[iMax] as number) ?? 0) > RIVER[key].ref) a.over++;
+  }
+  return Object.entries(acc)
+    .map(([code, a]) => ({ code, nom: BASSINS[code], n: a.n, over: a.over, found: a.found, moy: a.sum / a.n }))
+    .sort((x, y) => y.over / y.n - x.over / x.n);
+}

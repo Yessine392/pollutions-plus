@@ -14,6 +14,7 @@ import {
   INDUS,
   type IndusKey,
   RIVER,
+  bassinStats,
   type RiverKey,
   WATER,
   type WaterKey,
@@ -54,7 +55,7 @@ export type Mode = "air" | "eau" | "rivieres" | "industrie";
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-export type Scale = "points" | "hex" | "dep" | "reg" | "tiles" | "rubans";
+export type Scale = "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins";
 export type RubansData = {
   fleuves: ({ nom: string; sens: boolean; km: number; stations: number } & Record<RiverKey, { n: number; moy: number | null; over: number }>)[];
   troncons: [number, [number, number][], number | null, number | null, number | null][];
@@ -240,6 +241,7 @@ const INDUS_RAMP: [number, [number, number, number]][] = [
 ];
 
 type HexState = {
+  scale: Scale;
   mode: Mode;
   eau: EauData | null;
   waterKey: WaterKey;
@@ -251,6 +253,32 @@ type HexState = {
 
 // Résume la vue en cours dans une maille hexagonale
 function hexGeoJSON(st: HexState, zoom: number): GeoJSON.FeatureCollection {
+  // Bassins versants : chaque hexagone prend la couleur du bilan de son grand bassin
+  if (st.scale === "bassins") {
+    if (!st.riv) return { type: "FeatureCollection", features: [] };
+    const stats = Object.fromEntries(bassinStats(st.riv, st.rivKey).map((b) => [b.code, b]));
+    const pts: HexPoint[] = [];
+    for (const r of st.riv.rows) {
+      const g = String(r[0]).slice(0, 2);
+      if (g in stats) pts.push({ lon: r[2] as number, lat: r[3] as number, v: 0, g });
+    }
+    return {
+      type: "FeatureCollection",
+      features: hexBin(pts, hexRadius(Math.floor(zoom), 16), 0.97).map((c) => {
+        const b = stats[c.g ?? ""];
+        return {
+          type: "Feature",
+          geometry: { type: "Polygon", coordinates: [c.ring] },
+          properties: {
+            color: mix(WATER_RAMP, Math.sqrt(b.over / b.n) * 1.6),
+            text: `Bassin ${b.nom} : ${b.over} stations sur ${b.n} au-dessus du repère, moyenne ${fmt(b.moy, st.rivKey === "no3" ? 1 : 3)} ${RIVER[st.rivKey].unit}`,
+            has: true,
+            over: false,
+          },
+        };
+      }),
+    };
+  }
   const pts: HexPoint[] = [];
   let unit = "";
   let ref = 1;
@@ -1088,7 +1116,7 @@ export default function PollutionMap({
     const m = sc === "points" ? stateRef.current.mode : ("territoires" as const);
     for (const id of ["dep", "reg"] as const)
       for (const l of ["fill", "line"]) map.setLayoutProperty(`terr-${id}-${l}`, "visibility", sc === id ? "visible" : "none");
-    for (const l of ["hex-fill", "hex-line"]) map.setLayoutProperty(l, "visibility", sc === "hex" ? "visible" : "none");
+    for (const l of ["hex-fill", "hex-line"]) map.setLayoutProperty(l, "visibility", sc === "hex" || sc === "bassins" ? "visible" : "none");
     for (const l of ["rub-glow", "rub-line", "rub-flow"]) map.setLayoutProperty(l, "visibility", sc === "rubans" ? "visible" : "none");
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
@@ -1254,7 +1282,7 @@ export default function PollutionMap({
     if (!map || !readyRef.current) return;
     const src = map.getSource("hex") as GeoJSONSource | undefined;
     if (!src) return;
-    src.setData(st.scale === "hex" ? hexGeoJSON(st, map.getZoom()) : { type: "FeatureCollection", features: [] });
+    src.setData(st.scale === "hex" || st.scale === "bassins" ? hexGeoJSON(st, map.getZoom()) : { type: "FeatureCollection", features: [] });
   }
 
   function syncTerr() {
