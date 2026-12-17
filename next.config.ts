@@ -12,6 +12,26 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Fichiers de données statiques : gardés une heure par le navigateur et le CDN, puis servis
+  // pendant une journée le temps de revérifier (ils changent au plus une fois par jour).
+  // Tuiles des communes : contours fixes, une journée de cache et une semaine de grâce, servies compressées.
+  async headers() {
+    return [
+      {
+        source: "/data/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],
+      },
+      {
+        source: "/data/geo/communes/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
+          { key: "Content-Type", value: "application/x-protobuf" },
+          // fichiers déjà compressés par scripts/build_communes_tiles.py
+          { key: "Content-Encoding", value: "gzip" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
