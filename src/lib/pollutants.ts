@@ -306,3 +306,32 @@ export function bassinStats(riv: { columns: string[]; rows: (string | number | n
     .map(([code, a]) => ({ code, nom: BASSINS[code], n: a.n, over: a.over, found: a.found, moy: a.sum / a.n }))
     .sort((x, y) => y.over / y.n - x.over / x.n);
 }
+
+// NO2 vu du satellite (Sentinel-5P) : colonne troposphérique moyenne, en µmol/m². Pas de seuil sanitaire :
+// c'est une quantité intégrée sur toute la hauteur de l'air, pas une concentration respirée.
+export const SAT_BANDS = [0, 20, 40, 70, 110, 160, 250];
+export type SatData = { debut: string; fin: string; jours: number; lats: number[]; lons: number[]; values: number[]; updated: string };
+
+export function satColor(v: number): [number, number, number] {
+  const b = SAT_BANDS;
+  for (let i = 0; i < b.length - 1; i++) {
+    if (v <= b[i + 1]) {
+      const t = Math.max(0, (v - b[i]) / (b[i + 1] - b[i]));
+      const c0 = AIR_COLORS[i];
+      const c1 = AIR_COLORS[i + 1];
+      return [0, 1, 2].map((k) => Math.round(c0[k] + (c1[k] - c0[k]) * t)) as [number, number, number];
+    }
+  }
+  return AIR_COLORS[AIR_COLORS.length - 1];
+}
+
+/** Valeur de la maille satellite qui contient le point, ou null hors emprise ou sans mesure. */
+export function satAt(d: SatData, lat: number, lon: number): number | null {
+  const dLon = d.lons[1] - d.lons[0];
+  const dLat = d.lats[0] - d.lats[1]; // les latitudes vont du nord au sud
+  const i = Math.round((lon - d.lons[0]) / dLon);
+  const j = Math.round((d.lats[0] - lat) / dLat);
+  if (i < 0 || j < 0 || i >= d.lons.length || j >= d.lats.length) return null;
+  const v = d.values[j * d.lons.length + i];
+  return v < 0 ? null : v;
+}

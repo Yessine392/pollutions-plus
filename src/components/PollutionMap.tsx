@@ -14,7 +14,10 @@ import {
   INDUS,
   type IndusKey,
   RIVER,
+  type SatData,
   airUnit,
+  satAt,
+  satColor,
   isMg,
   bassinStats,
   type RiverKey,
@@ -101,7 +104,47 @@ type Props = {
   rubans: RubansData | null;
   parcs: Parc[] | null;
   showParcs: boolean;
+  sat: SatData | null;
+  showSat: boolean;
 };
+
+// Rend l'image du NO2 satellite : une maille par pixel en longitude, lignes rééchantillonnées en Mercator
+function renderSat(d: SatData): string {
+  const W = d.lons.length;
+  const H = Math.round(d.lats.length * 1.45);
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+  const img = ctx.createImageData(W, H);
+  const merc = (x: number) => Math.log(Math.tan(Math.PI / 4 + (x * Math.PI) / 360));
+  const invMerc = (y: number) => 2 * Math.atan(Math.exp(y)) - Math.PI / 2;
+  const top = merc(d.lats[0]);
+  const bottom = merc(d.lats[d.lats.length - 1]);
+  const dLat = d.lats[0] - d.lats[1];
+  for (let py = 0; py < H; py++) {
+    const lat = (invMerc(top - (py / (H - 1)) * (top - bottom)) * 180) / Math.PI;
+    const f = Math.min(d.lats.length - 1, Math.max(0, (d.lats[0] - lat) / dLat));
+    const j0 = Math.floor(f);
+    const j1 = Math.min(d.lats.length - 1, j0 + 1);
+    const t = f - j0;
+    for (let px = 0; px < W; px++) {
+      const a = d.values[j0 * W + px];
+      const b = d.values[j1 * W + px];
+      const o = (py * W + px) * 4;
+      if (a < 0 && b < 0) continue; // pas assez de passages sans nuage : transparent
+      const v = a < 0 ? b : b < 0 ? a : a + (b - a) * t;
+      const [r, g, bl] = satColor(v);
+      const edge = Math.min(px, W - 1 - px, py, H - 1 - py) / (Math.min(W, H) * 0.08);
+      img.data[o] = r;
+      img.data[o + 1] = g;
+      img.data[o + 2] = bl;
+      img.data[o + 3] = (90 + 150 * Math.min(1, v / 110)) * Math.min(1, edge);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas.toDataURL("image/png");
+}
 
 // Rend une image (dataURL) du champ de pollution pour une heure donnée
 function renderFrame(g: AirGrid, key: AirKey, t: number, canvas: HTMLCanvasElement): string {
@@ -420,9 +463,12 @@ export default function PollutionMap({
   rubans,
   parcs,
   showParcs,
+  sat,
+  showSat,
 }: Props) {
   const parcsLoadedRef = useRef(false);
   const communesLoadedRef = useRef(false);
+  const satDoneRef = useRef<SatData | null>(null);
   const comHintRef = useRef<HTMLDivElement>(null);
   const comIndexRef = useRef<{ src: EauData; idx: Map<string, EauData["rows"][number]> } | null>(null);
   const plumeCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -437,8 +483,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -496,6 +542,22 @@ export default function PollutionMap({
           source: "air",
           paint: { "raster-opacity": 0, "raster-resampling": "linear", "raster-fade-duration": 0 },
         },
+        beforeAir,
+      );
+
+      // NO2 vu du satellite : même principe, une seule image (moyenne des derniers jours)
+      map.addSource("no2sat", {
+        type: "image",
+        url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+        coordinates: [
+          [-5.5, 51.5],
+          [10, 51.5],
+          [10, 41],
+          [-5.5, 41],
+        ],
+      });
+      map.addLayer(
+        { id: "no2sat", type: "raster", source: "no2sat", paint: { "raster-opacity": 0, "raster-resampling": "linear", "raster-fade-duration": 0 } },
         beforeAir,
       );
 
@@ -1225,17 +1287,20 @@ export default function PollutionMap({
         if (!el) return;
         const st = stateRef.current;
         const v =
-          st.mode === "air" && st.scale === "points" && st.airGrid
-            ? sampleGridSmooth(st.airGrid, st.airKey, st.timeIdx, e.lngLat.lat, e.lngLat.lng)
-            : null;
+          st.mode === "air" && st.scale === "points" && st.showSat && st.sat
+            ? satAt(st.sat, e.lngLat.lat, e.lngLat.lng)
+            : st.mode === "air" && st.scale === "points" && st.airGrid
+              ? sampleGridSmooth(st.airGrid, st.airKey, st.timeIdx, e.lngLat.lat, e.lngLat.lng)
+              : null;
         if (v == null || map.queryRenderedFeatures(e.point, { layers: ["stations"] }).length) {
           el.style.opacity = "0";
           return;
         }
-        const [r, g2, b] = airColor(st.airKey, v);
+        const satOn = st.showSat && !!st.sat;
+        const [r, g2, b] = satOn ? satColor(v) : airColor(st.airKey, v);
         el.style.opacity = "1";
         el.style.transform = `translate(${e.point.x + 14}px, ${e.point.y + 14}px)`;
-        el.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:rgb(${r},${g2},${b});margin-right:6px"></span>${fmt(v, 0)} <span style="opacity:.55">${airUnit(st.airKey)}</span>`;
+        el.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:rgb(${r},${g2},${b});margin-right:6px"></span>${fmt(v, 0)} <span style="opacity:.55">${satOn ? "µmol/m² (satellite)" : airUnit(st.airKey)}</span>`;
       });
       map.on("mouseout", () => {
         if (probeRef.current) probeRef.current.style.opacity = "0";
@@ -1330,7 +1395,22 @@ export default function PollutionMap({
     }
     if (sc !== "communes" && comHintRef.current) comHintRef.current.style.opacity = "0";
     for (const l of ["rub-glow", "rub-line", "rub-flow"]) map.setLayoutProperty(l, "visibility", sc === "rubans" ? "visible" : "none");
-    map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
+    const satOn = m === "air" && stateRef.current.showSat && !!stateRef.current.sat;
+    map.setPaintProperty("air", "raster-opacity", m === "air" && !satOn ? 0.85 : 0.0);
+    map.setPaintProperty("no2sat", "raster-opacity", satOn ? 0.9 : 0.0);
+    if (satOn && satDoneRef.current !== stateRef.current.sat) {
+      const d = stateRef.current.sat!;
+      satDoneRef.current = d;
+      (map.getSource("no2sat") as ImageSource | undefined)?.updateImage({
+        url: renderSat(d),
+        coordinates: [
+          [d.lons[0], d.lats[0]],
+          [d.lons[d.lons.length - 1], d.lats[0]],
+          [d.lons[d.lons.length - 1], d.lats[d.lats.length - 1]],
+          [d.lons[0], d.lats[d.lats.length - 1]],
+        ],
+      });
+    }
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
     for (const id of ["eau-dots", "eau-glow", "eau-heat", "eau-core"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
     for (const id of ["riv-dots", "riv-glow", "riv-heat", "riv-core"]) map.setLayoutProperty(id, "visibility", m === "rivieres" ? "visible" : "none");
@@ -1390,7 +1470,7 @@ export default function PollutionMap({
     const src = map.getSource("air-values") as GeoJSONSource | undefined;
     if (!src) return;
     const features: GeoJSON.Feature[] = [];
-    if (g && m === "air" && stateRef.current.scale === "points") {
+    if (g && m === "air" && stateRef.current.scale === "points" && !stateRef.current.showSat) {
       // pas régulier en degrés, choisi pour garder environ 90 px entre deux valeurs
       const pxPerDeg = (512 * 2 ** map.getZoom()) / 360;
       const step = [4, 2, 1, 0.5, 0.25, 0.125, 0.0625].find((s) => s * pxPerDeg <= 110) ?? 0.0625;
@@ -1531,7 +1611,7 @@ export default function PollutionMap({
     for (const [code, v] of Object.entries(tv)) map.setFeatureState({ source, id: code }, { color: v.color });
   }
 
-  useEffect(syncMode, [mode, showSols, showDc, scale, showParcs]);
+  useEffect(syncMode, [mode, showSols, showDc, scale, showParcs, sat, showSat]);
   useEffect(syncTerr, [scale, terrVals]);
   useEffect(syncRubans, [rubans, rivKey]);
   useEffect(syncCommunes, [scale, eau, waterKey]);
@@ -1628,7 +1708,7 @@ export default function PollutionMap({
   useEffect(syncSols, [sols]);
   useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx]);
-  useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode, scale]);
+  useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode, scale, showSat]);
   useEffect(syncEau, [eau, waterKey]);
   useEffect(syncIndus, [indus, indusKey]);
   useEffect(syncRiv, [riv, rivKey]);

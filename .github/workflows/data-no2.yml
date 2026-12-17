@@ -1,0 +1,31 @@
+name: "Données (NO2 satellite Sentinel-5P)"
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # chaque lundi
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_no2.py", ".github/workflows/data-no2.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install rasterio numpy
+      - run: python scripts/build_no2.py
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/no2_sat.json
+          git diff --cached --quiet || git commit -m "Données NO2 satellite : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push

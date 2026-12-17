@@ -12,6 +12,10 @@ import {
   INDUS,
   type IndusKey,
   RIVER,
+  SAT_BANDS,
+  type SatData,
+  satAt,
+  satColor,
   airKeys,
   airUnit,
   type Milieu,
@@ -221,6 +225,8 @@ export default function App() {
   const [rubans, setRubans] = useState<RubansData | null>(null);
   const [parcs, setParcs] = useState<Parc[] | null>(null);
   const [showParcs, setShowParcs] = useState(false);
+  const [sat, setSat] = useState<SatData | null>(null);
+  const [showSat, setShowSat] = useState(false);
   const [mois, setMois] = useState<MoisData | null>(null);
   const [moisIdx, setMoisIdx] = useState<number | null>(null); // null : bilan des 24 mois
   const [moisPlay, setMoisPlay] = useState(false);
@@ -308,6 +314,24 @@ export default function App() {
       .then((d) => d && setParcs((d as { parcs: Parc[] }).parcs))
       .catch(() => {});
   }, [showParcs]);
+  useEffect(() => {
+    if (!showSat || loaded.current.has("no2_sat")) return;
+    loaded.current.add("no2_sat");
+    fetch("/data/no2_sat.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setSat(d as SatData))
+      .catch(() => {});
+  }, [showSat]);
+  const satTop = useMemo(
+    () =>
+      sat && showSat
+        ? CITIES.map(([nom, lat, lon]) => ({ nom, lat, lon, v: satAt(sat, lat, lon) ?? -1 }))
+            .filter((c) => c.v >= 0)
+            .sort((a, b) => b.v - a.v)
+            .slice(0, 5)
+        : [],
+    [sat, showSat],
+  );
   useEffect(() => {
     if (mode !== "rivieres" || loaded.current.has("rivieres_mois")) return;
     loaded.current.add("rivieres_mois");
@@ -547,6 +571,7 @@ export default function App() {
         setRivKey(p && p in RIVER && RIVER[p as RiverKey].milieu === "nap" ? (p as RiverKey) : "nno3");
       }
       if (q.get("parcs") === "1") setShowParcs(true);
+      if (q.get("sat") === "1") setShowSat(true);
       const ech = q.get("echelle");
       if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes") setScale(ech);
       if (p && p in RIVER && vue === "rivieres" && !RIVER[p as RiverKey].milieu) setRivKey(p as RiverKey);
@@ -567,6 +592,7 @@ export default function App() {
     q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : indusKey);
     if (scale !== "points") q.set("echelle", scale);
     if (showParcs) q.set("parcs", "1");
+    if (showSat && mode === "air") q.set("sat", "1");
     if (place) {
       q.set("lat", place.lat.toFixed(5));
       q.set("lon", place.lon.toFixed(5));
@@ -574,7 +600,7 @@ export default function App() {
       if (place.citycode) q.set("insee", place.citycode);
     }
     window.history.replaceState(null, "", `?${q}`);
-  }, [mode, airKey, waterKey, indusKey, rivKey, place, scale, showParcs]);
+  }, [mode, airKey, waterKey, indusKey, rivKey, place, scale, showParcs, showSat]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
 
@@ -604,6 +630,8 @@ export default function App() {
         rubans={rubans}
         parcs={parcs}
         showParcs={showParcs}
+        sat={sat}
+        showSat={showSat}
         terrVals={terrVals}
       />
       {scale === "tiles" && terrList && (
@@ -907,6 +935,62 @@ export default function App() {
                   </Pill>
                 ))}
               </div>
+              <button
+                onClick={() => {
+                  setShowSat(!showSat);
+                  if (!showSat && scale !== "points") setScale("points");
+                }}
+                className={`flex w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-xs ring-1 transition ${
+                  showSat ? "bg-fuchsia-500/10 ring-fuchsia-300/30" : "bg-white/5 ring-white/10"
+                }`}
+              >
+                <span className={`h-3 w-3 shrink-0 rounded-full ${showSat ? "bg-fuchsia-300 shadow-[0_0_8px_#f0abfc]" : "bg-white/20"}`} />
+                <span className="flex-1 text-white/80">NO₂ vu du satellite{sat && showSat ? ` : moyenne de ${sat.jours} jours` : ""}</span>
+                <span className="text-white/40">{showSat ? "masquer" : "afficher"}</span>
+              </button>
+              {showSat && (
+                <div className="space-y-2 rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
+                  {!sat ? (
+                    <p className="text-xs text-white/50">Chargement de la mesure satellite…</p>
+                  ) : (
+                    <>
+                      <p className="text-xs leading-relaxed text-white/65">
+                        Ce que le satellite Sentinel-5P a réellement mesuré du {new Date(sat.debut).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} au{" "}
+                        {new Date(sat.fin).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}, par ciel dégagé : la
+                        quantité de NO₂ dans toute la colonne d&apos;air, par mailles d&apos;environ 4 km. Ce n&apos;est pas un modèle, et ce
+                        n&apos;est pas non plus la concentration respirée au sol.
+                      </p>
+                      <div
+                        className="h-2 rounded-full"
+                        style={{ background: `linear-gradient(to right, ${SAT_BANDS.map((b) => `rgb(${satColor(b).join(",")})`).join(", ")})` }}
+                      />
+                      <div className="flex justify-between text-[10px] tabular-nums text-white/45">
+                        {SAT_BANDS.map((b) => (
+                          <span key={b}>{b}</span>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-white/40">µmol/m² de NO₂ troposphérique</p>
+                      {satTop.length > 0 && (
+                        <ol className="space-y-0.5 pt-1">
+                          {satTop.map((t, i) => (
+                            <li key={t.nom}>
+                              <button
+                                onClick={() => onPick({ label: t.nom, lat: t.lat, lon: t.lon })}
+                                className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/5"
+                              >
+                                <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
+                                <span className="h-2 w-2 rounded-full" style={{ background: `rgb(${satColor(t.v).join(",")})` }} />
+                                <span className="flex-1 truncate text-white/80">{t.nom}</span>
+                                <span className="tabular-nums text-white/90">{t.v} µmol/m²</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               {AIR[airKey].pollen && airGrid && pollenVide && (
                 <p className="rounded-xl bg-white/5 px-3 py-2 text-xs leading-relaxed text-white/60">
                   Hors saison : le modèle ne prévoit aucun pollen de ce type sur la France d&apos;ici trois jours. La carte se
@@ -1384,6 +1468,12 @@ export default function App() {
               <strong className="text-white">Rivières.</strong> Analyses des réseaux de surveillance des cours d&apos;eau (agences de
               l&apos;eau, OFB) via l&apos;API Hub&apos;Eau « Qualité des cours d&apos;eau ». Les données arrivent avec plusieurs mois de
               décalage. Une valeur « non quantifiée » est sous le seuil de mesure du laboratoire.
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">NO₂ vu du satellite.</strong> Colonne troposphérique de NO₂ mesurée par l&apos;instrument
+              TROPOMI du satellite européen Sentinel-5P (Copernicus), moyenne des trente derniers jours disponibles, mesures de
+              qualité d&apos;au moins 75 % seulement (ciel dégagé). Fichiers convertis par MEEO et diffusés sur le registre de
+              données ouvertes d&apos;AWS.
             </p>
             <p className="mb-3">
               <strong className="text-white">Pollens.</strong> Prévisions de concentration de six pollens par le modèle européen CAMS
