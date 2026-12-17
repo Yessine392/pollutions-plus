@@ -1,0 +1,33 @@
+name: "Données (territoire : pesticides, anciens sites industriels, SIS, radon, baignade)"
+
+on:
+  schedule:
+    - cron: "0 5 10 * *" # le 10 de chaque mois
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_territoire.py", ".github/workflows/data-territoire.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # chaque couche est indépendante : une source en panne n'empêche pas d'écrire les autres
+      - run: python scripts/build_territoire.py
+        continue-on-error: true
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          for f in radon casias sis baignade pesticides; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
+          git diff --cached --quiet || git commit -m "Données territoire : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push
