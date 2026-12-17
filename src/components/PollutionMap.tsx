@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { type AirGrid, sampleGrid } from "@/lib/grid";
+import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
 import { WindLayer } from "@/lib/windLayer";
 import {
   AIR,
@@ -83,20 +83,49 @@ function renderFrame(g: AirGrid, key: AirKey, t: number, canvas: HTMLCanvasEleme
   const lonMax = g.lons[g.lons.length - 1];
   const latMin = g.lats[0];
   const latMax = g.lats[g.lats.length - 1];
+  const merc = (d: number) => Math.log(Math.tan(Math.PI / 4 + (d * Math.PI) / 360));
+  const invMerc = (y: number) => 2 * Math.atan(Math.exp(y)) - Math.PI / 2;
+  const mercMin = merc(latMin);
+  const mercMax = merc(latMax);
+  const who = AIR[key].who;
+  const vals = new Float32Array(W * H);
   for (let py = 0; py < H; py++) {
-    const lat = latMax - (py / (H - 1)) * (latMax - latMin);
+    // l'image est étirée en projection Mercator : on échantillonne donc à latitude Mercator régulière
+    const lat = (invMerc(mercMax - (py / (H - 1)) * (mercMax - mercMin)) * 180) / Math.PI;
     for (let px = 0; px < W; px++) {
       const lon = lonMin + (px / (W - 1)) * (lonMax - lonMin);
-      const v = sampleGrid(g, key, t, lat, lon) ?? 0;
-      const [r, gg, b] = airColor(key, v);
-      const i = (py * W + px) * 4;
+      vals[py * W + px] = sampleGridSmooth(g, key, t, lat, lon) ?? 0;
+    }
+  }
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const o = py * W + px;
+      const v = vals[o];
+      let [r, gg, b] = airColor(key, v);
+      // plus c'est pollué, plus c'est opaque ; bords fondus vers la transparence
+      const level = Math.min(1, v / who);
+      const edge = Math.min(px, W - 1 - px, py, H - 1 - py) / (Math.min(W, H) * 0.1);
+      let alpha = 95 + 140 * level;
+      // isolignes : trait clair là où le champ franchit la valeur guide OMS (et son double, plus discret)
+      if (px < W - 1 && py < H - 1) {
+        for (const [th, k] of [
+          [who, 0.55],
+          [who * 2, 0.3],
+        ] as const) {
+          const a0 = v > th;
+          if (a0 !== vals[o + 1] > th || a0 !== vals[o + W] > th) {
+            r += (255 - r) * k;
+            gg += (255 - gg) * k;
+            b += (255 - b) * k;
+            alpha = Math.max(alpha, 200);
+          }
+        }
+      }
+      const i = o * 4;
       img.data[i] = r;
       img.data[i + 1] = gg;
       img.data[i + 2] = b;
-      // plus c'est pollué, plus c'est opaque ; bords fondus vers la transparence
-      const level = Math.min(1, v / AIR[key].who);
-      const edge = Math.min(px, W - 1 - px, py, H - 1 - py) / (Math.min(W, H) * 0.1);
-      img.data[i + 3] = Math.round((95 + 140 * level) * Math.min(1, edge));
+      img.data[i + 3] = Math.round(alpha * Math.min(1, edge));
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -224,6 +253,7 @@ export default function PollutionMap({
 }: Props) {
   const windCanvasRef = useRef<HTMLCanvasElement>(null);
   const windRef = useRef<WindLayer | null>(null);
+  const probeRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const readyRef = useRef(false);
@@ -361,6 +391,18 @@ export default function PollutionMap({
         },
       });
 
+      map.addLayer({
+        id: "eau-core",
+        type: "circle",
+        source: "eau",
+        filter: [">", ["get", "ratio"], 1],
+        paint: {
+          "circle-color": "#fff1f3",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 8, 2, 12, 4],
+          "circle-opacity": 0.9,
+          "circle-blur": 0.3,
+        },
+      });
       // Stations de mesure officielles : anneau blanc, cœur coloré par la dernière mesure
       map.addSource("stations", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({
@@ -420,6 +462,18 @@ export default function PollutionMap({
           "circle-opacity": ["case", ["<=", ["get", "ratio"], 0], 0.6, 0.95],
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 5, 0, 8, 1],
           "circle-stroke-color": "rgba(186,230,253,0.55)",
+        },
+      });
+      map.addLayer({
+        id: "riv-core",
+        type: "circle",
+        source: "rivieres",
+        filter: [">", ["get", "ratio"], 1],
+        paint: {
+          "circle-color": "#fff1f3",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 8, 2, 12, 4],
+          "circle-opacity": 0.9,
+          "circle-blur": 0.3,
         },
       });
       const rivPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10 });
@@ -588,6 +642,28 @@ export default function PollutionMap({
         inPopup.remove();
       });
 
+      // Air : valeur du modèle sous le curseur (façon Ventusky)
+      map.on("mousemove", (e) => {
+        const el = probeRef.current;
+        if (!el) return;
+        const st = stateRef.current;
+        const v =
+          st.mode === "air" && st.airGrid
+            ? sampleGridSmooth(st.airGrid, st.airKey, st.timeIdx, e.lngLat.lat, e.lngLat.lng)
+            : null;
+        if (v == null || map.queryRenderedFeatures(e.point, { layers: ["stations"] }).length) {
+          el.style.opacity = "0";
+          return;
+        }
+        const [r, g2, b] = airColor(st.airKey, v);
+        el.style.opacity = "1";
+        el.style.transform = `translate(${e.point.x + 14}px, ${e.point.y + 14}px)`;
+        el.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:rgb(${r},${g2},${b});margin-right:6px"></span>${fmt(v, 0)} <span style="opacity:.55">µg/m³</span>`;
+      });
+      map.on("mouseout", () => {
+        if (probeRef.current) probeRef.current.style.opacity = "0";
+      });
+
       const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10 });
       map.on("mousemove", "eau-dots", (e) => {
         map.getCanvas().style.cursor = "pointer";
@@ -646,8 +722,8 @@ export default function PollutionMap({
     const m = stateRef.current.mode;
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
-    for (const id of ["eau-dots", "eau-glow", "eau-heat"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
-    for (const id of ["riv-dots", "riv-glow", "riv-heat"]) map.setLayoutProperty(id, "visibility", m === "rivieres" ? "visible" : "none");
+    for (const id of ["eau-dots", "eau-glow", "eau-heat", "eau-core"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
+    for (const id of ["riv-dots", "riv-glow", "riv-heat", "riv-core"]) map.setLayoutProperty(id, "visibility", m === "rivieres" ? "visible" : "none");
     for (const id of ["industrie", "industrie-glow"])
       map.setLayoutProperty(id, "visibility", m === "industrie" ? "visible" : "none");
     map.setLayoutProperty("sols", "visibility", m === "industrie" && stateRef.current.showSols ? "visible" : "none");
@@ -704,8 +780,8 @@ export default function PollutionMap({
     const id = `${g.generatedAt}-${k}`;
     if (framesRef.current?.key !== id) {
       const canvas = document.createElement("canvas");
-      canvas.width = (g.lons.length - 1) * 8;
-      canvas.height = Math.round((g.lats.length - 1) * 8 * 1.4); // compense l'étirement en latitude
+      canvas.width = (g.lons.length - 1) * 20;
+      canvas.height = Math.round((g.lats.length - 1) * 20 * 1.4); // compense l'étirement en latitude
       framesRef.current = { key: id, frames: new Array(g.times.length) };
       (framesRef.current as { canvas?: HTMLCanvasElement }).canvas = canvas;
     }
@@ -808,6 +884,10 @@ export default function PollutionMap({
   return (
     <div className="absolute inset-0">
       <div ref={ref} className="h-full w-full" />
+      <div
+        ref={probeRef}
+        className="pointer-events-none absolute left-0 top-0 rounded-full border border-white/10 bg-[#0c101a]/90 px-2.5 py-1 text-xs tabular-nums text-white opacity-0 transition-opacity"
+      />
       <canvas ref={windCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
     </div>
   );

@@ -46,3 +46,23 @@ export function sampleGrid(g: AirGrid, v: string, t: number, lat: number, lon: n
   const d = frame[(y0 + 1) * nx + x0 + 1];
   return a * (1 - tx) * (1 - ty) + b * tx * (1 - ty) + c * (1 - tx) * ty + d * tx * ty;
 }
+
+// Interpolation bicubique (Catmull-Rom) : champ plus lisse, sans facettes visibles entre les mailles
+export function sampleGridSmooth(g: AirGrid, v: string, t: number, lat: number, lon: number): number | null {
+  const frame = g.values[v]?.[t];
+  if (!frame) return null;
+  const nx = g.lons.length;
+  const ny = g.lats.length;
+  const fx = (lon - g.lons[0]) / (g.lons[1] - g.lons[0]);
+  const fy = (lat - g.lats[0]) / (g.lats[1] - g.lats[0]);
+  if (fx < 0 || fy < 0 || fx > nx - 1 || fy > ny - 1) return null;
+  const x1 = Math.min(Math.floor(fx), nx - 2);
+  const y1 = Math.min(Math.floor(fy), ny - 2);
+  const tx = fx - x1;
+  const ty = fy - y1;
+  const cr = (p0: number, p1: number, p2: number, p3: number, s: number) =>
+    p1 + 0.5 * s * (p2 - p0 + s * (2 * p0 - 5 * p1 + 4 * p2 - p3 + s * (3 * (p1 - p2) + p3 - p0)));
+  const at = (x: number, y: number) => frame[Math.max(0, Math.min(ny - 1, y)) * nx + Math.max(0, Math.min(nx - 1, x))];
+  const row = (y: number) => cr(at(x1 - 1, y), at(x1, y), at(x1 + 1, y), at(x1 + 2, y), tx);
+  return Math.max(0, cr(row(y1 - 1), row(y1), row(y1 + 1), row(y1 + 2), ty));
+}

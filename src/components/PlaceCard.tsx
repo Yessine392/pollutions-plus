@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type AirGrid, sampleGrid } from "@/lib/grid";
+import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
 import { AIR, type AirKey, RIVER, type RiverKey, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 
