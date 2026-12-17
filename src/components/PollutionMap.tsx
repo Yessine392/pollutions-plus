@@ -276,8 +276,13 @@ export default function PollutionMap({
       zoom: 5.1,
       minZoom: 3.5,
       maxZoom: 13,
+      maxPitch: 0,
+      dragRotate: false,
+      pitchWithRotate: false,
       attributionControl: { compact: true },
       });
+      map.touchZoomRotate.disableRotation();
+      map.keyboard.disableRotation();
     } catch (err) {
       console.error(err);
       ref.current.innerHTML =

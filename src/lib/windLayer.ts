@@ -2,16 +2,43 @@ import type { Map as MLMap } from "maplibre-gl";
 import type { AirGrid } from "./grid";
 
 type Wind = NonNullable<AirGrid["wind"]>;
-type P = { lon: number; lat: number; age: number; life: number };
 
-// Particules portées par le vent, dessinées sur un canvas posé au-dessus de la carte.
+const VS = `
+attribute vec3 a; // x, y en pixels ; alpha
+uniform vec2 u_size;
+varying float v_a;
+void main() {
+  v_a = a.z;
+  gl_Position = vec4(a.x / u_size.x * 2.0 - 1.0, 1.0 - a.y / u_size.y * 2.0, 0.0, 1.0);
+}`;
+const FS = `
+precision mediump float;
+varying float v_a;
+uniform vec3 u_color;
+void main() { gl_FragColor = vec4(u_color * v_a, v_a); }`;
+
+const MAX = 16000;
+
+// Particules portées par le vent, rendues en WebGL sur un canvas posé au-dessus de la carte.
+// La simulation se fait en coordonnées Mercator (0..1) : la carte n'est ni tournée ni inclinée,
+// le passage à l'écran est donc une simple mise à l'échelle.
 export class WindLayer {
-  private ctx: CanvasRenderingContext2D;
-  private parts: P[] = [];
+  private gl: WebGLRenderingContext | null;
+  private prog: WebGLProgram | null = null;
+  private buf: WebGLBuffer | null = null;
+  private data = new Float32Array(MAX * 6); // 2 sommets (x, y, alpha) par particule
+  private px = new Float32Array(MAX); // position Mercator
+  private py = new Float32Array(MAX);
+  private age = new Float32Array(MAX);
+  private life = new Float32Array(MAX);
+  private n = 0;
   private raf = 0;
   private wind: Wind | null = null;
   private t = 0;
   private running = false;
+  private w = 1;
+  private h = 1;
+  private dpr = 1;
   private onMove = () => this.clear();
   private onResize = () => this.resize();
 
@@ -19,10 +46,39 @@ export class WindLayer {
     private map: MLMap,
     private canvas: HTMLCanvasElement,
   ) {
-    this.ctx = canvas.getContext("2d")!;
+    this.gl = canvas.getContext("webgl", { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: true });
+    this.init();
     this.resize();
     map.on("move", this.onMove);
     map.on("resize", this.onResize);
+  }
+
+  private init() {
+    const gl = this.gl;
+    if (!gl) return;
+    const sh = (type: number, src: string) => {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    };
+    const p = gl.createProgram()!;
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      this.gl = null;
+      return;
+    }
+    this.prog = p;
+    this.buf = gl.createBuffer();
+    gl.useProgram(p);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    const loc = gl.getAttribLocation(p, "a");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+    gl.enable(gl.BLEND);
+    gl.clearColor(0, 0, 0, 0);
   }
 
   setWind(w: Wind | null, t: number) {
@@ -48,98 +104,126 @@ export class WindLayer {
 
   private resize() {
     const r = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.round(r.width * dpr);
-    this.canvas.height = Math.round(r.height * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.w = Math.max(1, r.width);
+    this.h = Math.max(1, r.height);
+    this.canvas.width = Math.round(this.w * this.dpr);
+    this.canvas.height = Math.round(this.h * this.dpr);
+    this.gl?.viewport(0, 0, this.canvas.width, this.canvas.height);
     this.clear();
   }
 
   private clear() {
-    const r = this.canvas.getBoundingClientRect();
-    this.ctx.clearRect(0, 0, r.width, r.height);
+    this.gl?.clear(this.gl.COLOR_BUFFER_BIT);
   }
 
-  private sample(lon: number, lat: number): [number, number] | null {
-    const w = this.wind;
-    if (!w) return null;
+  private sample(lon: number, lat: number, out: Float32Array): boolean {
+    const w = this.wind!;
     const u = w.u[this.t];
     const v = w.v[this.t];
-    if (!u || !v) return null;
+    if (!u || !v) return false;
     const nx = w.lons.length;
     const ny = w.lats.length;
     const fx = (lon - w.lons[0]) / (w.lons[1] - w.lons[0]);
     const fy = (lat - w.lats[0]) / (w.lats[1] - w.lats[0]);
-    if (fx < 0 || fy < 0 || fx > nx - 1 || fy > ny - 1) return null;
+    if (fx < 0 || fy < 0 || fx > nx - 1 || fy > ny - 1) return false;
     const x0 = Math.min(Math.floor(fx), nx - 2);
     const y0 = Math.min(Math.floor(fy), ny - 2);
     const tx = fx - x0;
     const ty = fy - y0;
     const i = y0 * nx + x0;
-    const mix = (a: number[]) =>
-      a[i] * (1 - tx) * (1 - ty) + a[i + 1] * tx * (1 - ty) + a[i + nx] * (1 - tx) * ty + a[i + nx + 1] * tx * ty;
-    return [mix(u), mix(v)];
-  }
-
-  private spawn(p: P, b: { w: number; e: number; s: number; n: number }) {
-    p.lon = b.w + Math.random() * (b.e - b.w);
-    p.lat = b.s + Math.random() * (b.n - b.s);
-    p.age = 0;
-    p.life = 40 + Math.random() * 80;
+    const a = (1 - tx) * (1 - ty);
+    const b = tx * (1 - ty);
+    const c = (1 - tx) * ty;
+    const d = tx * ty;
+    out[0] = u[i] * a + u[i + 1] * b + u[i + nx] * c + u[i + nx + 1] * d;
+    out[1] = v[i] * a + v[i + 1] * b + v[i + nx] * c + v[i + nx + 1] * d;
+    return true;
   }
 
   private frame = () => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.frame);
-    const w = this.wind;
-    if (!w) return;
-    const { ctx, map } = this;
-    const r = this.canvas.getBoundingClientRect();
-    const mb = map.getBounds();
-    const b = {
-      w: Math.max(mb.getWest(), w.lons[0]),
-      e: Math.min(mb.getEast(), w.lons[w.lons.length - 1]),
-      s: Math.max(mb.getSouth(), w.lats[0]),
-      n: Math.min(mb.getNorth(), w.lats[w.lats.length - 1]),
+    const gl = this.gl;
+    const wind = this.wind;
+    if (!gl || !wind || !this.prog) return;
+    const { map, w, h } = this;
+
+    // fenêtre visible en Mercator normalisé
+    const world = 512 * 2 ** map.getZoom();
+    const c = map.getCenter();
+    const mercY = (lat: number) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
+    const cx = (c.lng + 180) / 360;
+    const cy = mercY(c.lat);
+    const x0 = cx - w / 2 / world;
+    const y0 = cy - h / 2 / world;
+    // zone d'apparition : la fenêtre, limitée à l'emprise des données
+    const bx0 = Math.max(x0, (wind.lons[0] + 180) / 360);
+    const bx1 = Math.min(x0 + w / world, (wind.lons[wind.lons.length - 1] + 180) / 360);
+    const by0 = Math.max(y0, mercY(wind.lats[wind.lats.length - 1]));
+    const by1 = Math.min(y0 + h / world, mercY(wind.lats[0]));
+    if (bx1 <= bx0 || by1 <= by0) return;
+
+    const visible = ((bx1 - bx0) * world * ((by1 - by0) * world)) / 70;
+    const target = Math.round(Math.min(MAX, Math.max(1500, visible)));
+    const spawn = (i: number) => {
+      this.px[i] = bx0 + Math.random() * (bx1 - bx0);
+      this.py[i] = by0 + Math.random() * (by1 - by0);
+      this.age[i] = 0;
+      this.life[i] = 50 + Math.random() * 90;
     };
-    if (b.e <= b.w || b.n <= b.s) return;
-
-    const target = Math.round(Math.min(2600, Math.max(500, (r.width * r.height) / 520)));
-    while (this.parts.length < target) {
-      const p = { lon: 0, lat: 0, age: 0, life: 0 };
-      this.spawn(p, b);
-      p.age = Math.random() * p.life;
-      this.parts.push(p);
+    for (let i = this.n; i < target; i++) {
+      spawn(i);
+      this.age[i] = Math.random() * this.life[i];
     }
-    this.parts.length = target;
+    this.n = target;
 
-    // les traînées s'effacent progressivement
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.fillStyle = "rgba(0,0,0,0.07)";
-    ctx.fillRect(0, 0, r.width, r.height);
-    ctx.globalCompositeOperation = "source-over";
-    ctx.lineWidth = 1.1;
-    ctx.lineCap = "round";
-
-    const degPerPx = 360 / (512 * 2 ** map.getZoom());
-    const k = 0.22; // pixels par image pour 1 m/s
-    for (const p of this.parts) {
-      const uv = this.sample(p.lon, p.lat);
-      if (!uv || p.age++ > p.life) {
-        this.spawn(p, b);
+    const k = 0.2 / world; // déplacement Mercator par image pour 1 m/s
+    const uv = new Float32Array(2);
+    const d = this.data;
+    let o = 0;
+    for (let i = 0; i < this.n; i++) {
+      const x = this.px[i];
+      const y = this.py[i];
+      const lon = x * 360 - 180;
+      const lat = (Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) * 360) / Math.PI - 90;
+      if (this.age[i]++ > this.life[i] || !this.sample(lon, lat, uv)) {
+        spawn(i);
         continue;
       }
-      const a = map.project([p.lon, p.lat]);
-      p.lon += uv[0] * k * degPerPx;
-      p.lat += uv[1] * k * degPerPx * Math.cos((p.lat * Math.PI) / 180);
-      const c = map.project([p.lon, p.lat]);
+      const nx = x + uv[0] * k;
+      const ny = y - uv[1] * k;
+      this.px[i] = nx;
+      this.py[i] = ny;
       const sp = Math.hypot(uv[0], uv[1]);
-      const fade = Math.min(1, p.age / 10, (p.life - p.age) / 10);
-      ctx.strokeStyle = `rgba(255,255,255,${(0.25 + Math.min(0.5, sp / 16)) * fade})`;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(c.x, c.y);
-      ctx.stroke();
+      const fade = Math.min(1, this.age[i] / 12, (this.life[i] - this.age[i]) / 12);
+      const a = (0.16 + Math.min(0.5, sp / 18)) * fade;
+      d[o++] = (x - x0) * world;
+      d[o++] = (y - y0) * world;
+      d[o++] = a;
+      d[o++] = (nx - x0) * world;
+      d[o++] = (ny - y0) * world;
+      d[o++] = a;
     }
+
+    gl.useProgram(this.prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.uniform2f(gl.getUniformLocation(this.prog, "u_size"), w, h);
+    const col = gl.getUniformLocation(this.prog, "u_color");
+
+    // 1) les traînées s'estompent : on retire une petite quantité fixe à chaque image (jusqu'à zéro, sans rémanence)
+    gl.blendEquation(gl.FUNC_REVERSE_SUBTRACT);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform3f(col, 1, 1, 1);
+    const f = 0.022;
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, f, w, 0, f, 0, h, f, w, 0, f, w, h, f, 0, h, f]), gl.DYNAMIC_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    // 2) nouveaux segments
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform3f(col, 0.93, 0.97, 1);
+    gl.bufferData(gl.ARRAY_BUFFER, d.subarray(0, o), gl.DYNAMIC_DRAW);
+    gl.drawArrays(gl.LINES, 0, o / 3);
   };
 }
