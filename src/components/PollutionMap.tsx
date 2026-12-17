@@ -315,7 +315,7 @@ export default function PollutionMap({
           id: "air",
           type: "raster",
           source: "air",
-          paint: { "raster-opacity": 0.85, "raster-resampling": "linear", "raster-fade-duration": 0 },
+          paint: { "raster-opacity": 0, "raster-resampling": "linear", "raster-fade-duration": 0 },
         },
         beforeAir,
       );
@@ -422,6 +422,31 @@ export default function PollutionMap({
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 10, 1.6],
         },
       });
+      // Air : valeurs du modèle semées sur la carte (façon Ventusky), sous les stations
+      const baseFont = firstSymbol ? (map.getLayoutProperty(firstSymbol.id, "text-font") as string[] | undefined) : undefined;
+      map.addSource("air-values", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer(
+        {
+          id: "air-values",
+          type: "symbol",
+          source: "air-values",
+          layout: {
+            "text-field": ["get", "v"],
+            "text-font": Array.isArray(baseFont) ? baseFont : ["Open Sans Regular"],
+            "text-size": ["interpolate", ["linear"], ["zoom"], 4, 10, 9, 12.5],
+            "text-allow-overlap": true,
+            "text-ignore-placement": true,
+          },
+          paint: {
+            "text-color": "rgba(255,255,255,0.82)",
+            "text-halo-color": "rgba(8,12,20,0.55)",
+            "text-halo-width": 1.2,
+          },
+        },
+        "stations",
+      );
+      map.on("moveend", () => syncAirValues());
+
       const stPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10 });
       map.on("mousemove", "stations", (e) => {
         map.getCanvas().style.cursor = "pointer";
@@ -705,6 +730,7 @@ export default function PollutionMap({
     function syncAll() {
       syncMode();
       syncAir();
+      syncAirValues();
       syncEau();
       syncStations();
       syncIndus();
@@ -776,6 +802,39 @@ export default function PollutionMap({
     const { indus: d, indusKey: k } = stateRef.current;
     if (!map || !readyRef.current || !d) return;
     (map.getSource("industrie") as GeoJSONSource | undefined)?.setData(indusGeoJSON(d, k));
+  }
+
+  function syncAirValues() {
+    const map = mapRef.current;
+    const { airGrid: g, airKey: k, timeIdx: t, mode: m } = stateRef.current;
+    if (!map || !readyRef.current) return;
+    const src = map.getSource("air-values") as GeoJSONSource | undefined;
+    if (!src) return;
+    const features: GeoJSON.Feature[] = [];
+    if (g && m === "air") {
+      // pas régulier en degrés, choisi pour garder environ 90 px entre deux valeurs
+      const pxPerDeg = (512 * 2 ** map.getZoom()) / 360;
+      const step = [4, 2, 1, 0.5, 0.25, 0.125, 0.0625].find((s) => s * pxPerDeg <= 110) ?? 0.0625;
+      const b = map.getBounds();
+      const w = Math.max(b.getWest(), g.lons[0]);
+      const e = Math.min(b.getEast(), g.lons[g.lons.length - 1]);
+      const so = Math.max(b.getSouth(), g.lats[0]);
+      const n = Math.min(b.getNorth(), g.lats[g.lats.length - 1]);
+      for (let lat = Math.ceil(so / step) * step + step / 2; lat < n; lat += step) {
+        // lignes décalées en quinconce : la trame se lit moins comme une grille
+        const off = Math.round(lat / step) % 2 ? step / 2 : 0;
+        for (let lon = Math.ceil(w / step) * step + off; lon < e; lon += step) {
+          const v = sampleGridSmooth(g, k, t, lat, lon);
+          if (v == null) continue;
+          features.push({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [lon, lat] },
+            properties: { v: String(Math.round(v)) },
+          });
+        }
+      }
+    }
+    src.setData({ type: "FeatureCollection", features });
   }
 
   function syncAir() {
@@ -868,6 +927,7 @@ export default function PollutionMap({
   useEffect(syncSols, [sols]);
   useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx]);
+  useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode]);
   useEffect(syncEau, [eau, waterKey]);
   useEffect(syncIndus, [indus, indusKey]);
   useEffect(syncRiv, [riv, rivKey]);
