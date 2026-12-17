@@ -23,12 +23,14 @@ UA = {"User-Agent": "pollutions-plus-data-build"}
 
 # Polluants mis en avant (clé courte -> motifs reconnus dans le libellé IREP, milieu)
 KEYS = {
-    "co2": (r"^CO2|dioxyde de carbone", "air"),
+    "co2": (r"CO2\) total", "air"),
     "nox": (r"oxydes d'azote|NOx", "air"),
     "so2": (r"oxydes de soufre|SOx|SO2", "air"),
-    "pm10": (r"PM10|poussi", "air"),
+    "pm10": (r"PM10", "air"),
+    "nh3": (r"ammoniac", "air"),
     "cov": (r"COVNM|compos.s organiques volatils", "air"),
-    "metaux": (r"mercure|plomb|cadmium|arsenic|nickel|chrome|zinc|cuivre", None),
+    "metaux": (r"^(mercure|plomb|cadmium|arsenic|nickel|chrome)\b", None),
+    "pfas": (r"PFOS|PFOA|perfluorooct|PFAS|PFHx|acide perfluoro", None),
 }
 
 
@@ -187,7 +189,7 @@ def main():
         milieu = norm(r.get("milieu"))
         m = "air" if "air" in milieu else "eau" if "eau" in milieu else "sol" if "sol" in milieu else None
         q = num(r.get("quantite"))
-        if not m or q is None:
+        if not m or q is None or q <= 0:
             continue
         unit = norm(r.get("unite", "kg_an"))
         if unit.startswith("t"):
@@ -195,7 +197,10 @@ def main():
         pol = r.get("polluant", "").strip()
         agg[ident][m][pol] = agg[ident][m].get(pol, 0) + q
 
-    cols = ["nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "cov", "metaux", "nair", "neau", "top"]
+    pols = sorted({p for a in agg.values() for m in a.values() for p in m})
+    print("substances PFAS/fluorées :", [p for p in pols if re.search(r"fluor|PF", p, re.I)])
+    cols = ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas",
+            "nair", "neau", "top"]
     rows = []
     for ident, a in agg.items():
         s = sites[ident]
@@ -207,14 +212,16 @@ def main():
                     if re.search(pat, pol, re.I):
                         tot += q
             vals[key] = round(tot) if tot else 0
+        if not vals["co2"]:  # pas de total déclaré : fossile + biomasse
+            vals["co2"] = round(sum(q for p, q in a["air"].items() if "CO2" in p and "total" not in p))
         top = sorted(((m, p, q) for m in a for p, q in a[m].items()), key=lambda t: -t[2])
-        top = [[m, p[:60], round(q, 1)] for m, p, q in top if not re.search(r"^CO2", p)][:8]
+        top = [[m, p[:70], round(q, 1)] for m, p, q in top if "CO2" not in p][:8]
         rows.append([
-            s["nom"], s["commune"], s["activite"], s["pt"][0], s["pt"][1],
-            vals["co2"], vals["nox"], vals["so2"], vals["pm10"], vals["cov"], vals["metaux"],
+            ident, s["nom"], s["commune"], s["activite"], s["pt"][0], s["pt"][1],
+            *(vals[k] for k in ("co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas")),
             len(a["air"]), len(a["eau"]), top,
         ])
-    rows.sort(key=lambda r: -(r[5] or 0))
+    rows.sort(key=lambda r: -(r[6] or 0))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({
         "source": f"Registre français des émissions polluantes (IREP, Géorisques), déclarations {ymax}",
