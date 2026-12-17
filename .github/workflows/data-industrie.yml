@@ -1,0 +1,30 @@
+name: Données (sites industriels IREP)
+
+on:
+  schedule:
+    - cron: "0 5 6 * *" # le 6 de chaque mois
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_industrie.py", ".github/workflows/data-industrie.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_industrie.py
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/industrie.json
+          git diff --cached --quiet || git commit -m "Données industrie : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["scripts/**", ".github/workflows/data-eau.yml"]
+    paths: ["scripts/build_eau.py", "scripts/build_stations.py", ".github/workflows/data-eau.yml"]
 
 permissions:
   contents: write
