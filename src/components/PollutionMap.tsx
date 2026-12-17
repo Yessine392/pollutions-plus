@@ -67,6 +67,8 @@ type Props = {
   rivKey: RiverKey;
   sols: EauData | null;
   showSols: boolean;
+  dc: EauData | null;
+  showDc: boolean;
 };
 
 // Rend une image (dataURL) du champ de pollution pour une heure donnée
@@ -214,6 +216,8 @@ export default function PollutionMap({
   rivKey,
   sols,
   showSols,
+  dc,
+  showDc,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -222,8 +226,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -482,6 +486,47 @@ export default function PollutionMap({
         solPopup.remove();
       });
 
+      // Centres de données (OpenStreetMap) : carrés violets lumineux
+      map.addSource("datacenters", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "datacenters-glow",
+        type: "circle",
+        source: "datacenters",
+        paint: {
+          "circle-color": "#a78bfa",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 5, 8, 12, 12, 22],
+          "circle-blur": 1,
+          "circle-opacity": 0.35,
+        },
+      });
+      map.addLayer({
+        id: "datacenters",
+        type: "circle",
+        source: "datacenters",
+        paint: {
+          "circle-color": "#c4b5fd",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2.2, 8, 4.5, 12, 7],
+          "circle-stroke-color": "#4c1d95",
+          "circle-stroke-width": 1,
+        },
+      });
+      const dcPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10 });
+      map.on("mousemove", "datacenters", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        const p = e.features?.[0]?.properties as Record<string, string> | undefined;
+        if (!p) return;
+        dcPopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${p.nom || "Centre de données"}</strong>${p.operateur && p.operateur !== p.nom ? `<br/><span style="opacity:.7">${p.operateur}</span>` : ""}<br/><span style="opacity:.6;font-size:11px">Data center · OpenStreetMap</span>`,
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "datacenters", () => {
+        map.getCanvas().style.cursor = "";
+        dcPopup.remove();
+      });
+
       const inPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10, maxWidth: "320px" });
       map.on("mousemove", "industrie", (e) => {
         map.getCanvas().style.cursor = "pointer";
@@ -549,6 +594,7 @@ export default function PollutionMap({
       syncIndus();
       syncRiv();
       syncSols();
+      syncDc();
     }
 
     return () => {
@@ -568,6 +614,22 @@ export default function PollutionMap({
     for (const id of ["industrie", "industrie-glow"])
       map.setLayoutProperty(id, "visibility", m === "industrie" ? "visible" : "none");
     map.setLayoutProperty("sols", "visibility", m === "industrie" && stateRef.current.showSols ? "visible" : "none");
+    for (const id of ["datacenters", "datacenters-glow"])
+      map.setLayoutProperty(id, "visibility", m === "industrie" && stateRef.current.showDc ? "visible" : "none");
+  }
+
+  function syncDc() {
+    const map = mapRef.current;
+    const { dc: d } = stateRef.current;
+    if (!map || !readyRef.current || !d) return;
+    (map.getSource("datacenters") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: d.rows.map((r) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [r[2] as number, r[3] as number] },
+        properties: { nom: r[0], operateur: r[1] },
+      })),
+    });
   }
 
   function syncSols() {
@@ -647,7 +709,8 @@ export default function PollutionMap({
     (map.getSource("stations") as GeoJSONSource | undefined)?.setData(stationsGeoJSON(st, k));
   }
 
-  useEffect(syncMode, [mode, showSols]);
+  useEffect(syncMode, [mode, showSols, showDc]);
+  useEffect(syncDc, [dc]);
   useEffect(syncSols, [sols]);
   useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx]);

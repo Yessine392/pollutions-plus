@@ -126,8 +126,10 @@ export default function PlaceCard({
   indus,
   riv,
   sols,
+  dc,
 }: {
   sols: EauData | null;
+  dc: EauData | null;
   riv: EauData | null;
   stations: Station[];
   indus: IndusData | null;
@@ -226,6 +228,11 @@ export default function PlaceCard({
       d: distKm(place, { lat: r[5] as number, lon: r[4] as number }),
     }))
     .filter((x) => x.d < 2)
+    .sort((a, b) => a.d - b.d);
+
+  const dcNear = (dc?.rows ?? [])
+    .map((r) => ({ nom: (r[0] as string) || "Data center", d: distKm(place, { lat: r[3] as number, lon: r[2] as number }) }))
+    .filter((x) => x.d < 10)
     .sort((a, b) => a.d - b.d);
 
   const airAlerts = air.filter((a) => a.peak != null && a.peak > AIR[a.k].who).length;
@@ -423,6 +430,17 @@ export default function PlaceCard({
               </>
             )}
             <p className="mt-3 text-[11px] text-white/40">Rejets annuels déclarés (registre IREP, Géorisques).</p>
+            {dc && dcNear.length > 0 && (
+              <p className="mt-4 text-sm text-white/70">
+                <strong className="text-violet-300">{dcNear.length}</strong> data center{dcNear.length > 1 ? "s" : ""} à moins de 10 km
+                <span className="block text-[11px] text-white/45">
+                  {dcNear
+                    .slice(0, 3)
+                    .map((x) => `${x.nom} (${fmt(x.d, 1)} km)`)
+                    .join(" · ")}
+                </span>
+              </p>
+            )}
             {sols && (
               <div className="mt-4">
                 <p className="mb-2 text-sm text-white/70">

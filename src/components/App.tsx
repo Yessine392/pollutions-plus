@@ -141,6 +141,8 @@ export default function App() {
   const [riv, setRiv] = useState<EauData | null>(null);
   const [sols, setSols] = useState<EauData | null>(null);
   const [showSols, setShowSols] = useState(true);
+  const [dc, setDc] = useState<EauData | null>(null);
+  const [showDc, setShowDc] = useState(true);
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -184,6 +186,7 @@ export default function App() {
     if (mode === "industrie" || place) {
       need.push(["industrie", setIndus as (d: never) => void]);
       need.push(["sols", setSols as (d: never) => void]);
+      need.push(["datacenters", setDc as (d: never) => void]);
     }
     for (const [name, set] of need) {
       if (loaded.current.has(name)) continue;
@@ -348,6 +351,8 @@ export default function App() {
         rivKey={rivKey}
         sols={sols}
         showSols={showSols}
+        dc={dc}
+        showDc={showDc}
       />
 
       {/* Panneau principal */}
@@ -535,6 +540,23 @@ export default function App() {
                 </ol>
               )}
               {!indus && <p className="text-xs text-white/50">Chargement des sites industriels…</p>}
+              {dc && (
+                <button
+                  onClick={() => setShowDc((v) => !v)}
+                  className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-xs ring-1 transition ${
+                    showDc ? "bg-violet-900/25 ring-violet-400/30" : "bg-white/5 ring-white/10"
+                  }`}
+                >
+                  <span
+                    className={`h-3 w-3 shrink-0 rounded-full border border-violet-900 ${showDc ? "bg-violet-300 shadow-[0_0_8px_#a78bfa]" : "bg-white/20"}`}
+                  />
+                  <span className="flex-1 text-white/75">
+                    <strong className="text-white">{dc.rows.length.toLocaleString("fr-FR")}</strong> data centers recensés
+                    (OpenStreetMap). Électricité et eau : bientôt.
+                  </span>
+                  <span className="text-white/40">{showDc ? "masquer" : "afficher"}</span>
+                </button>
+              )}
               {sols && (
                 <button
                   onClick={() => setShowSols((v) => !v)}
@@ -626,7 +648,7 @@ export default function App() {
 
         {place && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} sols={sols} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
+            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} sols={sols} dc={dc} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
           </div>
         )}
       </div>
@@ -691,6 +713,15 @@ export default function App() {
             <p className="mb-3">
               <strong className="text-white">Stations de mesure.</strong> Concentrations horaires mesurées par les associations agréées
               (AASQA), diffusées en temps réel par le LCSQA (données non encore validées).
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Data centers.</strong> Centres de données recensés dans OpenStreetMap (© contributeurs
+              OpenStreetMap, ODbL). Le recensement est incomplet ; pour une carte européenne détaillée avec électricité et eau
+              estimées, voir{" "}
+              <a className="underline" href="https://datacenterbombs.org/fr/" target="_blank" rel="noreferrer">
+                Data Center Bombs
+              </a>{" "}
+              (Data for Good, Hubblo, Investigate Europe).
             </p>
             <p className="mb-3">
               <strong className="text-white">Sols pollués.</strong> Sites pollués ou potentiellement pollués appelant une action des
