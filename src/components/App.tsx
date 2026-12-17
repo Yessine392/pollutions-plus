@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AirGrid } from "@/lib/grid";
 import { AIR, AIR_COLORS, type AirKey, WATER, WATER_STEPS, type WaterKey } from "@/lib/pollutants";
 import PlaceCard from "./PlaceCard";
-import type { EauData, Place } from "./PollutionMap";
+import type { EauData, Place, Station } from "./PollutionMap";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 
@@ -130,12 +130,29 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
   const [about, setAbout] = useState(false);
+  const [stations, setStations] = useState<Station[]>([]);
+  const [stationsUpdated, setStationsUpdated] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/air")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((g: AirGrid) => setAirGrid(g))
       .catch(() => setAirError(true));
+    Promise.all([
+      fetch("/data/stations.json").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/stations").then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([meta, live]) => {
+        if (!meta?.rows || !live?.values) return;
+        const list: Station[] = [];
+        for (const [code, nom, commune, zone, lon, lat] of meta.rows as [string, string, string, string, number, number][]) {
+          const values = live.values[code];
+          if (values) list.push({ code, nom, commune, zone, lon, lat, values });
+        }
+        setStations(list);
+        setStationsUpdated(live.updated);
+      })
+      .catch(() => {});
     fetch("/data/eau.json")
       .then((r) => r.json())
       .then(setEau)
@@ -224,6 +241,7 @@ export default function App() {
         eau={eau}
         place={place}
         onPick={onPick}
+        stations={stations}
       />
 
       {/* Panneau principal */}
@@ -289,6 +307,13 @@ export default function App() {
                 </div>
                 <p className="mt-1 text-[11px] text-white/40">µg/m³ · repère blanc = {a.whoLabel.toLowerCase()}</p>
               </div>
+              {stations.length > 0 && (
+                <p className="flex items-center gap-2 text-[11px] text-white/55">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full border border-white/90 bg-teal-400" />
+                  {stations.filter((s) => s.values[airKey]).length} stations officielles · mesure de{" "}
+                  {stationsUpdated ? stationsUpdated.slice(11, 16) : "–"}
+                </p>
+              )}
               {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
             </div>
           ) : (
@@ -337,7 +362,7 @@ export default function App() {
 
         {place && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <PlaceCard key={`${place.lat},${place.lon}`} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
+            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
           </div>
         )}
       </div>

@@ -17,6 +17,16 @@ export type EauData = {
   rows: (string | number | null)[][];
 };
 
+export type Station = {
+  code: string;
+  nom: string;
+  commune: string;
+  zone: string;
+  lon: number;
+  lat: number;
+  values: Record<string, [number, string]>;
+};
+
 export type Place = { label: string; lat: number; lon: number; citycode?: string };
 
 type Props = {
@@ -28,6 +38,7 @@ type Props = {
   eau: EauData | null;
   place: Place | null;
   onPick: (p: Place) => void;
+  stations: Station[];
 };
 
 // Rend une image (dataURL) du champ de pollution pour une heure donnée
@@ -89,7 +100,24 @@ function toGeoJSON(eau: EauData, key: WaterKey): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features };
 }
 
-export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey, eau, place, onPick }: Props) {
+function stationsGeoJSON(st: Station[], key: AirKey): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: st
+      .filter((s) => s.values[key])
+      .map((s) => {
+        const [v, t] = s.values[key];
+        const [r, g, b] = airColor(key, v);
+        return {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+          properties: { nom: s.nom, commune: s.commune, zone: s.zone, v, t, color: `rgb(${r},${g},${b})`, ratio: v / AIR[key].who },
+        };
+      }),
+  };
+}
+
+export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey, eau, place, onPick, stations }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const readyRef = useRef(false);
@@ -97,8 +125,8 @@ export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey,
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -198,6 +226,39 @@ export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey,
         },
       });
 
+      // Stations de mesure officielles : anneau blanc, cœur coloré par la dernière mesure
+      map.addSource("stations", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "stations",
+        type: "circle",
+        source: "stations",
+        layout: { "circle-sort-key": ["get", "ratio"] },
+        paint: {
+          "circle-color": ["get", "color"],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3, 8, 6, 12, 9],
+          "circle-stroke-color": "rgba(255,255,255,0.85)",
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 10, 1.6],
+        },
+      });
+      const stPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10 });
+      map.on("mousemove", "stations", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
+        if (!p) return;
+        const k = AIR[stateRef.current.airKey];
+        const h = String(p.t).slice(11, 16);
+        stPopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${p.nom}</strong><br/><span style="opacity:.7">Station ${String(p.zone || "").replace("suburban", "périurbaine").replace("urban", "urbaine").replace("rural", "rurale")} · ${p.commune}</span><br/>${k.short} mesuré : <strong>${fmt(+p.v, 1)} µg/m³</strong> à ${h}`,
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "stations", () => {
+        map.getCanvas().style.cursor = "";
+        stPopup.remove();
+      });
+
       const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10 });
       map.on("mousemove", "eau-dots", (e) => {
         map.getCanvas().style.cursor = "pointer";
@@ -235,6 +296,7 @@ export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey,
       syncMode();
       syncAir();
       syncEau();
+      syncStations();
     }
 
     return () => {
@@ -248,6 +310,7 @@ export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey,
     if (!map || !readyRef.current) return;
     const m = stateRef.current.mode;
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
+    map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
     for (const id of ["eau-dots", "eau-glow"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
   }
 
@@ -293,7 +356,15 @@ export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey,
     (map.getSource("eau") as GeoJSONSource | undefined)?.setData(toGeoJSON(e, k));
   }
 
+  function syncStations() {
+    const map = mapRef.current;
+    const { stations: st, airKey: k } = stateRef.current;
+    if (!map || !readyRef.current) return;
+    (map.getSource("stations") as GeoJSONSource | undefined)?.setData(stationsGeoJSON(st, k));
+  }
+
   useEffect(syncMode, [mode]);
+  useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx]);
   useEffect(syncEau, [eau, waterKey]);
 

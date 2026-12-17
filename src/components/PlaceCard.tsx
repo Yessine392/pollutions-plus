@@ -3,7 +3,15 @@
 import { useEffect, useState } from "react";
 import { type AirGrid, sampleGrid } from "@/lib/grid";
 import { AIR, type AirKey, WATER, type WaterKey, fmt, normalizeCommune, waterColor } from "@/lib/pollutants";
-import type { Place } from "./PollutionMap";
+import type { Place, Station } from "./PollutionMap";
+
+function distKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLon = ((b.lon - a.lon) * Math.PI) / 180;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
 
 type WaterStat = { last: number; lastDate: string; max: number; n: number; conclusion?: string };
 
@@ -70,7 +78,9 @@ export default function PlaceCard({
   airGrid,
   nowIdx,
   onClose,
+  stations,
 }: {
+  stations: Station[];
   place: Place;
   airGrid: AirGrid | null;
   nowIdx: number;
@@ -114,6 +124,11 @@ export default function PlaceCard({
     }
     return { k, now, peak };
   });
+  const nearest = stations
+    .map((s) => ({ s, d: distKm(place, s) }))
+    .filter((x) => x.d < 20)
+    .sort((a, b) => a.d - b.d)[0];
+
   const airAlerts = air.filter((a) => a.peak != null && a.peak > AIR[a.k].who).length;
   const waterAlerts = water
     ? (Object.keys(WATER) as WaterKey[]).filter((k) => (water[k]?.max ?? 0) > WATER[k].limit).length
@@ -158,6 +173,27 @@ export default function PlaceCard({
             })}
           </ul>
           <p className="mt-2 text-[11px] text-white/40">Trait blanc : valeur guide OMS. Modèle CAMS Europe, maille ~10 km.</p>
+          {nearest && (
+            <div className="mt-3 rounded-2xl bg-white/5 p-3 text-xs ring-1 ring-white/10">
+              <p className="text-white/80">
+                Station la plus proche : <strong className="text-white">{nearest.s.nom}</strong>{" "}
+                <span className="text-white/40">à {fmt(nearest.d, 1)} km</span>
+              </p>
+              <div className="mt-2 grid grid-cols-4 gap-2">
+                {(Object.keys(AIR) as AirKey[]).map((k) => {
+                  const m = nearest.s.values[k];
+                  const over = m && m[0] > AIR[k].who;
+                  return (
+                    <div key={k} className="rounded-xl bg-black/20 px-2 py-1.5 text-center">
+                      <p className="text-[10px] text-white/45">{AIR[k].short}</p>
+                      <p className={`tabular-nums ${over ? "text-rose-300" : "text-white/90"}`}>{m ? fmt(m[0], 0) : "–"}</p>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[10px] text-white/40">Mesures horaires officielles, non encore validées (µg/m³).</p>
+            </div>
+          )}
         </section>
 
         <section>
