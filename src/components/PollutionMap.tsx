@@ -309,5 +309,10 @@ export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey,
     map.flyTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 9.5), speed: 1.4, curve: 1.6 });
   }, [place]);
 
-  return <div ref={ref} className="absolute inset-0" />;
+  // MapLibre impose position: relative sur son conteneur : on le place dans un parent absolu
+  return (
+    <div className="absolute inset-0">
+      <div ref={ref} className="h-full w-full" />
+    </div>
+  );
 }
