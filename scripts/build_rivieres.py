@@ -14,7 +14,11 @@ from pathlib import Path
 API = "https://hubeau.eaufrance.fr/api/v2/qualite_rivieres/analyse_pc"
 OUT = Path(__file__).resolve().parent.parent / "public" / "data" / "rivieres.json"
 UA = {"User-Agent": "pollutions-plus-data-build"}
+OUT_MOIS = OUT.with_name("rivieres_mois.json")
 PARAMS = {"no3": "1340", "gly": "1506", "ampa": "1907"}
+REFS = {"no3": 50, "gly": 0.1, "ampa": 0.1}
+# les deux premiers chiffres du code d'une station désignent son grand bassin (agence de l'eau)
+BASSINS = {"01": "Artois-Picardie", "02": "Rhin-Meuse", "03": "Seine-Normandie", "04": "Loire-Bretagne", "05": "Adour-Garonne", "06": "Rhône-Méditerranée-Corse"}
 FIELDS = "code_station,libelle_station,date_prelevement,resultat,code_remarque,longitude,latitude"
 DEPTS = [f"{i:02d}" for i in range(1, 96) if i != 20] + ["2A", "2B", "971", "972", "973", "974", "976"]
 
@@ -65,6 +69,15 @@ def main():
     end = dt.date.today()
     start = end - dt.timedelta(days=730)
     stations = {}
+    # séries mensuelles : zone -> paramètre -> mois -> [analyses, dépassements du repère, somme]
+    mois = {"fr": {}, "dep": {}, "bassin": {}}
+
+    def add_month(group, zone, key, month, val):
+        cell = mois[group].setdefault(zone, {}).setdefault(key, {}).setdefault(month, [0, 0, 0.0])
+        cell[0] += 1
+        if val > REFS[key]:
+            cell[1] += 1
+        cell[2] += val
     for key, code in PARAMS.items():
         total = 0
         for d in DEPTS:
@@ -87,6 +100,14 @@ def main():
                     agg["max"] = val
                 if r.get("date_prelevement", "") > agg["date"]:
                     agg["date"] = r["date_prelevement"]
+                month = (r.get("date_prelevement") or "")[:7]
+                if len(month) == 7:
+                    mois["fr"].setdefault("fr", {})
+                    add_month("fr", "fr", key, month, val)
+                    if len(d) == 2:
+                        add_month("dep", d, key, month, val)
+                    if sc[:2] in BASSINS:
+                        add_month("bassin", sc[:2], key, month, val)
         print(f"{key} ({code}) : {total} analyses")
 
     cols = ["code", "nom", "lon", "lat"]
@@ -110,6 +131,25 @@ def main():
         "columns": cols,
         "rows": rows,
     }, ensure_ascii=False, separators=(",", ":")))
+    months = []
+    cur = dt.date(start.year, start.month, 1)
+    while cur <= end:
+        months.append(cur.strftime("%Y-%m"))
+        cur = dt.date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
+    out_mois = {"months": months, "refs": REFS, "bassins": BASSINS}
+    for group, zones in mois.items():
+        out_mois[group] = {
+            zone: {
+                key: [
+                    [m[0], m[1], round(m[2] / m[0], 4)] if (m := series.get(month)) else [0, 0, None]
+                    for month in months
+                ]
+                for key, series in params.items()
+            }
+            for zone, params in zones.items()
+        }
+    OUT_MOIS.write_text(json.dumps(out_mois, ensure_ascii=False, separators=(",", ":")))
+    print(f"OK : {len(months)} mois -> {OUT_MOIS} ({OUT_MOIS.stat().st_size // 1024} Ko)")
     print(f"OK : {len(rows)} stations -> {OUT} ({OUT.stat().st_size // 1024} Ko)")
 
 
