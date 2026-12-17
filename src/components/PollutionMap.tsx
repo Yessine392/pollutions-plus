@@ -358,12 +358,12 @@ export default function PollutionMap({
         id: "riv-glow",
         type: "circle",
         source: "rivieres",
-        filter: [">", ["get", "ratio"], 0.5],
+        filter: [">", ["get", "ratio"], 1],
         paint: {
-          "circle-color": ["case", [">", ["get", "ratio"], 1], WATER_STEPS[3].color, WATER_STEPS[2].color],
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 5, 8, 14, 12, 26],
+          "circle-color": WATER_STEPS[3].color,
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3.5, 8, 12, 12, 24],
           "circle-blur": 1,
-          "circle-opacity": 0.45,
+          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 4, 0.25, 9, 0.45],
         },
       });
       map.addLayer({
@@ -373,9 +373,9 @@ export default function PollutionMap({
         layout: { "circle-sort-key": ["get", "ratio"] },
         paint: {
           "circle-color": colorExpr,
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2, 8, 4.5, 12, 8],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1.6, 8, 4.5, 12, 8],
           "circle-opacity": ["case", ["<=", ["get", "ratio"], 0], 0.6, 0.95],
-          "circle-stroke-width": 1,
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 5, 0, 8, 1],
           "circle-stroke-color": "rgba(186,230,253,0.55)",
         },
       });

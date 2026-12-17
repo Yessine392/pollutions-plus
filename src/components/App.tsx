@@ -418,7 +418,7 @@ export default function App() {
                     {Math.round((rivStats.found / Math.max(1, rivStats.tested)) * 100)} %
                   </p>
                   <p className="text-xs leading-relaxed text-white/70">
-                    des {rivStats.tested.toLocaleString("fr-FR")} points de mesure ont détecté {RIVER[rivKey].short.toLowerCase()} en 24
+                    des {rivStats.tested.toLocaleString("fr-FR")} points de mesure ont détecté {rivKey === "no3" ? "des nitrates" : "la molécule"} en 24
                     mois ; {rivStats.over.toLocaleString("fr-FR")} ont dépassé {fmt(RIVER[rivKey].ref, 2)} {RIVER[rivKey].unit}.
                   </p>
                 </div>
