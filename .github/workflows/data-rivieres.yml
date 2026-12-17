@@ -20,12 +20,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: python scripts/build_rivieres.py
+      - run: python scripts/build_rubans.py
       - run: python scripts/build_territoires.py
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add public/data/rivieres.json public/data/rivieres_mois.json public/data/territoires.json
+          git add public/data/rivieres.json public/data/rivieres_mois.json public/data/rubans.json public/data/territoires.json
           git diff --cached --quiet || git commit -m "Données rivières : mise à jour $(date +%Y-%m-%d)"
           git pull --rebase origin main
           git push

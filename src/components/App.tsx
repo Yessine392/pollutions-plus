@@ -19,7 +19,7 @@ import {
   fmtMass,
 } from "@/lib/pollutants";
 import PlaceCard from "./PlaceCard";
-import type { EauData, IndusData, Mode, Place, Scale, Station, TerrVals } from "./PollutionMap";
+import type { EauData, IndusData, Mode, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 
@@ -181,8 +181,9 @@ export default function App() {
   const [showPlumes, setShowPlumes] = useState(true);
   const [scaleSel, setScale] = useState<Scale>("points");
   const [terr, setTerr] = useState<TerrData | null>(null);
-  // la maille n'a pas de sens pour l'air, qui est déjà un champ continu
-  const scale: Scale = mode === "air" && scaleSel === "hex" ? "points" : scaleSel;
+  const [rubans, setRubans] = useState<RubansData | null>(null);
+  // la maille n'a pas de sens pour l'air (champ déjà continu), les rubans n'existent que pour les rivières
+  const scale: Scale = (mode === "air" && scaleSel === "hex") || (mode !== "rivieres" && scaleSel === "rubans") ? "points" : scaleSel;
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -239,11 +240,20 @@ export default function App() {
   }, [mode, place]);
 
   useEffect(() => {
-    if (scale === "points" || scale === "hex" || loaded.current.has("territoires")) return;
+    if (scale === "points" || scale === "hex" || scale === "rubans" || loaded.current.has("territoires")) return;
     loaded.current.add("territoires");
     fetch("/data/territoires.json")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setTerr(d as TerrData))
+      .catch(() => {});
+  }, [scale]);
+
+  useEffect(() => {
+    if (scale !== "rubans" || loaded.current.has("rubans")) return;
+    loaded.current.add("rubans");
+    fetch("/data/rubans.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setRubans(d as RubansData))
       .catch(() => {});
   }, [scale]);
 
@@ -321,7 +331,7 @@ export default function App() {
   }, [airGrid, airKey, timeIdx]);
   // Valeur de chaque département ou région pour la vue en cours
   const terrList = useMemo(() => {
-    if (scale === "points" || scale === "hex" || !terr) return null;
+    if (scale === "points" || scale === "hex" || scale === "rubans" || !terr) return null;
     const zones = Object.entries(terr[scale === "reg" ? "reg" : "dep"]);
     const indMax = Math.max(1, ...zones.map(([, z]) => z.ind[indusKey] || 0));
     return zones.map(([code, z]) => {
@@ -448,7 +458,7 @@ export default function App() {
     const t = setTimeout(() => {
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres") setMode(vue);
       const ech = q.get("echelle");
-      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles") setScale(ech);
+      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans") setScale(ech);
       if (p && p in RIVER && vue === "rivieres") setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
@@ -499,6 +509,7 @@ export default function App() {
         showWind={showWind}
         showPlumes={showPlumes}
         scale={scale}
+        rubans={rubans}
         terrVals={terrVals}
       />
       {scale === "tiles" && terrList && (
@@ -602,17 +613,18 @@ export default function App() {
           <div className={panelOpen ? "contents" : "hidden sm:contents"}>
           <div className="flex items-center gap-2 text-[11px]">
             <span className="uppercase tracking-[0.15em] text-white/40">Échelle</span>
-            <div className="flex flex-1 gap-1 rounded-xl bg-white/5 p-0.5">
+            <div className="flex flex-1 flex-wrap gap-1 rounded-xl bg-white/5 p-0.5">
               {(
                 [
                   ["points", "Détail"],
                   ["hex", "Maille"],
+                  ["rubans", "Rubans"],
                   ["dep", "Départements"],
                   ["reg", "Régions"],
                   ["tiles", "Tuiles"],
                 ] as const
               )
-                .filter(([k]) => k !== "hex" || mode !== "air")
+                .filter(([k]) => (k !== "hex" || mode !== "air") && (k !== "rubans" || mode === "rivieres"))
                 .map(([k, label]) => (
                 <button
                   key={k}
@@ -646,6 +658,37 @@ export default function App() {
                     <span>au-delà</span>
                   </div>
                 </div>
+              )}
+            </div>
+          )}
+          {scale === "rubans" && (
+            <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+              <p className="text-xs leading-relaxed text-white/65">
+                Les grands cours d&apos;eau, colorés par la moyenne de {RIVER[rivKey].short} aux stations qui les jalonnent. Entre deux
+                stations la couleur est une estimation ; en gris, aucun point de mesure à moins de 15 km. Les tirets suivent le courant.
+              </p>
+              {!rubans && <p className="mt-2 text-xs text-white/50">Chargement des cours d&apos;eau…</p>}
+              {rubans && (
+                <ol className="mt-2 space-y-0.5">
+                  {rubans.fleuves
+                    .filter((f) => f[rivKey].n >= 3 && f[rivKey].moy != null)
+                    .sort((a, b) => (b[rivKey].moy ?? 0) - (a[rivKey].moy ?? 0))
+                    .slice(0, 8)
+                    .map((f, i) => (
+                      <li
+                        key={f.nom}
+                        className="flex items-baseline gap-2 px-1 py-0.5 text-xs"
+                        title={`${f[rivKey].n} stations sur ${f.km} km, ${f[rivKey].over} au-dessus du repère`}
+                      >
+                        <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
+                        <span className="flex-1 truncate text-white/80">{f.nom}</span>
+                        {f[rivKey].over > 0 && <span className="text-[10px] text-rose-300/90">{f[rivKey].over} dépassements</span>}
+                        <span className="tabular-nums text-sky-300">
+                          {fmt(f[rivKey].moy ?? 0, rivKey === "no3" ? 1 : 3)} {RIVER[rivKey].unit}
+                        </span>
+                      </li>
+                    ))}
+                </ol>
               )}
             </div>
           )}

@@ -54,7 +54,11 @@ export type Mode = "air" | "eau" | "rivieres" | "industrie";
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-export type Scale = "points" | "hex" | "dep" | "reg" | "tiles";
+export type Scale = "points" | "hex" | "dep" | "reg" | "tiles" | "rubans";
+export type RubansData = {
+  fleuves: ({ nom: string; sens: boolean; km: number; stations: number } & Record<RiverKey, { n: number; moy: number | null; over: number }>)[];
+  troncons: [number, [number, number][], number | null, number | null, number | null][];
+};
 // Valeur affichée pour un territoire : couleur de l'aplat et texte de l'infobulle
 export type TerrVals = Record<string, { color: string; text: string; nom: string }>;
 
@@ -82,6 +86,7 @@ type Props = {
   scale: Scale;
   terrVals: TerrVals | null;
   showPlumes: boolean;
+  rubans: RubansData | null;
 };
 
 // Rend une image (dataURL) du champ de pollution pour une heure donnée
@@ -371,6 +376,7 @@ export default function PollutionMap({
   scale,
   terrVals,
   showPlumes,
+  rubans,
 }: Props) {
   const plumeCanvasRef = useRef<HTMLCanvasElement>(null);
   const plumeRef = useRef<PlumeLayer | null>(null);
@@ -384,8 +390,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -413,6 +419,7 @@ export default function PollutionMap({
       return;
     }
     mapRef.current = map;
+    (window as unknown as { __carte?: MLMap }).__carte = map; // pratique pour le débogage dans la console
     if (windCanvasRef.current) windRef.current = new WindLayer(map, windCanvasRef.current);
     if (plumeCanvasRef.current) plumeRef.current = new PlumeLayer(map, plumeCanvasRef.current);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
@@ -546,6 +553,67 @@ export default function PollutionMap({
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 10, 1.6],
         },
       });
+      // Rivières en rubans : le tracé des grands cours d'eau, coloré par les stations qui le jalonnent
+      map.addSource("rubans", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      const rubLayout = { visibility: "none", "line-cap": "round", "line-join": "round" } as const;
+      map.addLayer(
+        {
+          id: "rub-glow",
+          type: "line",
+          source: "rubans",
+          layout: rubLayout,
+          paint: { "line-color": "#38bdf8", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 7, 9, 22], "line-blur": 8, "line-opacity": 0.45 },
+        },
+        firstSymbol?.id,
+      );
+      map.addLayer(
+        {
+          id: "rub-line",
+          type: "line",
+          source: "rubans",
+          layout: rubLayout,
+          paint: { "line-color": "#38bdf8", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2.2, 9, 7] },
+        },
+        firstSymbol?.id,
+      );
+      map.addLayer(
+        {
+          id: "rub-flow",
+          type: "line",
+          source: "rubans",
+          filter: ["==", ["get", "sens"], true],
+          layout: { visibility: "none", "line-cap": "butt" },
+          paint: {
+            "line-color": "rgba(255,255,255,0.75)",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 9, 2.2],
+            "line-dasharray": [0, 4, 3],
+          },
+        },
+        firstSymbol?.id,
+      );
+      const rubPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
+      map.on("mousemove", "rub-line", (e) => {
+        const p = e.features?.[0]?.properties;
+        if (!p) return;
+        const k = stateRef.current.rivKey;
+        const r = Number(p[k]);
+        map.getCanvas().style.cursor = "pointer";
+        rubPopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<div style="font-weight:600">${esc(String(p.nom))}</div><div style="opacity:.8;font-size:12px;margin-top:2px">` +
+              (r < 0
+                ? "tronçon sans station à proximité"
+                : `${esc(RIVER[k].short)} : environ ${fmt(r * RIVER[k].ref, k === "no3" ? 1 : 3)} ${RIVER[k].unit} en moyenne<br/><span style="opacity:.7">estimation entre les stations voisines</span>`) +
+              "</div>",
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "rub-line", () => {
+        map.getCanvas().style.cursor = "";
+        rubPopup.remove();
+      });
+
       // Maille hexagonale : mosaïque lumineuse qui résume les points mesurés
       map.addSource("hex", { type: "geojson", data: { type: "FeatureCollection", features: [] }, generateId: true });
       map.addLayer(
@@ -993,6 +1061,7 @@ export default function PollutionMap({
       syncAirValues();
       syncTerr();
       syncHex();
+      syncRubans();
       syncEau();
       syncStations();
       syncIndus();
@@ -1020,6 +1089,7 @@ export default function PollutionMap({
     for (const id of ["dep", "reg"] as const)
       for (const l of ["fill", "line"]) map.setLayoutProperty(`terr-${id}-${l}`, "visibility", sc === id ? "visible" : "none");
     for (const l of ["hex-fill", "hex-line"]) map.setLayoutProperty(l, "visibility", sc === "hex" ? "visible" : "none");
+    for (const l of ["rub-glow", "rub-line", "rub-flow"]) map.setLayoutProperty(l, "visibility", sc === "rubans" ? "visible" : "none");
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
     for (const id of ["eau-dots", "eau-glow", "eau-heat", "eau-core"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
@@ -1155,6 +1225,29 @@ export default function PollutionMap({
     (map.getSource("stations") as GeoJSONSource | undefined)?.setData(stationsGeoJSON(st, k));
   }
 
+  function syncRubans() {
+    const map = mapRef.current;
+    const { rubans: d, rivKey: k } = stateRef.current;
+    if (!map || !readyRef.current || !d) return;
+    (map.getSource("rubans") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: d.troncons.map(([f, ligne, no3, gly, ampa]) => ({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: ligne },
+        properties: { nom: d.fleuves[f].nom, sens: d.fleuves[f].sens, no3: no3 ?? -1, gly: gly ?? -1, ampa: ampa ?? -1 },
+      })),
+    });
+    const color: maplibregl.ExpressionSpecification = [
+      "case",
+      ["<", ["get", k], 0],
+      "rgba(148,163,184,0.35)",
+      ["interpolate", ["linear"], ["get", k], ...WATER_RAMP.flatMap(([t, c]) => [t, `rgb(${c.join(",")})`])],
+    ];
+    map.setPaintProperty("rub-line", "line-color", color);
+    map.setPaintProperty("rub-glow", "line-color", color);
+    map.setPaintProperty("rub-glow", "line-opacity", ["case", ["<", ["get", k], 0], 0, 0.45]);
+  }
+
   function syncHex() {
     const map = mapRef.current;
     const st = stateRef.current;
@@ -1174,6 +1267,35 @@ export default function PollutionMap({
 
   useEffect(syncMode, [mode, showSols, showDc, scale]);
   useEffect(syncTerr, [scale, terrVals]);
+  useEffect(syncRubans, [rubans, rivKey]);
+  // le courant : des tirets clairs glissent de l'amont vers l'aval
+  useEffect(() => {
+    if (scale !== "rubans" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const seq = [
+      [0, 4, 3],
+      [0.5, 4, 2.5],
+      [1, 4, 2],
+      [1.5, 4, 1.5],
+      [2, 4, 1],
+      [2.5, 4, 0.5],
+      [3, 4, 0],
+      [0, 0.5, 3, 3.5],
+      [0, 1, 3, 3],
+      [0, 1.5, 3, 2.5],
+      [0, 2, 3, 2],
+      [0, 2.5, 3, 1.5],
+      [0, 3, 3, 1],
+      [0, 3.5, 3, 0.5],
+    ];
+    let step = -1;
+    const id = setInterval(() => {
+      const map = mapRef.current;
+      if (!map || !readyRef.current) return;
+      step = (step + 1) % seq.length;
+      map.setPaintProperty("rub-flow", "line-dasharray", seq[step]);
+    }, 70);
+    return () => clearInterval(id);
+  }, [scale]);
   useEffect(syncHex, [scale, mode, eau, waterKey, riv, rivKey, indus, indusKey]);
 
   // Industrie : les halos « respirent », comme des panaches qui se diffusent
