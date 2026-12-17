@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
-import { AIR, type AirKey, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor } from "@/lib/pollutants";
+import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 
 function distKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
@@ -169,7 +169,7 @@ export default function PlaceCard({
     };
   }, [place]);
 
-  const air = (Object.keys(AIR) as AirKey[]).map((k) => {
+  const air = airKeys(false).map((k) => {
     if (!airGrid) return { k, now: null, peak: null, series: [] as number[] };
     const now = sampleGrid(airGrid, k, nowIdx, place.lat, place.lon);
     let peak = 0;
@@ -324,7 +324,7 @@ export default function PlaceCard({
                 <span className="text-white/40">à {fmt(nearest.d, 1)} km</span>
               </p>
               <div className="mt-2 grid grid-cols-4 gap-2">
-                {(Object.keys(AIR) as AirKey[]).map((k) => {
+                {airKeys(false).map((k) => {
                   const m = nearest.s.values[k];
                   const over = m && m[0] > AIR[k].who;
                   return (

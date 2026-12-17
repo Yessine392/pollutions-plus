@@ -1,10 +1,20 @@
 // Définitions partagées : polluants de l'air, paramètres de l'eau, seuils et palettes.
 
-export type AirKey = "pm2_5" | "pm10" | "nitrogen_dioxide" | "ozone";
+export type AirKey =
+  | "pm2_5"
+  | "pm10"
+  | "nitrogen_dioxide"
+  | "ozone"
+  | "alder_pollen"
+  | "birch_pollen"
+  | "grass_pollen"
+  | "olive_pollen"
+  | "mugwort_pollen"
+  | "ragweed_pollen";
 
 export const AIR: Record<
   AirKey,
-  { label: string; short: string; who: number; whoLabel: string; bands: number[]; blurb: string }
+  { label: string; short: string; who: number; whoLabel: string; bands: number[]; blurb: string; pollen?: boolean }
 > = {
   pm2_5: {
     label: "Particules fines PM2,5",
@@ -38,7 +48,30 @@ export const AIR: Record<
     bands: [0, 30, 60, 100, 140, 180, 240],
     blurb: "Polluant de l'été, formé au soleil à partir des gaz d'échappement et industriels.",
   },
+  // Pollens (prévision CAMS, grains/m³). Repère : seuil d'exposition élevée de l'indice pollen d'Atmo France (2025).
+  alder_pollen: pollen("Pollen d'aulne", "Aulne", 100, "Premier pollen de l'année, dès janvier dans le Sud. Il prépare le terrain aux allergies au bouleau."),
+  birch_pollen: pollen("Pollen de bouleau", "Bouleau", 100, "Le grand allergène du printemps dans la moitié nord, de fin mars à mai."),
+  grass_pollen: pollen("Pollen de graminées", "Graminées", 50, "Le rhume des foins : de mai à juillet, partout en France."),
+  olive_pollen: pollen("Pollen d'olivier", "Olivier", 200, "Allergène du pourtour méditerranéen, en mai et juin."),
+  mugwort_pollen: pollen("Pollen d'armoise", "Armoise", 50, "Herbacée des friches et des bords de route, en fin d'été."),
+  ragweed_pollen: pollen("Pollen d'ambroisie", "Ambroisie", 50, "Plante invasive très allergisante, d'août à octobre, surtout en vallée du Rhône."),
 };
+
+function pollen(label: string, short: string, seuil: number, blurb: string) {
+  return {
+    label,
+    short,
+    who: seuil,
+    whoLabel: `Exposition élevée à partir de ${seuil} grains/m³ (indice pollen Atmo France)`,
+    bands: [0, seuil / 4, seuil / 2, seuil, seuil * 2, seuil * 4, seuil * 8],
+    blurb,
+    pollen: true,
+  };
+}
+
+/** Polluants de l'air (false) ou pollens (true). */
+export const airKeys = (pollens: boolean) => (Object.keys(AIR) as AirKey[]).filter((k) => !!AIR[k].pollen === pollens);
+export const airUnit = (k: AirKey) => (AIR[k].pollen ? "grains/m³" : "µg/m³");
 
 // Palette continue sur fond sombre, bornes relatives à la valeur guide OMS
 // (¼, ½, 1, 2, 4, 8 fois la valeur guide) : bleu nuit → turquoise → jaune → orange → rouge → magenta

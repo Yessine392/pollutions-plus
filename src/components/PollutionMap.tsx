@@ -14,6 +14,7 @@ import {
   INDUS,
   type IndusKey,
   RIVER,
+  airUnit,
   isMg,
   bassinStats,
   type RiverKey,
@@ -1233,7 +1234,7 @@ export default function PollutionMap({
         const [r, g2, b] = airColor(st.airKey, v);
         el.style.opacity = "1";
         el.style.transform = `translate(${e.point.x + 14}px, ${e.point.y + 14}px)`;
-        el.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:rgb(${r},${g2},${b});margin-right:6px"></span>${fmt(v, 0)} <span style="opacity:.55">µg/m³</span>`;
+        el.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:rgb(${r},${g2},${b});margin-right:6px"></span>${fmt(v, 0)} <span style="opacity:.55">${airUnit(st.airKey)}</span>`;
       });
       map.on("mouseout", () => {
         if (probeRef.current) probeRef.current.style.opacity = "0";

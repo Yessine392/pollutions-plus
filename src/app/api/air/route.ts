@@ -3,7 +3,19 @@ import { LATS, LONS, type AirGrid } from "@/lib/grid";
 
 // Prévisions CAMS Europe (Copernicus, ~10 km) via l'API ouverte Open-Meteo.
 // La réponse est mise en cache 3 h par le CDN.
-const VARS = ["pm2_5", "pm10", "nitrogen_dioxide", "ozone"] as const;
+const VARS = [
+  "pm2_5",
+  "pm10",
+  "nitrogen_dioxide",
+  "ozone",
+  // pollens : prévus par CAMS pendant la saison, à zéro le reste de l'année
+  "alder_pollen",
+  "birch_pollen",
+  "grass_pollen",
+  "olive_pollen",
+  "mugwort_pollen",
+  "ragweed_pollen",
+] as const;
 const CHUNK = 120; // 486 points au total, sous la limite de 600 appels/min d'Open-Meteo
 
 type OMResponse = { hourly: { time: string[] } & Record<string, (number | null)[]> };

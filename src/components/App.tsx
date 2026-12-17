@@ -12,6 +12,8 @@ import {
   INDUS,
   type IndusKey,
   RIVER,
+  airKeys,
+  airUnit,
   type Milieu,
   isMg,
   riverKeys,
@@ -387,12 +389,17 @@ export default function App() {
     const top10 = list.slice(0, 10).reduce((s, r) => s + (r[i] as number), 0);
     return { n: list.length, total, top, share10: total ? top10 / total : 0 };
   }, [indus, indusKey]);
+  // un pollen hors saison : tout le champ est à zéro sur toute la période
+  const pollenVide = useMemo(
+    () => !!AIR[airKey].pollen && !!airGrid && !(airGrid.values[airKey] ?? []).some((frame) => frame.some((v) => v > 0)),
+    [airGrid, airKey],
+  );
   const airTop = useMemo(() => {
-    if (!airGrid) return [];
+    if (!airGrid || pollenVide) return [];
     return CITIES.map(([nom, lat, lon]) => ({ nom, lat, lon, v: sampleGridSmooth(airGrid, airKey, timeIdx, lat, lon) ?? 0 }))
       .sort((a, b) => b.v - a.v)
       .slice(0, 5);
-  }, [airGrid, airKey, timeIdx]);
+  }, [airGrid, airKey, timeIdx, pollenVide]);
   // le mois par mois se lit sur les départements (carte ou tuiles)
   const moisOn = mode === "rivieres" && milieu === "riv" && moisIdx != null && !!mois && (scale === "dep" || scale === "tiles");
   // Valeur de chaque département ou région pour la vue en cours
@@ -412,8 +419,8 @@ export default function App() {
           if (vals.length) {
             v = vals.reduce((a, b) => a + b, 0) / vals.length;
             has = true;
-            short = `${Math.round(v)} µg/m³`;
-            text = `${AIR[airKey].short} : ${Math.round(v)} µg/m³ en moyenne sur le territoire`;
+            short = `${Math.round(v)} ${airUnit(airKey)}`;
+            text = `${AIR[airKey].short} : ${Math.round(v)} ${airUnit(airKey)} en moyenne sur le territoire`;
           }
         }
       } else if (mode === "eau") {
@@ -885,12 +892,26 @@ export default function App() {
           {mode === "air" ? (
             <div className="space-y-3">
               <div className="flex flex-wrap gap-1.5">
-                {(Object.keys(AIR) as AirKey[]).map((k) => (
+                {airKeys(false).map((k) => (
                   <Pill key={k} active={airKey === k} onClick={() => setAirKey(k)}>
                     {AIR[k].short}
                   </Pill>
                 ))}
               </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] uppercase tracking-[0.15em] text-white/40">Pollens</span>
+                {airKeys(true).map((k) => (
+                  <Pill key={k} active={airKey === k} onClick={() => setAirKey(k)}>
+                    {AIR[k].short}
+                  </Pill>
+                ))}
+              </div>
+              {AIR[airKey].pollen && airGrid && pollenVide && (
+                <p className="rounded-xl bg-white/5 px-3 py-2 text-xs leading-relaxed text-white/60">
+                  Hors saison : le modèle ne prévoit aucun pollen de ce type sur la France d&apos;ici trois jours. La carte se
+                  remplira d&apos;elle-même au retour de la saison.
+                </p>
+              )}
               <div>
                 <p className="text-sm font-medium">{a.label}</p>
                 <p className="mt-1 text-xs leading-relaxed text-white/55">{a.blurb}</p>
@@ -910,7 +931,7 @@ export default function App() {
                     <span key={b}>{b}</span>
                   ))}
                 </div>
-                <p className="mt-1 text-[11px] text-white/40">µg/m³ · repère blanc = {a.whoLabel.toLowerCase()}</p>
+                <p className="mt-1 text-[11px] text-white/40">{airUnit(airKey)} · repère blanc : {a.pollen ? a.whoLabel.replace("Exposition", "exposition") : a.whoLabel.toLowerCase()}</p>
               </div>
               {stations.length > 0 && (
                 <p className="flex items-center gap-2 text-[11px] text-white/55">
@@ -951,8 +972,8 @@ export default function App() {
                             <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                             <span className="h-2 w-2 rounded-full" style={{ background: `rgb(${r},${g},${b})`, boxShadow: `0 0 8px rgb(${r},${g},${b})` }} />
                             <span className="flex-1 truncate text-white/80">{t.nom}</span>
-                            {x >= 1 && <span className="text-[10px] text-white/40">{fmt(x, 1)} × le repère OMS</span>}
-                            <span className="tabular-nums text-white/90">{Math.round(t.v)} µg/m³</span>
+                            {x >= 1 && <span className="text-[10px] text-white/40">{fmt(x, 1)} × le repère{AIR[airKey].pollen ? "" : " OMS"}</span>}
+                            <span className="tabular-nums text-white/90">{Math.round(t.v)} {airUnit(airKey)}</span>
                           </button>
                         </li>
                       );
@@ -1362,6 +1383,11 @@ export default function App() {
               <strong className="text-white">Rivières.</strong> Analyses des réseaux de surveillance des cours d&apos;eau (agences de
               l&apos;eau, OFB) via l&apos;API Hub&apos;Eau « Qualité des cours d&apos;eau ». Les données arrivent avec plusieurs mois de
               décalage. Une valeur « non quantifiée » est sous le seuil de mesure du laboratoire.
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Pollens.</strong> Prévisions de concentration de six pollens par le modèle européen CAMS
+              (Copernicus), via Open-Meteo. Le repère est le seuil d&apos;exposition élevée retenu par Atmo France pour son indice
+              pollen (2025). Hors saison, le modèle est à zéro.
             </p>
             <p className="mb-3">
               <strong className="text-white">Nappes phréatiques.</strong> Analyses des eaux souterraines de la banque ADES (BRGM,
