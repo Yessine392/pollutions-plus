@@ -122,6 +122,33 @@ SPECS: dict[str, dict] = {
     "rivieres_mois": {"keys": ["months", "refs", "fr", "dep"], "max_age": MENSUEL},
     "rubans": {"keys": ["source", "fleuves", "troncons"], "max_age": MENSUEL},
     "parcs": {"keys": ["source", "parcs"], "max_age": MENSUEL},
+    # Vue Territoire (scripts/build_territoire.py). « nouveau » : un fichier absent n'est qu'un
+    # avertissement tant que la première collecte n'a pas tourné ; à retirer ensuite.
+    "baignade": {
+        "nouveau": True,
+        "keys": ["source", "updated", "columns", "rows"],
+        "columns": ["nom", "commune", "insee", "eau", "qualite", "lon", "lat"],
+        "min_rows": 2500,
+        "values": {"qualite": (4, None)},
+        "max_age": MENSUEL,
+    },
+    "sis": {
+        "nouveau": True,
+        "keys": ["source", "updated", "columns", "rows"],
+        "columns": ["code", "nom", "commune", "insee", "lon", "lat"],
+        "min_rows": 3000,
+        "max_age": MENSUEL,
+    },
+    "pesticides": {
+        "nouveau": True,
+        "keys": ["source", "annee", "updated", "columns", "rows"],
+        "columns": ["cp", "kg_km2", "kg", "kg_cmr", "kg_glyphosate", "km2", "communes"],
+        "min_rows": 3000,
+        "values": {"kg_km2": (1e6, 20000), "kg": (1e8, None), "kg_cmr": (1e8, None), "kg_glyphosate": (1e8, None)},
+        "max_age": MENSUEL,
+    },
+    "casias": {"nouveau": True, "keys": ["source", "updated", "total", "v"], "max_age": MENSUEL},
+    "radon": {"nouveau": True, "keys": ["source", "updated", "v"], "max_age": MENSUEL},
 }
 
 GEO = {"geo/communes.geojson": 30000, "geo/departements.geojson": 96, "geo/regions.geojson": 13, "geo/parcs.geojson": 40}
@@ -325,6 +352,15 @@ def check_other(name: str, d: dict, b: Bilan):
         b.info["rows"] = len(d.get("troncons", []))
         if len(d.get("fleuves", [])) < 20:
             b.err(f"{len(d.get('fleuves', []))} cours d'eau seulement")
+    elif name in ("casias", "radon"):
+        v = d.get("v", {})
+        b.info["rows"] = len(v)
+        if len(v) < (20000 if name == "casias" else 30000):
+            b.err(f"{len(v)} communes seulement")
+        if name == "radon" and any(x not in (1, 2, 3) for x in v.values()):
+            b.err("classe de potentiel radon hors de 1, 2, 3")
+        if name == "casias" and any(not (isinstance(x, list) and len(x) == 3 and 0 <= x[1] <= x[0]) for x in v.values()):
+            b.err("comptes incohérents (sites en activité > sites recensés)")
     elif name == "parcs":
         b.info["rows"] = len(d.get("parcs", []))
         if len(d.get("parcs", [])) < 40:
@@ -337,7 +373,8 @@ def check_dataset(name: str, fix: bool, stale_is_error: bool) -> Bilan:
     path = DATA / rel
     b = Bilan(name)
     if not path.exists():
-        b.err("fichier absent")
+        # couche ajoutée récemment : le fichier n'existe qu'après la première collecte
+        (b.warn if spec.get("nouveau") else b.err)("fichier absent")
         return b
     try:
         d = json.loads(path.read_text(encoding="utf-8"))

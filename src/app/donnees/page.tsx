@@ -106,6 +106,56 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "pesticides",
+    titre: "Pesticides achetés",
+    quoi: "substances actives achetées par code postal de l'acheteur, dernière année publiée",
+    source: "OFB, BNV-D traçabilité ; La Poste, base officielle des codes postaux",
+    url: "https://www.data.gouv.fr/datasets/achats-de-pesticides-par-code-postal-1",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 10 (données annuelles)",
+    maxDays: 45,
+  },
+  {
+    file: "casias",
+    titre: "Anciens sites industriels",
+    quoi: "activités ayant pu polluer le sol (CASIAS, ex-BASIAS), comptées par commune",
+    source: "Géorisques, service WFS (BRGM)",
+    url: "https://www.data.gouv.fr/datasets/carte-des-anciens-sites-industriels-et-activites-de-services-casias",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 10",
+    maxDays: 45,
+  },
+  {
+    file: "sis",
+    titre: "Secteurs d'information sur les sols",
+    quoi: "terrains où une étude de sol est imposée avant de construire",
+    source: "Géorisques, service WFS",
+    url: "https://www.georisques.gouv.fr/",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 10",
+    maxDays: 45,
+  },
+  {
+    file: "radon",
+    titre: "Potentiel radon",
+    quoi: "catégorie de potentiel radon de chaque commune (1 à 3)",
+    source: "IRSN (ASNR), via data.gouv.fr",
+    url: "https://www.data.gouv.fr/datasets/connaitre-le-potentiel-radon-de-ma-commune",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 10 (cartographie de 2019)",
+    maxDays: 45,
+  },
+  {
+    file: "baignade",
+    titre: "Eaux de baignade",
+    quoi: "dernier classement sanitaire des sites de baignade surveillés",
+    source: "Ministère de la Santé (ARS), via data.gouv.fr",
+    url: "https://www.data.gouv.fr/datasets/qualite-des-sites-de-baignade-1",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 10 (classement annuel)",
+    maxDays: 45,
+  },
+  {
     file: "parcs",
     titre: "Parcs nationaux et régionaux",
     quoi: "contours et bilan des mesures à l'intérieur",
@@ -134,7 +184,7 @@ async function etats(): Promise<Etat[]> {
     JEUX.map(async (j) => {
       try {
         const d = JSON.parse(await readFile(join(process.cwd(), "public", "data", `${j.file}.json`), "utf8"));
-        const lignes = Array.isArray(d.rows) ? d.rows.length : Array.isArray(d.parcs) ? d.parcs.length : null;
+        const lignes = Array.isArray(d.rows) ? d.rows.length : Array.isArray(d.parcs) ? d.parcs.length : d.v ? Object.keys(d.v).length : null;
         let periode: string | null = null;
         if (d.period?.from) periode = `${d.period.from} → ${d.period.to}`;
         else if (d.debut && d.fin) periode = `${d.debut} → ${d.fin}`;

@@ -9,6 +9,7 @@ import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
 import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
 import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
+import { type TerrLayers, type TerrKey, addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoire";
 import {
   AIR,
   type AirKey,
@@ -67,7 +68,7 @@ export type IndusData = {
   rows: (string | number | [string, string, number][])[][];
 };
 
-export type Mode = "air" | "eau" | "rivieres" | "industrie";
+export type Mode = "air" | "eau" | "rivieres" | "industrie" | "territoire";
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
@@ -117,6 +118,8 @@ type Props = {
   showParcs: boolean;
   sat: SatData | null;
   showSat: boolean;
+  terrKey: TerrKey;
+  terrData: TerrLayers;
 };
 
 // Rend l'image du NO2 satellite : une maille par pixel en longitude, lignes rééchantillonnées en Mercator
@@ -476,6 +479,8 @@ export default function PollutionMap({
   showParcs,
   sat,
   showSat,
+  terrKey,
+  terrData,
 }: Props) {
   const parcsLoadedRef = useRef(false);
   const communesLoadedRef = useRef(false);
@@ -495,8 +500,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat, terrKey, terrData });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat, terrKey, terrData };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -857,6 +862,10 @@ export default function PollutionMap({
         const code = comCode(f);
         onPickRef.current({ label: String(f.properties?.nom_officiel ?? comRow(code)?.[1] ?? "Commune"), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: code });
       });
+
+      // Vue Territoire : aplats par commune (pesticides, anciens sites industriels, radon) et points (baignade, SIS)
+      addTerritoireLayers(map, beforeAir, firstSymbol?.id);
+      bindTerritoirePopups(map, () => ({ active: stateRef.current.mode === "territoire", key: stateRef.current.terrKey, data: stateRef.current.terrData }));
 
       // Rivières en rubans : le tracé des grands cours d'eau, coloré par les stations qui le jalonnent
       map.addSource("rubans", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -1348,10 +1357,13 @@ export default function PollutionMap({
       });
       map.on("click", (e) => {
         const hit = map.queryRenderedFeatures(e.point, { layers: ["eau-dots"] })[0];
+        const tc = stateRef.current.mode === "territoire" ? map.queryRenderedFeatures(e.point, { layers: ["tc-fill"] })[0] : undefined;
         if (hit && stateRef.current.mode === "eau") {
           const p = hit.properties as Record<string, string>;
           const [lon, lat] = (hit.geometry as GeoJSON.Point).coordinates;
           onPickRef.current({ label: p.nom, lat, lon, citycode: p.code });
+        } else if (tc?.properties?.nom_officiel) {
+          onPickRef.current({ label: String(tc.properties.nom_officiel), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: String(tc.properties.code_insee) });
         } else {
           onPickRef.current({ label: "Point sur la carte", lat: e.lngLat.lat, lon: e.lngLat.lng });
         }
@@ -1363,6 +1375,7 @@ export default function PollutionMap({
 
     function syncAll() {
       syncMode();
+      if (mapRef.current) syncTerritoire(mapRef.current, { active: stateRef.current.mode === "territoire", key: stateRef.current.terrKey, data: stateRef.current.terrData });
       syncAir();
       syncAirValues();
       syncTerr();
@@ -1413,7 +1426,7 @@ export default function PollutionMap({
       (map.getSource("parcs") as GeoJSONSource | undefined)?.setData("/data/geo/parcs.geojson");
     }
     for (const l of ["com-fill", "com-line", "com-fill-fr", "com-line-fr"]) map.setLayoutProperty(l, "visibility", sc === "communes" ? "visible" : "none");
-    if (sc === "communes" && !communesLoadedRef.current) {
+    if ((sc === "communes" || m === "territoire") && !communesLoadedRef.current) {
       communesLoadedRef.current = true;
       // premières tuiles : on le dit plutôt que de laisser une carte vide
       const hint = comHintRef.current;
@@ -1425,7 +1438,7 @@ export default function PollutionMap({
       };
       map.on("sourcedata", done);
     }
-    if (sc !== "communes" && comHintRef.current) comHintRef.current.style.opacity = "0";
+    if (sc !== "communes" && m !== "territoire" && comHintRef.current) comHintRef.current.style.opacity = "0";
     for (const l of ["rub-glow", "rub-line", "rub-flow"]) map.setLayoutProperty(l, "visibility", sc === "rubans" ? "visible" : "none");
     const satOn = m === "air" && stateRef.current.showSat && !!stateRef.current.sat;
     map.setPaintProperty("air", "raster-opacity", m === "air" && !satOn ? 0.85 : 0.0);
@@ -1652,6 +1665,11 @@ export default function PollutionMap({
 
   useEffect(syncMode, [mode, showSols, showDc, scale, showParcs, sat, showSat]);
   useEffect(syncTerr, [scale, terrVals]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !readyRef.current) return;
+    syncTerritoire(map, { active: mode === "territoire", key: terrKey, data: terrData });
+  }, [mode, terrKey, terrData]);
   useEffect(syncRubans, [rubans, rivKey]);
   useEffect(syncCommunes, [scale, eau, waterKey]);
   // le courant : des tirets clairs glissent de l'amont vers l'aval
