@@ -10,6 +10,8 @@ import {
   type AirKey,
   INDUS,
   type IndusKey,
+  RIVER,
+  type RiverKey,
   WATER,
   type WaterKey,
   WATER_STEPS,
@@ -45,7 +47,7 @@ export type IndusData = {
   rows: (string | number | [string, string, number][])[][];
 };
 
-export type Mode = "air" | "eau" | "industrie";
+export type Mode = "air" | "eau" | "rivieres" | "industrie";
 
 export type Place = { label: string; lat: number; lon: number; citycode?: string };
 
@@ -61,6 +63,8 @@ type Props = {
   stations: Station[];
   indus: IndusData | null;
   indusKey: IndusKey;
+  riv: EauData | null;
+  rivKey: RiverKey;
 };
 
 // Rend une image (dataURL) du champ de pollution pour une heure donnée
@@ -139,6 +143,24 @@ function stationsGeoJSON(st: Station[], key: AirKey): GeoJSON.FeatureCollection 
   };
 }
 
+function rivGeoJSON(d: EauData, key: RiverKey): GeoJSON.FeatureCollection {
+  const c = d.columns;
+  const [iMax, iMoy, iN, iNq, iDate] = ["max", "moy", "n", "nq", "date"].map((s) => c.indexOf(`${key}_${s}`));
+  const ref = RIVER[key].ref;
+  const features: GeoJSON.Feature[] = [];
+  for (const r of d.rows) {
+    const n = (r[iN] as number) || 0;
+    if (!n) continue;
+    const max = (r[iMax] as number) ?? 0;
+    features.push({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [r[2] as number, r[3] as number] },
+      properties: { nom: r[1], max, moy: r[iMoy], n, nq: r[iNq], date: r[iDate], ratio: max / ref },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
 function indusGeoJSON(d: IndusData, key: IndusKey): GeoJSON.FeatureCollection {
   const c = d.columns;
   const i = c.indexOf(key);
@@ -186,6 +208,8 @@ export default function PollutionMap({
   stations,
   indus,
   indusKey,
+  riv,
+  rivKey,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -194,8 +218,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -328,6 +352,51 @@ export default function PollutionMap({
         stPopup.remove();
       });
 
+      // Rivières : stations de surveillance des cours d'eau (point cerclé de bleu clair)
+      map.addSource("rivieres", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "riv-glow",
+        type: "circle",
+        source: "rivieres",
+        filter: [">", ["get", "ratio"], 0.5],
+        paint: {
+          "circle-color": ["case", [">", ["get", "ratio"], 1], WATER_STEPS[3].color, WATER_STEPS[2].color],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 5, 8, 14, 12, 26],
+          "circle-blur": 1,
+          "circle-opacity": 0.45,
+        },
+      });
+      map.addLayer({
+        id: "riv-dots",
+        type: "circle",
+        source: "rivieres",
+        layout: { "circle-sort-key": ["get", "ratio"] },
+        paint: {
+          "circle-color": colorExpr,
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2, 8, 4.5, 12, 8],
+          "circle-opacity": ["case", ["<=", ["get", "ratio"], 0], 0.6, 0.95],
+          "circle-stroke-width": 1,
+          "circle-stroke-color": "rgba(186,230,253,0.55)",
+        },
+      });
+      const rivPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10 });
+      map.on("mousemove", "riv-dots", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
+        if (!p) return;
+        const k = RIVER[stateRef.current.rivKey];
+        rivPopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${p.nom}</strong><br/>${k.short} : pire valeur <strong>${+p.max > 0 ? `${fmt(+p.max, 3)} ${k.unit}` : "non quantifié"}</strong><br/><span style="opacity:.7">moyenne ${fmt(+p.moy, 3)} ${k.unit} · quantifié dans ${p.nq} analyses sur ${p.n} (24 mois)</span>`,
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "riv-dots", () => {
+        map.getCanvas().style.cursor = "";
+        rivPopup.remove();
+      });
+
       // Sites industriels : halo + disque, surface proportionnelle aux rejets
       map.addSource("industrie", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       const indusColor: maplibregl.ExpressionSpecification = [
@@ -439,6 +508,7 @@ export default function PollutionMap({
       syncEau();
       syncStations();
       syncIndus();
+      syncRiv();
     }
 
     return () => {
@@ -454,8 +524,16 @@ export default function PollutionMap({
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
     for (const id of ["eau-dots", "eau-glow"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
+    for (const id of ["riv-dots", "riv-glow"]) map.setLayoutProperty(id, "visibility", m === "rivieres" ? "visible" : "none");
     for (const id of ["industrie", "industrie-glow"])
       map.setLayoutProperty(id, "visibility", m === "industrie" ? "visible" : "none");
+  }
+
+  function syncRiv() {
+    const map = mapRef.current;
+    const { riv: d, rivKey: k } = stateRef.current;
+    if (!map || !readyRef.current || !d) return;
+    (map.getSource("rivieres") as GeoJSONSource | undefined)?.setData(rivGeoJSON(d, k));
   }
 
   function syncIndus() {
@@ -519,6 +597,7 @@ export default function PollutionMap({
   useEffect(syncAir, [airGrid, airKey, timeIdx]);
   useEffect(syncEau, [eau, waterKey]);
   useEffect(syncIndus, [indus, indusKey]);
+  useEffect(syncRiv, [riv, rivKey]);
 
   // Marqueur et vol vers le lieu choisi
   useEffect(() => {

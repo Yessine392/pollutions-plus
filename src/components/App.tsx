@@ -4,11 +4,14 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AirGrid } from "@/lib/grid";
 import {
+  fmt,
   AIR,
   AIR_COLORS,
   type AirKey,
   INDUS,
   type IndusKey,
+  RIVER,
+  type RiverKey,
   WATER,
   WATER_STEPS,
   type WaterKey,
@@ -134,6 +137,8 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [indusKey, setIndusKey] = useState<IndusKey>("co2");
   const [indus, setIndus] = useState<IndusData | null>(null);
+  const [rivKey, setRivKey] = useState<RiverKey>("no3");
+  const [riv, setRiv] = useState<EauData | null>(null);
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -165,6 +170,10 @@ export default function App() {
         setStations(list);
         setStationsUpdated(live.updated);
       })
+      .catch(() => {});
+    fetch("/data/rivieres.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setRiv)
       .catch(() => {});
     fetch("/data/industrie.json")
       .then((r) => (r.ok ? r.json() : null))
@@ -230,6 +239,21 @@ export default function App() {
     const top10 = list.slice(0, 10).reduce((s, r) => s + (r[i] as number), 0);
     return { n: list.length, total, top, share10: total ? top10 / total : 0 };
   }, [indus, indusKey]);
+  const rivStats = useMemo(() => {
+    if (!riv?.rows.length) return null;
+    const c = riv.columns;
+    const [iMax, iN, iNq] = ["max", "n", "nq"].map((x) => c.indexOf(`${rivKey}_${x}`));
+    let tested = 0;
+    let over = 0;
+    let found = 0;
+    for (const r of riv.rows) {
+      if (!r[iN]) continue;
+      tested++;
+      if (((r[iNq] as number) || 0) > 0) found++;
+      if (((r[iMax] as number) ?? 0) > RIVER[rivKey].ref) over++;
+    }
+    return { tested, over, found };
+  }, [riv, rivKey]);
   const indusAvail = useMemo(() => {
     if (!indus) return Object.keys(INDUS) as IndusKey[];
     return (Object.keys(INDUS) as IndusKey[]).filter((k) => {
@@ -252,7 +276,8 @@ export default function App() {
     const vue = q.get("vue");
     const p = q.get("p");
     const t = setTimeout(() => {
-      if (vue === "eau" || vue === "air" || vue === "industrie") setMode(vue);
+      if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres") setMode(vue);
+      if (p && p in RIVER && vue === "rivieres") setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
       if (p && p in WATER && vue === "eau") setWaterKey(p as WaterKey);
@@ -266,7 +291,7 @@ export default function App() {
   useEffect(() => {
     const q = new URLSearchParams();
     q.set("vue", mode);
-    q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : indusKey);
+    q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : indusKey);
     if (place) {
       q.set("lat", place.lat.toFixed(5));
       q.set("lon", place.lon.toFixed(5));
@@ -274,7 +299,7 @@ export default function App() {
       if (place.citycode) q.set("insee", place.citycode);
     }
     window.history.replaceState(null, "", `?${q}`);
-  }, [mode, airKey, waterKey, indusKey, place]);
+  }, [mode, airKey, waterKey, indusKey, rivKey, place]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
 
@@ -292,6 +317,8 @@ export default function App() {
         stations={stations}
         indus={indus}
         indusKey={indusKey}
+        riv={riv}
+        rivKey={rivKey}
       />
 
       {/* Panneau principal */}
@@ -322,16 +349,16 @@ export default function App() {
 
           <Search onPick={onPick} />
 
-          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white/5 p-1">
-            {(["air", "eau", "industrie"] as const).map((m) => (
+          <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white/5 p-1">
+            {(["air", "eau", "rivieres", "industrie"] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => setMode(m)}
-                className={`rounded-xl py-2 text-sm font-medium transition ${
+                className={`rounded-xl py-2 text-[13px] font-medium transition ${
                   mode === m ? "bg-white/15 text-white shadow-inner" : "text-white/50 hover:text-white"
                 }`}
               >
-                {m === "air" ? "Air" : m === "eau" ? "Eau du robinet" : "Industrie"}
+                {m === "air" ? "Air" : m === "eau" ? "Robinet" : m === "rivieres" ? "Rivières" : "Industrie"}
               </button>
             ))}
           </div>
@@ -375,6 +402,46 @@ export default function App() {
                 </p>
               )}
               {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
+            </div>
+          ) : mode === "rivieres" ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(RIVER) as RiverKey[]).map((k) => (
+                  <Pill key={k} active={rivKey === k} onClick={() => setRivKey(k)}>
+                    {RIVER[k].short}
+                  </Pill>
+                ))}
+              </div>
+              {rivStats && (
+                <div className="rounded-2xl bg-sky-500/10 p-4 ring-1 ring-sky-400/20">
+                  <p className="text-3xl font-semibold tabular-nums text-sky-300">
+                    {Math.round((rivStats.found / Math.max(1, rivStats.tested)) * 100)} %
+                  </p>
+                  <p className="text-xs leading-relaxed text-white/70">
+                    des {rivStats.tested.toLocaleString("fr-FR")} points de mesure ont détecté {RIVER[rivKey].short.toLowerCase()} en 24
+                    mois ; {rivStats.over.toLocaleString("fr-FR")} ont dépassé {fmt(RIVER[rivKey].ref, 2)} {RIVER[rivKey].unit}.
+                  </p>
+                </div>
+              )}
+              {!riv && <p className="text-xs text-white/50">Carte des rivières en cours de préparation.</p>}
+              <div>
+                <p className="text-sm font-medium">{RIVER[rivKey].label}</p>
+                <p className="mt-1 text-xs leading-relaxed text-white/55">{RIVER[rivKey].blurb}</p>
+              </div>
+              <ul className="space-y-1.5">
+                {[
+                  [WATER_STEPS[0].color, "Non quantifié"],
+                  [WATER_STEPS[1].color, "Moins de la moitié du repère"],
+                  [WATER_STEPS[2].color, "Proche du repère"],
+                  [WATER_STEPS[3].color, "Au-dessus du repère"],
+                ].map(([c, l]) => (
+                  <li key={l} className="flex items-center gap-2 text-xs text-white/65">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: c, boxShadow: `0 0 8px ${c}` }} />
+                    {l}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[11px] text-white/40">Repère : {RIVER[rivKey].refLabel}. Pire valeur sur 24 mois par station.</p>
             </div>
           ) : mode === "industrie" ? (
             <div className="space-y-3">
@@ -535,6 +602,11 @@ export default function App() {
             <p className="mb-3">
               <strong className="text-white">Stations de mesure.</strong> Concentrations horaires mesurées par les associations agréées
               (AASQA), diffusées en temps réel par le LCSQA (données non encore validées).
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Rivières.</strong> Analyses des réseaux de surveillance des cours d&apos;eau (agences de
+              l&apos;eau, OFB) via l&apos;API Hub&apos;Eau « Qualité des cours d&apos;eau ». Les données arrivent avec plusieurs mois de
+              décalage. Une valeur « non quantifiée » est sous le seuil de mesure du laboratoire.
             </p>
             <p className="mb-3">
               <strong className="text-white">Industrie.</strong> Registre français des émissions polluantes (IREP, Géorisques) : quantités

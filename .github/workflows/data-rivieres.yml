@@ -1,4 +1,4 @@
-name: Données (rivières : nitrates, glyphosate)
+name: "Données (rivières, nitrates et glyphosate)"
 
 on:
   schedule:

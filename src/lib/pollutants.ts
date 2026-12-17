@@ -177,3 +177,34 @@ export function fmtMass(kg: number) {
   if (kg >= 1) return `${fmt(kg, 0)} kg`;
   return `${fmt(kg * 1000, 0)} g`;
 }
+
+// Qualité des rivières (Hub'Eau, stations de surveillance des cours d'eau)
+export type RiverKey = "no3" | "gly" | "ampa";
+
+export const RIVER: Record<RiverKey, { label: string; short: string; unit: string; ref: number; refLabel: string; blurb: string }> = {
+  no3: {
+    label: "Nitrates dans les rivières",
+    short: "Nitrates",
+    unit: "mg/L",
+    ref: 50,
+    refLabel: "50 mg/L, seuil au-delà duquel l'eau ne peut plus servir à faire de l'eau potable",
+    blurb:
+      "Engrais et lisiers lessivés vers les cours d'eau. Ils nourrissent les algues vertes et l'eutrophisation, bien avant d'atteindre 50 mg/L.",
+  },
+  gly: {
+    label: "Glyphosate dans les rivières",
+    short: "Glyphosate",
+    unit: "µg/L",
+    ref: 0.1,
+    refLabel: "0,1 µg/L, la limite fixée pour l'eau du robinet",
+    blurb: "L'herbicide le plus vendu. On le retrouve dans une grande partie des cours d'eau surveillés.",
+  },
+  ampa: {
+    label: "AMPA dans les rivières",
+    short: "AMPA",
+    unit: "µg/L",
+    ref: 0.1,
+    refLabel: "0,1 µg/L, la limite fixée pour l'eau du robinet",
+    blurb: "Produit de dégradation du glyphosate (et de certains détergents). Souvent la molécule la plus détectée.",
+  },
+};
