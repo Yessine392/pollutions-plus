@@ -1,0 +1,30 @@
+name: Données (rivières : nitrates, glyphosate)
+
+on:
+  schedule:
+    - cron: "0 5 7 * *" # le 7 de chaque mois
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_rivieres.py", ".github/workflows/data-rivieres.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_rivieres.py
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/rivieres.json
+          git diff --cached --quiet || git commit -m "Données rivières : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push
