@@ -7,6 +7,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { type AirGrid, sampleGrid } from "@/lib/grid";
 import { AIR, type AirKey, WATER, type WaterKey, WATER_STEPS, airColor, fmt } from "@/lib/pollutants";
 
+maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
+
 const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
 export type EauData = {
@@ -100,7 +102,9 @@ export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey,
   // Initialisation de la carte
   useEffect(() => {
     if (!ref.current) return;
-    const map = new maplibregl.Map({
+    let map: MLMap;
+    try {
+      map = new maplibregl.Map({
       container: ref.current,
       style: STYLE,
       center: [2.4, 46.6],
@@ -108,7 +112,13 @@ export default function PollutionMap({ mode, airKey, airGrid, timeIdx, waterKey,
       minZoom: 3.5,
       maxZoom: 13,
       attributionControl: { compact: true },
-    });
+      });
+    } catch (err) {
+      console.error(err);
+      ref.current.innerHTML =
+        '<div style="position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;padding:2rem;color:rgba(255,255,255,.6);font-size:14px">La carte nécessite WebGL : activez l’accélération matérielle de votre navigateur.</div>';
+      return;
+    }
     mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
