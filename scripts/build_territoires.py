@@ -71,6 +71,44 @@ class Zones:
         return out
 
 
+def tile_grid(centres, cols=12, rows=12):
+    """Place chaque département sur une case d'une grille, au plus près de sa position réelle
+    (affectation gloutonne puis échanges tant que la distance totale baisse)."""
+    codes = list(centres)
+    xs = [centres[c][0] for c in codes]
+    ys = [centres[c][1] for c in codes]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    pos = {c: ((centres[c][0] - x0) / (x1 - x0) * (cols - 1), (y1 - centres[c][1]) / (y1 - y0) * (rows - 1)) for c in codes}
+
+    def cost(c, cell):
+        return (pos[c][0] - cell[0]) ** 2 + (pos[c][1] - cell[1]) ** 2
+
+    cells = [(i, j) for i in range(cols) for j in range(rows)]
+    free = set(cells)
+    place = {}
+    pairs = sorted(((cost(c, cell), c, cell) for c in codes for cell in cells))
+    for _, c, cell in pairs:
+        if c in place or cell not in free:
+            continue
+        place[c] = cell
+        free.discard(cell)
+    better = True
+    while better:
+        better = False
+        for a in codes:
+            for cell in list(free):  # déplacement vers une case libre
+                if cost(a, cell) < cost(a, place[a]) - 1e-9:
+                    free.add(place[a])
+                    free.discard(cell)
+                    place[a] = cell
+                    better = True
+            for b in codes:  # échange de deux départements
+                if a < b and cost(a, place[b]) + cost(b, place[a]) < cost(a, place[a]) + cost(b, place[b]) - 1e-9:
+                    place[a], place[b] = place[b], place[a]
+                    better = True
+    return place
+
+
 def blank():
     return {
         "eau": {k: [0, 0, 0] for k in WATER_LIM},  # communes testées, au-dessus de la limite, maximum
@@ -96,6 +134,9 @@ def main():
         cy = sum(p[1] for p in c) / len(c)
         dep_reg[code] = regs.find(cx, cy) or regs.find(*c[0])
         out["dep"][code] = {"nom": nom, "reg": dep_reg[code], "pts": c, **blank()}
+    grid = tile_grid({code: (sum(p[0] for p in dep_pts[code]) / len(dep_pts[code]), sum(p[1] for p in dep_pts[code]) / len(dep_pts[code])) for code in dep_pts})
+    for code, cell in grid.items():
+        out["dep"][code]["grid"] = list(cell)
     for code, nom, _, _ in regs.z:
         out["reg"][code] = {"nom": nom, "pts": reg_pts[code][:40], **blank()}
 

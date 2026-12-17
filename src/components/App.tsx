@@ -36,6 +36,7 @@ function useDebounced<T>(value: T, ms: number) {
 
 type Terr = {
   nom: string;
+  grid?: [number, number];
   pts: [number, number][];
   eau: Record<WaterKey, [number, number, number]>;
   riv: Record<RiverKey, [number, number, number]>;
@@ -238,7 +239,7 @@ export default function App() {
   }, [mode, place]);
 
   useEffect(() => {
-    if ((scale !== "dep" && scale !== "reg") || loaded.current.has("territoires")) return;
+    if (scale === "points" || scale === "hex" || loaded.current.has("territoires")) return;
     loaded.current.add("territoires");
     fetch("/data/territoires.json")
       .then((r) => (r.ok ? r.json() : null))
@@ -320,8 +321,8 @@ export default function App() {
   }, [airGrid, airKey, timeIdx]);
   // Valeur de chaque département ou région pour la vue en cours
   const terrList = useMemo(() => {
-    if ((scale !== "dep" && scale !== "reg") || !terr) return null;
-    const zones = Object.entries(terr[scale]);
+    if (scale === "points" || scale === "hex" || !terr) return null;
+    const zones = Object.entries(terr[scale === "reg" ? "reg" : "dep"]);
     const indMax = Math.max(1, ...zones.map(([, z]) => z.ind[indusKey] || 0));
     return zones.map(([code, z]) => {
       let v = 0; // valeur servant au classement
@@ -369,7 +370,7 @@ export default function App() {
         const [r, g, b] = airColor(airKey, v);
         color = `rgb(${r},${g},${b})`;
       }
-      return { code, nom: z.nom, v, has, color, text, short };
+      return { code, nom: z.nom, v, has, color, text, short, grid: z.grid };
     });
   }, [scale, terr, mode, airGrid, airKey, timeIdx, waterKey, rivKey, indusKey]);
   const terrVals = useMemo<TerrVals | null>(
@@ -380,6 +381,28 @@ export default function App() {
     () => (terrList ? terrList.filter((z) => z.has && z.v > 0).sort((a, b) => b.v - a.v).slice(0, 8) : []),
     [terrList],
   );
+
+  // Grille de tuiles, vue Air : la courbe d'hier à J+3 de chaque département (moyenne du modèle)
+  const tileSeries = useMemo(() => {
+    if (scale !== "tiles" || mode !== "air" || !terr || !airGrid) return null;
+    const out: Record<string, number[]> = {};
+    for (const [code, z] of Object.entries(terr.dep)) {
+      out[code] = airGrid.times.map((_, t) => {
+        let sum = 0;
+        let n = 0;
+        for (const [lon, lat] of z.pts.slice(0, 6)) {
+          const v = sampleGridSmooth(airGrid, airKey, t, lat, lon);
+          if (v != null) {
+            sum += v;
+            n++;
+          }
+        }
+        return n ? sum / n : 0;
+      });
+    }
+    return out;
+  }, [scale, mode, terr, airGrid, airKey]);
+  const tileMax = useMemo(() => (tileSeries ? Math.max(1, ...Object.values(tileSeries).flat()) : 1), [tileSeries]);
 
   const rivStats = useMemo(() => {
     if (!riv?.rows.length) return null;
@@ -425,7 +448,7 @@ export default function App() {
     const t = setTimeout(() => {
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres") setMode(vue);
       const ech = q.get("echelle");
-      if (ech === "dep" || ech === "reg" || ech === "hex") setScale(ech);
+      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles") setScale(ech);
       if (p && p in RIVER && vue === "rivieres") setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
@@ -478,6 +501,61 @@ export default function App() {
         scale={scale}
         terrVals={terrVals}
       />
+      {scale === "tiles" && terrList && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#0b0f17]/85 p-3 pb-28 backdrop-blur-sm sm:pl-[400px] sm:pb-24">
+          <div
+            className="pointer-events-auto grid aspect-square max-h-full w-full max-w-[min(100%,820px)] gap-[3px] sm:gap-1.5"
+            style={{ gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridTemplateRows: "repeat(12, minmax(0, 1fr))" }}
+          >
+            {terrList
+              .filter((z) => z.grid)
+              .map((z) => {
+                const serie = tileSeries?.[z.code];
+                return (
+                  <a
+                    key={z.code}
+                    href={`/territoire/dep/${z.code}`}
+                    title={`${z.nom} : ${z.text}`}
+                    className="group relative overflow-hidden rounded-md ring-1 ring-white/10 transition hover:z-10 hover:scale-[1.35] hover:ring-white/70 sm:rounded-lg"
+                    style={{
+                      gridColumn: z.grid![0] + 1,
+                      gridRow: z.grid![1] + 1,
+                      background: z.has ? `color-mix(in srgb, ${z.color} 62%, #0b0f17)` : "rgba(255,255,255,0.04)",
+                      boxShadow: z.has ? `0 0 14px -4px ${z.color}` : undefined,
+                    }}
+                  >
+                    {serie && (
+                      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-[55%] w-full">
+                        <polyline
+                          fill="none"
+                          stroke="rgba(255,255,255,0.85)"
+                          strokeWidth="2.5"
+                          vectorEffect="non-scaling-stroke"
+                          points={serie.map((v, i) => `${(i / (serie.length - 1)) * 100},${38 - (v / tileMax) * 34}`).join(" ")}
+                        />
+                        <line
+                          x1={(timeIdx / (serie.length - 1)) * 100}
+                          x2={(timeIdx / (serie.length - 1)) * 100}
+                          y1="0"
+                          y2="40"
+                          stroke="rgba(255,255,255,0.5)"
+                          strokeWidth="1"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      </svg>
+                    )}
+                    <span className="absolute left-1 top-0.5 text-[9px] font-semibold text-white/90 sm:text-[11px]">{z.code}</span>
+                    {!serie && z.has && (
+                      <span className="absolute inset-x-0 bottom-0.5 hidden truncate px-0.5 text-center text-[9px] tabular-nums text-white/85 md:block">
+                        {z.short}
+                      </span>
+                    )}
+                  </a>
+                );
+              })}
+          </div>
+        </div>
+      )}
 
       {/* Panneau principal */}
       <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-3 sm:flex-row sm:p-5">
@@ -531,6 +609,7 @@ export default function App() {
                   ["hex", "Maille"],
                   ["dep", "Départements"],
                   ["reg", "Régions"],
+                  ["tiles", "Tuiles"],
                 ] as const
               )
                 .filter(([k]) => k !== "hex" || mode !== "air")
@@ -538,7 +617,7 @@ export default function App() {
                 <button
                   key={k}
                   onClick={() => setScale(k)}
-                  className={`flex-1 rounded-lg py-1.5 font-medium transition ${
+                  className={`flex-1 rounded-lg px-1 py-1.5 font-medium transition ${
                     scale === k ? "bg-white/15 text-white" : "text-white/50 hover:text-white"
                   }`}
                 >
@@ -570,6 +649,12 @@ export default function App() {
               )}
             </div>
           )}
+          {scale === "tiles" && (
+            <p className="rounded-2xl bg-white/5 p-3 text-xs leading-relaxed text-white/65 ring-1 ring-white/10">
+              Chaque département devient une tuile de même taille, rangée à peu près à sa place : on compare sans que les grands
+              territoires écrasent les petits.{mode === "air" ? " La courbe va d'hier à dans trois jours, le trait marque l'heure choisie." : ""}
+            </p>
+          )}
           {(scale === "dep" || scale === "reg") && (
             <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
               <p className="text-xs leading-relaxed text-white/65">
@@ -587,7 +672,7 @@ export default function App() {
                   {terrTop.map((z, i) => (
                     <li key={z.code}>
                       <a
-                        href={`/territoire/${scale}/${z.code}`}
+                        href={`/territoire/${scale === "reg" ? "reg" : "dep"}/${z.code}`}
                         title={`${z.text}. Ouvrir la fiche.`}
                         className="flex items-center gap-2 rounded-lg px-1 py-0.5 text-xs hover:bg-white/5"
                       >

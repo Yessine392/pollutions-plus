@@ -54,7 +54,7 @@ export type Mode = "air" | "eau" | "rivieres" | "industrie";
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-export type Scale = "points" | "hex" | "dep" | "reg";
+export type Scale = "points" | "hex" | "dep" | "reg" | "tiles";
 // Valeur affichée pour un territoire : couleur de l'aplat et texte de l'infobulle
 export type TerrVals = Record<string, { color: string; text: string; nom: string }>;
 
