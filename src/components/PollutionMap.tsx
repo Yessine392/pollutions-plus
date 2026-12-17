@@ -5,6 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type AirGrid, sampleGrid } from "@/lib/grid";
+import { WindLayer } from "@/lib/windLayer";
 import {
   AIR,
   type AirKey,
@@ -69,6 +70,7 @@ type Props = {
   showSols: boolean;
   dc: EauData | null;
   showDc: boolean;
+  showWind: boolean;
 };
 
 // Rend une image (dataURL) du champ de pollution pour une heure donnée
@@ -218,7 +220,10 @@ export default function PollutionMap({
   showSols,
   dc,
   showDc,
+  showWind,
 }: Props) {
+  const windCanvasRef = useRef<HTMLCanvasElement>(null);
+  const windRef = useRef<WindLayer | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const readyRef = useRef(false);
@@ -250,6 +255,7 @@ export default function PollutionMap({
       return;
     }
     mapRef.current = map;
+    if (windCanvasRef.current) windRef.current = new WindLayer(map, windCanvasRef.current);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
     map.on("load", () => {
@@ -291,6 +297,34 @@ export default function PollutionMap({
         WATER_STEPS[2].color,
         WATER_STEPS[3].color,
       ];
+      const heat = (id: string, source: string, rgb: string) =>
+        map.addLayer({
+          id,
+          type: "heatmap",
+          source,
+          maxzoom: 8.5,
+          filter: [">", ["get", "ratio"], 1],
+          paint: {
+            "heatmap-weight": ["interpolate", ["linear"], ["get", "ratio"], 1, 0.4, 5, 1],
+            "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 8, 1.6],
+            "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 4, 14, 8, 34],
+            "heatmap-color": [
+              "interpolate",
+              ["linear"],
+              ["heatmap-density"],
+              0,
+              `rgba(${rgb},0)`,
+              0.25,
+              `rgba(${rgb},0.25)`,
+              0.6,
+              `rgba(${rgb},0.55)`,
+              1,
+              "rgba(255,214,222,0.85)",
+            ],
+            "heatmap-opacity": ["interpolate", ["linear"], ["zoom"], 6.5, 0.9, 8.5, 0],
+          },
+        });
+      heat("eau-heat", "eau", "244,63,94");
       map.addLayer({
         id: "eau-glow",
         type: "circle",
@@ -362,6 +396,7 @@ export default function PollutionMap({
 
       // Rivières : stations de surveillance des cours d'eau (point cerclé de bleu clair)
       map.addSource("rivieres", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      heat("riv-heat", "rivieres", "244,63,94");
       map.addLayer({
         id: "riv-glow",
         type: "circle",
@@ -598,6 +633,8 @@ export default function PollutionMap({
     }
 
     return () => {
+      windRef.current?.destroy();
+      windRef.current = null;
       readyRef.current = false;
       map.remove();
     };
@@ -609,8 +646,8 @@ export default function PollutionMap({
     const m = stateRef.current.mode;
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
-    for (const id of ["eau-dots", "eau-glow"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
-    for (const id of ["riv-dots", "riv-glow"]) map.setLayoutProperty(id, "visibility", m === "rivieres" ? "visible" : "none");
+    for (const id of ["eau-dots", "eau-glow", "eau-heat"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
+    for (const id of ["riv-dots", "riv-glow", "riv-heat"]) map.setLayoutProperty(id, "visibility", m === "rivieres" ? "visible" : "none");
     for (const id of ["industrie", "industrie-glow"])
       map.setLayoutProperty(id, "visibility", m === "industrie" ? "visible" : "none");
     map.setLayoutProperty("sols", "visibility", m === "industrie" && stateRef.current.showSols ? "visible" : "none");
@@ -710,7 +747,43 @@ export default function PollutionMap({
   }
 
   useEffect(syncMode, [mode, showSols, showDc]);
+
+  // Industrie : les halos « respirent », comme des panaches qui se diffusent
+  useEffect(() => {
+    if (mode !== "industrie" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const map = mapRef.current;
+      if (!map || !readyRef.current || now - last < 50) return;
+      last = now;
+      const ph = (now % 2600) / 2600; // 0 → 1 : le halo grandit et s'efface
+      const k = 1.2 + 1.6 * ph;
+      map.setPaintProperty("industrie-glow", "circle-radius", [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        4,
+        ["+", 1.5 * k, ["*", 22 * k, ["get", "size"]]],
+        8,
+        ["+", 3 * k, ["*", 40 * k, ["get", "size"]]],
+        12,
+        ["+", 5 * k, ["*", 70 * k, ["get", "size"]]],
+      ]);
+      map.setPaintProperty("industrie-glow", "circle-opacity", 0.5 * (1 - ph));
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [mode]);
   useEffect(syncDc, [dc]);
+  useEffect(() => {
+    const w = windRef.current;
+    if (!w) return;
+    w.setWind(airGrid?.wind ?? null, timeIdx);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    w.setActive(mode === "air" && showWind && !!airGrid?.wind && !calm);
+  }, [mode, showWind, airGrid, timeIdx]);
   useEffect(syncSols, [sols]);
   useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx]);
@@ -735,6 +808,7 @@ export default function PollutionMap({
   return (
     <div className="absolute inset-0">
       <div ref={ref} className="h-full w-full" />
+      <canvas ref={windCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
     </div>
   );
 }

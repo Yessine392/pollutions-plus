@@ -24,6 +24,8 @@ export type AirGrid = {
   lons: number[];
   // values[var][timeIndex][latIndex * lons.length + lonIndex]
   values: Record<string, number[][]>;
+  // vent à 10 m (m/s) sur une grille plus lâche : u vers l'est, v vers le nord
+  wind?: { lats: number[]; lons: number[]; u: number[][]; v: number[][] };
 };
 
 // Interpolation bilinéaire d'une valeur en un point

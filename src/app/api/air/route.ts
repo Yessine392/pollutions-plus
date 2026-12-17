@@ -24,6 +24,40 @@ async function fetchChunk(points: [number, number][]): Promise<OMResponse[]> {
   return Array.isArray(json) ? json : [json];
 }
 
+// Vent à 10 m (modèle météo Open-Meteo) sur un point de grille sur deux : il sert à animer les particules
+const W_LATS = LATS.filter((_, i) => i % 2 === 0);
+const W_LONS = LONS.filter((_, i) => i % 2 === 0);
+
+async function fetchWind(times: string[]): Promise<AirGrid["wind"]> {
+  const pts: [number, number][] = [];
+  for (const lat of W_LATS) for (const lon of W_LONS) pts.push([lat, lon]);
+  const params = new URLSearchParams({
+    latitude: pts.map((p) => p[0]).join(","),
+    longitude: pts.map((p) => p[1]).join(","),
+    hourly: "wind_speed_10m,wind_direction_10m",
+    wind_speed_unit: "ms",
+    timezone: "Europe/Paris",
+    past_days: "1",
+    forecast_days: "3",
+  });
+  const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
+  if (!res.ok) throw new Error(`Open-Meteo vent ${res.status}`);
+  const json = await res.json();
+  const list: OMResponse[] = Array.isArray(json) ? json : [json];
+  const idx = times.map((t) => list[0].hourly.time.indexOf(t));
+  const comp = (sign: (d: number) => number) =>
+    idx.map((ti) =>
+      list.map((r) => {
+        const sp = ti < 0 ? null : r.hourly.wind_speed_10m?.[ti];
+        const dir = ti < 0 ? null : r.hourly.wind_direction_10m?.[ti];
+        if (sp == null || dir == null) return 0;
+        // la direction météo indique d'où vient le vent
+        return Math.round(-sp * sign((dir * Math.PI) / 180) * 10) / 10;
+      }),
+    );
+  return { lats: W_LATS, lons: W_LONS, u: comp(Math.sin), v: comp(Math.cos) };
+}
+
 export async function GET() {
   await connection();
   const points: [number, number][] = [];
@@ -34,6 +68,10 @@ export async function GET() {
     for (let i = 0; i < points.length; i += CHUNK) chunks.push(points.slice(i, i + CHUNK));
     const results = (await Promise.all(chunks.map(fetchChunk))).flat();
     const times = results[0].hourly.time;
+    const wind = await fetchWind(times).catch((e) => {
+      console.error(e);
+      return undefined;
+    });
 
     const values: AirGrid["values"] = {};
     for (const v of VARS) {
@@ -52,6 +90,7 @@ export async function GET() {
       lats: LATS,
       lons: LONS,
       values,
+      wind,
     };
     return Response.json(body, {
       headers: { "Cache-Control": "public, s-maxage=10800, stale-while-revalidate=3600" },

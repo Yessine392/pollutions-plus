@@ -143,6 +143,7 @@ export default function App() {
   const [showSols, setShowSols] = useState(true);
   const [dc, setDc] = useState<EauData | null>(null);
   const [showDc, setShowDc] = useState(true);
+  const [showWind, setShowWind] = useState(true);
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -353,6 +354,7 @@ export default function App() {
         showSols={showSols}
         dc={dc}
         showDc={showDc}
+        showWind={showWind}
       />
 
       {/* Panneau principal */}
@@ -434,6 +436,20 @@ export default function App() {
                   {stations.filter((s) => s.values[airKey]).length} stations officielles · mesure de{" "}
                   {stationsUpdated ? stationsUpdated.slice(11, 16) : "–"}
                 </p>
+              )}
+              {airGrid?.wind && (
+                <button
+                  onClick={() => setShowWind((v) => !v)}
+                  className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
+                    showWind ? "bg-white/10 ring-white/20" : "bg-white/5 ring-white/10"
+                  }`}
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4 text-white/80" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5" />
+                  </svg>
+                  <span className="flex-1 text-white/75">Vent : les particules montrent où part la pollution</span>
+                  <span className="text-white/40">{showWind ? "masquer" : "afficher"}</span>
+                </button>
               )}
               {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
             </div>
