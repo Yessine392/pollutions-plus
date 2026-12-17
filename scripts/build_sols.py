@@ -55,7 +55,16 @@ def main():
             "service": "WFS", "version": "2.0.0", "request": "GetFeature",
             "typeNames": "ms:SSP_INSTR_GE_POINT", "count": PAGE, "startIndex": start,
         })
-        root = ET.fromstring(raw)
+        # certaines descriptions contiennent des caractères de contrôle interdits en XML
+        clean = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", raw.decode("utf-8", "replace"))
+        try:
+            root = ET.fromstring(clean.encode("utf-8"))
+        except ET.ParseError as exc:
+            print(f"startIndex={start} : XML illisible ({exc}), page ignorée")
+            start += PAGE
+            if start > 50000:
+                break
+            continue
         feats = [m[0] for m in root.iter("{http://www.opengis.net/wfs/2.0}member") if len(m)]
         for f in feats:
             try:
