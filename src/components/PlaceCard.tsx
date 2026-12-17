@@ -73,6 +73,50 @@ function Bar({ ratio, color }: { ratio: number; color: string }) {
   );
 }
 
+// Courbe horaire (hier → J+3) avec la valeur guide OMS en pointillés et le repère « maintenant »
+function Spark({ series, who, nowIdx }: { series: number[]; who: number; nowIdx: number }) {
+  const W = 300;
+  const H = 34;
+  const max = Math.max(who * 1.25, ...series);
+  const x = (i: number) => (i / Math.max(1, series.length - 1)) * W;
+  const y = (v: number) => H - (v / max) * (H - 2);
+  const line = series.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const id = `g${who}-${series.length}-${Math.round(series[0] ?? 0)}`;
+  const wy = y(who);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-9 w-full overflow-visible">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2={H} gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#f43f5e" />
+          <stop offset={Math.max(0, Math.min(1, wy / H))} stopColor="#fbbf24" />
+          <stop offset="1" stopColor="#2dd4bf" />
+        </linearGradient>
+      </defs>
+      <path d={`${line}L${W},${H}L0,${H}Z`} fill={`url(#${id})`} opacity="0.18" />
+      <path d={line} fill="none" stroke={`url(#${id})`} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+      <line x1="0" x2={W} y1={wy} y2={wy} stroke="white" strokeOpacity="0.45" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+      <line x1={x(nowIdx)} x2={x(nowIdx)} y1="0" y2={H} stroke="white" strokeOpacity="0.7" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function Verdict({ label, level }: { label: string; level: 0 | 1 | 2 | null }) {
+  const st =
+    level == null
+      ? "bg-white/5 text-white/40"
+      : level === 2
+        ? "bg-rose-500/15 text-rose-300 ring-rose-400/30"
+        : level === 1
+          ? "bg-amber-400/15 text-amber-200 ring-amber-300/30"
+          : "bg-teal-400/15 text-teal-200 ring-teal-300/30";
+  const word = level == null ? "…" : level === 2 ? "à surveiller" : level === 1 ? "moyen" : "plutôt bon";
+  return (
+    <span className={`rounded-full px-2.5 py-1 text-[11px] ring-1 ${st}`}>
+      {label} · <strong className="font-medium">{word}</strong>
+    </span>
+  );
+}
+
 export default function PlaceCard({
   place,
   airGrid,
@@ -118,13 +162,14 @@ export default function PlaceCard({
   }, [place]);
 
   const air = (Object.keys(AIR) as AirKey[]).map((k) => {
-    if (!airGrid) return { k, now: null, peak: null };
+    if (!airGrid) return { k, now: null, peak: null, series: [] as number[] };
     const now = sampleGrid(airGrid, k, nowIdx, place.lat, place.lon);
     let peak = 0;
     for (let t = nowIdx; t < Math.min(airGrid.times.length, nowIdx + 24); t++) {
       peak = Math.max(peak, sampleGrid(airGrid, k, t, place.lat, place.lon) ?? 0);
     }
-    return { k, now, peak };
+    const series = airGrid.times.map((_, t) => sampleGrid(airGrid, k, t, place.lat, place.lon) ?? 0);
+    return { k, now, peak, series };
   });
   const nearest = stations
     .map((s) => ({ s, d: distKm(place, s) }))
@@ -162,6 +207,32 @@ export default function PlaceCard({
         <div>
           <p className="text-[11px] uppercase tracking-[0.2em] text-white/50">Mon environnement</p>
           <h2 className="mt-1 text-xl font-semibold leading-tight">{label}</h2>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <Verdict
+              label="Air"
+              level={!airGrid ? null : airAlerts >= 2 ? 2 : airAlerts === 1 || air.some((a) => (a.peak ?? 0) > AIR[a.k].who * 0.5) ? 1 : 0}
+            />
+            <Verdict
+              label="Eau"
+              level={
+                state === "loading"
+                  ? null
+                  : !water
+                    ? null
+                    : waterAlerts > 0
+                      ? 2
+                      : (Object.keys(WATER) as WaterKey[]).some((k) => (water[k]?.max ?? 0) > WATER[k].limit * 0.5)
+                        ? 1
+                        : 0
+              }
+            />
+            {indus && (
+              <Verdict
+                label="Industrie"
+                level={neighbours.length >= 5 || neighbours.some((x) => x.d < 3) ? 2 : neighbours.length > 0 ? 1 : 0}
+              />
+            )}
+          </div>
           {(airAlerts > 0 || waterAlerts > 0) && (
             <p className="mt-2 text-sm text-rose-300">
               {airAlerts > 0 && `${airAlerts} polluant${airAlerts > 1 ? "s" : ""} de l'air au-dessus des seuils OMS dans les 24 h`}
@@ -179,7 +250,7 @@ export default function PlaceCard({
         <section>
           <h3 className="mb-3 text-sm font-medium text-white/80">L&apos;air que vous respirez</h3>
           <ul className="space-y-3">
-            {air.map(({ k, now, peak }) => {
+            {air.map(({ k, now, peak, series }) => {
               const ratio = (peak ?? 0) / AIR[k].who;
               return (
                 <li key={k}>
@@ -189,12 +260,16 @@ export default function PlaceCard({
                       {fmt(now, 0)} µg/m³ <span className="text-white/40">· pic 24 h {fmt(peak, 0)}</span>
                     </span>
                   </div>
-                  <Bar ratio={ratio} color={ratio > 1 ? "#f43f5e" : ratio > 0.5 ? "#fbbf24" : "#2dd4bf"} />
+                  {series.length > 1 ? (
+                    <Spark series={series} who={AIR[k].who} nowIdx={nowIdx} />
+                  ) : (
+                    <Bar ratio={ratio} color={ratio > 1 ? "#f43f5e" : ratio > 0.5 ? "#fbbf24" : "#2dd4bf"} />
+                  )}
                 </li>
               );
             })}
           </ul>
-          <p className="mt-2 text-[11px] text-white/40">Trait blanc : valeur guide OMS. Modèle CAMS Europe, maille ~10 km.</p>
+          <p className="mt-2 text-[11px] text-white/40">Courbe d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Modèle CAMS Europe, maille ~10 km.</p>
           {nearest && (
             <div className="mt-3 rounded-2xl bg-white/5 p-3 text-xs ring-1 ring-white/10">
               <p className="text-white/80">
