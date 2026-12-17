@@ -237,7 +237,12 @@ export default function App() {
     });
   }, [indus]);
 
-  const onPick = useCallback((p: Place) => setPlace(p), []);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const onPick = useCallback((p: Place) => {
+    setPlace(p);
+    // sur mobile, on replie le panneau pour laisser la place à la fiche
+    if (window.innerWidth < 640) setPanelOpen(false);
+  }, []);
 
   // Lien partageable : ?lat=…&lon=…&lieu=…&vue=eau&p=pfas
   useEffect(() => {
@@ -290,17 +295,26 @@ export default function App() {
 
       {/* Panneau principal */}
       <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-3 sm:flex-row sm:p-5">
-        <section className="glass pointer-events-auto flex w-full flex-col gap-5 rounded-3xl p-5 sm:w-[360px] sm:self-start">
+        <section className="glass pointer-events-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-4 overflow-y-auto rounded-3xl p-4 sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5">
           <div>
             <div className="flex items-center justify-between">
               <h1 className="text-2xl font-semibold tracking-tight">
                 Pollutions<span className="text-teal-300">+</span>
               </h1>
-              <button onClick={() => setAbout(true)} className="text-xs text-white/50 hover:text-white">
-                Sources et méthode
-              </button>
+              <div className="flex items-center gap-3">
+                <button onClick={() => setAbout(true)} className="text-xs text-white/50 hover:text-white">
+                  Sources et méthode
+                </button>
+                <button
+                  onClick={() => setPanelOpen((o) => !o)}
+                  className="rounded-full bg-white/10 px-2.5 py-1 text-xs text-white/70 sm:hidden"
+                  aria-expanded={panelOpen}
+                >
+                  {panelOpen ? "Réduire" : "Détails"}
+                </button>
+              </div>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-white/60">
+            <p className={`mt-2 text-sm leading-relaxed text-white/60 ${panelOpen ? "" : "hidden sm:block"}`}>
               Ce que vous respirez. Ce que vous buvez. Les données publiques existent : on vous les montre, sans filtre.
             </p>
           </div>
@@ -321,6 +335,7 @@ export default function App() {
             ))}
           </div>
 
+          <div className={panelOpen ? "contents" : "hidden sm:contents"}>
           {mode === "air" ? (
             <div className="space-y-3">
               <div className="flex flex-wrap gap-1.5">
@@ -447,6 +462,7 @@ export default function App() {
               <p className="text-[11px] text-white/40">Pire valeur mesurée sur 12 mois, par commune.</p>
             </div>
           )}
+          </div>
         </section>
 
         <div className="flex-1" />
@@ -460,7 +476,9 @@ export default function App() {
 
       {/* Frise temporelle (air) */}
       {mode === "air" && airGrid && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3 sm:p-5">
+        <div
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:flex sm:p-5 ${place ? "hidden" : "flex"}`}
+        >
           <div className="glass pointer-events-auto flex w-full max-w-2xl items-center gap-4 rounded-2xl px-4 py-3">
             <button
               onClick={() => setPlaying((p) => !p)}
