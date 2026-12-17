@@ -24,8 +24,8 @@ UA = {"User-Agent": "pollutions-plus-data-build"}
 # Polluants mis en avant (clé courte -> motifs reconnus dans le libellé IREP, milieu)
 KEYS = {
     "co2": (r"CO2\) total", "air"),
-    "nox": (r"oxydes d'azote|NOx", "air"),
-    "so2": (r"oxydes de soufre|SOx|SO2", "air"),
+    "nox": (r"^Oxydes d'azote|\(NOx", "air"),
+    "so2": (r"^Oxydes de soufre|\(SOx", "air"),
     "pm10": (r"PM10", "air"),
     "nh3": (r"ammoniac", "air"),
     "cov": (r"COVNM|compos.s organiques volatils", "air"),
