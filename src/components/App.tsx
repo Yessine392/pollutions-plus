@@ -1504,6 +1504,12 @@ export default function App() {
               <strong className="text-white">PFAS.</strong> Paramètre « somme de 20 PFAS », limite de 0,1 µg/L applicable depuis janvier 2026
               (directive européenne 2020/2184).
             </p>
+            <p className="mb-3">
+              <a href="/donnees" className="text-teal-300 underline decoration-teal-300/40 hover:decoration-teal-300">
+                État des données
+              </a>{" "}
+              : date de dernière mise à jour de chaque source, contrôles appliqués et éléments écartés.
+            </p>
             <p className="text-white/50">
               Données sous Licence Ouverte 2.0 (Hub&apos;Eau) et CC BY 4.0 (Copernicus, Open-Meteo). Fond de carte © CARTO, ©
               OpenStreetMap. Adresses : Géoplateforme IGN.

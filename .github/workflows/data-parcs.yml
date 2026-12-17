@@ -14,12 +14,15 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: python scripts/build_parcs.py
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: python scripts/check_data.py --fix --only parcs,geo/parcs.geojson
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"

@@ -1,0 +1,44 @@
+name: CI
+
+# Vérifie chaque pull request et chaque commit de code sur main, sans passer par Vercel :
+# types, lint, tests, contrôle des données et build complet du site.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ["public/data/**"] # les collectes de données sont contrôlées dans leur propre workflow
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Tests (site et contrôle des données)
+        run: npm test
+      - name: Contrôle des données publiées
+        run: python scripts/check_data.py
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
