@@ -421,6 +421,7 @@ export default function PollutionMap({
 }: Props) {
   const parcsLoadedRef = useRef(false);
   const communesLoadedRef = useRef(false);
+  const comHintRef = useRef<HTMLDivElement>(null);
   const comIndexRef = useRef<{ src: EauData; idx: Map<string, EauData["rows"][number]> } | null>(null);
   const plumeCanvasRef = useRef<HTMLCanvasElement>(null);
   const plumeRef = useRef<PlumeLayer | null>(null);
@@ -1314,7 +1315,17 @@ export default function PollutionMap({
     if (sc === "communes" && !communesLoadedRef.current) {
       communesLoadedRef.current = true;
       (map.getSource("communes-fr") as GeoJSONSource | undefined)?.setData("/data/geo/communes.geojson");
+      // 35 000 contours : quelques secondes de préparation, on le dit plutôt que de laisser une carte vide
+      const hint = comHintRef.current;
+      if (hint) hint.style.opacity = "1";
+      const done = (e: maplibregl.MapSourceDataEvent) => {
+        if (e.sourceId !== "communes-fr" || !map.isSourceLoaded("communes-fr")) return;
+        map.off("sourcedata", done);
+        if (hint) hint.style.opacity = "0";
+      };
+      map.on("sourcedata", done);
     }
+    if (sc !== "communes" && comHintRef.current) comHintRef.current.style.opacity = "0";
     for (const l of ["rub-glow", "rub-line", "rub-flow"]) map.setLayoutProperty(l, "visibility", sc === "rubans" ? "visible" : "none");
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
@@ -1640,6 +1651,12 @@ export default function PollutionMap({
         ref={probeRef}
         className="pointer-events-none absolute left-0 top-0 rounded-full border border-white/10 bg-[#0c101a]/90 px-2.5 py-1 text-xs tabular-nums text-white opacity-0 transition-opacity"
       />
+      <div
+        ref={comHintRef}
+        className="pointer-events-none absolute left-1/2 top-6 -translate-x-1/2 rounded-full border border-white/10 bg-[#0c101a]/90 px-4 py-2 text-xs text-white/80 opacity-0 transition-opacity duration-300"
+      >
+        Tracé des 35 000 communes en cours…
+      </div>
       <canvas ref={windCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
       <canvas ref={plumeCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
     </div>
