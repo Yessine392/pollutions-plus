@@ -14,7 +14,7 @@ WFS = "https://www.georisques.gouv.fr/services"
 OUT = Path(__file__).resolve().parent.parent / "public" / "data" / "sols.json"
 UA = {"User-Agent": "pollutions-plus-data-build"}
 MS = "{http://mapserver.gis.umn.edu/mapserver}"
-PAGE = 1000
+PAGE = 500  # plafond du serveur WFS
 
 # Polluants repérés dans les descriptions (libellé court, motif)
 POLLUANTS = [

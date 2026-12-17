@@ -125,7 +125,9 @@ export default function PlaceCard({
   stations,
   indus,
   riv,
+  sols,
 }: {
+  sols: EauData | null;
   riv: EauData | null;
   stations: Station[];
   indus: IndusData | null;
@@ -215,6 +217,16 @@ export default function PlaceCard({
     }));
     return { nom: best.r[1] as string, d: best.d, vals };
   })();
+
+  const polluted = (sols?.rows ?? [])
+    .map((r) => ({
+      nom: (r[1] as string) || "Site sans nom",
+      statut: r[3] as string,
+      pols: (r[6] as unknown as string[]) ?? [],
+      d: distKm(place, { lat: r[5] as number, lon: r[4] as number }),
+    }))
+    .filter((x) => x.d < 2)
+    .sort((a, b) => a.d - b.d);
 
   const airAlerts = air.filter((a) => a.peak != null && a.peak > AIR[a.k].who).length;
   const waterAlerts = water
@@ -411,6 +423,28 @@ export default function PlaceCard({
               </>
             )}
             <p className="mt-3 text-[11px] text-white/40">Rejets annuels déclarés (registre IREP, Géorisques).</p>
+            {sols && (
+              <div className="mt-4">
+                <p className="mb-2 text-sm text-white/70">
+                  {polluted.length === 0 ? (
+                    "Aucun site ou sol pollué recensé à moins de 2 km."
+                  ) : (
+                    <>
+                      <strong className="text-amber-300">{polluted.length}</strong> site{polluted.length > 1 ? "s" : ""} ou sol
+                      {polluted.length > 1 ? "s" : ""} pollué{polluted.length > 1 ? "s" : ""} à moins de 2 km
+                    </>
+                  )}
+                </p>
+                <ul className="space-y-1">
+                  {polluted.slice(0, 3).map((x, i) => (
+                    <li key={`${x.nom}-${i}`} className="text-[11px] text-white/55">
+                      <span className="text-white/80">{x.nom}</span> · {fmt(x.d, 1)} km · {x.statut.toLowerCase()}
+                      {x.pols.length > 0 && ` · ${x.pols.slice(0, 3).join(", ")}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
         )}
       </div>

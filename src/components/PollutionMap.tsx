@@ -65,6 +65,8 @@ type Props = {
   indusKey: IndusKey;
   riv: EauData | null;
   rivKey: RiverKey;
+  sols: EauData | null;
+  showSols: boolean;
 };
 
 // Rend une image (dataURL) du champ de pollution pour une heure donnée
@@ -210,6 +212,8 @@ export default function PollutionMap({
   indusKey,
   riv,
   rivKey,
+  sols,
+  showSols,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -218,8 +222,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -443,6 +447,41 @@ export default function PollutionMap({
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.3, 10, 1.2],
         },
       });
+      // Sites et sols pollués (ex-BASOL) : petits carrés terre de Sienne
+      map.addSource("sols", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "sols",
+        type: "circle",
+        source: "sols",
+        paint: {
+          "circle-color": ["case", ["==", ["get", "statut"], "Clôturée"], "#8b6b4a", "#e0a96d"],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1.8, 8, 4, 12, 7],
+          "circle-opacity": 0.9,
+          "circle-stroke-color": "#1c1208",
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 5, 0.3, 10, 1.2],
+        },
+      });
+      const solPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10, maxWidth: "340px" });
+      map.on("mousemove", "sols", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        const p = e.features?.[0]?.properties as Record<string, string> | undefined;
+        if (!p) return;
+        let pols: string[] = [];
+        try {
+          pols = JSON.parse(p.polluants);
+        } catch {}
+        solPopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${p.nom || "Site pollué"}</strong><br/><span style="opacity:.7">${p.commune} · instruction ${String(p.statut).toLowerCase()}</span>${pols.length ? `<br/>${pols.join(" · ")}` : ""}<div style="opacity:.65;font-size:11px;margin-top:4px">${p.extrait}</div>`,
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "sols", () => {
+        map.getCanvas().style.cursor = "";
+        solPopup.remove();
+      });
+
       const inPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10, maxWidth: "320px" });
       map.on("mousemove", "industrie", (e) => {
         map.getCanvas().style.cursor = "pointer";
@@ -509,6 +548,7 @@ export default function PollutionMap({
       syncStations();
       syncIndus();
       syncRiv();
+      syncSols();
     }
 
     return () => {
@@ -527,6 +567,21 @@ export default function PollutionMap({
     for (const id of ["riv-dots", "riv-glow"]) map.setLayoutProperty(id, "visibility", m === "rivieres" ? "visible" : "none");
     for (const id of ["industrie", "industrie-glow"])
       map.setLayoutProperty(id, "visibility", m === "industrie" ? "visible" : "none");
+    map.setLayoutProperty("sols", "visibility", m === "industrie" && stateRef.current.showSols ? "visible" : "none");
+  }
+
+  function syncSols() {
+    const map = mapRef.current;
+    const { sols: d } = stateRef.current;
+    if (!map || !readyRef.current || !d) return;
+    (map.getSource("sols") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: d.rows.map((r) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [r[4] as number, r[5] as number] },
+        properties: { nom: r[1], commune: r[2], statut: r[3], polluants: JSON.stringify(r[6]), extrait: r[7] },
+      })),
+    });
   }
 
   function syncRiv() {
@@ -592,7 +647,8 @@ export default function PollutionMap({
     (map.getSource("stations") as GeoJSONSource | undefined)?.setData(stationsGeoJSON(st, k));
   }
 
-  useEffect(syncMode, [mode]);
+  useEffect(syncMode, [mode, showSols]);
+  useEffect(syncSols, [sols]);
   useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx]);
   useEffect(syncEau, [eau, waterKey]);

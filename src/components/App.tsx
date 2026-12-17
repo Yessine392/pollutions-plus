@@ -139,6 +139,8 @@ export default function App() {
   const [indus, setIndus] = useState<IndusData | null>(null);
   const [rivKey, setRivKey] = useState<RiverKey>("no3");
   const [riv, setRiv] = useState<EauData | null>(null);
+  const [sols, setSols] = useState<EauData | null>(null);
+  const [showSols, setShowSols] = useState(true);
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -170,6 +172,10 @@ export default function App() {
         setStations(list);
         setStationsUpdated(live.updated);
       })
+      .catch(() => {});
+    fetch("/data/sols.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setSols)
       .catch(() => {});
     fetch("/data/rivieres.json")
       .then((r) => (r.ok ? r.json() : null))
@@ -319,6 +325,8 @@ export default function App() {
         indusKey={indusKey}
         riv={riv}
         rivKey={rivKey}
+        sols={sols}
+        showSols={showSols}
       />
 
       {/* Panneau principal */}
@@ -485,6 +493,23 @@ export default function App() {
                 </ol>
               )}
               {!indus && <p className="text-xs text-white/50">Données industrielles en cours de préparation.</p>}
+              {sols && (
+                <button
+                  onClick={() => setShowSols((v) => !v)}
+                  className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-xs ring-1 transition ${
+                    showSols ? "bg-amber-900/25 ring-amber-500/30" : "bg-white/5 ring-white/10"
+                  }`}
+                >
+                  <span
+                    className={`h-3 w-3 shrink-0 rounded-full border border-black/60 ${showSols ? "bg-[#e0a96d]" : "bg-white/20"}`}
+                  />
+                  <span className="flex-1 text-white/75">
+                    <strong className="text-white">{sols.rows.length.toLocaleString("fr-FR")}</strong> sites et sols pollués suivis
+                    par l&apos;État (ex-BASOL)
+                  </span>
+                  <span className="text-white/40">{showSols ? "masquer" : "afficher"}</span>
+                </button>
+              )}
               <p className="text-[11px] text-white/40">
                 Surface des disques proportionnelle aux quantités annuelles déclarées. Seuls les gros sites ont l&apos;obligation de
                 déclarer.
@@ -537,7 +562,7 @@ export default function App() {
 
         {place && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
+            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} sols={sols} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
           </div>
         )}
       </div>
@@ -602,6 +627,11 @@ export default function App() {
             <p className="mb-3">
               <strong className="text-white">Stations de mesure.</strong> Concentrations horaires mesurées par les associations agréées
               (AASQA), diffusées en temps réel par le LCSQA (données non encore validées).
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Sols pollués.</strong> Sites pollués ou potentiellement pollués appelant une action des
+              pouvoirs publics (ex-BASOL), service WFS de Géorisques. Clair : instruction en cours ; foncé : instruction clôturée
+              (la pollution peut rester en place, avec des restrictions d&apos;usage).
             </p>
             <p className="mb-3">
               <strong className="text-white">Rivières.</strong> Analyses des réseaux de surveillance des cours d&apos;eau (agences de
