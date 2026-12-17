@@ -224,12 +224,24 @@ export default function App() {
     const iN = c.indexOf(`${waterKey}_n`);
     let tested = 0;
     let over = 0;
+    const worst: (string | number | null)[][] = [];
     for (const r of eau.rows) {
       if (!r[iN]) continue;
       tested++;
-      if (((r[iMax] as number) ?? 0) > WATER[waterKey].limit) over++;
+      if (((r[iMax] as number) ?? 0) > WATER[waterKey].limit) {
+        over++;
+        worst.push(r);
+      }
     }
-    return { tested, over };
+    worst.sort((a, b) => (b[iMax] as number) - (a[iMax] as number));
+    const top = worst.slice(0, 5).map((r) => ({
+      code: r[0] as string,
+      nom: r[1] as string,
+      lon: r[2] as number,
+      lat: r[3] as number,
+      v: r[iMax] as number,
+    }));
+    return { tested, over, top };
   }, [eau, waterKey]);
 
   const indusStats = useMemo(() => {
@@ -262,7 +274,12 @@ export default function App() {
       if (((r[iNq] as number) || 0) > 0) found++;
       if (((r[iMax] as number) ?? 0) > RIVER[rivKey].ref) over++;
     }
-    return { tested, over, found };
+    const top = riv.rows
+      .filter((r) => ((r[iMax] as number) ?? 0) > RIVER[rivKey].ref)
+      .sort((a, b) => (b[iMax] as number) - (a[iMax] as number))
+      .slice(0, 5)
+      .map((r) => ({ code: r[0] as string, nom: r[1] as string, lon: r[2] as number, lat: r[3] as number, v: r[iMax] as number }));
+    return { tested, over, found, top };
   }, [riv, rivKey]);
   const indusAvail = useMemo(() => {
     if (!indus) return Object.keys(INDUS) as IndusKey[];
@@ -435,6 +452,27 @@ export default function App() {
                   </p>
                 </div>
               )}
+              {rivStats && rivStats.top.length > 0 && (
+                <div>
+                  <p className="mb-1 text-[11px] uppercase tracking-[0.15em] text-white/40">Les pires valeurs</p>
+                  <ol className="space-y-0.5">
+                    {rivStats.top.map((t, i) => (
+                      <li key={t.code}>
+                        <button
+                          onClick={() => onPick({ label: t.nom, lat: t.lat, lon: t.lon })}
+                          className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/5"
+                        >
+                          <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
+                          <span className="flex-1 truncate text-white/80">{t.nom}</span>
+                          <span className="tabular-nums text-sky-300">
+                            {fmt(t.v, rivKey === "no3" ? 0 : 2)} {RIVER[rivKey].unit}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
               {!riv && <p className="text-xs text-white/50">Chargement des stations de mesure…</p>}
               <div>
                 <p className="text-sm font-medium">{RIVER[rivKey].label}</p>
@@ -537,6 +575,28 @@ export default function App() {
                     communes où l&apos;eau du robinet a dépassé la limite {w.short} au moins une fois en 12 mois, sur{" "}
                     {waterStats.tested.toLocaleString("fr-FR")} communes analysées.
                   </p>
+                </div>
+              )}
+              {waterStats && waterStats.top.length > 0 && (
+                <div>
+                  <p className="mb-1 text-[11px] uppercase tracking-[0.15em] text-white/40">Les pires valeurs</p>
+                  <ol className="space-y-0.5">
+                    {waterStats.top.map((t, i) => (
+                      <li key={t.code}>
+                        <button
+                          onClick={() => onPick({ label: t.nom, lat: t.lat, lon: t.lon, citycode: t.code })}
+                          className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/5"
+                        >
+                          <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
+                          <span className="flex-1 truncate text-white/80">{t.nom}</span>
+                          <span className="tabular-nums text-rose-300">
+                            {fmt(t.v, 3)} {w.unit}
+                            <span className="text-white/35"> · ×{fmt(t.v / w.limit, 1)}</span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               )}
               {!eau?.rows.length && (
