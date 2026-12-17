@@ -139,6 +139,7 @@ export default function PlaceCard({
   onClose: () => void;
 }) {
   const [label, setLabel] = useState(place.label);
+  const [insee, setInsee] = useState<string | null>(place.citycode ? normalizeCommune(place.citycode) : null);
   const [water, setWater] = useState<Record<WaterKey, WaterStat | null> | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
 
@@ -153,6 +154,7 @@ export default function PlaceCard({
           code = r?.citycode;
         }
         if (!code) throw new Error("commune inconnue");
+        if (alive) setInsee(normalizeCommune(code));
         const w = await fetchWater(normalizeCommune(code));
         if (alive) {
           setWater(w);
@@ -246,6 +248,11 @@ export default function PlaceCard({
         <div>
           <p className="text-[11px] uppercase tracking-[0.2em] text-white/50">Mon environnement</p>
           <h2 className="mt-1 text-xl font-semibold leading-tight">{label}</h2>
+          {insee && (
+            <a href={`/commune/${insee}`} className="mt-1 inline-block text-xs text-teal-300/80 hover:text-teal-200">
+              Fiche complète de la commune →
+            </a>
+          )}
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Verdict
               label="Air"

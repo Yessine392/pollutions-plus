@@ -1,0 +1,173 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { INDUS, RIVER, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
+import { communeSummary, featuredCommunes } from "@/lib/server-data";
+
+export async function generateStaticParams() {
+  return (await featuredCommunes()).map((insee) => ({ insee }));
+}
+
+export async function generateMetadata({ params }: PageProps<"/commune/[insee]">): Promise<Metadata> {
+  const { insee } = await params;
+  const s = await communeSummary(insee);
+  if (!s) return { title: "Commune introuvable · Pollutions+" };
+  const pfas = s.eau.pfas;
+  const over = pfas && pfas.max > WATER.pfas.limit;
+  return {
+    title: `Pollution à ${s.nom} : eau du robinet, PFAS, industrie, sols · Pollutions+`,
+    description: `${s.nom} : ${over ? `PFAS au-dessus de la limite dans l'eau du robinet (${fmt(pfas!.max, 3)} µg/L), ` : ""}${s.industrie.length} sites industriels déclarant des rejets à moins de 10 km, ${s.sols.length} sols pollués à moins de 3 km. Données publiques, sans filtre.`,
+    alternates: { canonical: `/commune/${insee}` },
+  };
+}
+
+function Tile({ label, value, sub, alert }: { label: string; value: string; sub?: string; alert?: boolean }) {
+  return (
+    <div className={`rounded-2xl p-4 ring-1 ${alert ? "bg-rose-500/10 ring-rose-400/25" : "bg-white/5 ring-white/10"}`}>
+      <p className="text-[11px] uppercase tracking-[0.15em] text-white/45">{label}</p>
+      <p className={`mt-1 text-2xl font-semibold tabular-nums ${alert ? "text-rose-300" : "text-white"}`}>{value}</p>
+      {sub && <p className="mt-1 text-xs text-white/55">{sub}</p>}
+    </div>
+  );
+}
+
+async function Content({ params }: { params: PageProps<"/commune/[insee]">["params"] }) {
+  const { insee } = await params;
+  const s = await communeSummary(insee);
+  if (!s) notFound();
+  const mapUrl = (vue: string, p: string) =>
+    `/?vue=${vue}&p=${p}&lat=${s.lat.toFixed(5)}&lon=${s.lon.toFixed(5)}&lieu=${encodeURIComponent(s.nom)}&insee=${s.code}`;
+
+  return (
+    <>
+      <header className="mb-8">
+        <Link href="/" className="text-sm text-white/50 hover:text-white">
+          ← Pollutions<span className="text-teal-300">+</span>
+        </Link>
+        <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">Pollution à {s.nom}</h1>
+        <p className="mt-3 max-w-2xl text-white/60">
+          L&apos;eau du robinet, les rivières, les industriels et les sols pollués autour de {s.nom}, d&apos;après les données publiques
+          officielles. Code INSEE {s.code}.
+        </p>
+        <Link
+          href={mapUrl("air", "nitrogen_dioxide")}
+          className="mt-5 inline-flex rounded-full bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-teal-200"
+        >
+          Voir sur la carte, avec l&apos;air en direct →
+        </Link>
+      </header>
+
+      <section className="mb-10">
+        <h2 className="mb-4 text-xl font-semibold">L&apos;eau du robinet</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(Object.keys(WATER) as WaterKey[]).map((k) => {
+            const e = s.eau[k];
+            const w = WATER[k];
+            return (
+              <Tile
+                key={k}
+                label={w.short}
+                value={!e ? "–" : e.max > 0 ? `${fmt(e.max, 3)} ${w.unit}` : "non détecté"}
+                sub={
+                  !e
+                    ? "aucune analyse sur 12 mois"
+                    : `pire valeur sur 12 mois (${e.n} analyses) · limite ${fmt(w.limit, 3)} ${w.unit}`
+                }
+                alert={!!e && e.max > w.limit}
+              />
+            );
+          })}
+        </div>
+        <p className="mt-2 text-xs text-white/40">Contrôle sanitaire des ARS (Hub&apos;Eau). Limite PFAS : somme de 20 PFAS, 0,1 µg/L.</p>
+      </section>
+
+      {s.riviere && (
+        <section className="mb-10">
+          <h2 className="mb-4 text-xl font-semibold">La rivière la plus proche</h2>
+          <p className="mb-3 text-white/70">
+            {s.riviere.nom} <span className="text-white/40">· {fmt(s.riviere.d, 1)} km</span>
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {(["no3", "gly", "ampa"] as const).map((k) => {
+              const v = s.riviere![k];
+              return (
+                <Tile
+                  key={k}
+                  label={RIVER[k].short}
+                  value={v == null ? "–" : v > 0 ? `${fmt(v, k === "no3" ? 0 : 2)} ${RIVER[k].unit}` : "non quantifié"}
+                  sub="pire valeur sur 24 mois"
+                  alert={(v ?? 0) > RIVER[k].ref}
+                />
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="mb-10">
+        <h2 className="mb-4 text-xl font-semibold">Les industriels à moins de 10 km</h2>
+        {s.industrie.length === 0 ? (
+          <p className="text-white/55">Aucun site déclarant des rejets.</p>
+        ) : (
+          <ul className="space-y-2">
+            {s.industrie.map((x, i) => (
+              <li key={`${x.nom}-${i}`} className="rounded-2xl bg-white/5 px-4 py-3 ring-1 ring-white/10">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium">{x.nom}</span>
+                  <span className="text-xs text-white/45">{fmt(x.d, 1)} km</span>
+                </div>
+                <p className="text-xs text-white/45">{x.activite}</p>
+                {(x.top.length > 0 || x.co2 > 0) && (
+                  <p className="mt-1 text-xs text-orange-200/80">
+                    {[
+                      ...(x.co2 > 0 ? [`${INDUS.co2.short} ${fmtMass(x.co2)}`] : []),
+                      ...x.top.slice(0, 3).map(([, p, q]) => `${p.replace(/\s*\(.*$/, "")} ${fmtMass(q)}`),
+                    ].join(" · ")}{" "}
+                    par an
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {s.datacenters > 0 && (
+          <p className="mt-3 text-sm text-white/65">
+            Et <strong className="text-violet-300">{s.datacenters}</strong> data center{s.datacenters > 1 ? "s" : ""} recensé
+            {s.datacenters > 1 ? "s" : ""} dans OpenStreetMap à moins de 10 km.
+          </p>
+        )}
+        <p className="mt-2 text-xs text-white/40">Registre des émissions polluantes (IREP, Géorisques), déclarations annuelles.</p>
+      </section>
+
+      <section className="mb-10">
+        <h2 className="mb-4 text-xl font-semibold">Les sols pollués à moins de 3 km</h2>
+        {s.sols.length === 0 ? (
+          <p className="text-white/55">Aucun site recensé par l&apos;État.</p>
+        ) : (
+          <ul className="space-y-1.5 text-sm">
+            {s.sols.map((x, i) => (
+              <li key={`${x.nom}-${i}`} className="text-white/70">
+                <span className="text-white">{x.nom}</span> · {fmt(x.d, 1)} km · instruction {x.statut.toLowerCase()}
+                {x.polluants.length > 0 && <span className="text-amber-200/80"> · {x.polluants.join(", ")}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-xs text-white/40">Sites pollués appelant une action des pouvoirs publics (ex-BASOL, Géorisques).</p>
+      </section>
+    </>
+  );
+}
+
+export default function Page({ params }: PageProps<"/commune/[insee]">) {
+  return (
+    <main className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-10 text-white sm:px-10">
+      <div className="mx-auto max-w-3xl">
+        <Suspense fallback={<p className="text-white/50">Chargement…</p>}>
+          <Content params={params} />
+        </Suspense>
+      </div>
+    </main>
+  );
+}

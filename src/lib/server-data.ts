@@ -1,0 +1,133 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { cacheLife } from "next/cache";
+
+type Table = { columns: string[]; rows: (string | number | null | unknown[])[][]; [k: string]: unknown };
+
+const memo = new Map<string, Promise<Table | null>>();
+function load(name: string): Promise<Table | null> {
+  if (!memo.has(name)) {
+    memo.set(
+      name,
+      readFile(join(process.cwd(), "public", "data", `${name}.json`), "utf8")
+        .then((t) => JSON.parse(t) as Table)
+        .catch(() => null),
+    );
+  }
+  return memo.get(name)!;
+}
+
+function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLon = ((b.lon - a.lon) * Math.PI) / 180;
+  const x =
+    Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+export type CommuneSummary = {
+  code: string;
+  nom: string;
+  lon: number;
+  lat: number;
+  eau: Record<"pfas" | "no3" | "pest", { max: number; last: number; date: string; n: number } | null>;
+  industrie: { nom: string; activite: string; d: number; co2: number; top: [string, string, number][] }[];
+  sols: { nom: string; statut: string; d: number; polluants: string[] }[];
+  riviere: { nom: string; d: number; no3: number | null; gly: number | null; ampa: number | null } | null;
+  datacenters: number;
+};
+
+export async function communeSummary(insee: string): Promise<CommuneSummary | null> {
+  "use cache";
+  cacheLife("days");
+  const eau = await load("eau");
+  if (!eau) return null;
+  const c = eau.columns;
+  const row = eau.rows.find((r) => r[0] === insee);
+  if (!row) return null;
+  const here = { lon: row[2] as number, lat: row[3] as number };
+  const eauStat = (k: string) => {
+    const n = (row[c.indexOf(`${k}_n`)] as number) || 0;
+    if (!n) return null;
+    return {
+      max: row[c.indexOf(`${k}_max`)] as number,
+      last: row[c.indexOf(`${k}_last`)] as number,
+      date: row[c.indexOf(`${k}_date`)] as string,
+      n,
+    };
+  };
+
+  const [ind, sols, riv, dc] = await Promise.all([load("industrie"), load("sols"), load("rivieres"), load("datacenters")]);
+
+  const industrie: CommuneSummary["industrie"] = [];
+  if (ind) {
+    const ic = ind.columns;
+    for (const r of ind.rows) {
+      const d = km(here, { lon: r[ic.indexOf("lon")] as number, lat: r[ic.indexOf("lat")] as number });
+      if (d < 10)
+        industrie.push({
+          nom: r[ic.indexOf("nom")] as string,
+          activite: r[ic.indexOf("activite")] as string,
+          d,
+          co2: (r[ic.indexOf("co2")] as number) || 0,
+          top: (r[ic.indexOf("top")] as [string, string, number][]) ?? [],
+        });
+    }
+    industrie.sort((a, b) => a.d - b.d);
+  }
+  const solsNear: CommuneSummary["sols"] = [];
+  if (sols) {
+    for (const r of sols.rows) {
+      const d = km(here, { lon: r[4] as number, lat: r[5] as number });
+      if (d < 3) solsNear.push({ nom: (r[1] as string) || "Site sans nom", statut: r[3] as string, d, polluants: (r[6] as string[]) ?? [] });
+    }
+    solsNear.sort((a, b) => a.d - b.d);
+  }
+  let riviere: CommuneSummary["riviere"] = null;
+  if (riv) {
+    const rc = riv.columns;
+    let best: { r: (typeof riv.rows)[number]; d: number } | null = null;
+    for (const r of riv.rows) {
+      const d = km(here, { lon: r[2] as number, lat: r[3] as number });
+      if (d < 15 && (!best || d < best.d)) best = { r, d };
+    }
+    if (best)
+      riviere = {
+        nom: best.r[1] as string,
+        d: best.d,
+        no3: best.r[rc.indexOf("no3_max")] as number | null,
+        gly: best.r[rc.indexOf("gly_max")] as number | null,
+        ampa: best.r[rc.indexOf("ampa_max")] as number | null,
+      };
+  }
+  const datacenters = dc ? dc.rows.filter((r) => km(here, { lon: r[2] as number, lat: r[3] as number }) < 10).length : 0;
+
+  return {
+    code: insee,
+    nom: row[1] as string,
+    ...here,
+    eau: { pfas: eauStat("pfas"), no3: eauStat("no3"), pest: eauStat("pest") },
+    industrie: industrie.slice(0, 8),
+    sols: solsNear.slice(0, 8),
+    riviere,
+    datacenters,
+  };
+}
+
+// Communes mises en avant (pré-rendues) : celles où la limite PFAS est dépassée
+export async function featuredCommunes(): Promise<string[]> {
+  "use cache";
+  cacheLife("days");
+  const eau = await load("eau");
+  if (!eau) return [];
+  const i = eau.columns.indexOf("pfas_max");
+  return eau.rows.filter((r) => ((r[i] as number) ?? 0) > 0.1).map((r) => r[0] as string);
+}
+
+export async function allCommunes(): Promise<string[]> {
+  "use cache";
+  cacheLife("days");
+  const eau = await load("eau");
+  return eau ? eau.rows.map((r) => r[0] as string) : [];
+}
