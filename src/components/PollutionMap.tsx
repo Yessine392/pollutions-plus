@@ -548,12 +548,12 @@ export default function PollutionMap({
         source: "sols",
         paint: {
           "circle-color": ["case", ["==", ["get", "statut"], "Clôturée"], "#8b6b4a", "#e0a96d"],
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1.8, 8, 4, 12, 7],
-          "circle-opacity": 0.9,
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 7, 2.2, 9, 4, 12, 7],
+          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.3, 8, 0.9],
           "circle-stroke-color": "#1c1208",
-          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 5, 0.3, 10, 1.2],
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 7, 0, 10, 1.2],
         },
-      });
+      }, "industrie-glow");
       const solPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10, maxWidth: "340px" });
       map.on("mousemove", "sols", (e) => {
         map.getCanvas().style.cursor = "pointer";
@@ -583,9 +583,9 @@ export default function PollutionMap({
         source: "datacenters",
         paint: {
           "circle-color": "#a78bfa",
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 5, 8, 12, 12, 22],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3, 8, 11, 12, 22],
           "circle-blur": 1,
-          "circle-opacity": 0.35,
+          "circle-opacity": 0.3,
         },
       });
       map.addLayer({
@@ -594,9 +594,9 @@ export default function PollutionMap({
         source: "datacenters",
         paint: {
           "circle-color": "#c4b5fd",
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2.2, 8, 4.5, 12, 7],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1.3, 8, 4, 12, 7],
           "circle-stroke-color": "#4c1d95",
-          "circle-stroke-width": 1,
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0, 9, 1],
         },
       });
       const dcPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10 });
