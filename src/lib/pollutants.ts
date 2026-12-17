@@ -140,6 +140,61 @@ export const WATER_STEPS = [
   { max: Infinity, color: "#f43f5e", label: "Au-dessus de la limite" },
 ];
 
+// ── Palettes ──────────────────────────────────────────────────────────────
+// « std » : la palette d'origine. « cvd » : lisible avec un daltonisme (deutéranopie,
+// protanopie, tritanopie) : dégradé « plasma » pour l'air, couleurs Okabe-Ito pour l'eau,
+// qui varient aussi en clarté et restent distinctes sans percevoir le rouge ni le vert.
+export type Palette = "std" | "cvd";
+const AIR_STD = AIR_COLORS.map((c) => [...c] as [number, number, number]);
+const AIR_CVD: [number, number, number][] = [
+  [60, 64, 172],
+  [113, 44, 176],
+  [168, 50, 152],
+  [214, 86, 110],
+  [244, 136, 64],
+  [251, 196, 44],
+  [240, 249, 33],
+];
+const WATER_STD = WATER_STEPS.map((s) => s.color);
+const WATER_CVD = ["#3b5068", "#56b4e9", "#f0e442", "#d55e00"];
+export const PALETTE_KEY = "pp-palette";
+
+export function storedPalette(): Palette {
+  try {
+    return localStorage.getItem(PALETTE_KEY) === "cvd" ? "cvd" : "std";
+  } catch {
+    return "std";
+  }
+}
+
+/** Remplace les couleurs en place : toutes les vues lisent AIR_COLORS et WATER_STEPS. */
+export function applyPalette(p: Palette) {
+  const a = p === "cvd" ? AIR_CVD : AIR_STD;
+  a.forEach((c, i) => (AIR_COLORS[i] = [...c] as [number, number, number]));
+  const w = p === "cvd" ? WATER_CVD : WATER_STD;
+  WATER_STEPS.forEach((s, i) => (s.color = w[i]));
+}
+
+export function hexRgb(h: string): [number, number, number] {
+  const n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** Repères du dégradé de l'eau (ratio valeur / limite → couleur), selon la palette active. */
+export function waterRamp(): [number, [number, number, number]][] {
+  return [
+    [0, [44, 62, 84]],
+    [0.5, hexRgb(WATER_STEPS[1].color)],
+    [1, hexRgb(WATER_STEPS[2].color)],
+    [1.6, hexRgb(WATER_STEPS[3].color)],
+  ];
+}
+
+/** Le même dégradé en CSS, pour les légendes. */
+export function waterGradientCss(): string {
+  return `linear-gradient(90deg,#2c3e54,${WATER_STEPS[1].color} 31%,${WATER_STEPS[2].color} 62%,${WATER_STEPS[3].color})`;
+}
+
 export function waterColor(ratio: number | null): string {
   if (ratio == null || !(ratio > 0)) return WATER_STEPS[0].color;
   for (const s of WATER_STEPS) if (ratio <= s.max) return s.color;

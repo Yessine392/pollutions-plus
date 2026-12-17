@@ -24,6 +24,7 @@ import {
   WATER,
   type WaterKey,
   WATER_STEPS,
+  waterRamp,
   airColor,
   fmt,
   fmtMass,
@@ -282,13 +283,7 @@ function mix(stops: [number, [number, number, number]][], t: number): string {
   }
   return `rgb(${stops[stops.length - 1][1].join(",")})`;
 }
-// eau : du bleu nuit (rien) au bleu vif (moitié de la limite), ambre (limite), rose (au-delà)
-const WATER_RAMP: [number, [number, number, number]][] = [
-  [0, [44, 62, 84]],
-  [0.5, [56, 189, 248]],
-  [1, [251, 191, 36]],
-  [1.6, [244, 63, 94]],
-];
+// eau : du bleu nuit (rien) au bleu vif (moitié de la limite), ambre (limite), rose (au-delà) ; suit la palette choisie
 const INDUS_RAMP: [number, [number, number, number]][] = [
   [0, [120, 70, 40]],
   [0.35, [251, 146, 60]],
@@ -326,7 +321,7 @@ function hexGeoJSON(st: HexState, zoom: number): GeoJSON.FeatureCollection {
           type: "Feature",
           geometry: { type: "Polygon", coordinates: [c.ring] },
           properties: {
-            color: mix(WATER_RAMP, Math.sqrt(b.over / b.n) * 1.6),
+            color: mix(waterRamp(), Math.sqrt(b.over / b.n) * 1.6),
             text: `Bassin ${b.nom} : ${b.over} stations sur ${b.n} au-dessus du repère, moyenne ${fmt(b.moy, isMg(st.rivKey) ? 1 : 3)} ${RIVER[st.rivKey].unit}`,
             has: true,
             over: false,
@@ -387,7 +382,7 @@ function hexGeoJSON(st: HexState, zoom: number): GeoJSON.FeatureCollection {
         color = mix(INDUS_RAMP, Math.sqrt(c.sum / maxSum));
         text = `${fmtMass(c.sum)} déclarés par ${c.n} site${s(c.n)}`;
       } else {
-        color = mix(WATER_RAMP, c.mean / ref);
+        color = mix(waterRamp(), c.mean / ref);
         const digits = unit === "mg/L" ? 1 : 3;
         text =
           `moyenne ${fmt(c.mean, digits)} ${unit} sur ${c.n} ${what}${s(c.n)}` +
@@ -503,6 +498,17 @@ export default function PollutionMap({
       dragRotate: false,
       pitchWithRotate: false,
       attributionControl: { compact: true },
+      // libellés des contrôles en français (lecteurs d'écran, infobulles)
+      locale: {
+        "Map.Title": "Carte des pollutions. Flèches pour se déplacer, + et − pour zoomer.",
+        "NavigationControl.ZoomIn": "Zoomer",
+        "NavigationControl.ZoomOut": "Dézoomer",
+        "NavigationControl.ResetBearing": "Remettre le nord en haut",
+        "GeolocateControl.FindMyLocation": "Me localiser",
+        "AttributionControl.ToggleAttribution": "Afficher les crédits",
+        "ScaleControl.Kilometers": "km",
+        "ScaleControl.Meters": "m",
+      },
       });
       map.touchZoomRotate.disableRotation();
       map.keyboard.disableRotation();
@@ -1565,7 +1571,7 @@ export default function PollutionMap({
     }
     const expr: unknown[] = ["match", ["get", "code_insee"]];
     classes.forEach((codes, j) => {
-      if (codes.length) expr.push(codes, mix(WATER_RAMP, j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
+      if (codes.length) expr.push(codes, mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
     });
     expr.push("rgba(255,255,255,0.03)");
     for (const l of ["com-fill", "com-fill-fr"]) map.setPaintProperty(l, "fill-color", expr as maplibregl.ExpressionSpecification);
@@ -1587,7 +1593,7 @@ export default function PollutionMap({
       "case",
       ["<", ["get", k], 0],
       "rgba(148,163,184,0.35)",
-      ["interpolate", ["linear"], ["get", k], ...WATER_RAMP.flatMap(([t, c]) => [t, `rgb(${c.join(",")})`])],
+      ["interpolate", ["linear"], ["get", k], ...waterRamp().flatMap(([t, c]) => [t, `rgb(${c.join(",")})`])],
     ];
     map.setPaintProperty("rub-line", "line-color", color);
     map.setPaintProperty("rub-glow", "line-color", color);
@@ -1728,7 +1734,7 @@ export default function PollutionMap({
 
   // MapLibre impose position: relative sur son conteneur : on le place dans un parent absolu
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0" role="region" aria-label="Carte">
       <div ref={ref} className="h-full w-full" />
       <div
         ref={probeRef}
@@ -1736,12 +1742,13 @@ export default function PollutionMap({
       />
       <div
         ref={comHintRef}
+        role="status"
         className="pointer-events-none absolute left-1/2 top-6 -translate-x-1/2 rounded-full border border-white/10 bg-[#0c101a]/90 px-4 py-2 text-xs text-white/80 opacity-0 transition-opacity duration-300"
       >
         Tracé des 35 000 communes en cours…
       </div>
-      <canvas ref={windCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
-      <canvas ref={plumeCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
+      <canvas ref={windCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
+      <canvas ref={plumeCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
     </div>
   );
 }

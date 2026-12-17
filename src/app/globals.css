@@ -78,3 +78,76 @@ body {
 .maplibregl-ctrl-attrib a {
   color: rgba(255, 255, 255, 0.6) !important;
 }
+
+/* ── Accessibilité ───────────────────────────────────────────────────────── */
+
+/* Focus clavier toujours visible, sur tous les éléments interactifs */
+@layer base {
+  :focus-visible {
+    outline: 2px solid #5eead4;
+    outline-offset: 2px;
+  }
+  .maplibregl-canvas:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+/* Plancher de contraste : les gris les plus pâles sur fond sombre n'atteignent pas
+   le ratio 4,5:1 (WCAG AA) pour les petits textes ; on les remonte au minimum lisible.
+   Dans la couche utilities pour que hover:text-white garde la main. */
+@layer utilities {
+  .text-white\/30,
+  .text-white\/35,
+  .text-white\/40 {
+    color: rgb(255 255 255 / 0.58);
+  }
+  .text-white\/45,
+  .text-white\/50 {
+    color: rgb(255 255 255 / 0.62);
+  }
+  .placeholder-white\/40::placeholder {
+    color: rgb(255 255 255 / 0.55);
+  }
+}
+
+/* Lien d'évitement : invisible tant qu'on ne tabule pas dessus */
+.pp-skip {
+  position: fixed;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #fff;
+  color: #0b0f17;
+  font-size: 14px;
+  font-weight: 600;
+  transition: top 0.15s;
+}
+.pp-skip:focus {
+  top: 12px;
+}
+
+/* Mouvement réduit demandé par le système */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Téléphone : zones tactiles des contrôles de carte à 44 px, encoches respectées */
+@media (max-width: 639px) {
+  .maplibregl-ctrl-group button {
+    width: 40px !important;
+    height: 40px !important;
+  }
+  .maplibregl-ctrl-bottom-right,
+  .maplibregl-ctrl-bottom-left {
+    margin-bottom: env(safe-area-inset-bottom);
+  }
+}
