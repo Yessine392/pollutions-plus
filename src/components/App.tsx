@@ -553,7 +553,8 @@ export default function App() {
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
       if (p && p in WATER && vue === "eau") setWaterKey(p as WaterKey);
-      if (Number.isFinite(lat) && Number.isFinite(lon) && window.innerWidth < 640) setPanelOpen(false);
+      // sur téléphone, la carte d'abord : le panneau s'ouvre avec « Détails »
+      if (window.innerWidth < 640) setPanelOpen(false);
       if (Number.isFinite(lat) && Number.isFinite(lon))
         setPlace({ label: q.get("lieu") ?? "Lieu partagé", lat, lon, citycode: q.get("insee") ?? undefined });
     }, 0);

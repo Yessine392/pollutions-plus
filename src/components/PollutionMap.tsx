@@ -448,8 +448,9 @@ export default function PollutionMap({
       map = new maplibregl.Map({
       container: ref.current,
       style: STYLE,
-      center: [2.4, 46.6],
-      zoom: 5.1,
+      // sur téléphone : la France entière, décalée sous le bandeau
+      center: window.innerWidth < 640 ? [2.4, 47.9] : [2.4, 46.6],
+      zoom: window.innerWidth < 640 ? 4.3 : 5.1,
       minZoom: 3.5,
       maxZoom: 13,
       maxPitch: 0,
