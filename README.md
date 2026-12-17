@@ -4,7 +4,10 @@ Carte interactive de la pollution de l'air et de l'eau du robinet en France, con
 
 - **Air** : champ animé heure par heure (hier, maintenant, 3 jours de prévision) pour PM2,5, PM10, NO₂ et O₃. Source : Copernicus CAMS Europe (~10 km) via l'API ouverte Open-Meteo, mise en cache 3 h.
 - **Eau du robinet** : un point par commune, coloré selon la pire valeur mesurée sur 12 mois pour les PFAS (somme de 20), les nitrates et les pesticides. Source : Hub'Eau « Qualité de l'eau potable » (contrôle sanitaire des ARS).
-- **Mon environnement** : recherche par adresse (Géoplateforme IGN) et fiche qui croise l'air et l'eau du lieu, comparés aux valeurs guides OMS et aux limites de qualité.
+- **Stations de mesure** : relevés horaires officiels (NO₂, PM10, PM2,5, O₃) des AASQA diffusés en temps réel par le LCSQA (`/api/stations`).
+- **Rivières** : nitrates, glyphosate et AMPA par station de surveillance, pire valeur sur 24 mois. Source : Hub'Eau « Qualité des cours d'eau ».
+- **Industrie** : sites qui déclarent leurs rejets (CO₂, NOx, SO₂, PM10, NH₃, COV, métaux toxiques, PFAS). Source : registre IREP (Géorisques).
+- **Mon environnement** : recherche par adresse (Géoplateforme IGN) et fiche qui croise air (courbes hier → J+3, station la plus proche), eau du robinet, rivière la plus proche et industriels à moins de 10 km.
 
 ## Lancer en local
 
@@ -15,7 +18,15 @@ npm run dev
 
 ## Données
 
-`public/data/eau.json` est produit par `scripts/build_eau.py` (Python, bibliothèque standard seule). Le workflow GitHub Actions `Données eau du robinet` le régénère le 5 de chaque mois, et à la demande (onglet Actions, « Run workflow »). Chaque commit relance le déploiement Vercel.
+Les fichiers de `public/data/` sont produits par des scripts Python (bibliothèque standard seule), lancés par GitHub Actions chaque mois et à la demande (onglet Actions, « Run workflow ») :
+
+| Fichier | Script | Workflow |
+| --- | --- | --- |
+| `eau.json`, `stations.json` | `build_eau.py`, `build_stations.py` | le 5 du mois |
+| `industrie.json` | `build_industrie.py` | le 6 du mois |
+| `rivieres.json` | `build_rivieres.py` | le 7 du mois |
+
+Chaque commit relance le déploiement Vercel.
 
 ## Déploiement
 
@@ -23,4 +34,4 @@ Projet Next.js standard : importer le dépôt dans Vercel, aucune variable d'env
 
 ## Licences des données
 
-Hub'Eau : Licence Ouverte 2.0. Copernicus CAMS et Open-Meteo : CC BY 4.0 (Open-Meteo est gratuit pour un usage non commercial). Fond de carte © CARTO, © OpenStreetMap.
+Hub'Eau, LCSQA, Géorisques : Licence Ouverte 2.0. Copernicus CAMS et Open-Meteo : CC BY 4.0 (Open-Meteo est gratuit pour un usage non commercial). Fond de carte © CARTO, © OpenStreetMap.
