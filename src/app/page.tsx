@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { preload } from "react-dom";
 import App from "@/components/App";
 
 const TITLE = "Pollutions+ · L'air et l'eau en France, sans filtre";
@@ -39,6 +40,9 @@ const jsonLd = {
 };
 
 export default function Page() {
+  // Le champ d'air est la donnée la plus lente de l'accueil : sa requête part avec le HTML,
+  // sans attendre que le JavaScript de la carte soit chargé (fetch("/api/air") la reprend).
+  preload("/api/air", { as: "fetch", crossOrigin: "anonymous" });
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />

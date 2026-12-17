@@ -37,6 +37,8 @@ import {
 } from "@/lib/pollutants";
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
+import TerritoirePanel from "./TerritoirePanel";
+import { TERR, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
@@ -271,11 +273,13 @@ export default function App() {
   const [showParcs, setShowParcs] = useState(false);
   const [sat, setSat] = useState<SatData | null>(null);
   const [showSat, setShowSat] = useState(false);
+  const [terrKey, setTerrKey] = useState<TerrKey>("pesticides");
+  const [terrData, setTerrData] = useState<TerrLayers>({});
   const [mois, setMois] = useState<MoisData | null>(null);
   const [moisIdx, setMoisIdx] = useState<number | null>(null); // null : bilan des 24 mois
   const [moisPlay, setMoisPlay] = useState(false);
   // la maille n'a pas de sens pour l'air (champ déjà continu), les rubans n'existent que pour les rivières
-  const scale: Scale = (mode === "air" && scaleSel === "hex") || ((mode !== "rivieres" || milieu === "nap") && (scaleSel === "rubans" || scaleSel === "bassins")) || (mode !== "eau" && scaleSel === "communes") ? "points" : scaleSel;
+  const scale: Scale = mode === "territoire" ? "points" : (mode === "air" && scaleSel === "hex") || ((mode !== "rivieres" || milieu === "nap") && (scaleSel === "rubans" || scaleSel === "bassins")) || (mode !== "eau" && scaleSel === "communes") ? "points" : scaleSel;
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -376,6 +380,10 @@ export default function App() {
       need.push(["sols", setSols as (d: never) => void]);
       need.push(["datacenters", setDc as (d: never) => void]);
     }
+    // Vue Territoire : un fichier par couche, à la demande
+    if (mode === "territoire")
+      for (const f of TERR[terrKey].files as TerrFile[])
+        need.push([f, ((d: unknown) => setTerrData((prev) => ({ ...prev, [f]: d }))) as (d: never) => void]);
     for (const [name, set] of need) {
       if (loaded.current.has(name)) continue;
       loaded.current.add(name);
@@ -384,7 +392,7 @@ export default function App() {
         .then((d) => d && set(d as never))
         .catch(() => {});
     }
-  }, [mode, place, milieu]);
+  }, [mode, place, milieu, terrKey]);
 
   useEffect(() => {
     if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || loaded.current.has("territoires")) return;
@@ -663,7 +671,8 @@ export default function App() {
     const p = q.get("p");
     const t = setTimeout(() => {
       urlReady.current = true;
-      if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres") setMode(vue);
+      if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres" || vue === "territoire") setMode(vue);
+      if (p && p in TERR && vue === "territoire") setTerrKey(p as TerrKey);
       if (vue === "nappes") {
         setMode("rivieres");
         setMilieu("nap");
@@ -694,7 +703,7 @@ export default function App() {
     if (!urlReady.current) return;
     const q = new URLSearchParams();
     q.set("vue", mode === "rivieres" && milieu === "nap" ? "nappes" : mode);
-    q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : indusKey);
+    q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey);
     if (scale !== "points") q.set("echelle", scale);
     if (showParcs) q.set("parcs", "1");
     if (showSat && mode === "air") q.set("sat", "1");
@@ -705,7 +714,7 @@ export default function App() {
       if (place.citycode) q.set("insee", place.citycode);
     }
     window.history.replaceState(null, "", `?${q}`);
-  }, [mode, airKey, waterKey, indusKey, rivKey, place, scale, showParcs, showSat]);
+  }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, scale, showParcs, showSat]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
 
@@ -741,6 +750,8 @@ export default function App() {
         showParcs={showParcs}
         sat={sat}
         showSat={showSat}
+        terrKey={terrKey}
+        terrData={terrData}
         terrVals={terrVals}
       />
       {scale === "tiles" && terrList && (
@@ -837,8 +848,8 @@ export default function App() {
 
           <Search onPick={onPick} />
 
-          <div className="pp-seg grid grid-cols-5 gap-1 p-1" role="tablist" aria-label="Vue">
-            {(["air", "eau", "rivieres", "nappes", "industrie"] as const).map((m) => {
+          <div className="pp-seg grid grid-cols-3 gap-1 p-1 sm:grid-cols-6" role="tablist" aria-label="Vue">
+            {(["air", "eau", "rivieres", "nappes", "industrie", "territoire"] as const).map((m) => {
               const active = m === "nappes" ? mode === "rivieres" && milieu === "nap" : m === "rivieres" ? mode === m && milieu === "riv" : mode === m;
               return (
                 <button
@@ -857,14 +868,14 @@ export default function App() {
                   className="pp-seg-btn pp-mode-btn rounded-xl pb-2 pt-2.5 text-[12px] font-medium"
                 >
                   <span className="pp-mode-dot" />
-                  {m === "air" ? "Air" : m === "eau" ? "Robinet" : m === "rivieres" ? "Rivières" : m === "nappes" ? "Nappes" : "Industrie"}
+                  {m === "air" ? "Air" : m === "eau" ? "Robinet" : m === "rivieres" ? "Rivières" : m === "nappes" ? "Nappes" : m === "territoire" ? "Territoire" : "Industrie"}
                 </button>
               );
             })}
           </div>
 
           <div id="pp-panel-details" className={panelOpen ? "contents" : "hidden sm:contents"}>
-          <div className="flex items-center gap-2 text-[11px]">
+          <div className={`flex items-center gap-2 text-[11px] ${mode === "territoire" ? "hidden" : ""}`}>
             <span className="pp-eyebrow">Échelle</span>
             <div className="pp-seg flex flex-1 flex-wrap gap-1 rounded-xl p-0.5">
               {(
@@ -1039,7 +1050,9 @@ export default function App() {
               )}
             </div>
           )}
-          {mode === "air" ? (
+          {mode === "territoire" ? (
+            <TerritoirePanel terrKey={terrKey} setTerrKey={setTerrKey} data={terrData} onPick={onPick} />
+          ) : mode === "air" ? (
             <div className="pp-stagger space-y-3">
               <div className="flex flex-wrap gap-1.5">
                 {airKeys(false).map((k) => (
@@ -1685,6 +1698,15 @@ export default function App() {
               annuelles déclarées par les exploitants des principales installations classées, au-dessus de seuils réglementaires.
               {indus && ` Déclarations ${indus.annee}.`} Un rejet déclaré n&apos;est pas une infraction : c&apos;est une donnée de
               transparence.
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Territoire.</strong> Pesticides : achats de substances actives déclarés par les
+              distributeurs à la banque nationale des ventes (BNV-D, OFB), par code postal de l&apos;acheteur, dernière année publiée ;
+              rapportés à la surface des communes du code postal (base officielle des codes postaux de La Poste). Le lieu
+              d&apos;achat n&apos;est pas forcément celui de l&apos;épandage et les codes postaux de moins de six exploitations sont
+              masqués. Anciens sites industriels : carte CASIAS (ex-BASIAS, BRGM) et secteurs d&apos;information sur les sols, WFS
+              Géorisques. Radon : potentiel radon des communes (IRSN, 2019, découpage communal de l&apos;époque). Baignade : dernier
+              classement des sites surveillés par les ARS (ministère de la Santé), via data.gouv.fr.
             </p>
             <p className="mb-3">
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,

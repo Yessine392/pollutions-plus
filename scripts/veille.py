@@ -20,6 +20,7 @@ COLLECTES = {
     "data-nappes.yml": "Nappes phréatiques",
     "data-parcs.yml": "Parcs",
     "data-no2.yml": "NO₂ satellite",
+    "data-territoire.yml": "Territoire : pesticides, anciens sites industriels, SIS, radon, baignade",
 }
 UA = {"User-Agent": "pollutions-plus-veille"}
 
