@@ -56,6 +56,15 @@ export type Mode = "air" | "eau" | "rivieres" | "industrie";
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
 export type Scale = "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins" | "communes";
+export type Parc = {
+  nom: string;
+  type: "pn" | "pnr";
+  bbox: [number, number, number, number];
+  eau: Record<WaterKey, [number, number, number]>;
+  riv: Record<RiverKey, [number, number, number]>;
+  ind: { n: number; co2: number };
+  sols: number;
+};
 export type RubansData = {
   fleuves: ({ nom: string; sens: boolean; km: number; stations: number } & Record<RiverKey, { n: number; moy: number | null; over: number }>)[];
   troncons: [number, [number, number][], number | null, number | null, number | null][];
@@ -88,6 +97,8 @@ type Props = {
   terrVals: TerrVals | null;
   showPlumes: boolean;
   rubans: RubansData | null;
+  parcs: Parc[] | null;
+  showParcs: boolean;
 };
 
 // Rend une image (dataURL) du champ de pollution pour une heure donnée
@@ -405,7 +416,10 @@ export default function PollutionMap({
   terrVals,
   showPlumes,
   rubans,
+  parcs,
+  showParcs,
 }: Props) {
+  const parcsLoadedRef = useRef(false);
   const comIndexRef = useRef<{ src: EauData; idx: Map<string, EauData["rows"][number]> } | null>(null);
   const plumeCanvasRef = useRef<HTMLCanvasElement>(null);
   const plumeRef = useRef<PlumeLayer | null>(null);
@@ -419,8 +433,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -582,6 +596,80 @@ export default function PollutionMap({
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 10, 1.6],
         },
       });
+      // Parcs nationaux et régionaux : un liseré vert, et le bilan de ce qui y est mesuré
+      map.addSource("parcs", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer(
+        {
+          id: "parc-fill",
+          type: "fill",
+          source: "parcs",
+          layout: { visibility: "none" },
+          paint: {
+            "fill-color": ["match", ["get", "type"], "pn", "#34d399", "#86efac"],
+            "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.28, ["match", ["get", "type"], "pn", 0.14, 0.07]],
+          },
+        },
+        firstSymbol?.id,
+      );
+      map.addLayer(
+        {
+          id: "parc-line",
+          type: "line",
+          source: "parcs",
+          layout: { visibility: "none", "line-join": "round" },
+          paint: {
+            "line-color": ["match", ["get", "type"], "pn", "#6ee7b7", "#86efac"],
+            "line-width": ["match", ["get", "type"], "pn", 1.8, 1],
+            "line-opacity": ["match", ["get", "type"], "pn", 0.95, 0.6],
+            "line-blur": 0.5,
+          },
+        },
+        firstSymbol?.id,
+      );
+      const parcPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12, maxWidth: "300px" });
+      let parcHover: number | string | undefined;
+      map.on("mousemove", "parc-fill", (e) => {
+        const f = e.features?.[0];
+        if (!f) return;
+        if (f.id !== parcHover) {
+          if (parcHover !== undefined) map.setFeatureState({ source: "parcs", id: parcHover }, { hover: false });
+          parcHover = f.id;
+          if (parcHover !== undefined) map.setFeatureState({ source: "parcs", id: parcHover }, { hover: true });
+        }
+        const st = stateRef.current;
+        const pc = st.parcs?.[Number(f.properties?.i)];
+        let line = "";
+        if (pc) {
+          const s = (n: number) => (n > 1 ? "s" : "");
+          if (st.mode === "eau") {
+            const [n, over, max] = pc.eau[st.waterKey];
+            line = n
+              ? `${WATER[st.waterKey].short} : ${over} commune${s(over)} sur ${n} au-dessus de la limite, pire valeur ${fmt(max, 3)} ${WATER[st.waterKey].unit}`
+              : "aucune commune analysée pour ce paramètre";
+          } else if (st.mode === "rivieres") {
+            const [n, found, over] = pc.riv[st.rivKey];
+            line = n
+              ? `${RIVER[st.rivKey].short} : détecté dans ${found} station${s(found)} sur ${n}, ${over} au-dessus du repère`
+              : "aucune station de rivière suivie pour ce paramètre";
+          } else {
+            line = `${pc.ind.n} site${s(pc.ind.n)} industriel${s(pc.ind.n)} déclarant des rejets${pc.ind.co2 ? ` (${fmtMass(pc.ind.co2)} de CO₂)` : ""} · ${pc.sols} sol${s(pc.sols)} pollué${s(pc.sols)}`;
+          }
+        }
+        parcPopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#6ee7b7">${f.properties?.type === "pn" ? "Parc national" : "Parc naturel régional"}</div>` +
+              `<div style="font-weight:600">${esc(String(f.properties?.nom ?? "").replace(/^Parc (national|naturel régional) (de la |de l'|des |du |de |d')?/i, ""))}</div>` +
+              (line ? `<div style="opacity:.8;font-size:12px;margin-top:2px">${esc(line)}</div>` : ""),
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "parc-fill", () => {
+        if (parcHover !== undefined) map.setFeatureState({ source: "parcs", id: parcHover }, { hover: false });
+        parcHover = undefined;
+        parcPopup.remove();
+      });
+
       // Robinet par commune : les vrais contours communaux (tuiles vectorielles IGN Admin Express)
       map.addSource("communes", {
         type: "vector",
@@ -1189,6 +1277,11 @@ export default function PollutionMap({
     for (const id of ["dep", "reg"] as const)
       for (const l of ["fill", "line"]) map.setLayoutProperty(`terr-${id}-${l}`, "visibility", sc === id ? "visible" : "none");
     for (const l of ["hex-fill", "hex-line"]) map.setLayoutProperty(l, "visibility", sc === "hex" || sc === "bassins" ? "visible" : "none");
+    for (const l of ["parc-fill", "parc-line"]) map.setLayoutProperty(l, "visibility", stateRef.current.showParcs ? "visible" : "none");
+    if (stateRef.current.showParcs && !parcsLoadedRef.current) {
+      parcsLoadedRef.current = true;
+      (map.getSource("parcs") as GeoJSONSource | undefined)?.setData("/data/geo/parcs.geojson");
+    }
     for (const l of ["com-fill", "com-line"]) map.setLayoutProperty(l, "visibility", sc === "communes" ? "visible" : "none");
     for (const l of ["rub-glow", "rub-line", "rub-flow"]) map.setLayoutProperty(l, "visibility", sc === "rubans" ? "visible" : "none");
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
@@ -1392,7 +1485,7 @@ export default function PollutionMap({
     for (const [code, v] of Object.entries(tv)) map.setFeatureState({ source, id: code }, { color: v.color });
   }
 
-  useEffect(syncMode, [mode, showSols, showDc, scale]);
+  useEffect(syncMode, [mode, showSols, showDc, scale, showParcs]);
   useEffect(syncTerr, [scale, terrVals]);
   useEffect(syncRubans, [rubans, rivKey]);
   useEffect(syncCommunes, [scale, eau, waterKey]);

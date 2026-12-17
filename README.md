@@ -34,4 +34,4 @@ Projet Next.js standard : importer le dépôt dans Vercel, aucune variable d'env
 
 ## Licences des données
 
-Hub'Eau, LCSQA, Géorisques : Licence Ouverte 2.0. Copernicus CAMS et Open-Meteo : CC BY 4.0 (Open-Meteo est gratuit pour un usage non commercial). Fond de carte © CARTO, © OpenStreetMap.
+Hub'Eau, LCSQA, Géorisques : Licence Ouverte 2.0. Copernicus CAMS et Open-Meteo : CC BY 4.0 (Open-Meteo est gratuit pour un usage non commercial). Fond de carte © CARTO, © OpenStreetMap. Contours : IGN Admin Express (communes), france-geojson (départements, régions), © contributeurs OpenStreetMap, ODbL (parcs), Natural Earth, domaine public (cours d'eau).

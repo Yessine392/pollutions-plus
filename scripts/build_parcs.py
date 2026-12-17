@@ -142,15 +142,29 @@ def main():
         base = nom.split(" - ")[0].split(" (")[0].strip()
         if base not in parcs or area > parcs[base]["area"]:
             parcs[base] = {"nom": base, "type": kind, "rings": rings, "area": area}
-    liste = sorted(parcs.values(), key=lambda p: (p["type"], p["nom"]))
-    print(len(liste), "parcs :", sum(p["type"] == "pn" for p in liste), "nationaux,", sum(p["type"] == "pnr" for p in liste), "régionaux")
-    if len(liste) < 20:
-        raise SystemExit("trop peu de parcs : réponse Overpass suspecte, on ne remplace rien")
-
     def zone(p):
         xs = [x for r in p["rings"] for x, _ in r]
         ys = [y for r in p["rings"] for _, y in r]
         return min(xs), min(ys), max(xs), max(ys)
+
+    # Overpass renvoie aussi des parcs belges et suisses de même nom : on garde ceux dont le contour est en France
+    fr = []
+    for f in load("geo/regions.geojson")["features"]:
+        g = f["geometry"]
+        fr += [poly[0] for poly in (g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]])]
+
+    def en_france(p):
+        pts = [q for r in p["rings"] for q in r[:: max(1, len(r) // 40)]]
+        if sum(any(inside(r, x, y) for r in fr) for x, y in pts) >= 0.5 * len(pts):
+            return True
+        # parcs surtout marins (Port-Cros, Armorique, Golfe du Morbihan) : loin des frontières belge et suisse
+        x0, y0, x1, y1 = zone(p)
+        return (y0 + y1) / 2 < 45.5 or (x0 + x1) / 2 < 0
+
+    liste = sorted((p for p in parcs.values() if en_france(p)), key=lambda p: (p["type"], p["nom"]))
+    print(len(liste), "parcs :", sum(p["type"] == "pn" for p in liste), "nationaux,", sum(p["type"] == "pnr" for p in liste), "régionaux")
+    if len(liste) < 20:
+        raise SystemExit("trop peu de parcs : réponse Overpass suspecte, on ne remplace rien")
 
     for p in liste:
         p["bbox"] = zone(p)

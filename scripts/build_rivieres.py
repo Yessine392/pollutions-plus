@@ -136,6 +136,11 @@ def main():
     while cur <= end:
         months.append(cur.strftime("%Y-%m"))
         cur = dt.date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
+    # les derniers mois ne sont pas encore publiés par les agences : on coupe la fin tant qu'elle est presque vide
+    tot = [sum(s.get(month, [0])[0] for s in mois["fr"]["fr"].values()) for month in months]
+    seuil = 0.2 * sorted(tot)[len(tot) // 2]
+    while len(months) > 6 and tot[len(months) - 1] < seuil:
+        months.pop()
     out_mois = {"months": months, "refs": REFS, "bassins": BASSINS}
     for group, zones in mois.items():
         out_mois[group] = {

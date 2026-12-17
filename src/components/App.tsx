@@ -20,7 +20,7 @@ import {
   fmtMass,
 } from "@/lib/pollutants";
 import PlaceCard from "./PlaceCard";
-import type { EauData, IndusData, Mode, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
+import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 
@@ -211,6 +211,8 @@ export default function App() {
   const [scaleSel, setScale] = useState<Scale>("points");
   const [terr, setTerr] = useState<TerrData | null>(null);
   const [rubans, setRubans] = useState<RubansData | null>(null);
+  const [parcs, setParcs] = useState<Parc[] | null>(null);
+  const [showParcs, setShowParcs] = useState(false);
   const [mois, setMois] = useState<MoisData | null>(null);
   const [moisIdx, setMoisIdx] = useState<number | null>(null); // null : bilan des 24 mois
   const [moisPlay, setMoisPlay] = useState(false);
@@ -289,6 +291,14 @@ export default function App() {
       .catch(() => {});
   }, [scale]);
 
+  useEffect(() => {
+    if (!showParcs || loaded.current.has("parcs")) return;
+    loaded.current.add("parcs");
+    fetch("/data/parcs.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setParcs((d as { parcs: Parc[] }).parcs))
+      .catch(() => {});
+  }, [showParcs]);
   useEffect(() => {
     if (mode !== "rivieres" || loaded.current.has("rivieres_mois")) return;
     loaded.current.add("rivieres_mois");
@@ -516,6 +526,7 @@ export default function App() {
     const p = q.get("p");
     const t = setTimeout(() => {
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres") setMode(vue);
+      if (q.get("parcs") === "1") setShowParcs(true);
       const ech = q.get("echelle");
       if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes") setScale(ech);
       if (p && p in RIVER && vue === "rivieres") setRivKey(p as RiverKey);
@@ -534,6 +545,7 @@ export default function App() {
     q.set("vue", mode);
     q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : indusKey);
     if (scale !== "points") q.set("echelle", scale);
+    if (showParcs) q.set("parcs", "1");
     if (place) {
       q.set("lat", place.lat.toFixed(5));
       q.set("lon", place.lon.toFixed(5));
@@ -541,7 +553,7 @@ export default function App() {
       if (place.citycode) q.set("insee", place.citycode);
     }
     window.history.replaceState(null, "", `?${q}`);
-  }, [mode, airKey, waterKey, indusKey, rivKey, place, scale]);
+  }, [mode, airKey, waterKey, indusKey, rivKey, place, scale, showParcs]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
 
@@ -569,6 +581,8 @@ export default function App() {
         showPlumes={showPlumes}
         scale={scale}
         rubans={rubans}
+        parcs={parcs}
+        showParcs={showParcs}
         terrVals={terrVals}
       />
       {scale === "tiles" && terrList && (
@@ -753,6 +767,18 @@ export default function App() {
               )}
             </div>
           )}
+          <button
+            onClick={() => setShowParcs((v) => !v)}
+            className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
+              showParcs ? "bg-emerald-500/10 ring-emerald-300/30" : "bg-white/5 ring-white/10"
+            }`}
+          >
+            <span className={`h-3 w-3 shrink-0 rounded-full ${showParcs ? "bg-emerald-300 shadow-[0_0_8px_#6ee7b7]" : "bg-white/20"}`} />
+            <span className="flex-1 text-white/75">
+              Parcs nationaux et régionaux{parcs ? ` : ${parcs.length} contours, survolez-les pour leur bilan` : ""}
+            </span>
+            <span className="text-white/40">{showParcs ? "masquer" : "afficher"}</span>
+          </button>
           {scale === "communes" && (
             <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
               <p className="text-xs leading-relaxed text-white/65">
@@ -956,7 +982,7 @@ export default function App() {
               )}
               {mois?.fr.fr[rivKey] && (
                 <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
-                  <p className="mb-2 text-[11px] uppercase tracking-[0.15em] text-white/40">24 mois, France entière</p>
+                  <p className="mb-2 text-[11px] uppercase tracking-[0.15em] text-white/40">{mois.months.length} mois publiés, France entière</p>
                   {(() => {
                     const serie = mois.fr.fr[rivKey];
                     const max = Math.max(1e-9, ...serie.map((c) => c[2] ?? 0));
@@ -994,7 +1020,7 @@ export default function App() {
                     }}
                     className="mt-2 w-full rounded-xl bg-white/10 py-1.5 text-xs font-medium text-white/85 ring-1 ring-white/15 hover:bg-white/15"
                   >
-                    {moisPlay ? "❚❚ Pause" : "▶ Rejouer les 24 mois sur la carte"}
+                    {moisPlay ? "❚❚ Pause" : `▶ Rejouer les ${mois.months.length} mois sur la carte`}
                   </button>
                 </div>
               )}
@@ -1319,6 +1345,15 @@ export default function App() {
               annuelles déclarées par les exploitants des principales installations classées, au-dessus de seuils réglementaires.
               {indus && ` Déclarations ${indus.annee}.`} Un rejet déclaré n&apos;est pas une infraction : c&apos;est une donnée de
               transparence.
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,
+              Bassins, Départements, Régions et Tuiles sont des moyennes ou des parts de dépassement calculées sur les mesures, et
+              un territoire avec trop peu de mesures reste gris. Les rubans de rivière relient les stations d&apos;un même cours
+              d&apos;eau : entre deux stations la couleur est interpolée, et le tracé (Natural Earth, domaine public) est simplifié.
+              Les panaches industriels suivent le vent réel mais ne sont pas un modèle de dispersion. Contours : IGN Admin Express
+              (communes), france-geojson d&apos;après l&apos;IGN (départements, régions), OpenStreetMap (parcs nationaux et régionaux,
+              recensement incomplet).
             </p>
             <p className="mb-3">
               <strong className="text-white">PFAS.</strong> Paramètre « somme de 20 PFAS », limite de 0,1 µg/L applicable depuis janvier 2026
