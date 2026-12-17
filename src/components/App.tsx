@@ -184,7 +184,7 @@ export default function App() {
   const [terr, setTerr] = useState<TerrData | null>(null);
   const [rubans, setRubans] = useState<RubansData | null>(null);
   // la maille n'a pas de sens pour l'air (champ déjà continu), les rubans n'existent que pour les rivières
-  const scale: Scale = (mode === "air" && scaleSel === "hex") || (mode !== "rivieres" && (scaleSel === "rubans" || scaleSel === "bassins")) ? "points" : scaleSel;
+  const scale: Scale = (mode === "air" && scaleSel === "hex") || (mode !== "rivieres" && (scaleSel === "rubans" || scaleSel === "bassins")) || (mode !== "eau" && scaleSel === "communes") ? "points" : scaleSel;
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -241,7 +241,7 @@ export default function App() {
   }, [mode, place]);
 
   useEffect(() => {
-    if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || loaded.current.has("territoires")) return;
+    if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || loaded.current.has("territoires")) return;
     loaded.current.add("territoires");
     fetch("/data/territoires.json")
       .then((r) => (r.ok ? r.json() : null))
@@ -332,7 +332,7 @@ export default function App() {
   }, [airGrid, airKey, timeIdx]);
   // Valeur de chaque département ou région pour la vue en cours
   const terrList = useMemo(() => {
-    if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || !terr) return null;
+    if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || !terr) return null;
     const zones = Object.entries(terr[scale === "reg" ? "reg" : "dep"]);
     const indMax = Math.max(1, ...zones.map(([, z]) => z.ind[indusKey] || 0));
     return zones.map(([code, z]) => {
@@ -459,7 +459,7 @@ export default function App() {
     const t = setTimeout(() => {
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres") setMode(vue);
       const ech = q.get("echelle");
-      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins") setScale(ech);
+      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes") setScale(ech);
       if (p && p in RIVER && vue === "rivieres") setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
@@ -618,6 +618,7 @@ export default function App() {
               {(
                 [
                   ["points", "Détail"],
+                  ["communes", "Communes"],
                   ["hex", "Maille"],
                   ["rubans", "Rubans"],
                   ["bassins", "Bassins"],
@@ -626,7 +627,7 @@ export default function App() {
                   ["tiles", "Tuiles"],
                 ] as const
               )
-                .filter(([k]) => (k !== "hex" || mode !== "air") && ((k !== "rubans" && k !== "bassins") || mode === "rivieres"))
+                .filter(([k]) => (k !== "hex" || mode !== "air") && ((k !== "rubans" && k !== "bassins") || mode === "rivieres") && (k !== "communes" || mode === "eau"))
                 .map(([k, label]) => (
                 <button
                   key={k}
@@ -692,6 +693,23 @@ export default function App() {
                     ))}
                 </ol>
               )}
+            </div>
+          )}
+          {scale === "communes" && (
+            <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+              <p className="text-xs leading-relaxed text-white/65">
+                Chaque commune prend la couleur de sa pire analyse de {WATER[waterKey].short} sur 12 mois, rapportée à la limite. Aucune
+                extrapolation : les communes sans analyse restent sombres.
+              </p>
+              <div className="mt-2">
+                <div className="h-1.5 rounded-full" style={{ background: "linear-gradient(90deg,#2c3e54,#38bdf8 31%,#fbbf24 62%,#f43f5e)" }} />
+                <div className="mt-1 flex justify-between text-[10px] text-white/40">
+                  <span>0</span>
+                  <span>moitié</span>
+                  <span>limite</span>
+                  <span>au-delà</span>
+                </div>
+              </div>
             </div>
           )}
           {scale === "bassins" && riv && (

@@ -55,7 +55,7 @@ export type Mode = "air" | "eau" | "rivieres" | "industrie";
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-export type Scale = "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins";
+export type Scale = "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins" | "communes";
 export type RubansData = {
   fleuves: ({ nom: string; sens: boolean; km: number; stations: number } & Record<RiverKey, { n: number; moy: number | null; over: number }>)[];
   troncons: [number, [number, number][], number | null, number | null, number | null][];
@@ -406,6 +406,7 @@ export default function PollutionMap({
   showPlumes,
   rubans,
 }: Props) {
+  const comIndexRef = useRef<{ src: EauData; idx: Map<string, EauData["rows"][number]> } | null>(null);
   const plumeCanvasRef = useRef<HTMLCanvasElement>(null);
   const plumeRef = useRef<PlumeLayer | null>(null);
   const windCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -581,6 +582,76 @@ export default function PollutionMap({
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 10, 1.6],
         },
       });
+      // Robinet par commune : les vrais contours communaux (tuiles vectorielles IGN Admin Express)
+      map.addSource("communes", {
+        type: "vector",
+        tiles: ["https://data.geopf.fr/tms/1.0.0/ADMIN_EXPRESS/{z}/{x}/{y}.pbf"],
+        minzoom: 2,
+        maxzoom: 12,
+        attribution: "© IGN Admin Express",
+      });
+      map.addLayer(
+        {
+          id: "com-fill",
+          type: "fill",
+          source: "communes",
+          "source-layer": "commune",
+          layout: { visibility: "none" },
+          paint: { "fill-color": "rgba(255,255,255,0.03)", "fill-opacity": 0.85 },
+        },
+        beforeAir,
+      );
+      map.addLayer(
+        {
+          id: "com-line",
+          type: "line",
+          source: "communes",
+          "source-layer": "commune",
+          layout: { visibility: "none" },
+          minzoom: 7,
+          paint: { "line-color": "rgba(10,14,22,0.7)", "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.2, 11, 0.9] },
+        },
+        beforeAir,
+      );
+      const comPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
+      const comRow = (code: string) => {
+        const st = stateRef.current;
+        if (!st.eau) return null;
+        if (comIndexRef.current?.src !== st.eau) comIndexRef.current = { src: st.eau, idx: new Map(st.eau.rows.map((r) => [r[0] as string, r])) };
+        return comIndexRef.current.idx.get(code) ?? null;
+      };
+      map.on("mousemove", "com-fill", (e) => {
+        const p = e.features?.[0]?.properties;
+        if (!p) return;
+        const st = stateRef.current;
+        const row = comRow(String(p.code_insee));
+        const c = st.eau?.columns ?? [];
+        const w = WATER[st.waterKey];
+        const n = row ? ((row[c.indexOf(`${st.waterKey}_n`)] as number) ?? 0) : 0;
+        const max = row ? ((row[c.indexOf(`${st.waterKey}_max`)] as number) ?? 0) : 0;
+        map.getCanvas().style.cursor = "pointer";
+        comPopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<div style="font-weight:600">${esc(String(p.nom_officiel ?? ""))}</div><div style="opacity:.8;font-size:12px;margin-top:2px">` +
+              (n
+                ? `${esc(w.short)} : pire valeur ${max > 0 ? `${fmt(max, 3)} ${w.unit}` : "non détectée"} sur ${n} analyse${n > 1 ? "s" : ""}` +
+                  (max > w.limit ? ` · <span style="color:#fda4af">${fmt(max / w.limit, 1)} × la limite</span>` : "")
+                : "aucune analyse sur 12 mois") +
+              "</div>",
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "com-fill", () => {
+        map.getCanvas().style.cursor = "";
+        comPopup.remove();
+      });
+      map.on("click", "com-fill", (e) => {
+        const p = e.features?.[0]?.properties;
+        if (!p) return;
+        onPickRef.current({ label: String(p.nom_officiel ?? "Commune"), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: String(p.code_insee) });
+      });
+
       // Rivières en rubans : le tracé des grands cours d'eau, coloré par les stations qui le jalonnent
       map.addSource("rubans", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       const rubLayout = { visibility: "none", "line-cap": "round", "line-join": "round" } as const;
@@ -1090,6 +1161,7 @@ export default function PollutionMap({
       syncTerr();
       syncHex();
       syncRubans();
+      syncCommunes();
       syncEau();
       syncStations();
       syncIndus();
@@ -1117,6 +1189,7 @@ export default function PollutionMap({
     for (const id of ["dep", "reg"] as const)
       for (const l of ["fill", "line"]) map.setLayoutProperty(`terr-${id}-${l}`, "visibility", sc === id ? "visible" : "none");
     for (const l of ["hex-fill", "hex-line"]) map.setLayoutProperty(l, "visibility", sc === "hex" || sc === "bassins" ? "visible" : "none");
+    for (const l of ["com-fill", "com-line"]) map.setLayoutProperty(l, "visibility", sc === "communes" ? "visible" : "none");
     for (const l of ["rub-glow", "rub-line", "rub-flow"]) map.setLayoutProperty(l, "visibility", sc === "rubans" ? "visible" : "none");
     map.setPaintProperty("air", "raster-opacity", m === "air" ? 0.85 : 0.0);
     map.setLayoutProperty("stations", "visibility", m === "air" ? "visible" : "none");
@@ -1253,6 +1326,32 @@ export default function PollutionMap({
     (map.getSource("stations") as GeoJSONSource | undefined)?.setData(stationsGeoJSON(st, k));
   }
 
+  // Communes : une couleur par classe de valeur, les communes sans analyse restent presque transparentes
+  function syncCommunes() {
+    const map = mapRef.current;
+    const { eau: e, waterKey: k, scale: sc } = stateRef.current;
+    if (!map || !readyRef.current || !e || sc !== "communes") return;
+    const c = e.columns;
+    const iMax = c.indexOf(`${k}_max`);
+    const iN = c.indexOf(`${k}_n`);
+    const limit = WATER[k].limit;
+    const bounds = [0, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2.5];
+    const classes: string[][] = bounds.map(() => []);
+    for (const r of e.rows) {
+      if (!r[iN]) continue;
+      const ratio = ((r[iMax] as number) ?? 0) / limit;
+      let j = 0;
+      while (j < bounds.length - 1 && ratio > bounds[j]) j++;
+      classes[j].push(r[0] as string);
+    }
+    const expr: unknown[] = ["match", ["get", "code_insee"]];
+    classes.forEach((codes, j) => {
+      if (codes.length) expr.push(codes, mix(WATER_RAMP, j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
+    });
+    expr.push("rgba(255,255,255,0.03)");
+    map.setPaintProperty("com-fill", "fill-color", expr as maplibregl.ExpressionSpecification);
+  }
+
   function syncRubans() {
     const map = mapRef.current;
     const { rubans: d, rivKey: k } = stateRef.current;
@@ -1296,6 +1395,7 @@ export default function PollutionMap({
   useEffect(syncMode, [mode, showSols, showDc, scale]);
   useEffect(syncTerr, [scale, terrVals]);
   useEffect(syncRubans, [rubans, rivKey]);
+  useEffect(syncCommunes, [scale, eau, waterKey]);
   // le courant : des tirets clairs glissent de l'amont vers l'aval
   useEffect(() => {
     if (scale !== "rubans" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
