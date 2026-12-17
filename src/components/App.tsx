@@ -45,6 +45,16 @@ type Terr = {
   sols: number;
   dc: number;
 };
+type MoisCell = [number, number, number | null]; // analyses, dépassements, moyenne
+type MoisData = {
+  months: string[];
+  fr: { fr: Record<RiverKey, MoisCell[]> };
+  dep: Record<string, Partial<Record<RiverKey, MoisCell[]>>>;
+  bassin: Record<string, Partial<Record<RiverKey, MoisCell[]>>>;
+};
+const MOIS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const moisLabel = (m: string) => `${MOIS_FR[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+
 type TerrData = { dep: Record<string, Terr>; reg: Record<string, Terr> };
 
 // Dégradé commun aux aplats par territoire : mêmes teintes que le champ d'air
@@ -54,6 +64,24 @@ function ramp(t: number): string {
   const f = x - i;
   const c = [0, 1, 2].map((k) => Math.round(AIR_COLORS[i][k] + (AIR_COLORS[i + 1][k] - AIR_COLORS[i][k]) * f));
   return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+// Dégradé de l'eau (robinet, rivières) : bleu nuit, bleu vif, ambre, rose, comme la maille et les rubans
+function rampWater(t: number): string {
+  const stops: [number, number[]][] = [
+    [0, [44, 62, 84]],
+    [0.31, [56, 189, 248]],
+    [0.62, [251, 191, 36]],
+    [1, [244, 63, 94]],
+  ];
+  const x = Math.max(0, Math.min(1, t));
+  for (let i = 1; i < stops.length; i++) {
+    if (x <= stops[i][0]) {
+      const f = (x - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]);
+      return `rgb(${[0, 1, 2].map((k) => Math.round(stops[i - 1][1][k] + (stops[i][1][k] - stops[i - 1][1][k]) * f)).join(",")})`;
+    }
+  }
+  return "rgb(244,63,94)";
 }
 
 // Les 30 plus grandes villes : sert au classement en direct de la vue Air
@@ -183,6 +211,9 @@ export default function App() {
   const [scaleSel, setScale] = useState<Scale>("points");
   const [terr, setTerr] = useState<TerrData | null>(null);
   const [rubans, setRubans] = useState<RubansData | null>(null);
+  const [mois, setMois] = useState<MoisData | null>(null);
+  const [moisIdx, setMoisIdx] = useState<number | null>(null); // null : bilan des 24 mois
+  const [moisPlay, setMoisPlay] = useState(false);
   // la maille n'a pas de sens pour l'air (champ déjà continu), les rubans n'existent que pour les rivières
   const scale: Scale = (mode === "air" && scaleSel === "hex") || (mode !== "rivieres" && (scaleSel === "rubans" || scaleSel === "bassins")) || (mode !== "eau" && scaleSel === "communes") ? "points" : scaleSel;
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
@@ -258,6 +289,21 @@ export default function App() {
       .catch(() => {});
   }, [scale]);
 
+  useEffect(() => {
+    if (mode !== "rivieres" || loaded.current.has("rivieres_mois")) return;
+    loaded.current.add("rivieres_mois");
+    fetch("/data/rivieres_mois.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setMois(d as MoisData))
+      .catch(() => {});
+  }, [mode]);
+  // lecture des 24 mois, un mois toutes les 700 ms
+  useEffect(() => {
+    if (!moisPlay || !mois) return;
+    const id = setInterval(() => setMoisIdx((i) => ((i ?? -1) + 1) % mois.months.length), 700);
+    return () => clearInterval(id);
+  }, [moisPlay, mois]);
+
   // Index de l'heure actuelle dans la série
   const nowIdx = useMemo(() => {
     if (!airGrid) return 0;
@@ -330,6 +376,8 @@ export default function App() {
       .sort((a, b) => b.v - a.v)
       .slice(0, 5);
   }, [airGrid, airKey, timeIdx]);
+  // le mois par mois se lit sur les départements (carte ou tuiles)
+  const moisOn = mode === "rivieres" && moisIdx != null && !!mois && (scale === "dep" || scale === "tiles");
   // Valeur de chaque département ou région pour la vue en cours
   const terrList = useMemo(() => {
     if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || !terr) return null;
@@ -360,6 +408,16 @@ export default function App() {
           short = `${over} sur ${n}`;
           text = `${over} commune${over > 1 ? "s" : ""} sur ${n} testées au-dessus de la limite · maximum ${fmt(max, 2)} ${WATER[waterKey].unit}`;
         }
+      } else if (mode === "rivieres" && moisOn && mois) {
+        // un mois précis : moyenne des analyses du mois dans le département, rapportée au repère
+        const cell = mois.dep[code]?.[rivKey]?.[moisIdx!];
+        if (cell && cell[0] >= 3 && cell[2] != null) {
+          v = cell[2] / RIVER[rivKey].ref;
+          t = Math.sqrt(Math.min(1, v / 1.2));
+          has = true;
+          short = `${fmt(cell[2], rivKey === "no3" ? 0 : 2)} ${RIVER[rivKey].unit}`;
+          text = `${moisLabel(mois.months[moisIdx!])} : moyenne ${fmt(cell[2], rivKey === "no3" ? 1 : 3)} ${RIVER[rivKey].unit} sur ${cell[0]} analyses, ${cell[1]} au-dessus du repère`;
+        } else text = `${moisLabel(mois.months[moisIdx!])} : trop peu d'analyses`;
       } else if (mode === "rivieres") {
         const [n, found, over] = z.riv[rivKey];
         if (n) {
@@ -376,14 +434,14 @@ export default function App() {
         short = fmtMass(v);
         text = v > 0 ? `${fmtMass(v)} de ${INDUS[indusKey].short} déclarés · ${z.ind.n} sites industriels suivis` : "aucun rejet déclaré";
       }
-      let color = has ? ramp(t) : "rgba(255,255,255,0.04)";
+      let color = !has ? "rgba(255,255,255,0.04)" : mode === "eau" || mode === "rivieres" ? rampWater(t) : ramp(t);
       if (mode === "air" && has) {
         const [r, g, b] = airColor(airKey, v);
         color = `rgb(${r},${g},${b})`;
       }
       return { code, nom: z.nom, v, has, color, text, short, grid: z.grid };
     });
-  }, [scale, terr, mode, airGrid, airKey, timeIdx, waterKey, rivKey, indusKey]);
+  }, [scale, terr, mode, airGrid, airKey, timeIdx, waterKey, rivKey, indusKey, mois, moisIdx, moisOn]);
   const terrVals = useMemo<TerrVals | null>(
     () => terrList && Object.fromEntries(terrList.map((z) => [z.code, { color: z.color, text: z.text, nom: z.nom }])),
     [terrList],
@@ -745,8 +803,10 @@ export default function App() {
                   ? `Moyenne du modèle sur chaque ${scale === "dep" ? "département" : "région"}, à l'heure choisie.`
                   : mode === "eau"
                     ? `Part des communes testées où ${WATER[waterKey].short} a dépassé la limite.`
-                    : mode === "rivieres"
-                      ? `Part des stations où ${RIVER[rivKey].short} a dépassé le repère en 24 mois.`
+                    : mode === "rivieres" && moisOn
+                      ? `Moyenne des analyses de ${RIVER[rivKey].short} du mois choisi dans chaque département. En sombre : moins de trois analyses ce mois-là.`
+                      : mode === "rivieres"
+                        ? `Part des stations où ${RIVER[rivKey].short} a dépassé le repère en 24 mois.`
                       : `Rejets de ${INDUS[indusKey].short} déclarés par les sites industriels.`}
               </p>
               {!terr && <p className="mt-2 text-xs text-white/50">Chargement des territoires…</p>}
@@ -892,6 +952,50 @@ export default function App() {
                       </li>
                     ))}
                   </ol>
+                </div>
+              )}
+              {mois?.fr.fr[rivKey] && (
+                <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+                  <p className="mb-2 text-[11px] uppercase tracking-[0.15em] text-white/40">24 mois, France entière</p>
+                  {(() => {
+                    const serie = mois.fr.fr[rivKey];
+                    const max = Math.max(1e-9, ...serie.map((c) => c[2] ?? 0));
+                    return (
+                      <div className="flex h-16 items-end gap-[2px]">
+                        {serie.map((c, i) => (
+                          <button
+                            key={mois.months[i]}
+                            onClick={() => {
+                              setMoisPlay(false);
+                              setMoisIdx(moisIdx === i ? null : i);
+                              if (scale !== "dep" && scale !== "tiles") setScale("dep");
+                            }}
+                            title={`${moisLabel(mois.months[i])} : moyenne ${c[2] == null ? "–" : fmt(c[2], rivKey === "no3" ? 1 : 3)} ${RIVER[rivKey].unit} sur ${c[0].toLocaleString("fr-FR")} analyses, ${c[1].toLocaleString("fr-FR")} au-dessus du repère`}
+                            className={`flex-1 rounded-t transition ${moisIdx === i ? "bg-white" : "bg-sky-400/70 hover:bg-sky-300"}`}
+                            style={{ height: `${Math.max(3, ((c[2] ?? 0) / max) * 100)}%` }}
+                          />
+                        ))}
+                      </div>
+                    );
+                  })()}
+                  <div className="mt-1 flex justify-between text-[10px] text-white/40">
+                    <span>{moisLabel(mois.months[0])}</span>
+                    <span>moyenne mensuelle des analyses</span>
+                    <span>{moisLabel(mois.months[mois.months.length - 1])}</span>
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (scale !== "dep" && scale !== "tiles") setScale("dep");
+                      if (moisPlay) setMoisPlay(false);
+                      else {
+                        setMoisIdx((i) => i ?? 0);
+                        setMoisPlay(true);
+                      }
+                    }}
+                    className="mt-2 w-full rounded-xl bg-white/10 py-1.5 text-xs font-medium text-white/85 ring-1 ring-white/15 hover:bg-white/15"
+                  >
+                    {moisPlay ? "❚❚ Pause" : "▶ Rejouer les 24 mois sur la carte"}
+                  </button>
                 </div>
               )}
               {!riv && <p className="text-xs text-white/50">Chargement des stations de mesure…</p>}
@@ -1085,6 +1189,52 @@ export default function App() {
       </div>
 
       {/* Frise temporelle (air) */}
+      {moisOn && mois && (
+        <div
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
+        >
+          <div className="glass pointer-events-auto flex w-full max-w-2xl items-center gap-4 rounded-2xl px-4 py-3">
+            <button
+              onClick={() => setMoisPlay((p) => !p)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-900 transition hover:scale-105"
+              aria-label={moisPlay ? "Pause" : "Lecture"}
+            >
+              {moisPlay ? "❚❚" : "▶"}
+            </button>
+            <div className="flex-1">
+              <input
+                type="range"
+                min={0}
+                max={mois.months.length - 1}
+                value={moisIdx ?? 0}
+                onChange={(e) => {
+                  setMoisPlay(false);
+                  setMoisIdx(+e.target.value);
+                }}
+                className="pp-range w-full"
+              />
+              <div className="mt-1 flex justify-between text-[10px] text-white/40">
+                <span>{moisLabel(mois.months[0])}</span>
+                <span>{RIVER[rivKey].short}, moyenne du mois par département</span>
+                <span>{moisLabel(mois.months[mois.months.length - 1])}</span>
+              </div>
+            </div>
+            <div className="w-32 shrink-0 text-right">
+              <p className="text-sm font-medium tabular-nums">{moisLabel(mois.months[moisIdx ?? 0])}</p>
+              <button
+                onClick={() => {
+                  setMoisPlay(false);
+                  setMoisIdx(null);
+                }}
+                className="text-[10px] text-white/55 underline decoration-white/30 hover:text-white"
+              >
+                revenir au bilan 24 mois
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {mode === "air" && airGrid && (
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
