@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSwipe } from "@/lib/useSwipe";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
-import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor } from "@/lib/pollutants";
+import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 
 function distKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
@@ -88,8 +88,8 @@ function Spark({ series, who, nowIdx }: { series: number[]; who: number; nowIdx:
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-9 w-full overflow-visible">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2={H} gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#f43f5e" />
-          <stop offset={Math.max(0, Math.min(1, wy / H))} stopColor="#fbbf24" />
+          <stop offset="0" stopColor={WATER_STEPS[3].color} />
+          <stop offset={Math.max(0, Math.min(1, wy / H))} stopColor={WATER_STEPS[2].color} />
           <stop offset="1" stopColor="#2dd4bf" />
         </linearGradient>
       </defs>
@@ -266,7 +266,7 @@ export default function PlaceCard({
   return (
     <aside
       aria-labelledby="pp-place-title"
-      className={`glass pointer-events-auto flex w-full flex-col overflow-hidden rounded-3xl max-sm:[background:rgba(12,16,26,0.97)] max-sm:fixed max-sm:inset-x-2 max-sm:bottom-2 max-sm:z-20 max-sm:w-auto sm:max-h-full sm:w-[380px] ${
+      className={`glass pp-panel pp-slide-right pointer-events-auto flex w-full flex-col overflow-hidden rounded-3xl max-sm:[background:rgba(10,13,22,0.97)]! max-sm:fixed! max-sm:inset-x-2 max-sm:bottom-2 max-sm:z-20 max-sm:w-auto sm:max-h-full sm:w-[380px] ${
         full ? "max-sm:h-[calc(100dvh-1rem)]" : "max-sm:max-h-[52dvh]"
       } ${swipe.dragging ? "" : "transition-[height,max-height,transform] duration-300"}`}
       style={swipe.dragging ? { transform: `translateY(${Math.max(full ? 0 : -40, swipe.dy)}px)` } : undefined}
@@ -282,12 +282,12 @@ export default function PlaceCard({
       </button>
       <header className="flex items-start justify-between gap-3 border-b border-white/10 p-5 max-sm:pt-1">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-white/60">Mon environnement</p>
-          <h2 id="pp-place-title" ref={titleRef} tabIndex={-1} className="mt-1 text-xl font-semibold leading-tight outline-none">
+          <p className="pp-eyebrow">Mon environnement</p>
+          <h2 id="pp-place-title" ref={titleRef} tabIndex={-1} className="pp-display mt-1 text-[1.9rem] leading-[1.05] outline-none">
             {label}
           </h2>
           {insee && (
-            <a href={`/commune/${insee}`} className="mt-1 inline-block text-xs text-teal-300/80 hover:text-teal-200">
+            <a href={`/commune/${insee}`} className="mt-1 inline-block text-xs pp-accent-text opacity-85 hover:opacity-100">
               Fiche complète de la commune →
             </a>
           )}
@@ -347,7 +347,7 @@ export default function PlaceCard({
                   {series.length > 1 ? (
                     <Spark series={series} who={AIR[k].who} nowIdx={nowIdx} />
                   ) : (
-                    <Bar ratio={ratio} color={ratio > 1 ? "#f43f5e" : ratio > 0.5 ? "#fbbf24" : "#2dd4bf"} />
+                    <Bar ratio={ratio} color={ratio > 1 ? WATER_STEPS[3].color : ratio > 0.5 ? WATER_STEPS[2].color : "#2dd4bf"} />
                   )}
                 </li>
               );
@@ -355,7 +355,7 @@ export default function PlaceCard({
           </ul>
           <p className="mt-2 text-[11px] text-white/40">Courbe d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Modèle CAMS Europe, maille ~10 km.</p>
           {nearest && (
-            <div className="mt-3 rounded-2xl bg-white/5 p-3 text-xs ring-1 ring-white/10">
+            <div className="mt-3 pp-card p-3 text-xs">
               <p className="text-white/80">
                 Station la plus proche : <strong className="text-white">{nearest.s.nom}</strong>{" "}
                 <span className="text-white/40">à {fmt(nearest.d, 1)} km</span>

@@ -35,6 +35,7 @@ import {
   storedPalette,
   waterGradientCss,
 } from "@/lib/pollutants";
+import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 
@@ -165,9 +166,9 @@ function Search({ onPick }: { onPick: (p: Place) => void }) {
         onClick={locate}
         title="Autour de moi"
         aria-label="Me localiser"
-        className="absolute right-1.5 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-teal-300"
+        className="absolute right-1.5 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-[rgb(var(--accent))]"
       >
-        <svg viewBox="0 0 24 24" className={`h-4 w-4 ${locating ? "animate-pulse text-teal-300" : ""}`} fill="none" stroke="currentColor" strokeWidth="2">
+        <svg viewBox="0 0 24 24" className={`h-4 w-4 ${locating ? "animate-pulse pp-accent-text" : ""}`} fill="none" stroke="currentColor" strokeWidth="2">
           <circle cx="12" cy="12" r="3" />
           <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
           <circle cx="12" cy="12" r="7" />
@@ -206,10 +207,10 @@ function Search({ onPick }: { onPick: (p: Place) => void }) {
           }
         }}
         placeholder="Votre adresse, votre commune…"
-        className="w-full appearance-none rounded-2xl border border-white/10 bg-white/5 py-3 pl-4 pr-12 text-base text-white placeholder-white/55 outline-none sm:text-sm [&::-webkit-search-cancel-button]:hidden transition focus:border-teal-300/60 focus:bg-white/10"
+        className="w-full appearance-none rounded-2xl border border-white/10 bg-white/5 py-3 pl-4 pr-12 text-base text-white placeholder-white/55 outline-none sm:text-sm [&::-webkit-search-cancel-button]:hidden transition focus:border-[rgb(var(--accent)/0.6)] focus:bg-white/10 focus:shadow-[0_0_0_4px_rgb(var(--accent)/0.12)]"
       />
       {open && (
-        <ul id="pp-search-list" role="listbox" aria-label="Suggestions" className="glass absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl">
+        <ul id="pp-search-list" role="listbox" aria-label="Suggestions" className="glass pp-fade absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl">
           {items.map((s, i) => (
             <li
               key={`${s.label}-${s.lat}`}
@@ -233,10 +234,9 @@ function Pill({ active, onClick, children }: { active: boolean; onClick: () => v
   return (
     <button
       onClick={onClick}
+      data-active={active}
       aria-pressed={active}
-      className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-        active ? "bg-white text-slate-900" : "bg-white/5 text-white/75 hover:bg-white/10 hover:text-white"
-      }`}
+      className="pp-chip"
     >
       {children}
     </button>
@@ -338,6 +338,7 @@ export default function App() {
   });
   // L'adresse n'est réécrite qu'après la lecture du lien partagé (sinon, en double montage, elle serait perdue)
   const urlReady = useRef(false);
+  const [intro, setIntro] = useState(false);
   const [stations, setStations] = useState<Station[]>([]);
   const [stationsUpdated, setStationsUpdated] = useState<string | null>(null);
 
@@ -709,7 +710,11 @@ export default function App() {
   const w = WATER[waterKey];
 
   return (
-    <main id="contenu" className="relative h-dvh w-full overflow-hidden bg-[#0b0f17] text-white">
+    <main
+      id="contenu"
+      data-mode={mode === "rivieres" && milieu === "nap" ? "nappes" : mode}
+      className="relative h-dvh w-full overflow-hidden bg-[#070a12] text-white"
+    >
       <PollutionMap
         mode={mode}
         airKey={airKey}
@@ -739,7 +744,7 @@ export default function App() {
         terrVals={terrVals}
       />
       {scale === "tiles" && terrList && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#0b0f17]/85 p-3 pb-28 backdrop-blur-sm sm:pl-[400px] sm:pb-24">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[#070a12]/85 p-3 pb-28 backdrop-blur-sm sm:pl-[400px] sm:pb-24">
           <div
             className="pointer-events-auto grid aspect-square max-h-full w-full max-w-[min(100%,820px)] gap-[3px] sm:gap-1.5"
             style={{ gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridTemplateRows: "repeat(12, minmax(0, 1fr))" }}
@@ -757,7 +762,7 @@ export default function App() {
                     style={{
                       gridColumn: z.grid![0] + 1,
                       gridRow: z.grid![1] + 1,
-                      background: z.has ? `color-mix(in srgb, ${z.color} 62%, #0b0f17)` : "rgba(255,255,255,0.04)",
+                      background: z.has ? `color-mix(in srgb, ${z.color} 62%, #070a12)` : "rgba(255,255,255,0.04)",
                       boxShadow: z.has ? `0 0 14px -4px ${z.color}` : undefined,
                     }}
                   >
@@ -798,17 +803,22 @@ export default function App() {
       <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-3 sm:flex-row sm:p-5">
         <section
           aria-label="Réglages de la carte"
-          className={`glass pointer-events-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl p-4 max-sm:pb-0 sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5 ${panelSwipe.dragging ? "" : "transition-transform duration-200"}`}
+          className={`glass pp-panel pp-rise pointer-events-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl p-4 max-sm:pb-0 sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5 ${panelSwipe.dragging ? "" : "transition-transform duration-200"}`}
           style={panelSwipe.dragging ? { transform: `translateY(${Math.max(-60, Math.min(30, panelSwipe.dy * 0.5))}px)` } : undefined}
         >
           <div>
             <div className="flex items-center justify-between">
-              <h1 className="text-2xl font-semibold tracking-tight">
-                Pollutions<span className="text-teal-300">+</span>
+              <h1>
+                <button onClick={() => setIntro(true)} className="flex items-center gap-2 text-2xl font-semibold tracking-tight" title="Accueil">
+                  <LogoMark className="h-6 w-6" />
+                  <span>
+                    Pollutions<span className="pp-accent-text">+</span>
+                  </span>
+                </button>
               </h1>
               <div className="flex items-center gap-3">
-                <button onClick={() => setAbout(true)} className="py-1 text-xs text-white/65 hover:text-white" aria-haspopup="dialog">
-                  Sources et méthode
+                <button onClick={() => setAbout(true)} className="whitespace-nowrap py-1 text-xs text-white/65 hover:text-white" aria-haspopup="dialog">
+                  Sources<span className="hidden sm:inline"> et méthode</span>
                 </button>
                 <button
                   onClick={() => setPanelOpen((o) => !o)}
@@ -827,7 +837,7 @@ export default function App() {
 
           <Search onPick={onPick} />
 
-          <div role="group" aria-label="Thème de la carte" className="grid grid-cols-5 gap-1 rounded-2xl bg-white/5 p-1">
+          <div className="pp-seg grid grid-cols-5 gap-1 p-1" role="tablist" aria-label="Vue">
             {(["air", "eau", "rivieres", "nappes", "industrie"] as const).map((m) => {
               const active = m === "nappes" ? mode === "rivieres" && milieu === "nap" : m === "rivieres" ? mode === m && milieu === "riv" : mode === m;
               return (
@@ -841,11 +851,12 @@ export default function App() {
                       if ((RIVER[rivKey].milieu ?? "riv") !== mi) setRivKey(riverKeys(mi)[0]);
                     } else setMode(m);
                   }}
-                  aria-pressed={active}
-                  className={`rounded-xl py-2 text-[12px] font-medium transition ${
-                    active ? "bg-white/15 text-white shadow-inner" : "text-white/65 hover:text-white"
-                  }`}
+                  role="tab"
+                  aria-selected={active}
+                  data-active={active}
+                  className="pp-seg-btn pp-mode-btn rounded-xl pb-2 pt-2.5 text-[12px] font-medium"
                 >
+                  <span className="pp-mode-dot" />
                   {m === "air" ? "Air" : m === "eau" ? "Robinet" : m === "rivieres" ? "Rivières" : m === "nappes" ? "Nappes" : "Industrie"}
                 </button>
               );
@@ -854,8 +865,8 @@ export default function App() {
 
           <div id="pp-panel-details" className={panelOpen ? "contents" : "hidden sm:contents"}>
           <div className="flex items-center gap-2 text-[11px]">
-            <span className="uppercase tracking-[0.15em] text-white/40">Échelle</span>
-            <div role="group" aria-label="Échelle" className="flex flex-1 flex-wrap gap-1 rounded-xl bg-white/5 p-0.5">
+            <span className="pp-eyebrow">Échelle</span>
+            <div className="pp-seg flex flex-1 flex-wrap gap-1 rounded-xl p-0.5">
               {(
                 [
                   ["points", "Détail"],
@@ -873,10 +884,9 @@ export default function App() {
                 <button
                   key={k}
                   onClick={() => setScale(k)}
+                  data-active={scale === k}
                   aria-pressed={scale === k}
-                  className={`flex-1 rounded-lg px-1 py-1.5 font-medium transition ${
-                    scale === k ? "bg-white/15 text-white" : "text-white/65 hover:text-white"
-                  }`}
+                  className="pp-seg-btn flex-1 rounded-lg px-1 py-1.5 font-medium"
                 >
                   {label}
                 </button>
@@ -884,7 +894,7 @@ export default function App() {
             </div>
           </div>
           {scale === "hex" && mode !== "air" && (
-            <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+            <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
                 {mode === "industrie"
                   ? `Chaque hexagone additionne les rejets de ${INDUS[indusKey].short} déclarés par les sites qu'il contient.`
@@ -907,7 +917,7 @@ export default function App() {
             </div>
           )}
           {scale === "rubans" && (
-            <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+            <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
                 Les grands cours d&apos;eau, colorés par la moyenne de {RIVER[rivKey].short} aux stations qui les jalonnent. Entre deux
                 stations la couleur est une estimation ; en gris, aucun point de mesure à moins de 15 km. Les tirets suivent le courant.
@@ -928,7 +938,7 @@ export default function App() {
                         <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                         <span className="flex-1 truncate text-white/80">{f.nom}</span>
                         {f[rivKey].over > 0 && <span className="text-[10px] text-rose-300/90">{f[rivKey].over} dépassements</span>}
-                        <span className="tabular-nums text-sky-300">
+                        <span className="pp-num pp-accent-text">
                           {fmt(f[rivKey].moy ?? 0, isMg(rivKey) ? 1 : 3)} {RIVER[rivKey].unit}
                         </span>
                       </li>
@@ -939,7 +949,7 @@ export default function App() {
           )}
           <button
             onClick={() => setShowParcs((v) => !v)}
-            className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
+            className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
               showParcs ? "bg-emerald-500/10 ring-emerald-300/30" : "bg-white/5 ring-white/10"
             }`}
           >
@@ -950,7 +960,7 @@ export default function App() {
             <span className="text-white/40">{showParcs ? "masquer" : "afficher"}</span>
           </button>
           {scale === "communes" && (
-            <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+            <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
                 Chaque commune prend la couleur de sa pire analyse de {WATER[waterKey].short} sur 12 mois, rapportée à la limite. Aucune
                 extrapolation : les communes sans analyse restent sombres.
@@ -967,7 +977,7 @@ export default function App() {
             </div>
           )}
           {scale === "bassins" && riv && milieu === "riv" && (
-            <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+            <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
                 Les six grands bassins hydrographiques, dessinés par leurs propres stations de mesure. La couleur donne la part des
                 stations où {RIVER[rivKey].short} a dépassé le repère en 24 mois.
@@ -980,7 +990,7 @@ export default function App() {
                     <span className="text-[10px] text-white/40">
                       moy. {fmt(b.moy, isMg(rivKey) ? 1 : 3)} {RIVER[rivKey].unit}
                     </span>
-                    <span className="tabular-nums text-sky-300">{Math.round((b.over / b.n) * 100)} %</span>
+                    <span className="pp-num pp-accent-text">{Math.round((b.over / b.n) * 100)} %</span>
                   </li>
                 ))}
               </ol>
@@ -993,7 +1003,7 @@ export default function App() {
             </p>
           )}
           {(scale === "dep" || scale === "reg") && (
-            <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+            <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
                 {mode === "air"
                   ? `Moyenne du modèle sur chaque ${scale === "dep" ? "département" : "région"}, à l'heure choisie.`
@@ -1018,7 +1028,7 @@ export default function App() {
                         <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                         <span className="h-2 w-2 rounded-full" style={{ background: z.color, boxShadow: `0 0 8px ${z.color}` }} />
                         <span className="flex-1 truncate text-white/80">{z.nom}</span>
-                        <span className="tabular-nums text-white/90">{z.short}</span>
+                        <span className="pp-num text-white/90">{z.short}</span>
                       </a>
                     </li>
                   ))}
@@ -1030,7 +1040,7 @@ export default function App() {
             </div>
           )}
           {mode === "air" ? (
-            <div className="space-y-3">
+            <div className="pp-stagger space-y-3">
               <div className="flex flex-wrap gap-1.5">
                 {airKeys(false).map((k) => (
                   <Pill key={k} active={airKey === k} onClick={() => setAirKey(k)}>
@@ -1039,7 +1049,7 @@ export default function App() {
                 ))}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] uppercase tracking-[0.15em] text-white/40">Pollens</span>
+                <span className="pp-eyebrow">Pollens</span>
                 {airKeys(true).map((k) => (
                   <Pill key={k} active={airKey === k} onClick={() => setAirKey(k)}>
                     {AIR[k].short}
@@ -1051,7 +1061,7 @@ export default function App() {
                   setShowSat(!showSat);
                   if (!showSat && scale !== "points") setScale("points");
                 }}
-                className={`flex w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-xs ring-1 transition ${
+                className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-xs ring-1 transition ${
                   showSat ? "bg-fuchsia-500/10 ring-fuchsia-300/30" : "bg-white/5 ring-white/10"
                 }`}
               >
@@ -1060,7 +1070,7 @@ export default function App() {
                 <span className="text-white/40">{showSat ? "masquer" : "afficher"}</span>
               </button>
               {showSat && (
-                <div className="space-y-2 rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
+                <div className="space-y-2 pp-card pp-fade p-4">
                   {!sat ? (
                     <p className="text-xs text-white/50">Chargement de la mesure satellite…</p>
                   ) : (
@@ -1087,12 +1097,12 @@ export default function App() {
                             <li key={t.nom}>
                               <button
                                 onClick={() => onPick({ label: t.nom, lat: t.lat, lon: t.lon })}
-                                className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/5"
+                                className="flex w-full items-center gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs"
                               >
                                 <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                                 <span className="h-2 w-2 rounded-full" style={{ background: `rgb(${satColor(t.v).join(",")})` }} />
                                 <span className="flex-1 truncate text-white/80">{t.nom}</span>
-                                <span className="tabular-nums text-white/90">{t.v} µmol/m²</span>
+                                <span className="pp-num text-white/90">{t.v} µmol/m²</span>
                               </button>
                             </li>
                           ))}
@@ -1139,7 +1149,7 @@ export default function App() {
               {airGrid?.wind && (
                 <button
                   onClick={() => setShowWind((v) => !v)}
-                  className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
+                  className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
                     showWind ? "bg-white/10 ring-white/20" : "bg-white/5 ring-white/10"
                   }`}
                 >
@@ -1152,7 +1162,7 @@ export default function App() {
               )}
               {airTop.length > 0 && (
                 <div>
-                  <p className="mb-1 text-[11px] uppercase tracking-[0.15em] text-white/40">
+                  <p className="mb-1 pp-eyebrow">
                     Grandes villes les plus exposées · {timeIdx === nowIdx ? "maintenant" : formatHour(airGrid!.times[timeIdx])}
                   </p>
                   <ol className="space-y-0.5">
@@ -1163,13 +1173,13 @@ export default function App() {
                         <li key={t.nom}>
                           <button
                             onClick={() => onPick({ label: t.nom, lat: t.lat, lon: t.lon })}
-                            className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/5"
+                            className="flex w-full items-center gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs"
                           >
                             <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                             <span className="h-2 w-2 rounded-full" style={{ background: `rgb(${r},${g},${b})`, boxShadow: `0 0 8px rgb(${r},${g},${b})` }} />
                             <span className="flex-1 truncate text-white/80">{t.nom}</span>
                             {x >= 1 && <span className="text-[10px] text-white/40">{fmt(x, 1)} × le repère{AIR[airKey].pollen ? "" : " OMS"}</span>}
-                            <span className="tabular-nums text-white/90">{Math.round(t.v)} {airUnit(airKey)}</span>
+                            <span className="pp-num text-white/90">{Math.round(t.v)} {airUnit(airKey)}</span>
                           </button>
                         </li>
                       );
@@ -1180,7 +1190,7 @@ export default function App() {
               {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
             </div>
           ) : mode === "rivieres" ? (
-            <div className="space-y-3">
+            <div className="pp-stagger space-y-3">
               <div className="flex flex-wrap gap-1.5">
                 {riverKeys(milieu).map((k) => (
                   <Pill key={k} active={rivKey === k} onClick={() => setRivKey(k)}>
@@ -1189,8 +1199,8 @@ export default function App() {
                 ))}
               </div>
               {rivStats && (
-                <div className="rounded-2xl bg-sky-500/10 p-4 ring-1 ring-sky-400/20">
-                  <p className="text-3xl font-semibold tabular-nums text-sky-300">
+                <div className="pp-kpi">
+                  <p className="pp-accent-text">
                     {Math.round((rivStats.found / Math.max(1, rivStats.tested)) * 100)} %
                   </p>
                   <p className="text-xs leading-relaxed text-white/70">
@@ -1201,17 +1211,17 @@ export default function App() {
               )}
               {rivStats && rivStats.top.length > 0 && (
                 <div>
-                  <p className="mb-1 text-[11px] uppercase tracking-[0.15em] text-white/40">Les pires valeurs</p>
+                  <p className="mb-1 pp-eyebrow">Les pires valeurs</p>
                   <ol className="space-y-0.5">
                     {rivStats.top.map((t, i) => (
                       <li key={t.code}>
                         <button
                           onClick={() => onPick({ label: t.nom, lat: t.lat, lon: t.lon })}
-                          className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/5"
+                          className="flex w-full items-baseline gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs"
                         >
                           <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                           <span className="flex-1 truncate text-white/80">{t.nom}</span>
-                          <span className="tabular-nums text-sky-300">
+                          <span className="pp-num pp-accent-text">
                             {fmt(t.v, isMg(rivKey) ? 0 : 2)} {RIVER[rivKey].unit}
                           </span>
                         </button>
@@ -1221,8 +1231,8 @@ export default function App() {
                 </div>
               )}
               {mois?.fr.fr[rivKey] && (
-                <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
-                  <p className="mb-2 text-[11px] uppercase tracking-[0.15em] text-white/40">{mois.months.length} mois publiés, France entière</p>
+                <div className="pp-card pp-fade p-3">
+                  <p className="mb-2 pp-eyebrow">{mois.months.length} mois publiés, France entière</p>
                   {(() => {
                     const serie = mois.fr.fr[rivKey];
                     const max = Math.max(1e-9, ...serie.map((c) => c[2] ?? 0));
@@ -1285,7 +1295,7 @@ export default function App() {
               <p className="text-[11px] text-white/40">Repère : {RIVER[rivKey].refLabel}. Pire valeur sur 24 mois par {milieu === "nap" ? "point de mesure (forage, source ou captage)" : "station"}.</p>
             </div>
           ) : mode === "industrie" ? (
-            <div className="space-y-3">
+            <div className="pp-stagger space-y-3">
               <div className="flex flex-wrap gap-1.5">
                 {indusAvail.map((k) => (
                   <Pill key={k} active={indusKey === k} onClick={() => setIndusKey(k)}>
@@ -1294,8 +1304,8 @@ export default function App() {
                 ))}
               </div>
               {indusStats && indusStats.n > 0 && (
-                <div className="rounded-2xl bg-orange-500/10 p-4 ring-1 ring-orange-400/20">
-                  <p className="text-3xl font-semibold tabular-nums text-orange-300">{fmtMass(indusStats.total)}</p>
+                <div className="pp-kpi">
+                  <p className="pp-accent-text">{fmtMass(indusStats.total)}</p>
                   <p className="text-xs leading-relaxed text-white/70">
                     de {INDUS[indusKey].short} déclarés en {indus?.annee} par {indusStats.n.toLocaleString("fr-FR")} sites.
                     {indusStats.n > 20 &&
@@ -1313,13 +1323,13 @@ export default function App() {
                     <li key={`${t.nom}-${i}`}>
                       <button
                         onClick={() => onPick({ label: `${t.nom}, ${t.commune}`, lat: t.lat, lon: t.lon })}
-                        className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/5"
+                        className="flex w-full items-baseline gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs"
                       >
                         <span className="w-3 text-white/35 tabular-nums">{i + 1}</span>
                         <span className="flex-1 truncate text-white/80">
                           {t.nom} <span className="text-white/40">· {t.commune}</span>
                         </span>
-                        <span className="tabular-nums text-orange-300">{fmtMass(t.v)}</span>
+                        <span className="pp-num pp-accent-text">{fmtMass(t.v)}</span>
                       </button>
                     </li>
                   ))}
@@ -1329,7 +1339,7 @@ export default function App() {
               {scale === "points" && indusKey !== "metaux" && indusKey !== "pfas" && airGrid?.wind && (
                 <button
                   onClick={() => setShowPlumes((v) => !v)}
-                  className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
+                  className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
                     showPlumes ? "bg-orange-500/10 ring-orange-300/25" : "bg-white/5 ring-white/10"
                   }`}
                 >
@@ -1344,7 +1354,7 @@ export default function App() {
               {dc && (
                 <button
                   onClick={() => setShowDc((v) => !v)}
-                  className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-xs ring-1 transition ${
+                  className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-xs ring-1 transition ${
                     showDc ? "bg-violet-900/25 ring-violet-400/30" : "bg-white/5 ring-white/10"
                   }`}
                 >
@@ -1361,7 +1371,7 @@ export default function App() {
               {sols && (
                 <button
                   onClick={() => setShowSols((v) => !v)}
-                  className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-xs ring-1 transition ${
+                  className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-xs ring-1 transition ${
                     showSols ? "bg-amber-900/25 ring-amber-500/30" : "bg-white/5 ring-white/10"
                   }`}
                 >
@@ -1381,7 +1391,7 @@ export default function App() {
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="pp-stagger space-y-3">
               <div className="flex flex-wrap gap-1.5">
                 {(Object.keys(WATER) as WaterKey[]).map((k) => (
                   <Pill key={k} active={waterKey === k} onClick={() => setWaterKey(k)}>
@@ -1390,8 +1400,8 @@ export default function App() {
                 ))}
               </div>
               {waterStats && (
-                <div className="rounded-2xl bg-rose-500/10 p-4 ring-1 ring-rose-400/20">
-                  <p className="text-3xl font-semibold tabular-nums text-rose-300">
+                <div className="pp-kpi">
+                  <p className="pp-accent-text">
                     {waterStats.over.toLocaleString("fr-FR")}
                   </p>
                   <p className="text-xs leading-relaxed text-white/70">
@@ -1402,17 +1412,17 @@ export default function App() {
               )}
               {waterStats && waterStats.top.length > 0 && (
                 <div>
-                  <p className="mb-1 text-[11px] uppercase tracking-[0.15em] text-white/40">Les pires valeurs</p>
+                  <p className="mb-1 pp-eyebrow">Les pires valeurs</p>
                   <ol className="space-y-0.5">
                     {waterStats.top.map((t, i) => (
                       <li key={t.code}>
                         <button
                           onClick={() => onPick({ label: t.nom, lat: t.lat, lon: t.lon, citycode: t.code })}
-                          className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left text-xs hover:bg-white/5"
+                          className="flex w-full items-baseline gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs"
                         >
                           <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                           <span className="flex-1 truncate text-white/80">{t.nom}</span>
-                          <span className="tabular-nums text-rose-300">
+                          <span className="pp-num pp-accent-text">
                             {fmt(t.v, 3)} {w.unit}
                             <span className="text-white/35"> · ×{fmt(t.v / w.limit, 1)}</span>
                           </span>
@@ -1477,10 +1487,10 @@ export default function App() {
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
-          <div className="glass pointer-events-auto flex w-full max-w-2xl items-center gap-4 rounded-2xl px-4 py-3">
+          <div className="glass pp-rise pointer-events-auto flex w-full max-w-2xl items-center gap-4 rounded-2xl px-4 py-3">
             <button
               onClick={() => setMoisPlay((p) => !p)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-900 transition hover:scale-105"
+              className="pp-play flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm transition hover:scale-105"
               aria-label={moisPlay ? "Pause" : "Lecture"}
             >
               <span aria-hidden="true">{moisPlay ? "❚❚" : "▶"}</span>
@@ -1506,7 +1516,7 @@ export default function App() {
               </div>
             </div>
             <div className="w-32 shrink-0 text-right">
-              <p className="text-sm font-medium tabular-nums">{moisLabel(mois.months[moisIdx ?? 0])}</p>
+              <p className="pp-num text-sm font-medium">{moisLabel(mois.months[moisIdx ?? 0])}</p>
               <button
                 onClick={() => {
                   setMoisPlay(false);
@@ -1525,10 +1535,10 @@ export default function App() {
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
-          <div className="glass pointer-events-auto flex w-full max-w-2xl items-center gap-4 rounded-2xl px-4 py-3">
+          <div className="glass pp-rise pointer-events-auto flex w-full max-w-2xl items-center gap-4 rounded-2xl px-4 py-3">
             <button
               onClick={() => setPlaying((p) => !p)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-900 transition hover:scale-105"
+              className="pp-play flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm transition hover:scale-105"
               aria-label={playing ? "Pause" : "Lecture"}
             >
               <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
@@ -1554,7 +1564,7 @@ export default function App() {
               </div>
             </div>
             <div className="w-32 shrink-0 text-right">
-              <p className="text-sm font-medium tabular-nums">{formatHour(airGrid.times[timeIdx])}</p>
+              <p className="pp-num text-sm font-medium">{formatHour(airGrid.times[timeIdx])}</p>
               <p className="text-[10px] text-white/45">
                 {timeIdx < nowIdx ? "analyse" : timeIdx === nowIdx ? "maintenant" : "prévision"}
               </p>
@@ -1564,18 +1574,18 @@ export default function App() {
       )}
 
       {about && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4" onClick={() => setAbout(false)}>
+        <div className="pp-fade absolute inset-0 z-30 flex items-center justify-center bg-[#070a12]/70 p-4 backdrop-blur-sm" onClick={() => setAbout(false)}>
           <div
             ref={aboutRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="pp-about-title"
             tabIndex={-1}
-            className="glass max-h-[85dvh] max-w-lg overflow-y-auto overscroll-contain rounded-3xl p-6 text-sm leading-relaxed text-white/80 outline-none"
+            className="glass pp-panel pp-rise max-h-[85dvh] max-w-lg overflow-y-auto overscroll-contain rounded-3xl p-6 text-sm leading-relaxed text-white/80 outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-start justify-between gap-3">
-              <h2 id="pp-about-title" className="text-lg font-semibold text-white">
+              <h2 id="pp-about-title" className="pp-display text-3xl text-white">
                 Sources et méthode
               </h2>
               <button
@@ -1592,7 +1602,7 @@ export default function App() {
               <label className="flex cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
-                  className="mt-0.5 h-4 w-4 accent-teal-300"
+                  className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]"
                   checked={palette === "cvd"}
                   onChange={(e) => setPalette(e.target.checked ? "cvd" : "std")}
                 />
@@ -1606,7 +1616,7 @@ export default function App() {
               <label className="mt-3 flex cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
-                  className="mt-0.5 h-4 w-4 accent-teal-300"
+                  className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]"
                   checked={!showWind && !showPlumes}
                   onChange={(e) => {
                     setShowWind(!e.target.checked);
@@ -1689,6 +1699,12 @@ export default function App() {
               <strong className="text-white">PFAS.</strong> Paramètre « somme de 20 PFAS », limite de 0,1 µg/L applicable depuis janvier 2026
               (directive européenne 2020/2184).
             </p>
+            <p className="mb-3">
+              <a href="/donnees" className="text-teal-300 underline decoration-teal-300/40 hover:decoration-teal-300">
+                État des données
+              </a>{" "}
+              : date de dernière mise à jour de chaque source, contrôles appliqués et éléments écartés.
+            </p>
             <p className="text-white/50">
               Données sous Licence Ouverte 2.0 (Hub&apos;Eau) et CC BY 4.0 (Copernicus, Open-Meteo). Fond de carte © CARTO, ©
               OpenStreetMap. Adresses : Géoplateforme IGN.
@@ -1696,6 +1712,18 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <Intro
+        open={intro}
+        onOpenChange={setIntro}
+        onChoose={(m) => {
+          setMode(m);
+          if (m === "rivieres") {
+            setMilieu("riv");
+            if ((RIVER[rivKey].milieu ?? "riv") !== "riv") setRivKey(riverKeys("riv")[0]);
+          }
+        }}
+      />
     </main>
   );
 }

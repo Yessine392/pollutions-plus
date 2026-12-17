@@ -1,5 +1,6 @@
 "use client";
 
+import { tuneBasemap } from "@/lib/basemap";
 import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
@@ -25,6 +26,7 @@ import {
   type WaterKey,
   WATER_STEPS,
   waterRamp,
+  hexRgb,
   airColor,
   fmt,
   fmtMass,
@@ -525,6 +527,7 @@ export default function PollutionMap({
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
     map.on("load", () => {
+      tuneBasemap(map);
       const layers = map.getStyle().layers ?? [];
       const water = layers.find((l) => /water/i.test(l.id) && l.type === "fill");
       const firstSymbol = layers.find((l) => l.type === "symbol");
@@ -606,7 +609,7 @@ export default function PollutionMap({
             "heatmap-opacity": ["interpolate", ["linear"], ["zoom"], 6.5, 0.9, 8.5, 0],
           },
         });
-      heat("eau-heat", "eau", "244,63,94");
+      heat("eau-heat", "eau", hexRgb(WATER_STEPS[3].color).join(","));
       map.addLayer({
         id: "eau-glow",
         type: "circle",
@@ -1083,7 +1086,7 @@ export default function PollutionMap({
 
       // Rivières : stations de surveillance des cours d'eau (point cerclé de bleu clair)
       map.addSource("rivieres", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      heat("riv-heat", "rivieres", "244,63,94");
+      heat("riv-heat", "rivieres", hexRgb(WATER_STEPS[3].color).join(","));
       map.addLayer({
         id: "riv-glow",
         type: "circle",
@@ -1738,7 +1741,7 @@ export default function PollutionMap({
       <div ref={ref} className="h-full w-full" />
       <div
         ref={probeRef}
-        className="pointer-events-none absolute left-0 top-0 rounded-full border border-white/10 bg-[#0c101a]/90 px-2.5 py-1 text-xs tabular-nums text-white opacity-0 transition-opacity"
+        className="pointer-events-none absolute left-0 top-0 rounded-full border border-white/10 bg-[#0c101a]/90 px-2.5 py-1 font-mono text-xs tabular-nums shadow-lg backdrop-blur text-white opacity-0 transition-opacity"
       />
       <div
         ref={comHintRef}

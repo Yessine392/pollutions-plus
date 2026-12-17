@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""Contrôle qualité des fichiers de public/data. Bibliothèque standard uniquement.
+
+Vérifie pour chaque jeu de données :
+- la structure (clés et colonnes attendues par le site, fichier JSON lisible) ;
+- le volume (plancher absolu, et pas d'effondrement par rapport à la version déjà publiée) ;
+- les coordonnées (en France métropolitaine ou dans un territoire d'outre-mer) ;
+- les valeurs (jamais négatives, jamais physiquement impossibles ; les valeurs exceptionnelles sont signalées) ;
+- les dates (ni dans le futur, ni trop anciennes) et la fraîcheur du fichier.
+
+Usage :
+  python scripts/check_data.py                       # contrôle tout, code 1 si erreur
+  python scripts/check_data.py --only eau,stations   # contrôle seulement ces fichiers
+  python scripts/check_data.py --fix                 # écarte les points hors territoire, date les fichiers
+  python scripts/check_data.py --stale-is-error      # un fichier périmé devient une erreur (veille)
+  python scripts/check_data.py --report rapport.json # écrit le bilan en JSON
+
+Avec --fix, aucune valeur n'est modifiée : on retire seulement les lignes dont la position est hors
+de France (erreur de géolocalisation à la source), on le compte dans le bloc « controle » du fichier,
+et on ajoute la date « updated » aux fichiers qui n'en ont pas.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "public" / "data"
+
+# Emprises (lon min, lat min, lon max, lat max) : métropole et Corse, puis outre-mer
+TERRITOIRES = [
+    (-5.8, 41.2, 10.0, 51.3),  # métropole et Corse
+    (-61.9, 15.8, -60.8, 16.6),  # Guadeloupe
+    (-61.3, 14.3, -60.7, 14.95),  # Martinique
+    (-54.7, 2.0, -51.5, 6.0),  # Guyane
+    (55.1, -21.5, 55.9, -20.8),  # La Réunion
+    (44.9, -13.1, 45.4, -12.5),  # Mayotte
+    (-56.5, 46.7, -56.0, 47.2),  # Saint-Pierre-et-Miquelon
+    (-63.2, 17.8, -62.7, 18.2),  # Saint-Martin, Saint-Barthélemy
+    (163.0, -23.0, 169.0, -19.0),  # Nouvelle-Calédonie
+    (-155.0, -28.0, -134.0, -7.0),  # Polynésie française
+    (-178.5, -14.5, -176.0, -13.0),  # Wallis-et-Futuna
+]
+
+
+def en_france(lon, lat) -> bool:
+    if not isinstance(lon, (int, float)) or not isinstance(lat, (int, float)):
+        return False
+    return any(a <= lon <= c and b <= lat <= d for a, b, c, d in TERRITOIRES)
+
+
+# Pour chaque mesure : (impossible au-dessus, exceptionnel au-dessus). Une valeur impossible est une
+# erreur (unité mal convertie, faute de saisie) ; une valeur exceptionnelle est seulement signalée.
+EAU = {"pfas": (1000, 1.0), "no3": (1000, 100), "pest": (1000, 5)}
+RIV = {"no3": (1000, 150), "gly": (1000, 10), "ampa": (1000, 10)}
+NAP = {"nno3": (1000, 200), "ades": (1000, 1), "npfas": (1000, 2)}
+
+MENSUEL, HEBDO = 45, 14  # âge maximal (jours) avant de considérer un fichier comme périmé
+
+SPECS: dict[str, dict] = {
+    "eau": {
+        "keys": ["updated", "period", "source", "columns", "rows"],
+        "columns": ["code", "nom", "lon", "lat"] + [f"{k}_{s}" for k in EAU for s in ("max", "last", "date", "n")],
+        "min_rows": 30000,
+        "values": {f"{k}_{s}": EAU[k] for k in EAU for s in ("max", "last")},
+        "dates": [f"{k}_date" for k in EAU],
+        "date_max_age": 400,
+        "max_age": MENSUEL,
+        "recent_within": 120,  # la mesure la plus récente doit dater de moins de 120 jours
+    },
+    "stations": {
+        "keys": ["source", "columns", "rows"],
+        "columns": ["code", "nom", "commune", "zone", "lon", "lat"],
+        "min_rows": 300,
+        "max_age": MENSUEL,
+    },
+    "rivieres": {
+        "keys": ["updated", "debut", "source", "columns", "rows"],
+        "columns": ["code", "nom", "lon", "lat"] + [f"{k}_{s}" for k in RIV for s in ("max", "moy", "n", "nq", "date")],
+        "min_rows": 5000,
+        "values": {f"{k}_{s}": RIV[k] for k in RIV for s in ("max", "moy")},
+        "dates": [f"{k}_date" for k in RIV],
+        "date_max_age": 800,
+        "max_age": MENSUEL,
+        "recent_within": 365,  # les analyses de rivières arrivent avec plusieurs mois de retard
+    },
+    "nappes": {
+        "keys": ["updated", "debut", "source", "columns", "rows"],
+        "columns": ["code", "nom", "lon", "lat"] + [f"{k}_{s}" for k in NAP for s in ("max", "moy", "n", "nq", "date")],
+        "min_rows": 5000,
+        "values": {f"{k}_{s}": NAP[k] for k in NAP for s in ("max", "moy")},
+        "dates": [f"{k}_date" for k in NAP],
+        "date_max_age": 800,
+        "max_age": MENSUEL,
+        "recent_within": 365,
+    },
+    "industrie": {
+        "keys": ["source", "annee", "unites", "columns", "rows"],
+        "columns": ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas"],
+        "min_rows": 1500,
+        "values": {k: (1e12, None) for k in ("co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas")},
+        "max_age": MENSUEL,
+    },
+    "sols": {
+        "keys": ["source", "columns", "rows"],
+        "columns": ["code", "nom", "commune", "statut", "lon", "lat", "polluants", "extrait"],
+        "min_rows": 8000,
+        "max_age": MENSUEL,
+    },
+    "datacenters": {
+        "keys": ["source", "columns", "rows"],
+        "columns": ["nom", "operateur", "lon", "lat", "osm"],
+        "min_rows": 100,
+        "max_age": MENSUEL,
+    },
+    "no2_sat": {"keys": ["source", "updated", "debut", "fin", "unite", "lats", "lons", "values"], "max_age": HEBDO},
+    "territoires": {"keys": ["dep"], "max_age": MENSUEL},
+    "rivieres_mois": {"keys": ["months", "refs", "fr", "dep"], "max_age": MENSUEL},
+    "rubans": {"keys": ["source", "fleuves", "troncons"], "max_age": MENSUEL},
+    "parcs": {"keys": ["source", "parcs"], "max_age": MENSUEL},
+}
+
+GEO = {"geo/communes.geojson": 30000, "geo/departements.geojson": 96, "geo/regions.geojson": 13, "geo/parcs.geojson": 40}
+
+
+class Bilan:
+    def __init__(self, name: str):
+        self.name = name
+        self.errors: list[str] = []
+        self.warnings: list[str] = []
+        self.info: dict = {}
+
+    def err(self, msg: str):
+        self.errors.append(msg)
+
+    def warn(self, msg: str):
+        self.warnings.append(msg)
+
+    def as_dict(self):
+        return {"ok": not self.errors, "errors": self.errors, "warnings": self.warnings, **self.info}
+
+
+def today() -> dt.date:
+    return dt.datetime.now(dt.timezone.utc).date()
+
+
+def parse_date(s) -> dt.date | None:
+    if not isinstance(s, str) or len(s) < 10:
+        return None
+    try:
+        return dt.date.fromisoformat(s[:10])
+    except ValueError:
+        return None
+
+
+def git(*args) -> str | None:
+    try:
+        out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout if out.returncode == 0 else None
+
+
+def published_rows(rel: str) -> int | None:
+    """Nombre de lignes de la version déjà publiée (dernier commit), si elle existe."""
+    raw = git("show", f"HEAD:public/data/{rel}")
+    if not raw:
+        return None
+    try:
+        d = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    rows = d.get("rows") if isinstance(d, dict) else None
+    return len(rows) if isinstance(rows, list) else None
+
+
+def file_date(rel: str) -> str:
+    """Date à inscrire dans un fichier sans « updated » : maintenant s'il vient d'être reconstruit,
+    sinon la date du dernier commit qui l'a modifié."""
+    changed = git("status", "--porcelain", "--", f"public/data/{rel}")
+    if changed is None or changed.strip():
+        return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+    last = (git("log", "-1", "--format=%cI", "--", f"public/data/{rel}") or "").strip()
+    return last or dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def check_table(d: dict, spec: dict, b: Bilan, fix: bool, rel: str) -> bool:
+    """Contrôle d'un fichier { columns, rows }. Renvoie True si le fichier a été modifié."""
+    cols = d.get("columns")
+    rows = d.get("rows")
+    if not isinstance(cols, list) or not isinstance(rows, list):
+        b.err("colonnes ou lignes absentes")
+        return False
+    missing = [c for c in spec.get("columns", []) if c not in cols]
+    if missing:
+        b.err(f"colonnes manquantes : {', '.join(missing)}")
+        return False
+    bad_len = sum(1 for r in rows if not isinstance(r, list) or len(r) != len(cols))
+    if bad_len:
+        b.err(f"{bad_len} lignes n'ont pas {len(cols)} colonnes")
+        return False
+
+    changed = False
+    if "lon" in cols:
+        i, j = cols.index("lon"), cols.index("lat")
+        dehors = [r for r in rows if not en_france(r[i], r[j])]
+        if dehors:
+            exemples = "; ".join(f"{r[1]} ({r[i]}, {r[j]})" for r in dehors[:3])
+            if fix:
+                rows[:] = [r for r in rows if en_france(r[i], r[j])]
+                ctl = d.setdefault("controle", {})
+                ctl["hors_territoire"] = ctl.get("hors_territoire", 0) + len(dehors)
+                changed = True
+                b.warn(f"{len(dehors)} lignes écartées, position hors de France : {exemples}")
+            else:
+                b.err(f"{len(dehors)} lignes positionnées hors de France (lancer avec --fix) : {exemples}")
+
+    b.info["rows"] = len(rows)
+    floor = spec.get("min_rows", 1)
+    if len(rows) < floor:
+        b.err(f"{len(rows)} lignes seulement (plancher {floor})")
+    before = published_rows(rel)
+    if before and len(rows) < 0.7 * before:
+        b.err(f"{len(rows)} lignes contre {before} dans la version publiée : effondrement suspect de la collecte")
+
+    seen = set()
+    dup = 0
+    for r in rows:
+        if r[0] in seen:
+            dup += 1
+        seen.add(r[0])
+    if dup and cols[0] in ("code", "id"):
+        b.warn(f"{dup} identifiants en double")
+
+    for col, (impossible, exceptionnel) in spec.get("values", {}).items():
+        k = cols.index(col)
+        vals = [(r[k], r) for r in rows if r[k] is not None]
+        non_num = [v for v, _ in vals if not isinstance(v, (int, float)) or isinstance(v, bool)]
+        if non_num:
+            b.err(f"{col} : {len(non_num)} valeurs non numériques")
+            continue
+        neg = [v for v, _ in vals if v < 0]
+        if neg:
+            b.err(f"{col} : {len(neg)} valeurs négatives")
+        imp = [(v, r) for v, r in vals if v > impossible]
+        if imp:
+            b.err(f"{col} : {len(imp)} valeurs impossibles (> {impossible}), ex. {imp[0][1][1]} = {imp[0][0]}")
+        if exceptionnel is not None:
+            exc = sorted(((v, r) for v, r in vals if exceptionnel < v <= impossible), key=lambda x: -x[0])
+            if exc:
+                top = ", ".join(f"{r[1]} {v}" for v, r in exc[:3])
+                b.warn(f"{col} : {len(exc)} valeurs exceptionnelles (> {exceptionnel}) à vérifier, dont {top}")
+
+    newest = None
+    for col in spec.get("dates", []):
+        k = cols.index(col)
+        future = 0
+        old = 0
+        unreadable = 0
+        for r in rows:
+            if r[k] in (None, ""):
+                continue
+            day = parse_date(r[k])
+            if day is None:
+                unreadable += 1
+                continue
+            if day > today() + dt.timedelta(days=1):
+                future += 1
+            if (today() - day).days > spec.get("date_max_age", 10000):
+                old += 1
+            newest = day if newest is None or day > newest else newest
+        if unreadable:
+            b.err(f"{col} : {unreadable} dates illisibles")
+        if future:
+            b.err(f"{col} : {future} dates dans le futur")
+        if old:
+            b.warn(f"{col} : {old} dates hors de la période annoncée")
+    if newest:
+        b.info["derniere_mesure"] = newest.isoformat()
+        lag = (today() - newest).days
+        if spec.get("recent_within") and lag > spec["recent_within"]:
+            b.warn(f"mesure la plus récente vieille de {lag} jours : la source ne se met peut-être plus à jour")
+    return changed
+
+
+def check_no2(d: dict, b: Bilan):
+    lats, lons, vals = d.get("lats", []), d.get("lons", []), d.get("values", [])
+    if len(vals) != len(lats) * len(lons):
+        b.err(f"grille incohérente : {len(vals)} valeurs pour {len(lats)} × {len(lons)} mailles")
+        return
+    ok = [v for v in vals if isinstance(v, (int, float)) and v >= 0]
+    if any(isinstance(v, (int, float)) and v < -1 for v in vals):
+        b.err("valeurs négatives autres que -1 (maille sans mesure)")
+    if any(v > 5000 for v in ok):
+        b.err("valeurs impossibles (> 5000 µmol/m²)")
+    share = len(ok) / max(len(vals), 1)
+    b.info["rows"] = len(ok)
+    if share < 0.2:
+        b.err(f"seulement {share:.0%} des mailles renseignées")
+    fin = parse_date(d.get("fin"))
+    if fin:
+        b.info["derniere_mesure"] = fin.isoformat()
+        if (today() - fin).days > 30:
+            b.warn(f"dernière orbite vieille de {(today() - fin).days} jours")
+
+
+def check_other(name: str, d: dict, b: Bilan):
+    if name == "territoires":
+        n = len(d.get("dep", {}))
+        b.info["rows"] = n
+        if n < 96:
+            b.err(f"{n} départements seulement")
+    elif name == "rivieres_mois":
+        m = d.get("months", [])
+        b.info["rows"] = len(m)
+        if len(m) < 6:
+            b.err(f"{len(m)} mois seulement")
+        if m:
+            b.info["derniere_mesure"] = f"{m[-1]}-01"
+    elif name == "rubans":
+        b.info["rows"] = len(d.get("troncons", []))
+        if len(d.get("fleuves", [])) < 20:
+            b.err(f"{len(d.get('fleuves', []))} cours d'eau seulement")
+    elif name == "parcs":
+        b.info["rows"] = len(d.get("parcs", []))
+        if len(d.get("parcs", [])) < 40:
+            b.err(f"{len(d.get('parcs', []))} parcs seulement")
+
+
+def check_dataset(name: str, fix: bool, stale_is_error: bool) -> Bilan:
+    spec = SPECS[name]
+    rel = f"{name}.json"
+    path = DATA / rel
+    b = Bilan(name)
+    if not path.exists():
+        b.err("fichier absent")
+        return b
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        b.err(f"JSON illisible : {exc}")
+        return b
+    if not isinstance(d, dict):
+        b.err("le fichier n'est pas un objet JSON")
+        return b
+    missing = [k for k in spec["keys"] if k not in d]
+    if missing:
+        b.err(f"clés manquantes : {', '.join(missing)}")
+        return b
+
+    changed = False
+    if "columns" in d:
+        changed = check_table(d, spec, b, fix, rel)
+    elif name == "no2_sat":
+        check_no2(d, b)
+    else:
+        check_other(name, d, b)
+
+    if "updated" not in d and fix:
+        d["updated"] = file_date(rel)
+        changed = True
+    if changed:
+        d.setdefault("controle", {})["date"] = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+        path.write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    updated = parse_date(d.get("updated"))
+    b.info["updated"] = d.get("updated")
+    b.info["source"] = d.get("source")
+    if updated is None:
+        b.warn("pas de date de mise à jour (lancer avec --fix)")
+    else:
+        age = (today() - updated).days
+        b.info["age_jours"] = age
+        if updated > today() + dt.timedelta(days=1):
+            b.err(f"date de mise à jour dans le futur : {d.get('updated')}")
+        elif age > spec["max_age"]:
+            msg = f"fichier vieux de {age} jours (attendu : moins de {spec['max_age']}) : la collecte a sans doute échoué"
+            (b.err if stale_is_error else b.warn)(msg)
+    return b
+
+
+def check_geo(rel: str, minimum: int) -> Bilan:
+    b = Bilan(rel)
+    path = DATA / rel
+    if not path.exists():
+        b.err("fichier absent")
+        return b
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        b.err(f"GeoJSON illisible : {exc}")
+        return b
+    feats = d.get("features") if isinstance(d, dict) else None
+    if d.get("type") != "FeatureCollection" or not isinstance(feats, list):
+        b.err("ce n'est pas une FeatureCollection")
+        return b
+    b.info["rows"] = len(feats)
+    if len(feats) < minimum:
+        b.err(f"{len(feats)} contours seulement (plancher {minimum})")
+    sans = sum(1 for f in feats if not (f.get("geometry") or {}).get("coordinates"))
+    if sans:
+        b.warn(f"{sans} contours sans géométrie")
+    return b
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--only", help="noms de fichiers séparés par des virgules (sans .json)")
+    ap.add_argument("--fix", action="store_true")
+    ap.add_argument("--stale-is-error", action="store_true")
+    ap.add_argument("--report")
+    a = ap.parse_args(argv)
+
+    names = list(SPECS)
+    geo = list(GEO)
+    if a.only:
+        wanted = [x.strip() for x in a.only.split(",") if x.strip()]
+        unknown = [x for x in wanted if x not in SPECS and x not in GEO]
+        if unknown:
+            print("inconnu :", ", ".join(unknown), file=sys.stderr)
+            return 2
+        names = [x for x in names if x in wanted]
+        geo = [x for x in geo if x in wanted]
+
+    bilans = [check_dataset(n, a.fix, a.stale_is_error) for n in names] + [check_geo(g, GEO[g]) for g in geo]
+    n_err = 0
+    for b in bilans:
+        state = "ERREUR" if b.errors else ("attention" if b.warnings else "ok")
+        extra = f" · {b.info['rows']} lignes" if "rows" in b.info else ""
+        extra += f" · mis à jour {str(b.info.get('updated'))[:10]}" if b.info.get("updated") else ""
+        print(f"[{state}] {b.name}{extra}")
+        for e in b.errors:
+            print(f"    ✗ {e}")
+        for w in b.warnings:
+            print(f"    ! {w}")
+        n_err += len(b.errors)
+    if a.report:
+        Path(a.report).write_text(
+            json.dumps(
+                {"date": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(), "datasets": {b.name: b.as_dict() for b in bilans}},
+                ensure_ascii=False,
+                indent=1,
+            ),
+            encoding="utf-8",
+        )
+    print(f"\n{len(bilans)} fichiers contrôlés, {n_err} erreur(s).")
+    return 1 if n_err else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

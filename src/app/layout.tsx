@@ -1,9 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
+import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import Pwa from "@/components/Pwa";
 import "./globals.css";
 
 const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+// titres : une serif éditoriale, en touches (accueil, pages commune et territoire)
+const serif = Instrument_Serif({ variable: "--font-instrument-serif", subsets: ["latin"], weight: "400", style: ["normal", "italic"] });
 
 const TITLE = "Pollutions+ · L'air et l'eau en France, sans filtre";
 const DESCRIPTION =
@@ -41,7 +44,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b0f17",
+  themeColor: "#070a12",
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
@@ -50,7 +53,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className={`${geist.variable} h-full antialiased`}>
+    <html lang="fr" className={`${geist.variable} ${geistMono.variable} ${serif.variable} h-full antialiased`}>
       <body className="h-full">
         <a href="#contenu" className="pp-skip">
           Aller au contenu

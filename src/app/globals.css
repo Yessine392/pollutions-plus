@@ -1,95 +1,578 @@
 @import "tailwindcss";
 
+/* ───────────────────────────────────────────────────────────────
+   Pollutions+ · système de design
+   Plat, sombre et lumineux : fond encre, surfaces de verre fumé,
+   une couleur d'accent par vue (air, robinet, rivières, nappes, industrie).
+   ─────────────────────────────────────────────────────────────── */
+
 @theme inline {
   --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-instrument-serif);
+}
+
+:root {
+  /* encre */
+  --pp-bg: #070a12;
+  --pp-bg-2: #0b1020;
+  --pp-surface: rgba(15, 20, 34, 0.78);
+  --pp-surface-2: rgba(10, 14, 25, 0.72);
+  --pp-line: rgba(255, 255, 255, 0.08);
+  --pp-line-strong: rgba(255, 255, 255, 0.16);
+  --pp-text: #eef2f8;
+  --pp-muted: rgba(226, 232, 245, 0.6);
+
+  /* accents par vue */
+  --pp-air: 94 234 212; /* teal */
+  --pp-eau: 251 113 133; /* rose */
+  --pp-rivieres: 56 189 248; /* bleu ciel */
+  --pp-nappes: 129 140 248; /* indigo */
+  --pp-industrie: 251 146 60; /* orange */
+
+  --accent: var(--pp-air);
+  --pp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: dark;
+}
+
+[data-mode="eau"] {
+  --accent: var(--pp-eau);
+}
+[data-mode="rivieres"] {
+  --accent: var(--pp-rivieres);
+}
+[data-mode="nappes"] {
+  --accent: var(--pp-nappes);
+}
+[data-mode="industrie"] {
+  --accent: var(--pp-industrie);
 }
 
 html,
 body {
-  background: #0b0f17;
-  color: #e8edf5;
+  background: var(--pp-bg);
+  color: var(--pp-text);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-feature-settings: "ss01", "cv11";
+  -webkit-tap-highlight-color: transparent;
 }
 
-.glass {
-  background: linear-gradient(160deg, rgba(22, 28, 40, 0.82), rgba(12, 16, 26, 0.78));
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 20px 60px -20px rgba(0, 0, 0, 0.7);
+::selection {
+  background: rgb(var(--accent) / 0.35);
+  color: #fff;
 }
+
+/* dans la couche base : un outline-none explicite (titre focalisé par programme) garde la main */
+@layer base {
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent) / 0.8);
+    outline-offset: 2px;
+    border-radius: 10px;
+  }
+}
+
+/* barres de défilement fines, discrètes */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+/* ── Typographie ─────────────────────────────────────────────── */
+
+.pp-display {
+  font-family: var(--font-instrument-serif), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+.pp-num {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.pp-eyebrow {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(226, 232, 245, 0.42);
+}
+.pp-accent-text {
+  color: rgb(var(--accent));
+}
+
+/* ── Surfaces ────────────────────────────────────────────────── */
+
+.glass {
+  position: relative;
+  background:
+    radial-gradient(120% 60% at 0% 0%, rgb(var(--accent) / 0.07), transparent 60%),
+    linear-gradient(165deg, rgba(20, 26, 42, 0.84), rgba(9, 12, 22, 0.8));
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--pp-line);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 24px 64px -24px rgba(0, 0, 0, 0.85);
+  transition: background 0.6s var(--pp-ease);
+}
+
+/* liseré lumineux en haut des grands panneaux */
+.pp-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 24px auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(var(--accent) / 0.55), transparent);
+  pointer-events: none;
+  transition: background 0.6s var(--pp-ease);
+}
+
+/* carte secondaire à l'intérieur d'un panneau */
+.pp-card {
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px var(--pp-line);
+}
+
+/* chiffre clé mis en avant (couleur portée par la vue) */
+.pp-kpi {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.1rem;
+  padding: 1rem 1.1rem;
+  background:
+    radial-gradient(140% 120% at 100% 0%, rgb(var(--accent) / 0.16), transparent 55%),
+    rgb(var(--accent) / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent) / 0.22);
+}
+.pp-kpi > p:first-child {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 2.1rem;
+  line-height: 1.1;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  text-shadow: 0 0 28px rgb(var(--accent) / 0.45);
+}
+
+/* ── Contrôles ───────────────────────────────────────────────── */
+
+/* sélecteur segmenté (vues, échelles) */
+.pp-seg {
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--pp-line);
+}
+.pp-seg-btn {
+  position: relative;
+  color: rgba(226, 232, 245, 0.55);
+  transition:
+    color 0.2s,
+    background 0.25s var(--pp-ease),
+    box-shadow 0.25s var(--pp-ease);
+}
+.pp-seg-btn:hover {
+  color: #fff;
+}
+.pp-seg-btn[data-active="true"] {
+  color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.06));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 6px 18px -8px rgba(0, 0, 0, 0.8);
+}
+.pp-mode-btn[data-active="true"] {
+  background: linear-gradient(180deg, rgb(var(--accent) / 0.24), rgb(var(--accent) / 0.1));
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--accent) / 0.45),
+    0 8px 24px -10px rgb(var(--accent) / 0.7);
+}
+.pp-mode-btn .pp-mode-dot {
+  display: block;
+  margin: 0 auto 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.35;
+  transition:
+    opacity 0.2s,
+    box-shadow 0.2s,
+    background 0.2s;
+}
+.pp-mode-btn[data-active="true"] .pp-mode-dot {
+  opacity: 1;
+  background: rgb(var(--accent));
+  box-shadow: 0 0 10px rgb(var(--accent));
+}
+
+/* pastille de polluant */
+.pp-chip {
+  border-radius: 9999px;
+  padding: 0.4rem 0.8rem;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(226, 232, 245, 0.7);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--pp-line);
+  transition:
+    color 0.2s,
+    background 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s var(--pp-ease);
+}
+.pp-chip:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+.pp-chip:active {
+  transform: scale(0.96);
+}
+.pp-chip[data-active="true"] {
+  color: #fff;
+  background: rgb(var(--accent) / 0.16);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--accent) / 0.6),
+    0 0 18px -4px rgb(var(--accent) / 0.6);
+}
+
+/* interrupteurs de couches (vent, satellite, parcs…) */
+.pp-toggle {
+  transition:
+    background 0.25s,
+    box-shadow 0.25s;
+}
+.pp-toggle:hover {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+/* lignes de classement */
+.pp-row {
+  transition: background 0.15s;
+}
+.pp-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* bouton principal */
+.pp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  padding: 0.7rem 1.25rem;
+  font-weight: 500;
+  color: #04110f;
+  background: linear-gradient(180deg, #ffffff, #d9fbf4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.4),
+    0 10px 30px -8px rgb(var(--accent) / 0.65);
+  transition:
+    transform 0.2s var(--pp-ease),
+    box-shadow 0.2s;
+}
+.pp-btn:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 14px 36px -8px rgb(var(--accent) / 0.85);
+}
+
+/* bouton lecture des frises */
+.pp-play {
+  background: rgb(var(--accent));
+  color: #04110f;
+  box-shadow: 0 0 0 4px rgb(var(--accent) / 0.15), 0 0 24px rgb(var(--accent) / 0.5);
+}
+
+/* ── Logo ────────────────────────────────────────────────────── */
+
+.pp-logo-mark {
+  filter: drop-shadow(0 0 8px rgb(var(--accent) / 0.7));
+  transition: filter 0.6s;
+}
+
+/* ── Animations ──────────────────────────────────────────────── */
+
+@keyframes pp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pp-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pp-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pp-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes pp-drift {
+  from {
+    transform: translate3d(-2%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(2%, 1%, 0) scale(1.06);
+  }
+}
+
+.pp-rise {
+  animation: pp-rise 0.6s var(--pp-ease) both;
+}
+.pp-fade {
+  animation: pp-fade 0.45s var(--pp-ease) both;
+}
+.pp-slide-right {
+  animation: pp-slide-right 0.5s var(--pp-ease) both;
+}
+/* contenu d'une vue : entrée en cascade */
+.pp-stagger > * {
+  animation: pp-rise 0.55s var(--pp-ease) both;
+}
+.pp-stagger > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+.pp-stagger > *:nth-child(3) {
+  animation-delay: 80ms;
+}
+.pp-stagger > *:nth-child(4) {
+  animation-delay: 120ms;
+}
+.pp-stagger > *:nth-child(5) {
+  animation-delay: 160ms;
+}
+.pp-stagger > *:nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+
+.pp-live-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgb(var(--accent));
+  box-shadow: 0 0 8px rgb(var(--accent));
+  animation: pp-glow 1.8s ease-in-out infinite;
+}
+
+/* ── Accueil ─────────────────────────────────────────────────── */
+
+.pp-intro {
+  background:
+    radial-gradient(60% 50% at 50% 40%, rgba(7, 10, 18, 0.55), rgba(7, 10, 18, 0.92) 70%),
+    rgba(7, 10, 18, 0.35);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.pp-aurora {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(30% 25% at 30% 35%, rgb(var(--pp-air) / 0.16), transparent 70%),
+    radial-gradient(25% 25% at 70% 30%, rgb(var(--pp-rivieres) / 0.14), transparent 70%),
+    radial-gradient(25% 20% at 60% 70%, rgb(var(--pp-eau) / 0.12), transparent 70%),
+    radial-gradient(20% 20% at 35% 75%, rgb(var(--pp-industrie) / 0.1), transparent 70%);
+  filter: blur(20px);
+  animation: pp-drift 14s ease-in-out infinite alternate;
+}
+.pp-entry {
+  --accent: var(--c);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  border-radius: 1.25rem;
+  padding: 1rem 1rem 1.1rem;
+  background:
+    radial-gradient(120% 100% at 100% 0%, rgb(var(--c) / 0.18), transparent 60%),
+    rgba(14, 19, 32, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition:
+    transform 0.35s var(--pp-ease),
+    box-shadow 0.35s var(--pp-ease);
+}
+.pp-entry:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--c) / 0.55),
+    0 18px 40px -16px rgb(var(--c) / 0.6);
+}
+.pp-entry-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  color: rgb(var(--c));
+  background: rgb(var(--c) / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(var(--c) / 0.3);
+}
+
+/* pages Commune et Territoire */
+.pp-page {
+  background:
+    radial-gradient(60% 40% at 15% 0%, rgb(var(--pp-air) / 0.1), transparent 70%),
+    radial-gradient(50% 40% at 100% 10%, rgb(var(--pp-rivieres) / 0.08), transparent 70%),
+    var(--pp-bg) !important;
+}
+.pp-page h1 {
+  font-family: var(--font-instrument-serif), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.02;
+}
+.pp-page h2 {
+  letter-spacing: -0.01em;
+}
+
+/* ── Carte ───────────────────────────────────────────────────── */
 
 .pp-marker {
   width: 18px;
   height: 18px;
   border-radius: 9999px;
   background: #fff;
-  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.18), 0 0 30px 6px rgba(94, 234, 212, 0.6);
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.18), 0 0 30px 6px rgb(var(--accent) / 0.6);
   animation: pp-pulse 2s ease-in-out infinite;
 }
 @keyframes pp-pulse {
   50% {
-    box-shadow: 0 0 0 12px rgba(255, 255, 255, 0.05), 0 0 40px 10px rgba(94, 234, 212, 0.35);
+    box-shadow: 0 0 0 12px rgba(255, 255, 255, 0.05), 0 0 40px 10px rgb(var(--accent) / 0.35);
   }
 }
 
 .pp-popup .maplibregl-popup-content {
-  background: rgba(12, 16, 26, 0.92);
-  color: #e8edf5;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(165deg, rgba(20, 26, 42, 0.95), rgba(9, 12, 22, 0.94));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--pp-text);
+  border-radius: 14px;
+  border: 1px solid var(--pp-line-strong);
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.8);
   font-size: 12px;
-  line-height: 1.5;
-  padding: 8px 12px;
+  line-height: 1.55;
+  padding: 10px 14px;
+  animation: pp-fade 0.18s ease-out both;
+}
+.pp-popup .maplibregl-popup-content strong {
+  font-weight: 600;
+  color: #fff;
 }
 .pp-popup .maplibregl-popup-tip {
   display: none;
 }
 
+/* curseurs temporels */
 .pp-range {
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.15);
+  background: linear-gradient(90deg, rgb(var(--accent) / 0.25), rgba(255, 255, 255, 0.12));
+  cursor: pointer;
 }
 .pp-range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 9999px;
-  background: #5eead4;
-  box-shadow: 0 0 12px rgba(94, 234, 212, 0.8);
-  cursor: pointer;
+  background: #fff;
+  border: 4px solid rgb(var(--accent));
+  box-shadow: 0 0 14px rgb(var(--accent) / 0.9);
+  cursor: grab;
+  transition: transform 0.15s;
+}
+.pp-range::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
 }
 .pp-range::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border: 0;
+  width: 12px;
+  height: 12px;
   border-radius: 9999px;
-  background: #5eead4;
-  cursor: pointer;
+  background: #fff;
+  border: 4px solid rgb(var(--accent));
+  box-shadow: 0 0 14px rgb(var(--accent) / 0.9);
+  cursor: grab;
 }
 
-.maplibregl-ctrl-attrib,
 .maplibregl-ctrl-group {
-  background: rgba(12, 16, 26, 0.7) !important;
+  background: rgba(12, 16, 28, 0.78) !important;
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--pp-line) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.8) !important;
+  overflow: hidden;
+}
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--pp-line) !important;
+}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(1) opacity(0.75);
+}
+.maplibregl-ctrl-group button:hover {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
+.maplibregl-ctrl-attrib {
+  background: rgba(12, 16, 28, 0.7) !important;
+  color: rgba(255, 255, 255, 0.5);
 }
 .maplibregl-ctrl-attrib a {
   color: rgba(255, 255, 255, 0.6) !important;
 }
+.maplibregl-ctrl-attrib-button {
+  filter: invert(1) opacity(0.6);
+}
+
 
 /* ── Accessibilité ───────────────────────────────────────────────────────── */
 
-/* Focus clavier toujours visible, sur tous les éléments interactifs */
-@layer base {
-  :focus-visible {
-    outline: 2px solid #5eead4;
-    outline-offset: 2px;
-  }
-  .maplibregl-canvas:focus-visible {
-    outline-offset: -3px;
-  }
+/* Focus clavier : voir :focus-visible en tête de fichier ; sur la carte, à l'intérieur du cadre */
+.maplibregl-canvas:focus-visible {
+  outline-offset: -3px;
 }
 
 /* Plancher de contraste : les gris les plus pâles sur fond sombre n'atteignent pas
@@ -108,6 +591,9 @@ body {
   .placeholder-white\/40::placeholder {
     color: rgb(255 255 255 / 0.55);
   }
+}
+.pp-eyebrow {
+  color: rgba(226, 232, 245, 0.62);
 }
 
 /* Lien d'évitement : invisible tant qu'on ne tabule pas dessus */

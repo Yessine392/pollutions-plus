@@ -26,11 +26,26 @@ Les fichiers de `public/data/` sont produits par des scripts Python (bibliothèq
 | `industrie.json` | `build_industrie.py` | le 6 du mois |
 | `rivieres.json` | `build_rivieres.py` | le 7 du mois |
 
-Chaque commit relance le déploiement Vercel.
+Chaque collecte passe par `scripts/check_data.py --fix` avant d'être publiée : structure, volume (pas d'effondrement par rapport à la version en ligne), positions (les points hors de France sont écartés et comptés), dates et valeurs (négatives ou impossibles : erreur ; exceptionnelles : signalées, jamais modifiées). En cas d'erreur, rien n'est commité et la version précédente reste en ligne. Le bilan public est sur [/donnees](https://pollutions-plus.vercel.app/donnees).
+
+Chaque commit sur `main` relance le déploiement Vercel.
+
+## Qualité et surveillance
+
+```bash
+npm test             # tests du site (node --test) et du contrôle des données (unittest)
+npm run typecheck    # types Next.js et TypeScript
+npm run check:data   # contrôle des fichiers de public/data
+```
+
+- **CI** (`.github/workflows/ci.yml`) : types, lint, tests, contrôle des données et build complet sur chaque pull request et chaque commit de code sur `main`. C'est elle qui valide une branche, pas un déploiement Vercel.
+- **Veille** (`.github/workflows/veille.yml`, chaque matin) : fichiers périmés, collectes en échec, flux `/api/air` et `/api/stations` du site en ligne. En cas de problème, un ticket « Veille des données » (étiquette `veille`) est ouvert, réécrit chaque jour, puis fermé automatiquement quand tout est rentré dans l'ordre.
 
 ## Déploiement
 
 Projet Next.js standard : importer le dépôt dans Vercel, aucune variable d'environnement n'est nécessaire.
+
+Le plan gratuit de Vercel limite le nombre de déploiements par jour, et un déploiement ignoré compte quand même. `vercel.json` coupe donc les déploiements automatiques des branches `claude/**` : seules `main` et les branches créées à la main produisent un déploiement. Les branches de travail sont vérifiées par la CI GitHub à la place.
 
 ## Licences des données
 

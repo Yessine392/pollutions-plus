@@ -1,0 +1,264 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { cacheLife } from "next/cache";
+import { DataAge, LiveStations } from "@/components/DataAge";
+
+export const metadata: Metadata = {
+  title: "État des données : sources, fraîcheur et contrôles · Pollutions+",
+  description:
+    "D'où viennent les données de Pollutions+, quand elles ont été mises à jour pour la dernière fois et comment elles sont contrôlées avant publication.",
+  alternates: { canonical: "/donnees" },
+};
+
+type Jeu = {
+  file: string;
+  titre: string;
+  quoi: string;
+  source: string;
+  url: string;
+  licence: string;
+  rythme: string;
+  maxDays: number;
+};
+
+// Un fichier est « en retard » au-delà de maxDays : même seuil que scripts/check_data.py
+const JEUX: Jeu[] = [
+  {
+    file: "eau",
+    titre: "Eau du robinet",
+    quoi: "PFAS, nitrates et pesticides, pire valeur sur 12 mois par commune",
+    source: "Hub'Eau, qualité de l'eau potable (contrôle sanitaire des ARS)",
+    url: "https://hubeau.eaufrance.fr/page/api-qualite-eau-potable",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 5",
+    maxDays: 45,
+  },
+  {
+    file: "rivieres",
+    titre: "Rivières",
+    quoi: "nitrates, glyphosate et AMPA par station, sur 24 mois",
+    source: "Hub'Eau, qualité des cours d'eau (agences de l'eau, OFB)",
+    url: "https://hubeau.eaufrance.fr/page/api-qualite-cours-deau",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 7",
+    maxDays: 45,
+  },
+  {
+    file: "nappes",
+    titre: "Nappes phréatiques",
+    quoi: "nitrates, atrazine déséthyl et PFAS des eaux souterraines, sur 24 mois",
+    source: "Hub'Eau, qualité des nappes (ADES : BRGM, agences de l'eau, ARS)",
+    url: "https://hubeau.eaufrance.fr/page/api-qualite-nappes",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 9",
+    maxDays: 45,
+  },
+  {
+    file: "industrie",
+    titre: "Rejets industriels",
+    quoi: "émissions annuelles déclarées dans l'air et l'eau",
+    source: "Registre des émissions polluantes (IREP, Géorisques)",
+    url: "https://www.georisques.gouv.fr/donnees/bases-de-donnees/installations-industrielles-rejetant-des-polluants",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 6 (déclarations annuelles)",
+    maxDays: 45,
+  },
+  {
+    file: "sols",
+    titre: "Sols pollués",
+    quoi: "sites appelant une action des pouvoirs publics (ex-BASOL)",
+    source: "Géorisques, service WFS",
+    url: "https://www.data.gouv.fr/datasets/information-de-ladministration-concernant-une-pollution-suspectee-ou-averee-ex-basol",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 6",
+    maxDays: 45,
+  },
+  {
+    file: "stations",
+    titre: "Stations de mesure de l'air",
+    quoi: "liste et position des stations des AASQA",
+    source: "LCSQA, métadonnées des stations",
+    url: "https://www.data.gouv.fr/datasets/5b98b648634f415309d52a50",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 5",
+    maxDays: 45,
+  },
+  {
+    file: "no2_sat",
+    titre: "NO₂ vu du satellite",
+    quoi: "colonne troposphérique moyenne sur 30 jours",
+    source: "Copernicus Sentinel-5P TROPOMI (MEEO, AWS Open Data)",
+    url: "https://registry.opendata.aws/sentinel5p/",
+    licence: "Données Copernicus, libres",
+    rythme: "chaque lundi",
+    maxDays: 14,
+  },
+  {
+    file: "datacenters",
+    titre: "Data centers",
+    quoi: "centres de données recensés (recensement incomplet)",
+    source: "OpenStreetMap",
+    url: "https://www.openstreetmap.org/",
+    licence: "ODbL",
+    rythme: "chaque mois, le 6",
+    maxDays: 45,
+  },
+  {
+    file: "parcs",
+    titre: "Parcs nationaux et régionaux",
+    quoi: "contours et bilan des mesures à l'intérieur",
+    source: "OpenStreetMap",
+    url: "https://www.openstreetmap.org/",
+    licence: "ODbL",
+    rythme: "chaque mois, le 8",
+    maxDays: 45,
+  },
+];
+
+type Etat = Jeu & { updated: string | null; lignes: number | null; ecartes: number; derniere: string | null; periode: string | null };
+
+function derniereDate(d: { columns?: string[]; rows?: unknown[][] }): string | null {
+  if (!d.columns || !d.rows) return null;
+  const idx = d.columns.map((c, i) => (c.endsWith("_date") ? i : -1)).filter((i) => i >= 0);
+  let best = "";
+  for (const r of d.rows) for (const i of idx) if (typeof r[i] === "string" && (r[i] as string) > best) best = r[i] as string;
+  return best || null;
+}
+
+async function etats(): Promise<Etat[]> {
+  "use cache";
+  cacheLife("days");
+  return Promise.all(
+    JEUX.map(async (j) => {
+      try {
+        const d = JSON.parse(await readFile(join(process.cwd(), "public", "data", `${j.file}.json`), "utf8"));
+        const lignes = Array.isArray(d.rows) ? d.rows.length : Array.isArray(d.parcs) ? d.parcs.length : null;
+        let periode: string | null = null;
+        if (d.period?.from) periode = `${d.period.from} → ${d.period.to}`;
+        else if (d.debut && d.fin) periode = `${d.debut} → ${d.fin}`;
+        else if (d.debut) periode = `depuis le ${d.debut}`;
+        else if (d.annee) periode = `déclarations ${d.annee}`;
+        return {
+          ...j,
+          updated: typeof d.updated === "string" ? d.updated : null,
+          lignes,
+          ecartes: d.controle?.hors_territoire ?? 0,
+          derniere: derniereDate(d) ?? (typeof d.fin === "string" ? d.fin : null),
+          periode,
+        };
+      } catch {
+        return { ...j, updated: null, lignes: null, ecartes: 0, derniere: null, periode: null };
+      }
+    }),
+  );
+}
+
+const jour = (s: string | null) => (s ? new Date(s.slice(0, 10)).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "–");
+
+export default async function Page() {
+  const list = await etats();
+  return (
+    <main className="mx-auto min-h-full max-w-4xl px-5 py-10 text-white/80 sm:py-14">
+      <Link href="/" className="text-sm text-white/50 hover:text-white">
+        ← Pollutions<span className="text-teal-300">+</span>
+      </Link>
+      <p className="mt-6 text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Transparence</p>
+      <h1 className="mt-1 text-4xl font-semibold tracking-tight text-white sm:text-5xl">État des données</h1>
+      <p className="mt-4 max-w-2xl text-white/60">
+        Chaque carte de Pollutions+ vient d&apos;un jeu de données public, récupéré automatiquement puis contrôlé avant d&apos;être publié.
+        Voici pour chacun sa source, sa dernière mise à jour et ce que le contrôle a écarté.
+      </p>
+
+      <section className="mt-8 rounded-3xl bg-white/5 p-5 ring-1 ring-white/10">
+        <h2 className="text-sm font-semibold text-white">En direct</h2>
+        <ul className="mt-3 space-y-2 text-sm">
+          <li>
+            <strong className="text-white">Stations de mesure de l&apos;air</strong> (LCSQA, données horaires non validées) : <LiveStations />
+          </li>
+          <li>
+            <strong className="text-white">Prévisions de l&apos;air et pollens</strong> (Copernicus CAMS via Open-Meteo) : recalculées au plus
+            toutes les 3 heures.
+          </li>
+        </ul>
+      </section>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        {list.map((j) => (
+          <article key={j.file} className="rounded-3xl bg-white/5 p-5 ring-1 ring-white/10">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-lg font-semibold text-white">{j.titre}</h2>
+              <DataAge iso={j.updated} maxDays={j.maxDays} />
+            </div>
+            <p className="mt-1 text-sm text-white/60">{j.quoi}</p>
+            <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="text-white/45">Mis à jour</dt>
+              <dd className="tabular-nums">{jour(j.updated)}</dd>
+              {j.derniere && (
+                <>
+                  <dt className="text-white/45">Dernière mesure</dt>
+                  <dd className="tabular-nums">{jour(j.derniere)}</dd>
+                </>
+              )}
+              {j.periode && (
+                <>
+                  <dt className="text-white/45">Période</dt>
+                  <dd className="tabular-nums">{j.periode}</dd>
+                </>
+              )}
+              {j.lignes != null && (
+                <>
+                  <dt className="text-white/45">Éléments</dt>
+                  <dd className="tabular-nums">{j.lignes.toLocaleString("fr-FR")}</dd>
+                </>
+              )}
+              <dt className="text-white/45">Rythme</dt>
+              <dd>{j.rythme}</dd>
+              <dt className="text-white/45">Source</dt>
+              <dd>
+                <a href={j.url} target="_blank" rel="noreferrer" className="underline decoration-white/30 hover:decoration-white">
+                  {j.source}
+                </a>{" "}
+                <span className="text-white/45">({j.licence})</span>
+              </dd>
+            </dl>
+            {j.ecartes > 0 && (
+              <p className="mt-3 text-xs text-amber-200/80">
+                {j.ecartes.toLocaleString("fr-FR")} éléments écartés au dernier contrôle : leur position publiée par la source tombe hors de
+                France.
+              </p>
+            )}
+          </article>
+        ))}
+      </div>
+
+      <section className="mt-10 max-w-2xl space-y-3 text-sm leading-relaxed text-white/65">
+        <h2 className="text-lg font-semibold text-white">Comment les données sont contrôlées</h2>
+        <p>
+          À chaque collecte, un contrôle automatique vérifie la structure des fichiers, leur volume (une collecte qui ramène beaucoup moins
+          de mesures que la précédente est bloquée), les positions, les dates (ni dans le futur, ni hors période) et les valeurs (jamais
+          négatives ni physiquement impossibles). Si le contrôle échoue, rien n&apos;est publié et la version précédente reste en ligne.
+        </p>
+        <p>
+          Les valeurs exceptionnelles, par exemple des nitrates au-dessus de 150 mg/L dans une rivière, ne sont pas retirées : elles sont
+          parfois réelles (pollution ponctuelle) et parfois des erreurs de saisie. Elles sont signalées pour vérification mais restent
+          affichées telles que publiées par la source. Aucune valeur n&apos;est corrigée ni inventée.
+        </p>
+        <p>
+          Chaque jour, une veille automatique vérifie que les collectes mensuelles ont bien tourné et que les flux en direct répondent. En
+          cas de problème, un signalement est ouvert sur{" "}
+          <a
+            href="https://github.com/yessine392/pollutions-plus/issues"
+            target="_blank"
+            rel="noreferrer"
+            className="underline decoration-white/30 hover:decoration-white"
+          >
+            le dépôt public du projet
+          </a>
+          .
+        </p>
+      </section>
+    </main>
+  );
+}

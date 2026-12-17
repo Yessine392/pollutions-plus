@@ -1,0 +1,52 @@
+name: Veille (collectes et flux en direct)
+
+# Chaque matin : vérifie que les fichiers de données ne sont pas périmés, que les dernières
+# collectes ont réussi et que les flux en direct du site répondent. En cas de problème, ouvre
+# (ou réécrit, sans nouvelle notification) un ticket « Veille des données » ; le referme quand tout est revenu à la normale.
+on:
+  schedule:
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SITE: https://pollutions-plus.vercel.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Contrôle des fichiers publiés
+        run: python scripts/check_data.py --stale-is-error --report rapport.json || true
+      - name: Dernières collectes et flux en direct
+        run: python scripts/veille.py rapport.json > ticket.md
+      - name: Ouvrir, mettre à jour ou fermer le ticket
+        run: |
+          TITLE="Veille des données"
+          NUM=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=veille&per_page=1" --jq '.[0].number // empty')
+          if [ -s ticket.md ]; then
+            gh api "repos/$GITHUB_REPOSITORY/labels" -f name=veille -f color=d97706 -f description="Problème détecté par la veille automatique" >/dev/null 2>&1 || true
+            if [ -z "$NUM" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$TITLE" -F body=@ticket.md -f "labels[]=veille" >/dev/null
+              echo "Ticket ouvert"
+            else
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$NUM" -F body=@ticket.md >/dev/null
+              echo "Ticket #$NUM mis à jour"
+            fi
+            cat ticket.md >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          elif [ -n "$NUM" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$NUM/comments" -f body="Tout est revenu à la normale, ticket fermé par la veille du $(date +%Y-%m-%d)." >/dev/null
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$NUM" -f state=closed >/dev/null
+            echo "Ticket #$NUM fermé"
+          fi
+          echo "Aucun problème" >> "$GITHUB_STEP_SUMMARY"
