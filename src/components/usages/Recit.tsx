@@ -1,0 +1,58 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { Etape } from "./RecitMap";
+
+const RecitMap = dynamic(() => import("./RecitMap"), { ssr: false });
+
+export type Bloc = { etape: Etape; contenu: ReactNode };
+
+/**
+ * Récit défilant : la carte reste fixe en arrière-plan, chaque bloc de texte qui passe au centre de l'écran
+ * change les calques et le cadrage.
+ */
+export function Recit({ blocs, robinet, nappes }: { blocs: Bloc[]; robinet: [number, number, number][]; nappes: [number, number, number][] }) {
+  const [i, setI] = useState(0);
+  const refs = useRef<(HTMLElement | null)[]>([]);
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) setI(Number((e.target as HTMLElement).dataset.i));
+      },
+      { rootMargin: "-45% 0px -45% 0px" },
+    );
+    refs.current.forEach((el) => el && io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <div className="relative">
+      <div className="sticky top-0 h-dvh w-full">
+        <RecitMap etape={blocs[i].etape} robinet={robinet} nappes={nappes} />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0f17]/80 via-transparent to-transparent" />
+        <div className="absolute bottom-4 right-4 flex gap-1.5" aria-hidden>
+          {blocs.map((_, k) => (
+            <span key={k} className={`h-1.5 rounded-full transition-all ${k === i ? "w-6 bg-teal-300" : "w-1.5 bg-white/30"}`} />
+          ))}
+        </div>
+      </div>
+      <div className="relative -mt-[100dvh]">
+        {blocs.map((b, k) => (
+          <section
+            key={k}
+            data-i={k}
+            ref={(el) => {
+              refs.current[k] = el;
+            }}
+            className="flex min-h-dvh items-center px-5 sm:px-10"
+          >
+            <div className={`max-w-md rounded-3xl bg-[#0b0f17]/85 p-6 ring-1 ring-white/10 backdrop-blur-md transition-opacity duration-500 sm:p-8 ${k === i ? "opacity-100" : "opacity-40"}`}>
+              {b.contenu}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
