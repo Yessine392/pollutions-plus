@@ -852,7 +852,7 @@ export default function App() {
                 ["/ma-commune", "Ma commune"],
                 ["/comparer", "Comparer"],
                 ["/classements", "Classements"],
-                ["/recits/pfas", "Récit PFAS"],
+                ["/recits", "Récits"],
               ].map(([href, label]) => (
                 <a key={href} href={href} className="rounded-full bg-white/5 px-2.5 py-1 text-white/65 ring-1 ring-white/10 hover:bg-white/10 hover:text-white">
                   {label}

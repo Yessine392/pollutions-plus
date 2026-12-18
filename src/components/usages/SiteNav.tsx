@@ -6,7 +6,8 @@ const LINKS = [
   { href: "/comparer", label: "Comparer" },
   { href: "/classements", label: "Classements" },
   { href: "/territoires", label: "Territoires" },
-  { href: "/recits/pfas", label: "Récit : les PFAS" },
+  { href: "/recits", label: "Récits" },
+  { href: "/comprendre", label: "Comprendre" },
 ];
 
 /** Barre de navigation des pages éditoriales (hors carte). */
@@ -16,16 +17,19 @@ export function SiteNav({ current }: { current?: string }) {
       <Link href="/" className="mr-2 text-lg font-semibold tracking-tight text-white">
         Pollutions<span className="text-teal-300">+</span>
       </Link>
-      {LINKS.slice(1).map((l) => (
+      {LINKS.slice(1).map((l) => {
+        const on = current === l.href || (l.href === "/recits" && !!current?.startsWith("/recits/"));
+        return (
         <Link
           key={l.href}
           href={l.href}
           aria-current={current === l.href ? "page" : undefined}
-          className={current === l.href ? "text-teal-300" : "text-white/55 hover:text-white"}
+          className={on ? "text-teal-300" : "text-white/55 hover:text-white"}
         >
           {l.label}
         </Link>
-      ))}
+        );
+      })}
       <Link href="/" className="ml-auto rounded-full bg-white/10 px-3 py-1 text-white/80 ring-1 ring-white/10 hover:bg-white/15">
         Ouvrir la carte →
       </Link>
