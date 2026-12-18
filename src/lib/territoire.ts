@@ -39,7 +39,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 
 export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade";
-export type PestData = { source: string; annee: number; updated: string; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
+export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
 export type CasiasData = { source: string; updated: string; total: number; v: Record<string, [number, number, number]> };
 export type RadonData = { source: string; updated: string; v: Record<string, 1 | 2 | 3> };
 export type PointsData = { source: string; updated: string; columns: string[]; rows: (string | number)[][] };
@@ -104,17 +104,29 @@ function classOf(c: Classes, v: number, key: TerrKey) {
   return j;
 }
 
-/** Expression MapLibre : couleur de chaque commune selon sa classe. */
-function fillExpr(key: TerrKey, c: Classes): maplibregl.ExpressionSpecification | string {
+// Tuiles communales du site : identifiant numérique (2A004 → 200004), comme comIdNum de PollutionMap
+const comIdNum = (code: string) => Number(code.replace("2A", "200").replace("2B", "201"));
+const comCode = (id: number) => {
+  const s = String(id);
+  return s.length === 6 ? (s.startsWith("200") ? "2A" : "2B") + s.slice(3) : s.padStart(5, "0");
+};
+
+/** Expressions MapLibre : couleur de chaque commune selon sa classe, par identifiant numérique
+ * (tuiles du site) et par code INSEE en propriété (tuiles IGN). */
+function fillExprs(key: TerrKey, c: Classes): [unknown, unknown] {
   const groups: string[][] = c.colors.map(() => []);
   for (const [code, v] of c.byCode) groups[classOf(c, v, key)]?.push(code);
-  const expr: unknown[] = ["match", ["get", "code_insee"]];
+  const byId: unknown[] = ["match", ["id"]];
+  const byCode: unknown[] = ["match", ["get", "code_insee"]];
   groups.forEach((codes, j) => {
-    if (codes.length) expr.push(codes, c.colors[j]);
+    if (!codes.length) return;
+    byId.push(codes.map(comIdNum), c.colors[j]);
+    byCode.push(codes, c.colors[j]);
   });
-  if (expr.length === 2) return "rgba(255,255,255,0.03)";
-  expr.push("rgba(255,255,255,0.03)");
-  return expr as maplibregl.ExpressionSpecification;
+  if (byId.length === 2) return ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.03)"];
+  byId.push("rgba(255,255,255,0.03)");
+  byCode.push("rgba(255,255,255,0.03)");
+  return [byId, byCode];
 }
 
 const fmtN = (v: number, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
@@ -139,14 +151,15 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis"];
 
-/** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources « communes-fr »
- * (contours simplifiés) et « communes » (tuiles IGN) existent déjà. */
+/** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
+ * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
 export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | undefined, pointsBefore: string | undefined) {
   map.addLayer(
     {
       id: "tc-fill-fr",
       type: "fill",
       source: "communes-fr",
+      "source-layer": "commune",
       layout: { visibility: "none" },
       maxzoom: 9,
       paint: { "fill-color": "rgba(255,255,255,0.03)", "fill-opacity": 0.85, "fill-antialias": false },
@@ -241,10 +254,11 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
   };
   const line = (s: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${s}</div>`;
   map.on("mousemove", ["tc-fill-fr", "tc-fill"], (e) => {
-    const p = e.features?.[0]?.properties;
+    const f = e.features?.[0];
+    const p = f?.properties;
     const st = get();
-    if (!p || !st.active) return;
-    const code = String(p.code_insee);
+    if (!f || !p || !st.active) return;
+    const code = p.code_insee ? String(p.code_insee) : comCode(Number(f.id));
     const nom = p.nom_officiel ? `<div style="font-weight:600">${esc(String(p.nom_officiel))}</div>` : "";
     if (st.key === "radon") {
       const v = st.data.radon?.v[code];
@@ -257,7 +271,6 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
           line(
             v
               ? `${fmtN(v[0])} ancien${v[0] > 1 ? "s" : ""} site${v[0] > 1 ? "s" : ""} industriel${v[0] > 1 ? "s" : ""} recensé${v[0] > 1 ? "s" : ""}` +
-                  (v[1] ? `, dont ${fmtN(v[1])} encore en activité` : "") +
                   ` · ${fmtN(v[2] > 0 ? v[0] / v[2] : 0, 2)} par km²`
               : "Aucun ancien site industriel recensé",
           ),
@@ -346,8 +359,9 @@ export function syncTerritoire(map: maplibregl.Map, st: State): void {
   }
   if (fills) {
     const vals = communeValues(st.key, st.data);
-    const expr = vals ? fillExpr(st.key, classify(st.key, vals)) : "rgba(255,255,255,0.03)";
-    for (const l of ["tc-fill-fr", "tc-fill"]) map.setPaintProperty(l, "fill-color", expr);
+    const [byId, byCode] = vals ? fillExprs(st.key, classify(st.key, vals)) : ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.03)"];
+    map.setPaintProperty("tc-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
+    map.setPaintProperty("tc-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
   }
 }
 
