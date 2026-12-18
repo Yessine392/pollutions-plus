@@ -150,7 +150,8 @@ export function resumeJours(h: Hourly): Jour[] {
       const v = moyenne ? xs.reduce((a, b) => a + b, 0) / xs.length : Math.max(...xs);
       values[k] = Math.round(v * 10) / 10;
     }
-    out.push({ date, values });
+    // un jour au-delà de l'horizon de prévision n'a aucune valeur : on ne l'affiche pas
+    if (Object.values(values).some((v) => v != null)) out.push({ date, values });
   }
   return out;
 }
