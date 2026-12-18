@@ -9,6 +9,8 @@ const LINKS = [
   { href: "/visualisations", label: "Visualisations" },
   { href: "/recits", label: "Récits" },
   { href: "/comprendre", label: "Comprendre" },
+  { href: "/integrer", label: "Intégrer" },
+  { href: "/api", label: "API" },
 ];
 
 /** Barre de navigation des pages éditoriales (hors carte). */

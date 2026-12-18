@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/export/[code
   if (!data.length) return new Response("Commune introuvable", { status: 404 });
   const name = data.length === 1 ? `pollutions-plus-${data[0].s.code}` : "pollutions-plus-comparaison";
   const source =
-    "Pollutions+ (pollutions-plus.vercel.app) d'après Hub'Eau, IREP et Géorisques (Licence Ouverte 2.0), Copernicus Sentinel-5P";
+    "Pollutions+ (pollutions-plus.vercel.app) d'après Hub'Eau, IREP et Géorisques (Licence Ouverte 2.0), Copernicus Sentinel-5P ; data centers © les contributeurs d'OpenStreetMap (ODbL). Conditions : pollutions-plus.vercel.app/licences";
 
   if (req.nextUrl.searchParams.get("format") === "json") {
     const body = {

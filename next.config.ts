@@ -25,6 +25,15 @@ const nextConfig: NextConfig = {
           { key: "Content-Type", value: "application/javascript; charset=utf-8" },
         ],
       },
+      // Intégrations : affichables dans un iframe sur n'importe quel site (médias, associations)
+      {
+        source: "/integrer/commune/:insee",
+        headers: [{ key: "Content-Security-Policy", value: "frame-ancestors *" }],
+      },
+      {
+        source: "/integrer/carte",
+        headers: [{ key: "Content-Security-Policy", value: "frame-ancestors *" }],
+      },
       {
         source: "/data/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],

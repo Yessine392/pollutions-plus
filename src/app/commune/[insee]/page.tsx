@@ -115,6 +115,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           path={`/commune/${s.code}`}
           csv={`/api/export/${s.code}?format=csv`}
           json={`/api/export/${s.code}?format=json`}
+          embed={`/integrer?c=${s.code}`}
         />
       </section>
 
