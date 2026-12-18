@@ -6,7 +6,7 @@ const VUES = [
   { onglet: "Air", fichier: null, couches: ["stations"] },
   { onglet: "Robinet", fichier: "/data/carte/eau-pfas.json", couches: ["eau-dots"] },
   // par défaut, les rivières s'écoulent : les rubans (invisibles) portent les infobulles
-  { onglet: "Rivières", fichier: "/data/rubans.json", couches: ["rub-line"] },
+  { onglet: "Rivières", fichier: "/data/carte/reseau.json", couches: ["reseau-hit"] },
   { onglet: "Nappes", fichier: "/data/carte/nappes-nno3.json", couches: ["riv-dots"] },
   { onglet: "Industrie", fichier: "/data/industrie.json", couches: ["industrie"] },
   { onglet: "Territoire", fichier: "/data/pesticides.json", couches: ["tc-fill-fr"] },
@@ -48,6 +48,38 @@ test("rendus continus : champ du robinet et des nappes, rivières qui s'écoulen
   await page.getByRole("tab", { name: "Rivières", exact: true }).click();
   await expect.poll(async () => (await customState(page, "flux"))?.count, { timeout: 30_000 }).toBeGreaterThan(0);
   expect((await customState(page, "flux"))?.visible).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("Rivières : choisir un cours d'eau par son nom ou sur la carte", async ({ page }) => {
+  const errors = await open(page, "/?vue=rivieres&p=no3");
+  await expect.poll(async () => (await customState(page, "flux"))?.count, { timeout: 30_000 }).toBeGreaterThan(5000);
+  await page.getByPlaceholder("Chercher une rivière").fill("loire");
+  await page.getByRole("option").getByRole("button", { name: "Loire", exact: true }).click();
+  const fiche = page.getByTestId("cours-fiche");
+  await expect(fiche).toContainText("Loire");
+  await expect(fiche).toContainText("Principaux affluents");
+  await expectDrawn(page, ["cours-sel"]);
+  // un affluent, puis retour au fleuve par sa confluence
+  await fiche.getByRole("button", { name: "Allier", exact: true }).click();
+  await expect(fiche).toContainText("se jette dans Loire");
+  await fiche.getByRole("button", { name: "Loire", exact: true }).click();
+  await expect(fiche.locator(".pp-display")).toHaveText("Loire");
+  // clic sur le tracé au centre de l'écran : la fiche suit le cours d'eau cliqué
+  await fiche.getByRole("button", { name: "Fermer" }).click();
+  await expect(fiche).toHaveCount(0);
+  const pt = await page.evaluate(() => {
+    const m = (window as unknown as { __carte: import("maplibre-gl").Map }).__carte;
+    const f = m.queryRenderedFeatures({ layers: ["reseau-hit"] }).find((x) => Number(x.properties.w) > 4);
+    if (!f) return null;
+    const c = (f.geometry as GeoJSON.LineString).coordinates[0];
+    const p = m.project(c as [number, number]);
+    const r = m.getCanvas().getBoundingClientRect();
+    return { x: r.left + p.x, y: r.top + p.y };
+  });
+  expect(pt).not.toBeNull();
+  await page.mouse.click(pt!.x, pt!.y);
+  await expect(fiche).toBeVisible();
   expect(errors).toEqual([]);
 });
 

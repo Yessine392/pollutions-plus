@@ -10,10 +10,10 @@ import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
 import { SpikeLayer } from "@/lib/spikeLayer";
 import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
-import { FlowLayer, RIVER_STYLE, WIND_STYLE, type FlowPath } from "@/lib/flowLayer";
+import { FlowLayer, RIVER_STYLE, byZoom, type FlowPath } from "@/lib/flowLayer";
 import { FieldLayer, type FieldScale } from "@/lib/fieldLayer";
-import { type ReseauCarte, reseauPaths, rubansPaths } from "@/lib/rivers";
-import { bakeWindStreamlines } from "@/lib/gev/streamlines";
+import { type ReseauCarte, decodeTrace, reseauPaths, rubansPaths, widthFromDischarge } from "@/lib/rivers";
+import { coursDuReseau, coursSelection, emprise, nomCours } from "@/lib/cours";
 import type { TerrLayers, TerrKey } from "@/lib/territoire";
 import { addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoireMap";
 import {
@@ -124,6 +124,9 @@ type Props = {
   showSpikes?: boolean;
   rubans: RubansData | null;
   reseau?: ReseauCarte | null;
+  /** cours d'eau choisi dans le réseau détaillé (et, si bassin, tous ses affluents) */
+  coursSel?: { id: number; bassin: boolean } | null;
+  onCours?: (id: number | null) => void;
   parcs: Parc[] | null;
   showParcs: boolean;
   sat: SatData | null;
@@ -541,6 +544,8 @@ export default function PollutionMap({
   showSpikes = false,
   rubans,
   reseau = null,
+  coursSel = null,
+  onCours,
   parcs,
   showParcs,
   sat,
@@ -565,7 +570,6 @@ export default function PollutionMap({
   const fieldFailedRef = useRef(false);
   const syncAllRef = useRef<() => void>(() => {});
   const flowRef = useRef<FlowLayer | null>(null);
-  const ventRef = useRef<FlowLayer | null>(null);
   const probeRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -574,8 +578,10 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, reseau, parcs, showParcs, sat, showSat, terrKey, terrData });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, reseau, parcs, showParcs, sat, showSat, terrKey, terrData };
+  const onCoursRef = useRef(onCours);
+  onCoursRef.current = onCours;
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -1024,12 +1030,68 @@ export default function PollutionMap({
         rubPopup.remove();
       });
 
+      // Cours d'eau choisi : un halo clair sous le tracé animé
+      map.addSource("cours-sel", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer(
+        {
+          id: "cours-sel",
+          type: "line",
+          source: "cours-sel",
+          layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#e0f7ff",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 4, ["+", 4, ["get", "w"]], 10, ["+", 10, ["*", 3, ["get", "w"]]]],
+            "line-blur": ["interpolate", ["linear"], ["zoom"], 4, 4, 10, 10],
+            "line-opacity": 0.28,
+          },
+        },
+        firstSymbol?.id,
+      );
       // Rivières qui s'écoulent (WebGL) : au-dessus des rubans, qui ne servent plus qu'aux infobulles
       flowRef.current = new FlowLayer("flux", RIVER_STYLE);
       map.addLayer(flowRef.current, firstSymbol?.id);
-      // Lignes de courant du vent (code de God's Eye View)
-      ventRef.current = new FlowLayer("vent", WIND_STYLE);
-      map.addLayer(ventRef.current, firstSymbol?.id);
+      // Réseau détaillé : tracé invisible, large, pour survoler et choisir un cours d'eau
+      map.addSource("reseau-hit", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer(
+        {
+          id: "reseau-hit",
+          type: "line",
+          source: "reseau-hit",
+          layout: { visibility: "none" },
+          paint: { "line-color": "#000", "line-opacity": 0, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 8, 10, 16] },
+        },
+        firstSymbol?.id,
+      );
+      const coursPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
+      map.on("mousemove", "reseau-hit", (e) => {
+        const f = pickReach(e.features);
+        const st = stateRef.current;
+        if (!f || !st.reseau) {
+          map.getCanvas().style.cursor = "";
+          coursPopup.remove();
+          return;
+        }
+        const { cours } = coursDuReseau(st.reseau);
+        const t = st.reseau.troncons[f.i];
+        const iv = st.reseau.colonnes.indexOf(st.rivKey);
+        const r = iv >= 0 ? (t[iv] as number) : -1;
+        const k = st.rivKey;
+        map.getCanvas().style.cursor = "pointer";
+        coursPopup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<div style="font-weight:600">${esc(nomCours(cours, f.c))}</div><div style="opacity:.8;font-size:12px;margin-top:2px">` +
+              (r < 0
+                ? "aucune station assez proche"
+                : `${esc(RIVER[k].short)} : environ ${fmt(r * RIVER[k].ref, isMg(k) ? 1 : 3)} ${RIVER[k].unit} en moyenne`) +
+              `<br/><span style="opacity:.6">cliquez pour suivre ce cours d'eau</span></div>`,
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "reseau-hit", () => {
+        map.getCanvas().style.cursor = "";
+        coursPopup.remove();
+      });
 
       // Maille hexagonale : mosaïque lumineuse qui résume les points mesurés
       map.addSource("hex", { type: "geojson", data: { type: "FeatureCollection", features: [] }, generateId: true });
@@ -1481,6 +1543,14 @@ export default function PollutionMap({
         popup.remove();
       });
       map.on("click", (e) => {
+        const st0 = stateRef.current;
+        if (st0.scale === "rubans" && st0.reseau && st0.mode === "rivieres") {
+          const f = pickReach(map.queryRenderedFeatures(e.point, { layers: ["reseau-hit"] }));
+          if (f) {
+            onCoursRef.current?.(f.c);
+            return;
+          }
+        }
         const hit = map.queryRenderedFeatures(e.point, { layers: ["eau-dots"] })[0];
         const tc = stateRef.current.mode === "territoire" ? map.queryRenderedFeatures(e.point, { layers: ["tc-fill"] })[0] : undefined;
         if (hit && stateRef.current.mode === "eau") {
@@ -1614,6 +1684,11 @@ export default function PollutionMap({
       map.setPaintProperty("rub-line", "line-opacity", 0);
       syncFlow();
     }
+    // avec le réseau détaillé, c'est lui qui répond au survol (les rubans gardent les grands fleuves)
+    const hitOn = flowOn && !!stateRef.current.reseau;
+    map.setLayoutProperty("reseau-hit", "visibility", hitOn ? "visible" : "none");
+    map.setLayoutProperty("cours-sel", "visibility", hitOn && stateRef.current.coursSel ? "visible" : "none");
+    if (hitOn) map.setLayoutProperty("rub-line", "visibility", "none");
     map.setLayoutProperty("sols", "visibility", m === "industrie" && stateRef.current.showSols ? "visible" : "none");
     for (const id of ["datacenters", "datacenters-glow"])
       map.setLayoutProperty(id, "visibility", m === "industrie" && stateRef.current.showDc ? "visible" : "none");
@@ -1829,10 +1904,13 @@ export default function PollutionMap({
     const f = flowRef.current;
     const st = stateRef.current;
     if (!f || !readyRef.current || st.scale !== "rubans") return;
-    const deps = [st.reseau, st.rubans, st.rivKey];
+    const deps = [st.reseau, st.rubans, st.rivKey, st.coursSel?.id, st.coursSel?.bassin];
     if (deps.every((x, i) => x === flowDoneRef.current[i])) return;
     flowDoneRef.current = deps;
-    const paths: FlowPath[] = st.reseau ? reseauPaths(st.reseau, st.rivKey, waterRamp()) : st.rubans ? rubansPaths(st.rubans, st.rivKey, waterRamp()) : [];
+    const sel = st.reseau && st.coursSel ? coursSelection(st.reseau, st.coursSel.id, st.coursSel.bassin) : null;
+    const paths: FlowPath[] = st.reseau ? reseauPaths(st.reseau, st.rivKey, waterRamp(), sel) : st.rubans ? rubansPaths(st.rubans, st.rivKey, waterRamp()) : [];
+    selRef.current = sel;
+    syncCours(sel);
     // même réseau, autre polluant : seules les couleurs repartent vers la carte graphique
     f.setPaths(paths, st.reseau ?? st.rubans);
     // niveau de détail pour le réseau dense seulement (les rubans ne gardent que les grands fleuves)
@@ -1865,7 +1943,70 @@ export default function PollutionMap({
   }, [mode, terrKey, terrData]);
   useEffect(syncRubans, [rubans, rivKey]);
   useEffect(syncField, [scale, mode, eau, waterKey, riv, rivKey]);
-  useEffect(syncFlow, [scale, rubans, reseau, rivKey]);
+  useEffect(syncFlow, [scale, rubans, reseau, rivKey, coursSel]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map && readyRef.current) syncMode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reseau, coursSel]);
+
+  // cadrer le cours d'eau choisi (ou son bassin)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !reseau || !coursSel) return;
+    const { troncons } = coursDuReseau(reseau);
+    const ids = [...coursSelection(reseau, coursSel.id, coursSel.bassin)].flatMap((c) => troncons[c] ?? []);
+    const b = emprise(reseau, ids, decodeTrace);
+    if (!b) return;
+    const small = window.innerWidth < 640;
+    map.fitBounds(b, { padding: { top: 70, bottom: small ? 260 : 90, left: small ? 30 : 420, right: 50 }, maxZoom: 11, duration: 1100 });
+  }, [reseau, coursSel]);
+
+  // le tronçon visible le plus large sous le pointeur (les petits ruisseaux s'effacent quand on dézoome)
+  const selRef = useRef<Set<number> | null>(null);
+  function pickReach(fs: maplibregl.MapGeoJSONFeature[] | undefined) {
+    const map = mapRef.current;
+    if (!fs?.length || !map) return null;
+    const cull = byZoom(RIVER_STYLE.cullByZoom ?? [[0, 0]], map.getZoom());
+    let best: { i: number; c: number; w: number } | null = null;
+    for (const f of fs) {
+      const p = f.properties as { i: number; c: number; w: number };
+      const w = Number(p.w);
+      if ((w >= cull * 0.8 || selRef.current?.has(Number(p.c))) && (!best || w > best.w)) best = { i: Number(p.i), c: Number(p.c), w };
+    }
+    return best;
+  }
+
+  // tronçons invisibles pour le survol : une fois par fichier
+  const hitDoneRef = useRef<unknown>(null);
+  function syncCours(sel: Set<number> | null) {
+    const map = mapRef.current;
+    const d = stateRef.current.reseau;
+    if (!map || !d) return;
+    const { troncons } = coursDuReseau(d);
+    if (hitDoneRef.current !== d) {
+      hitDoneRef.current = d;
+      const iC = d.colonnes.indexOf("cours");
+      (map.getSource("reseau-hit") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: d.troncons.map((t, i) => ({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: decodeTrace(t[0] as number[]) },
+          properties: { i, c: t[iC] as number, w: Math.round(widthFromDischarge(t[2] as number) * 100) / 100 },
+        })),
+      });
+    }
+    const feats: GeoJSON.Feature[] = [];
+    if (sel)
+      for (const c of sel)
+        for (const i of troncons[c] ?? [])
+          feats.push({
+            type: "Feature",
+            geometry: { type: "LineString", coordinates: decodeTrace(d.troncons[i][0] as number[]) },
+            properties: { w: Math.round(widthFromDischarge(d.troncons[i][2] as number) * 100) / 100 },
+          });
+    (map.getSource("cours-sel") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: feats });
+  }
   useEffect(syncCommunes, [scale, eau, waterKey]);
   // le courant : des tirets clairs glissent de l'amont vers l'aval
   useEffect(() => {
@@ -1926,56 +2067,16 @@ export default function PollutionMap({
     return () => cancelAnimationFrame(raf);
   }, [mode, showPlumes, showSpikes]);
   useEffect(syncDc, [dc]);
-  // Vent : lignes de courant tracées une fois par heure affichée (algorithme et matériau de God's Eye View).
-  // Elles restent accrochées à la carte quand on la déplace, à la différence des anciennes particules.
-  const ventDoneRef = useRef<unknown[]>([]);
-  const windCacheRef = useRef<{ src: unknown; lines: Map<string, ReturnType<typeof bakeWindStreamlines>> }>({ src: null, lines: new Map() });
+  // Vent : particules animées (rendu d'origine, préféré aux lignes de courant)
   const showWindRef = useRef(showWind);
   showWindRef.current = showWind;
   function syncVent() {
-    const v = ventRef.current;
+    const w = windRef.current;
+    if (!w) return;
     const { airGrid, mode, timeIdx } = stateRef.current;
-    const wind = airGrid?.wind;
-    const on = mode === "air" && showWindRef.current && !!wind;
-    v?.setVisible(on);
-    windRef.current?.setActive(false);
-    if (!v || !on || !wind) return;
-    const t = Math.min(timeIdx, wind.u.length - 1);
-    if (ventDoneRef.current[0] === wind && ventDoneRef.current[1] === t) return;
-    ventDoneRef.current = [wind, t];
-    // lignes tracées gardées pour les huit dernières heures affichées (GEV garde aussi huit images) :
-    // rejouer ou revenir en arrière sur la frise ne retrace rien
-    const cacheKey = `${t}`;
-    if (windCacheRef.current.src !== wind) windCacheRef.current = { src: wind, lines: new Map() };
-    const cache = windCacheRef.current.lines;
-    const lines = cache.get(cacheKey) ?? bakeWindStreamlines({
-      nx: wind.lons.length,
-      ny: wind.lats.length,
-      lon0: wind.lons[0],
-      lat0: wind.lats[0],
-      dx: wind.lons[1] - wind.lons[0],
-      dy: wind.lats[1] - wind.lats[0],
-      u: wind.u[t],
-      v: wind.v[t],
-    });
-    cache.delete(cacheKey);
-    cache.set(cacheKey, lines);
-    if (cache.size > 8) cache.delete(cache.keys().next().value!);
-    v.setPaths(
-      lines.map((l) => {
-        // couleur : plus claire quand le vent forcit (GEV : #80c9e6, la pointe tire vers le blanc)
-        const k = Math.min(1, l.speed / 12);
-        return {
-          coords: l.coordinates,
-          along: l.coordinates.map((_, i) => i / (l.coordinates.length - 1)),
-          colors: [0.5 + 0.3 * k, 0.79 + 0.12 * k, 0.9 + 0.08 * k],
-          width: 1 + 0.6 * k,
-          ghost: 0.1,
-          phase: l.phase,
-          ends: true,
-        };
-      }),
-    );
+    w.setWind(airGrid?.wind ?? null, timeIdx);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    w.setActive(mode === "air" && showWindRef.current && !!airGrid?.wind && !calm);
   }
   useEffect(syncVent, [mode, showWind, airGrid, timeIdx]);
   // Panaches : les 150 plus gros émetteurs dans l'air soufflent dans le sens du vent réel

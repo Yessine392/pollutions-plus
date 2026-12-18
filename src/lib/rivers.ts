@@ -13,6 +13,9 @@ export type ReseauCarte = {
   // [tracé en différences, distance à l'embouchure (km, point aval), débit (m³/s), longueur (km), puis par
   //  paramètre : valeur / repère (-1 : aucune) et distance à la station (km)]
   troncons: (number[] | number)[][];
+  /** cours d'eau (voir src/lib/cours.ts) : [nom, aval, km, débit, stations, puis par paramètre [n, moyenne, dépassements]] */
+  colonnes_cours?: string[];
+  cours?: (string | number | null | [number, number, number])[][];
 };
 
 export type RubansLike = {
@@ -87,14 +90,22 @@ function reseauGeometry(d: ReseauCarte): ReseauGeom {
   return g;
 }
 
-export function reseauPaths(d: ReseauCarte, key: string, ramp: Ramp): FlowPath[] {
+/**
+ * `sel` : tronçons du cours d'eau choisi (ou de son bassin) ; ils restent visibles à tous les zooms,
+ * les autres s'estompent (opacité négative, voir FLOW_FS).
+ */
+export function reseauPaths(d: ReseauCarte, key: string, ramp: Ramp, sel?: Set<number> | null): FlowPath[] {
   const k = RIV_KEYS.indexOf(key as (typeof RIV_KEYS)[number]);
-  const iVal = k >= 0 ? 4 + k * 2 : -1;
+  const i0 = d.colonnes.indexOf(key);
+  const iVal = k >= 0 ? (i0 >= 0 ? i0 : 4 + k * 2) : -1;
   const geom = reseauGeometry(d);
+  const iCours = d.colonnes.indexOf("cours");
   return d.troncons.map((t, i) => {
     const v = iVal >= 0 ? (t[iVal] as number) : -1;
     const measured = v >= 0;
-    return { ...geom[i], colors: rampColor(ramp, measured ? v : null), ghost: measured ? 0.6 : 0.3, phase: 0 };
+    let ghost = measured ? 0.6 : 0.3;
+    if (sel && iCours >= 0) ghost = sel.has(t[iCours] as number) ? 2 + Math.max(0.75, ghost) : -0.1;
+    return { ...geom[i], colors: rampColor(ramp, measured ? v : null), ghost, phase: 0 };
   });
 }
 
