@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
-import { ANTILLES, BAIGNADE_Q, TERR, type TerrLayers, type TerrKey, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, legend, terrKeys } from "@/lib/territoire";
+import { ANTILLES, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, TERR, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -42,6 +42,7 @@ export default function TerritoirePanel({
     fly();
     return () => window.clearTimeout(timer);
   }, [terrKey]);
+  const biv = useMemo(() => (isBiv(terrKey) ? bivariate(terrKey, data) : null), [terrKey, data]);
   const classes = useMemo(() => {
     const v = communeValues(terrKey, data);
     return v ? classify(terrKey, v) : null;
@@ -148,18 +149,32 @@ export default function TerritoirePanel({
   return (
     <div className="pp-stagger space-y-3">
       <div className="flex flex-wrap gap-1.5">
-        {terrKeys.map((k) => (
-          <button
-            key={k}
-            onClick={() => setTerrKey(k)}
-            data-active={terrKey === k}
-            aria-pressed={terrKey === k}
-            className="pp-chip"
-          >
-            {TERR[k].short}
-          </button>
-        ))}
+        {terrKeys
+          .filter((k) => !isBiv(k))
+          .map((k) => (
+            <button
+              key={k}
+              onClick={() => setTerrKey(k)}
+              data-active={terrKey === k}
+              aria-pressed={terrKey === k}
+              className="pp-chip"
+            >
+              {TERR[k].short}
+            </button>
+          ))}
+        <button onClick={() => !isBiv(terrKey) && setTerrKey("x-pest")} data-active={isBiv(terrKey)} aria-pressed={isBiv(terrKey)} className="pp-chip">
+          Croiser
+        </button>
       </div>
+      {isBiv(terrKey) && (
+        <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Mesures croisées">
+          {BIV_KEYS.map((k) => (
+            <button key={k} onClick={() => setTerrKey(k)} data-active={terrKey === k} aria-pressed={terrKey === k} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
+              {TERR[k].short}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
       {absent ? (
         <p className="text-xs leading-relaxed text-white/50">
@@ -168,6 +183,7 @@ export default function TerritoirePanel({
       ) : (
         !ready && <p className="text-xs text-white/45">Chargement des données…</p>
       )}
+      {biv && <BivLegend biv={biv} />}
       {stat && (
         <div className="pp-kpi">
           <p className="pp-accent-text">{stat.big}</p>
@@ -229,6 +245,56 @@ export default function TerritoirePanel({
           Sources : {sources.join(" · ")}.
         </p>
       )}
+    </div>
+  );
+}
+
+const fmtD = (v: number, d: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
+
+/** Légende carrée de la carte bivariée : 3 × 3 cases, avec le nombre de communes dans chaque case. */
+function BivLegend({ biv }: { biv: NonNullable<ReturnType<typeof bivariate>> }) {
+  const d = biv.key === "x-pfas" ? 2 : 0;
+  const total = biv.counts.flat().reduce((a, b) => a + b, 0);
+  const lim = (f: number) => fmtD(biv.yLimit * f, 3);
+  const both = biv.counts[2][2] + biv.counts[1][2] + biv.counts[2][1];
+  return (
+    <div className="pp-card flex items-center gap-4 p-3">
+      <div className="shrink-0">
+        <div className="flex items-stretch gap-1.5">
+          <span className="text-[9px] tracking-wide text-cyan-300/80 [writing-mode:vertical-rl] rotate-180">Robinet →</span>
+          <div className="grid grid-cols-3 gap-[3px]">
+            {[2, 1, 0].map((cy) =>
+              [0, 1, 2].map((cx) => (
+                <div
+                  key={`${cx}${cy}`}
+                  title={`${fmt(biv.counts[cy][cx])} communes`}
+                  className="flex h-8 w-8 items-center justify-center rounded-[4px] pp-num text-[9px]"
+                  style={{
+                    background: BIV_COLORS[cy][cx],
+                    color: cx + cy >= 3 || cy === 2 ? "rgba(10,14,22,.8)" : "rgba(255,255,255,.75)",
+                    boxShadow: cx + cy === 4 ? `0 0 16px ${BIV_COLORS[2][2]}99` : undefined,
+                  }}
+                >
+                  {biv.counts[cy][cx] ? fmt(biv.counts[cy][cx]) : ""}
+                </div>
+              )),
+            )}
+          </div>
+        </div>
+        <p className="mt-1 pl-4 text-[9px] tracking-wide text-pink-300/80">{biv.xLabel.split(" ")[0]} →</p>
+      </div>
+      <div className="space-y-1 text-[11px] leading-snug text-white/60">
+        <p>
+          <span className="text-pink-300/90">{biv.xLabel}</span> en tiers : moins de {fmtD(biv.xBreaks[0], d)}, puis jusqu&apos;à{" "}
+          {fmtD(biv.xBreaks[1], d)}, puis au-delà ({biv.xUnit}).
+        </p>
+        <p>
+          <span className="text-cyan-300/90">{biv.yLabel}</span>, pire résultat sur un an : moins de {lim(0.25)}, jusqu&apos;à {lim(1)}, puis au-dessus de la limite ({biv.yUnit}).
+        </p>
+        <p className="text-white/75">
+          <span className="pp-num">{fmt(both)}</span> communes sur <span className="pp-num">{fmt(total)}</span> cumulent les deux (cases claires, en haut à droite).
+        </p>
+      </div>
     </div>
   );
 }

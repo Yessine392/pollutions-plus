@@ -7,6 +7,7 @@ import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
 import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
+import { SpikeLayer } from "@/lib/spikeLayer";
 import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
 import { type TerrLayers, type TerrKey, addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoire";
@@ -115,6 +116,7 @@ type Props = {
   scale: Scale;
   terrVals: TerrVals | null;
   showPlumes: boolean;
+  showSpikes?: boolean;
   rubans: RubansData | null;
   parcs: Parc[] | null;
   showParcs: boolean;
@@ -470,6 +472,7 @@ export default function PollutionMap({
   scale,
   terrVals,
   showPlumes,
+  showSpikes = false,
   rubans,
   parcs,
   showParcs,
@@ -486,6 +489,8 @@ export default function PollutionMap({
   const comIndexRef = useRef<{ src: EauData; idx: Map<string, EauData["rows"][number]> } | null>(null);
   const plumeCanvasRef = useRef<HTMLCanvasElement>(null);
   const plumeRef = useRef<PlumeLayer | null>(null);
+  const spikeCanvasRef = useRef<HTMLCanvasElement>(null);
+  const spikeRef = useRef<SpikeLayer | null>(null);
   const windCanvasRef = useRef<HTMLCanvasElement>(null);
   const windRef = useRef<WindLayer | null>(null);
   const probeRef = useRef<HTMLDivElement>(null);
@@ -540,6 +545,7 @@ export default function PollutionMap({
     (window as unknown as { __carte?: MLMap }).__carte = map; // pratique pour le débogage dans la console
     if (windCanvasRef.current) windRef.current = new WindLayer(map, windCanvasRef.current);
     if (plumeCanvasRef.current) plumeRef.current = new PlumeLayer(map, plumeCanvasRef.current);
+    if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
     map.on("load", () => {
@@ -1400,6 +1406,8 @@ export default function PollutionMap({
     return () => {
       plumeRef.current?.destroy();
       plumeRef.current = null;
+      spikeRef.current?.destroy();
+      spikeRef.current = null;
       windRef.current?.destroy();
       windRef.current = null;
       readyRef.current = false;
@@ -1711,7 +1719,7 @@ export default function PollutionMap({
 
   // Industrie : les halos « respirent », comme des panaches qui se diffusent
   useEffect(() => {
-    if (mode !== "industrie" || showPlumes || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (mode !== "industrie" || showPlumes || showSpikes || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let raf = 0;
     let last = 0;
     const tick = (now: number) => {
@@ -1736,7 +1744,7 @@ export default function PollutionMap({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [mode, showPlumes]);
+  }, [mode, showPlumes, showSpikes]);
   useEffect(syncDc, [dc]);
   useEffect(() => {
     const w = windRef.current;
@@ -1769,6 +1777,27 @@ export default function PollutionMap({
     }
     pl.setActive(on);
   }, [mode, scale, showPlumes, indus, indusKey, airGrid, timeIdx]);
+  // Aiguilles : un trait par site, haut comme ses rejets déclarés
+  useEffect(() => {
+    const sp = spikeRef.current;
+    if (!sp) return;
+    const on = mode === "industrie" && scale === "points" && showSpikes && !!indus;
+    if (on && indus) {
+      const c = indus.columns;
+      const i = c.indexOf(indusKey);
+      const iLon = c.indexOf("lon");
+      const iLat = c.indexOf("lat");
+      sp.setData(indus.rows.map((r) => ({ lon: r[iLon] as number, lat: r[iLat] as number, v: (r[i] as number) || 0 })));
+    }
+    sp.setActive(on);
+    // les disques s'effacent derrière les aiguilles
+    const map = mapRef.current;
+    if (map && readyRef.current && map.getLayer("industrie")) {
+      map.setPaintProperty("industrie", "circle-opacity", on ? 0.12 : 0.8);
+      map.setPaintProperty("industrie", "circle-stroke-width", on ? 0 : ["interpolate", ["linear"], ["zoom"], 4, 0.3, 10, 1.2]);
+      map.setPaintProperty("industrie-glow", "circle-opacity", on ? 0 : 0.35);
+    }
+  }, [mode, scale, showSpikes, indus, indusKey]);
   useEffect(syncSols, [sols]);
   useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx]);
@@ -1807,6 +1836,7 @@ export default function PollutionMap({
       </div>
       <canvas ref={windCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
       <canvas ref={plumeCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
+      <canvas ref={spikeCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
     </div>
   );
 }

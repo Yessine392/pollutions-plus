@@ -6,8 +6,11 @@ const LINKS = [
   { href: "/comparer", label: "Comparer" },
   { href: "/classements", label: "Classements" },
   { href: "/territoires", label: "Territoires" },
+  { href: "/visualisations", label: "Visualisations" },
   { href: "/recits", label: "Récits" },
   { href: "/comprendre", label: "Comprendre" },
+  { href: "/integrer", label: "Intégrer" },
+  { href: "/api", label: "API" },
 ];
 
 /** Barre de navigation des pages éditoriales (hors carte). */
