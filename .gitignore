@@ -42,3 +42,8 @@ next-env.d.ts
 
 # python
 __pycache__/
+public/data/carte/
+
+# tests de bout en bout
+/test-results/
+/playwright-report/

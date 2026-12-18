@@ -36,10 +36,14 @@ Chaque commit sur `main` relance le déploiement Vercel.
 npm test             # tests du site (node --test) et du contrôle des données (unittest)
 npm run typecheck    # types Next.js et TypeScript
 npm run check:data   # contrôle des fichiers de public/data
+npm run build && npm run test:e2e   # tests de bout en bout (Playwright) sur le site construit
+node scripts/mesure_vues.mjs        # banc de mesure des vues (site lancé sur le port 3000)
 ```
 
-- **CI** (`.github/workflows/ci.yml`) : types, lint, tests, contrôle des données et build complet sur chaque pull request et chaque commit de code sur `main`. C'est elle qui valide une branche, pas un déploiement Vercel.
+- **CI** (`.github/workflows/ci.yml`) : types, lint, tests, contrôle des données, build complet et tests de bout en bout Playwright (`tests/e2e`, services externes simulés) sur chaque pull request et chaque commit de code sur `main`. C'est elle qui valide une branche, pas un déploiement Vercel.
 - **Veille** (`.github/workflows/veille.yml`, chaque matin) : fichiers périmés, collectes en échec, flux `/api/air` et `/api/stations` du site en ligne. En cas de problème, un ticket « Veille des données » (étiquette `veille`) est ouvert, réécrit chaque jour, puis fermé automatiquement quand tout est rentré dans l'ordre.
+
+- **Fichiers de la carte** : `npm run build` dérive de `public/data` des fichiers allégés dans `public/data/carte/` (un fichier par polluant, sites pollués sans leurs textes ; `scripts/build_carte.mjs`, non versionnés). La carte lit ceux-là, la fiche lieu et les pages serveur lisent les fichiers complets.
 
 ## Déploiement
 

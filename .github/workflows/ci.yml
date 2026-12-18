@@ -1,7 +1,7 @@
 name: CI
 
 # Vérifie chaque pull request et chaque commit de code sur main, sans passer par Vercel :
-# types, lint, tests, contrôle des données et build complet du site.
+# types, lint, tests, contrôle des données, build complet du site et tests de bout en bout.
 on:
   pull_request:
   push:
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   site:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,3 +42,18 @@ jobs:
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+      # Tests de bout en bout sur le site construit : chaque vue de la carte, recherche, liens partagés,
+      # pages éditoriales. Les services externes sont simulés (tests/e2e/fixtures.mjs).
+      - name: Navigateur des tests de bout en bout
+        run: npx playwright install --with-deps chromium
+      - name: Tests de bout en bout (Playwright)
+        run: npx playwright test
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Rapport des tests de bout en bout
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: test-results/
+          retention-days: 7

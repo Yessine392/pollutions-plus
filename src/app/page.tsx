@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { preload } from "react-dom";
 import App from "@/components/App";
 
 const TITLE = "Pollutions+ · L'air et l'eau en France, sans filtre";
@@ -39,12 +38,31 @@ const jsonLd = {
   ],
 };
 
+// Les données de la vue demandée partent avec le HTML, sans attendre le JavaScript de la carte :
+// ce petit script lit ?vue=…&p=… et ajoute un <link rel="preload"> par fichier ; les fetch() de
+// App.tsx reprennent ensuite ces réponses. Priorité basse : la feuille de style et les polices passent
+// d'abord (premier affichage), les données ensuite. Mêmes noms de fichiers que le chargeur de App.tsx.
+const PRELOAD = `(function(){try{
+var q=new URLSearchParams(location.search),v=q.get("vue")||"air",p=q.get("p")||"";
+var k=function(l,d){return l.indexOf(p)>=0?p:d};
+var f={
+air:["/api/air","/data/stations.json","/api/stations"],
+eau:["/data/carte/eau-"+k(["pfas","no3","pest"],"pfas")+".json"],
+rivieres:["/data/carte/rivieres-"+k(["no3","gly","ampa"],"no3")+".json","/data/rivieres_mois.json"],
+nappes:["/data/carte/nappes-"+k(["nno3","ades","npfas"],"nno3")+".json","/data/rivieres_mois.json"],
+industrie:["/data/industrie.json","/data/carte/sols-carte.json","/data/datacenters.json"],
+territoire:{pesticides:["/data/pesticides.json"],casias:["/data/casias.json","/data/sis.json"],radon:["/data/radon.json"],baignade:["/data/baignade.json"]}
+}[v];
+if(!f)f=["/api/air","/data/stations.json","/api/stations"];
+if(!f.push)f=f[p]||f.pesticides;
+if(v!=="air"&&q.get("lat"))f=f.concat(["/api/air","/data/rivieres.json"]);
+f.forEach(function(u){var l=document.createElement("link");l.rel="preload";l.as="fetch";l.crossOrigin="anonymous";l.fetchPriority="low";l.href=u;document.head.appendChild(l)});
+}catch(e){}})()`;
+
 export default function Page() {
-  // Le champ d'air est la donnée la plus lente de l'accueil : sa requête part avec le HTML,
-  // sans attendre que le JavaScript de la carte soit chargé (fetch("/api/air") la reprend).
-  preload("/api/air", { as: "fetch", crossOrigin: "anonymous" });
   return (
     <>
+      <script dangerouslySetInnerHTML={{ __html: PRELOAD }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <App />
     </>
