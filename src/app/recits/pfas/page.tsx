@@ -5,6 +5,7 @@ import { type Bloc, Recit } from "@/components/usages/Recit";
 import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
 import { fmt } from "@/lib/pollutants";
+import { type Couche, FRANCE } from "@/lib/recit-types";
 import { recitPfas } from "@/lib/usages";
 
 export const metadata: Metadata = {
@@ -14,7 +15,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/recits/pfas" },
 };
 
-const FRANCE = { center: [2.4, 46.6] as [number, number], zoom: 4.9 };
 const n = (v: number) => v.toLocaleString("fr-FR");
 
 function H({ children }: { children: React.ReactNode }) {
@@ -33,9 +33,14 @@ export default async function Page() {
   const pctDet = d.testees ? Math.round((d.detectees / d.testees) * 100) : 0;
   const foyerCam = d.centre ? { center: d.centre, zoom: 8.2 } : FRANCE;
 
+  const couches: Couche[] = [
+    { id: "robinet", pts: d.pts, seuils: [0, 0.05, 0.1], couleurs: ["#475569", "#38bdf8", "#fbbf24", "#f43f5e"], fort: 0.1 },
+    { id: "nappes", pts: d.nap, seuils: [0, 0.1], couleurs: ["#334155", "#a78bfa", "#f43f5e"], fort: 0.1 },
+  ];
+
   const blocs: Bloc[] = [
     {
-      etape: { vue: FRANCE, robinet: "aucun", nappes: false },
+      etape: { vue: FRANCE, couches: {} },
       contenu: (
         <>
           <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Récit · Eau</p>
@@ -51,7 +56,7 @@ export default async function Page() {
       ),
     },
     {
-      etape: { vue: FRANCE, robinet: "tous", nappes: false },
+      etape: { vue: FRANCE, couches: { robinet: null } },
       contenu: (
         <>
           <Big>{n(d.testees)}</Big>
@@ -64,7 +69,7 @@ export default async function Page() {
       ),
     },
     {
-      etape: { vue: FRANCE, robinet: "detectes", nappes: false },
+      etape: { vue: FRANCE, couches: { robinet: 0 } },
       contenu: (
         <>
           <Big tone="text-sky-300">{pctDet} %</Big>
@@ -77,7 +82,7 @@ export default async function Page() {
       ),
     },
     {
-      etape: { vue: FRANCE, robinet: "depasse", nappes: false },
+      etape: { vue: FRANCE, couches: { robinet: 0.1 }, halo: "robinet" },
       contenu: (
         <>
           <Big tone="text-rose-400">{n(d.over)}</Big>
@@ -99,7 +104,7 @@ export default async function Page() {
     ...(w
       ? [
           {
-            etape: { vue: foyerCam, robinet: "depasse", nappes: false } as const,
+            etape: { vue: foyerCam, couches: { robinet: 0.1 }, halo: "robinet" },
             contenu: (
               <>
                 <H>
@@ -118,7 +123,7 @@ export default async function Page() {
         ]
       : []),
     {
-      etape: { vue: FRANCE, robinet: "aucun", nappes: true },
+      etape: { vue: FRANCE, couches: { nappes: null } },
       contenu: (
         <>
           <Big tone="text-violet-300">{n(d.napOver)}</Big>
@@ -131,7 +136,7 @@ export default async function Page() {
       ),
     },
     {
-      etape: { vue: FRANCE, robinet: "depasse", nappes: true },
+      etape: { vue: FRANCE, couches: { robinet: 0.1, nappes: null }, halo: "robinet" },
       contenu: (
         <>
           <H>Et les industriels ?</H>
@@ -158,7 +163,7 @@ export default async function Page() {
       ),
     },
     {
-      etape: { vue: FRANCE, robinet: "tous", nappes: false },
+      etape: { vue: FRANCE, couches: { robinet: null } },
       contenu: (
         <>
           <H>Et chez vous ?</H>
@@ -187,7 +192,7 @@ export default async function Page() {
       <div className="absolute left-0 right-0 top-0 z-20 px-5 pt-6 sm:px-10">
         <SiteNav current="/recits/pfas" />
       </div>
-      <Recit blocs={blocs} robinet={d.pts} nappes={d.nap} />
+      <Recit blocs={blocs} couches={couches} />
     </main>
   );
 }
