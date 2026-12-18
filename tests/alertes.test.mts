@@ -42,7 +42,8 @@ test("prévision : moyenne pour les particules, maximum pour l'ozone, jours inco
   assert.equal(j[0].values.pm10, 41);
   assert.equal(j[0].values.ozone, 200);
   assert.equal(j[0].values.pm2_5, null);
-  assert.equal(resumeJours(hourly("2026-12-18", { pm10: 80 }, 6))[0].values.pm10, null);
+  // jour à moitié couvert : aucune valeur, donc pas de jour du tout
+  assert.equal(resumeJours(hourly("2026-12-18", { pm10: 80 }, 6)).length, 0);
 });
 
 test("air : vigilance au niveau mauvais, alerte au niveau très mauvais, rien pour les jours passés", () => {
