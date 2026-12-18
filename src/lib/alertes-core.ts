@@ -229,6 +229,20 @@ export function parseTypes(raw: string | null | undefined): Types {
   return { eau: s.has("eau"), air: s.has("air"), pollens: s.has("pollens") };
 }
 
+/** Faut-il notifier ? L'eau seulement si la dernière analyse dépasse ; l'air et les pollens dès la vigilance. */
+export const notifiable = (a: Pick<Alerte, "level" | "kind">) => a.level === "alerte" || a.kind !== "eau";
+
+/** Services de notification des navigateurs : le serveur n'envoie rien ailleurs. */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /\.notify\.windows\.com$/, /^push\.services\.mozilla\.com$/];
+export function pushEndpointOk(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === "https:" && endpoint.length < 1000 && PUSH_HOSTS.some((h) => h.test(u.hostname));
+  } catch {
+    return false;
+  }
+}
+
 const LEVEL_ORDER: Record<AlerteLevel, number> = { alerte: 0, vigilance: 1 };
 export function trierAlertes(a: Alerte[]): Alerte[] {
   return [...a].sort((x, y) => LEVEL_ORDER[x.level] - LEVEL_ORDER[y.level] || y.date.localeCompare(x.date) || x.id.localeCompare(y.id));

@@ -2,10 +2,10 @@
 // « Mes lieux » : communes suivies et réglages des alertes, gardés dans le navigateur (aucun compte, rien n'est envoyé).
 // Une copie est rangée dans le cache du service worker pour qu'il puisse vérifier les alertes en arrière-plan.
 import { useSyncExternalStore } from "react";
-import type { Alerte, Types } from "@/lib/alertes-core";
+import { notifiable, type Alerte, type Types } from "@/lib/alertes-core";
 
 export type Lieu = { code: string; nom: string };
-export type Reglages = { notif: boolean; types: Types };
+export type Reglages = { notif: boolean; types: Types; push?: boolean };
 
 const KEY = "pp-lieux";
 const REG_KEY = "pp-alertes";
@@ -46,11 +46,17 @@ export function getReglages(): Reglages {
   return regSnap;
 }
 
+let pushTimer: ReturnType<typeof setTimeout> | undefined;
 function emit() {
   lieuxSnap = null;
   regSnap = null;
   window.dispatchEvent(new Event(EVENT));
   void syncSw();
+  // le serveur doit connaître les nouveaux lieux de l'abonné
+  if (getReglages().push) {
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => void envoyerAbonnement(), 800);
+  }
 }
 
 function subscribe(cb: () => void) {
@@ -126,7 +132,7 @@ export async function syncSw() {
   try {
     const c = await caches.open(SW_CACHE);
     const r = getReglages();
-    await c.put(SW_PREFS, Response.json({ codes: getLieux().map((l) => l.code), types: typesParam(r.types), notif: r.notif }));
+    await c.put(SW_PREFS, Response.json({ codes: getLieux().map((l) => l.code), types: typesParam(r.types), notif: r.notif, push: !!r.push }));
   } catch {
     /* navigation privée : pas de cache, pas d'arrière-plan */
   }
@@ -148,8 +154,7 @@ async function setVues(ids: string[]) {
   }
 }
 
-/** Faut-il une notification ? L'eau seulement si la dernière analyse dépasse ; l'air et les pollens dès la vigilance. */
-export const notifiable = (a: Alerte) => a.level === "alerte" || a.kind !== "eau";
+export { notifiable };
 
 export function notificationsSupported() {
   return typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator;
@@ -184,12 +189,14 @@ export async function activerNotifications(): Promise<NotificationPermission | "
   if (p === "granted") {
     setReglages({ notif: true });
     await registerPeriodic();
+    await abonnerPush();
   }
   return p;
 }
 
 export function desactiverNotifications() {
-  setReglages({ notif: false });
+  setReglages({ notif: false, push: false });
+  void desabonnerPush();
   void navigator.serviceWorker?.ready
     .then((reg) => (reg as ServiceWorkerRegistration & { periodicSync?: { unregister(t: string): Promise<void> } }).periodicSync?.unregister("pp-alertes"))
     .catch(() => {});
@@ -215,4 +222,65 @@ export async function marquerVues(alertes: Alerte[]) {
   const seen = await vues();
   const add = alertes.filter((a) => notifiable(a) && !seen.includes(a.id)).map((a) => a.id);
   if (add.length) await setVues([...seen, ...add]);
+}
+
+// ── Vraies notifications (Web Push), quand le serveur est configuré ────────
+
+let infoPush: Promise<{ actif: boolean; cle: string | null }> | null = null;
+export function pushInfo() {
+  infoPush ??= fetch("/api/push")
+    .then((r) => (r.ok ? r.json() : { actif: false, cle: null }))
+    .catch(() => ({ actif: false, cle: null }));
+  return infoPush;
+}
+
+function cleBinaire(b64: string) {
+  const s = (b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(s);
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+/** Abonne l'appareil aux notifications envoyées par le serveur. Renvoie false si le serveur ou le navigateur ne le permet pas. */
+export async function abonnerPush(): Promise<boolean> {
+  try {
+    const info = await pushInfo();
+    if (!info.actif || !info.cle || !("PushManager" in window)) return false;
+    const reg = await navigator.serviceWorker.ready;
+    const sub =
+      (await reg.pushManager.getSubscription()) ??
+      (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cleBinaire(info.cle) }));
+    const ok = await envoyerAbonnement(sub);
+    if (ok && !getReglages().push) setReglages({ push: true });
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Transmet au serveur l'abonnement et la liste à jour des lieux suivis. */
+export async function envoyerAbonnement(sub?: PushSubscription | null): Promise<boolean> {
+  try {
+    sub ??= await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (!sub) return false;
+    const r = getReglages();
+    const res = await fetch("/api/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ abonnement: sub.toJSON(), codes: getLieux().map((l) => l.code), types: typesParam(r.types), vues: await vues() }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function desabonnerPush() {
+  try {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (!sub) return;
+    await fetch("/api/push", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+    await sub.unsubscribe();
+  } catch {
+    /* rien */
+  }
 }

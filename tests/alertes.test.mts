@@ -97,3 +97,18 @@ test("flux RSS : XML échappé, une entrée par alerte, alertes en tête", () =>
   assert.ok(xml.includes("<guid isPermaLink=\"false\">01001-eau-pfas-2026-10-02</guid>"));
   assert.ok(xml.includes("https://ex.fr/commune/01001"));
 });
+
+test("notifications : quelles alertes, et vers quels services", async () => {
+  const { notifiable, pushEndpointOk } = await import("../src/lib/alertes-core.ts");
+  assert.equal(notifiable({ level: "vigilance", kind: "eau" }), false);
+  assert.equal(notifiable({ level: "alerte", kind: "eau" }), true);
+  assert.equal(notifiable({ level: "vigilance", kind: "air" }), true);
+  assert.ok(pushEndpointOk("https://fcm.googleapis.com/fcm/send/abc:def"));
+  assert.ok(pushEndpointOk("https://updates.push.services.mozilla.com/wpush/v2/gAAA"));
+  assert.ok(pushEndpointOk("https://web.push.apple.com/QAbc"));
+  assert.ok(pushEndpointOk("https://db5p.notify.windows.com/w/?token=x"));
+  assert.ok(!pushEndpointOk("http://fcm.googleapis.com/x"));
+  assert.ok(!pushEndpointOk("https://169.254.169.254/latest"));
+  assert.ok(!pushEndpointOk("https://fcm.googleapis.com.evil.fr/x"));
+  assert.ok(!pushEndpointOk("pas une adresse"));
+});

@@ -78,7 +78,7 @@ async function readJson(path, fallback) {
 
 async function verifierAlertes() {
   const prefs = await readJson("/__pp/prefs", null);
-  if (!prefs || !prefs.notif || !prefs.codes || !prefs.codes.length) return;
+  if (!prefs || !prefs.notif || prefs.push || !prefs.codes || !prefs.codes.length) return;
   if (self.Notification && self.Notification.permission !== "granted") return;
   const res = await fetch(`/api/alertes?c=${prefs.codes.join(",")}&t=${prefs.types || "eau,air"}`);
   if (!res.ok) return;
@@ -122,6 +122,29 @@ self.addEventListener("push", (e) => {
       badge: "/icons/icon-192.png",
       data: { url: d.url || "/mes-lieux" },
     }),
+  );
+});
+
+// Abonnement renouvelé par le navigateur : on le transmet au serveur avec les lieux suivis
+self.addEventListener("pushsubscriptionchange", (e) => {
+  e.waitUntil(
+    (async () => {
+      const prefs = await readJson("/__pp/prefs", null);
+      if (!prefs || !prefs.push) return;
+      let sub = e.newSubscription;
+      if (!sub) {
+        const info = await (await fetch("/api/push")).json();
+        if (!info.cle) return;
+        const s = (info.cle + "=".repeat((4 - (info.cle.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+        const key = Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+        sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      }
+      await fetch("/api/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ abonnement: sub.toJSON(), codes: prefs.codes, types: prefs.types, vues: await readJson("/__pp/vues", []) }),
+      });
+    })().catch(() => {}),
   );
 });
 

@@ -12,6 +12,7 @@ import {
   desactiverNotifications,
   marquerVues,
   notificationsSupported,
+  pushInfo,
   retirer,
   setReglages,
   suivre,
@@ -71,6 +72,10 @@ function Notifications() {
   const r = useReglages();
   const [msg, setMsg] = useState<string | null>(null);
   const [perm, setPerm] = useState<NotificationPermission | "unsupported" | null>(null);
+  const [serveur, setServeur] = useState(false);
+  useEffect(() => {
+    void pushInfo().then((i) => setServeur(i.actif));
+  }, []);
   useEffect(() => {
     // lu après le montage : la permission n'existe pas côté serveur
     queueMicrotask(() => setPerm(notificationsSupported() ? Notification.permission : "unsupported"));
@@ -125,8 +130,19 @@ function Notifications() {
         <Interrupteur on={r.types.pollens} onChange={(v) => setReglages({ types: { ...r.types, pollens: v } })} label="Pollens" sub="Exposition élevée prévue" />
       </div>
       <p className="mt-3 text-xs leading-relaxed text-white/45">
-        Sans compte : vos lieux restent dans ce navigateur et ne sont envoyés nulle part. Le site vérifie les alertes à chaque visite ; sur Chrome, Edge ou
-        Android avec l&apos;appli installée, il vérifie aussi en arrière-plan quelques fois par jour. Ailleurs, le flux RSS prend le relais.
+        {serveur ? (
+          <>
+            Sans compte : Pollutions+ vérifie vos lieux toutes les deux heures et vous prévient même site fermé. Pour cela, le serveur garde
+            l&apos;adresse technique d&apos;abonnement fournie par votre navigateur et les codes des communes suivies, rien d&apos;autre ; tout est
+            effacé quand vous désactivez. Sur iPhone et iPad, installez d&apos;abord le site sur l&apos;écran d&apos;accueil.
+          </>
+        ) : (
+          <>
+            Sans compte : vos lieux restent dans ce navigateur et ne sont envoyés nulle part. Le site vérifie les alertes à chaque visite ; sur
+            Chrome, Edge ou Android avec l&apos;appli installée, il vérifie aussi en arrière-plan quelques fois par jour. Ailleurs, le flux RSS
+            prend le relais.
+          </>
+        )}
       </p>
     </div>
   );
