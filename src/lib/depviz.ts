@@ -182,3 +182,124 @@ export async function rivMois(): Promise<RivMois | null> {
   for (const [c, x] of Object.entries(t?.reg ?? {})) regNom[c] = x.nom;
   return { months: d.months, refs: d.refs, bassins: d.bassins, dep: d.dep, depReg, regNom, source: "Hub'Eau, qualité des cours d'eau (agences de l'eau, OFB)" };
 }
+
+export type Escale = { titre: string; lieu: string; texte: string; valeur: string; lon: number; lat: number; couleur: string; lien: string; source: string };
+
+const nf = (v: number, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
+const dateFr = (s: string) => new Date(s).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+const metro = (lon: number, lat: number) => lon > -5.5 && lon < 10 && lat > 41 && lat < 51.5;
+const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (m) => m.toUpperCase());
+
+/** Escales de la visite guidée : les records réels des fichiers du site, recalculés à chaque mise à jour. */
+export async function escales(): Promise<Escale[]> {
+  "use cache";
+  cacheLife("days");
+  const out: Escale[] = [];
+  const eau = await read<{ source: string; columns: string[]; rows: (string | number | null)[][] }>("eau.json");
+  const coords = new Map<string, [number, number, string]>();
+  if (eau) {
+    const c = eau.columns;
+    const ix = (k: string) => c.indexOf(k);
+    for (const r of eau.rows) coords.set(String(r[ix("code")]), [r[ix("lon")] as number, r[ix("lat")] as number, String(r[ix("nom")])]);
+    // la visite reste en métropole : la carte vole d'une escale à l'autre
+    const best = (k: string) => eau.rows.filter((r) => typeof r[ix(k)] === "number" && metro(r[ix("lon")] as number, r[ix("lat")] as number)).sort((a, b) => (b[ix(k)] as number) - (a[ix(k)] as number))[0];
+    const p = best("pfas_max");
+    if (p)
+      out.push({
+        titre: "Le record de PFAS au robinet",
+        lieu: String(p[ix("nom")]),
+        texte: `Le pire résultat de l'année pour la somme de 20 PFAS dans l'eau du robinet, mesuré le ${dateFr(String(p[ix("pfas_date")]))}. La limite est de 0,1 µg/L.`,
+        valeur: `${nf(p[ix("pfas_max")] as number, 3)} µg/L, ${nf((p[ix("pfas_max")] as number) / 0.1, 1)} fois la limite`,
+        lon: p[ix("lon")] as number,
+        lat: p[ix("lat")] as number,
+        couleur: "#f43f5e",
+        lien: `/commune/${p[ix("code")]}`,
+        source: eau.source,
+      });
+    const n = best("no3_max");
+    if (n)
+      out.push({
+        titre: "Le plus de nitrates au robinet",
+        lieu: String(n[ix("nom")]),
+        texte: `Héritage des engrais et des lisiers : le pire taux de nitrates de l'année dans l'eau distribuée, mesuré le ${dateFr(String(n[ix("no3_date")]))}. La limite est de 50 mg/L.`,
+        valeur: `${nf(n[ix("no3_max")] as number, 1)} mg/L`,
+        lon: n[ix("lon")] as number,
+        lat: n[ix("lat")] as number,
+        couleur: "#22d3ee",
+        lien: `/commune/${n[ix("code")]}`,
+        source: eau.source,
+      });
+  }
+  const ind = await read<{ source: string; annee: number; columns: string[]; rows: (string | number | null)[][] }>("industrie.json");
+  if (ind) {
+    const c = ind.columns;
+    const ix = (k: string) => c.indexOf(k);
+    const top = [...ind.rows].sort((a, b) => ((b[ix("co2")] as number) || 0) - ((a[ix("co2")] as number) || 0))[0];
+    if (top)
+      out.push({
+        titre: "Le plus gros émetteur de CO₂",
+        lieu: `${titleCase(String(top[ix("nom")]))}, ${titleCase(String(top[ix("commune")]))}`,
+        texte: `Le site industriel qui a déclaré le plus de CO₂ au registre des émissions polluantes en ${ind.annee}. Activité : ${String(top[ix("activite")]).toLowerCase()}.`,
+        valeur: `${nf((top[ix("co2")] as number) / 1e9, 2)} million${(top[ix("co2")] as number) >= 2e9 ? "s" : ""} de tonnes de CO₂ par an`,
+        lon: top[ix("lon")] as number,
+        lat: top[ix("lat")] as number,
+        couleur: "#fb923c",
+        lien: `/?vue=industrie&p=co2&lat=${top[ix("lat")]}&lon=${top[ix("lon")]}`,
+        source: ind.source,
+      });
+  }
+  const pest = await read<{ source: string; annee: number; rows: [string, number, number, number, number, number, string[]][] }>("pesticides.json");
+  if (pest) {
+    const top = pest.rows.filter((r) => r[5] >= 20).sort((a, b) => b[1] - a[1])[0];
+    const co = top && top[6].map((c) => coords.get(c)).find(Boolean);
+    if (top && co)
+      out.push({
+        titre: "Le plus de pesticides achetés au km²",
+        lieu: `Code postal ${top[0].replace(/\+/g, ", ")} (${co[2]}${top[6].length > 1 ? ` et ${top[6].length - 1} autre${top[6].length > 2 ? "s" : ""}` : ""})`,
+        texte: `Achats déclarés de substances actives en ${pest.annee}, rapportés à la surface des communes du code postal (au moins 20 km²). Le lieu d'achat n'est pas forcément le lieu d'épandage.`,
+        valeur: `${nf(top[1])} kg/km², ${nf(top[2] / 1000, 1)} t au total`,
+        lon: co[0],
+        lat: co[1],
+        couleur: "#f472b6",
+        lien: `/?vue=territoire&p=pesticides&lat=${co[1]}&lon=${co[0]}`,
+        source: pest.source,
+      });
+  }
+  const riv = await read<{ source: string; columns: string[]; rows: (string | number | null)[][] }>("rivieres.json");
+  if (riv) {
+    const c = riv.columns;
+    const ix = (k: string) => c.indexOf(k);
+    const top = riv.rows.filter((r) => typeof r[ix("gly_max")] === "number").sort((a, b) => (b[ix("gly_max")] as number) - (a[ix("gly_max")] as number))[0];
+    if (top)
+      out.push({
+        titre: "Le plus de glyphosate dans une rivière",
+        lieu: titleCase(String(top[ix("nom")])),
+        texte: `La plus forte concentration de glyphosate mesurée dans un cours d'eau français ces 24 derniers mois${top[ix("gly_date")] ? `, le ${dateFr(String(top[ix("gly_date")]))}` : ""}, sur ${top[ix("gly_n")]} analyse${(top[ix("gly_n")] as number) > 1 ? "s" : ""} (moyenne ${nf(top[ix("gly_moy")] as number, 1)} µg/L). Repère : 0,1 µg/L, la limite fixée pour l'eau du robinet.`,
+        valeur: `${nf(top[ix("gly_max")] as number, 2)} µg/L`,
+        lon: top[ix("lon")] as number,
+        lat: top[ix("lat")] as number,
+        couleur: "#38bdf8",
+        lien: `/?vue=rivieres&p=gly&lat=${top[ix("lat")]}&lon=${top[ix("lon")]}`,
+        source: riv.source,
+      });
+  }
+  const cas = await read<{ source: string; v: Record<string, [number, number, number]> }>("casias.json");
+  if (cas) {
+    const top = Object.entries(cas.v).sort((a, b) => b[1][0] - a[1][0]).find(([code]) => coords.has(code));
+    if (top) {
+      const co = coords.get(top[0])!;
+      out.push({
+        titre: "La commune aux anciens sites industriels",
+        lieu: co[2],
+        texte: "Garages, usines à gaz, pressings, dépôts de carburant : la commune qui compte le plus d'activités passées ou présentes susceptibles d'avoir pollué le sol. Un site recensé n'est pas forcément pollué.",
+        valeur: `${nf(top[1][0])} sites recensés`,
+        lon: co[0],
+        lat: co[1],
+        couleur: "#fbbf24",
+        lien: `/commune/${top[0]}`,
+        source: cas.source,
+      });
+    }
+  }
+  return out;
+}
