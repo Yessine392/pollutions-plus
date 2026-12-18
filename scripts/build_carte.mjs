@@ -82,6 +82,104 @@ const kmBetween = (a, b) => {
   return Math.hypot((a[0] - b[0]) * 111.32 * k, (a[1] - b[1]) * 110.57);
 };
 
+/** Nom de cours d'eau tiré du libellé d'une station Hub'Eau (« La Loire à Orléans 2 » → « Loire »). */
+export function nomStation(label) {
+  if (typeof label !== "string") return null;
+  let t = label
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(/ (?:À|A|Au Niveau De|Au Niveau Du|Au Lieu-Dit|Au|Aux|En Amont De|En Amont Du|En Aval De|En Aval Du|Amont|Aval|Sur La Commune De|Sur|Près De|Pres De|Dans|Prise|Station|Pont) |\(| - | – |,/i)[0]
+    .trim();
+  t = t.replace(/^(?:Le|La|Les|L')\s*/i, "").replace(/ (?:Canalis[ée]e?|Amont|Aval|Rive (?:Droite|Gauche))$/i, "").replace(/^(?:Rau|Rui|Rss)\.? /i, "Ruisseau ");
+  if (t.length < 2 || /^(?:Prise|Puits|Forage|Source|Captage|Retenue|Lac|Barrage|Station|Canal Edf)\b/i.test(t) || /\d/.test(t)) return null;
+  // petits mots en minuscules sauf en tête
+  return t
+    .split(" ")
+    .map((w, i) => (i > 0 && /^(?:de|du|des|d'.*|la|le|les|l'.*|et|en|sur|au|aux)$/i.test(w) ? w.toLowerCase().replace(/^(d'|l')(.)/, (_, a, b) => a + b.toUpperCase()) : w))
+    .join(" ");
+}
+// formes accentuées des grands cours d'eau (les libellés de stations les écrivent souvent sans accents)
+const ACCENTS = ["Rhône", "Saône", "Isère", "Ariège", "Hérault", "Vézère", "Sèvre Niortaise", "Sèvre Nantaise", "Aisne", "Corrèze", "Lèze", "Gère", "Drôme", "Thérain", "Orne", "Bièvre", "Vègre", "Sèvre", "Hière", "Arrêt-Darré", "Baïse", "Gélise", "Hyères", "Ève", "Têt", "Allière", "Brèche", "Méouge", "Odet", "Élorn", "Liane"];
+const cle = (nom) => nom.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]+/g, " ").trim();
+
+/**
+ * Découpe le réseau en cours d'eau : en remontant depuis chaque embouchure, le tronçon amont au plus
+ * fort débit continue le même cours d'eau, les autres en commencent un nouveau (leur « aval » est le
+ * cours qu'ils rejoignent). Le nom vient du vote des stations accrochées au cours d'eau.
+ */
+export function coursEau(tr, index, len, rows, accroche, iNom) {
+  const n = tr.length;
+  const amont = Array.from({ length: n }, () => []);
+  const aval = tr.map((t) => index.get(t[1]) ?? -1);
+  aval.forEach((j, i) => j >= 0 && amont[j].push(i));
+  // noms lus sur les stations accrochées à chaque tronçon
+  const nomsIci = Array.from({ length: n }, () => null);
+  const formes = new Map(); // clé → (forme → poids)
+  rows.forEach((r, s) => {
+    const bi = accroche[s];
+    if (bi < 0) return;
+    const nom = nomStation(r[iNom]);
+    if (!nom) return;
+    const k = cle(nom);
+    (nomsIci[bi] ??= []).push(k);
+    const f = formes.get(k) ?? new Map();
+    f.set(nom, (f.get(nom) ?? 0) + 1 + (/[^\x00-\x7f]/.test(nom) ? 0.5 : 0));
+    formes.set(k, f);
+  });
+  // ce nom est-il porté par une station dans les VOISIN_KM en amont de j ?
+  const VOISIN_KM = 80;
+  const nomEnAmont = (j, k) => {
+    const file = [[j, 0]];
+    while (file.length) {
+      const [i, d] = file.pop();
+      if (nomsIci[i]?.includes(k)) return true;
+      const nd = d + len[i];
+      if (nd < VOISIN_KM) for (const u of amont[i]) file.push([u, nd]);
+    }
+    return false;
+  };
+  const coursDe = new Int32Array(n).fill(-1);
+  const cours = [];
+  const pile = [];
+  for (let i = 0; i < n; i++) if (aval[i] < 0) pile.push([i, -1]);
+  while (pile.length) {
+    const [start, versCours] = pile.pop();
+    const ci = cours.length;
+    const c = { nom: null, aval: versCours, km: 0, debit: 0, n: 0 };
+    cours.push(c);
+    const votes = new Map();
+    let cle0 = null; // nom suivi en remontant
+    let i = start;
+    while (i >= 0) {
+      coursDe[i] = ci;
+      c.km += len[i];
+      c.debit = Math.max(c.debit, tr[i][3]);
+      for (const k of nomsIci[i] ?? []) {
+        votes.set(k, (votes.get(k) ?? 0) + 1);
+        c.n++;
+        if (!cle0 || votes.get(k) > votes.get(cle0)) cle0 = k;
+      }
+      const up = amont[i];
+      let main = -1;
+      // à une confluence, on suit d'abord la branche qui porte le même nom, sinon la plus forte
+      if (cle0 && up.length > 1) {
+        const memes = up.filter((j) => nomEnAmont(j, cle0));
+        if (memes.length === 1) main = memes[0];
+      }
+      if (main < 0) for (const j of up) if (main < 0 || tr[j][3] > tr[main][3] || (tr[j][3] === tr[main][3] && tr[j][2] > tr[main][2])) main = j;
+      for (const j of up) if (j !== main) pile.push([j, ci]);
+      i = main;
+    }
+    let best = null;
+    for (const [k, nb] of votes) if (!best || nb > best[1]) best = [k, nb];
+    // un nom porté par une seule station sur un long cours peut être celui d'un affluent voisin
+    if (best && (best[1] >= 2 || c.n <= 2)) c.nom = ACCENTS.find((a) => cle(a) === best[0]) ?? [...formes.get(best[0])].sort((a, b) => b[1] - a[1])[0][0];
+    c.km = Math.round(c.km);
+    c.debit = Math.round(c.debit * 10) / 10;
+  }
+  return { cours, coursDe: Array.from(coursDe) };
+}
+
 /** Le réseau coloré par les stations de rivière : voir l'en-tête. */
 export function reseauCarte(reseau, riv) {
   const tr = reseau.troncons;
@@ -118,38 +216,51 @@ export function reseauCarte(reseau, riv) {
     return Math.hypot(ax + t * dx, ay + t * dy);
   };
   const c = riv.columns;
-  const cols = { lon: c.indexOf("lon"), lat: c.indexOf("lat") };
-  const out = tr.map((t, i) => [t[4], t[2], t[3], Math.round(len[i] * 10) / 10]);
+  const cols = { lon: c.indexOf("lon"), lat: c.indexOf("lat"), nom: c.indexOf("nom") };
+  // chaque station est accrochée une fois au tronçon le plus proche (ou -1)
+  const accroche = riv.rows.map((r) => {
+    const p = [r[cols.lon], r[cols.lat]];
+    if (typeof p[0] !== "number" || typeof p[1] !== "number") return -1;
+    let best = ACCROCHE_KM;
+    let bi = -1;
+    const cx = Math.floor(p[0] / 0.05), cy = Math.floor(p[1] / 0.05);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (const i of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
+          const q = pts[i];
+          for (let s = 0; s < q.length - 1; s++) {
+            const d = segDist(p, q[s], q[s + 1]);
+            // à distance presque égale, le plus gros cours d'eau l'emporte (stations sur les confluences)
+            if (d < best - 0.2 || (d < best + 0.2 && bi >= 0 && tr[i][3] > tr[bi][3] && d < ACCROCHE_KM)) {
+              best = Math.min(best, d);
+              bi = i;
+            }
+          }
+        }
+    return bi;
+  });
+  const { cours, coursDe } = coursEau(tr, index, len, riv.rows, accroche, cols.nom);
+  const out = tr.map((t, i) => [t[4], t[2], t[3], Math.round(len[i] * 10) / 10, coursDe[i]]);
   for (const k of RIV_KEYS) {
     const iMoy = c.indexOf(`${k}_moy`);
     const iN = c.indexOf(`${k}_n`);
     const sum = new Float64Array(n);
     const cnt = new Uint16Array(n);
+    const parCours = new Map();
     if (iMoy >= 0 && iN >= 0)
-      for (const r of riv.rows) {
-        if (!r[iN] || typeof r[iMoy] !== "number") continue;
-        const p = [r[cols.lon], r[cols.lat]];
-        let best = ACCROCHE_KM;
-        let bi = -1;
-        const cx = Math.floor(p[0] / 0.05), cy = Math.floor(p[1] / 0.05);
-        for (let dx = -1; dx <= 1; dx++)
-          for (let dy = -1; dy <= 1; dy++)
-            for (const i of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
-              const q = pts[i];
-              for (let s = 0; s < q.length - 1; s++) {
-                const d = segDist(p, q[s], q[s + 1]);
-                // à distance presque égale, le plus gros cours d'eau l'emporte (stations sur les confluences)
-                if (d < best - 0.2 || (d < best + 0.2 && bi >= 0 && tr[i][3] > tr[bi][3] && d < ACCROCHE_KM)) {
-                  best = Math.min(best, d);
-                  bi = i;
-                }
-              }
-            }
-        if (bi >= 0) {
-          sum[bi] += r[iMoy] / RIV_REFS[k];
-          cnt[bi]++;
-        }
-      }
+      riv.rows.forEach((r, s) => {
+        const bi = accroche[s];
+        if (bi < 0 || !r[iN] || typeof r[iMoy] !== "number") return;
+        sum[bi] += r[iMoy] / RIV_REFS[k];
+        cnt[bi]++;
+        const ci = coursDe[bi];
+        const a = parCours.get(ci) ?? [0, 0, 0];
+        a[0]++;
+        a[1] += r[iMoy];
+        if (r[iMoy] > RIV_REFS[k]) a[2]++;
+        parCours.set(ci, a);
+      });
+    for (const [ci, [nb, tot, over]] of parCours) cours[ci][k] = [nb, Math.round((tot / nb) * 1000) / 1000, over];
     // propagation le long du réseau : la station la plus proche (Dijkstra multi-sources, tas simple)
     const dist = new Float64Array(n).fill(Infinity);
     const val = new Float64Array(n).fill(-1);
@@ -207,8 +318,11 @@ export function reseauCarte(reseau, riv) {
     url: reseau.url,
     refs: RIV_REFS,
     portee_km: PORTEE_KM,
-    colonnes: ["trace", "dist_km", "debit_m3s", "long_km", ...RIV_KEYS.flatMap((k) => [k, `${k}_km`])],
+    colonnes: ["trace", "dist_km", "debit_m3s", "long_km", "cours", ...RIV_KEYS.flatMap((k) => [k, `${k}_km`])],
     troncons: out,
+    colonnes_cours: ["nom", "aval", "km", "debit_m3s", "stations", ...RIV_KEYS],
+    // pour chaque paramètre : [stations, moyenne, stations au-dessus du repère] ou null
+    cours: cours.map((c) => [c.nom, c.aval, c.km, c.debit, c.n, ...RIV_KEYS.map((k) => c[k] ?? null)]),
   };
 }
 

@@ -20,7 +20,7 @@ in float a_along;   // position le long du tracé, en périodes de la pulsation
 in float a_frac;    // 0..1 du début à la fin du tracé (extrémités adoucies)
 in float a_phase;   // décalage propre au tracé
 in float a_width;   // largeur en pixels
-in vec4 a_color;    // couleur de base (rgb) et opacité de la trace fantôme (a)
+in vec4 a_color;    // couleur de base (rgb) et opacité de la trace fantôme (a) ; a < 0 : tracé estompé, a >= 1,5 : tracé choisi (a - 2)
 uniform mat4 u_matrix;
 uniform float u_unitsPerPx;
 uniform float u_widthScale;
@@ -35,11 +35,12 @@ out float v_half;
 out vec4 v_color;
 void main() {
   // niveau de détail : un tracé trop fin pour ce zoom sort du cadre (ses triangles ne coûtent rien)
-  if (u_cull > 0.0 && a_width < u_cull * 0.6) {
+  // (un cours d'eau choisi reste visible à tous les zooms)
+  if (u_cull > 0.0 && a_color.a < 1.5 && a_width < u_cull * 0.6) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  float w = max(u_minWidth, a_width * u_widthScale);
+  float w = max(a_color.a >= 1.5 ? 1.6 : u_minWidth, a_width * u_widthScale);
   v_half = w * 0.5;
   v_baseWidth = a_width;
   // un pixel de plus pour l'anticrénelage du bord
@@ -82,10 +83,14 @@ void main() {
   // bord : GEV adoucit en coordonnée de texture ; ici, couverture d'un pixel au bord du trait
   float d = abs(v_side) * (v_half + 1.0);
   float edge = u_glow > 0.5 ? pow(1.0 - abs(v_side), 2.0) : clamp(v_half + 0.5 - d, 0.0, 1.0);
-  vec3 diffuse = mix(v_color.rgb, vec3(0.91, 0.99, 1.0), max(tip, tail * u_tailLight));
-  float lod = u_cull > 0.0 ? smoothstep(u_cull * 0.6, u_cull, v_baseWidth) : 1.0;
+  // Pollutions+ : un cours d'eau choisi ressort, les autres s'estompent (pulsation presque éteinte)
+  bool chosen = v_color.a >= 1.5;
+  float dim = v_color.a < 0.0 ? 0.12 : 1.0;
+  float ghost = chosen ? v_color.a - 2.0 : abs(v_color.a);
+  vec3 diffuse = mix(v_color.rgb, vec3(0.91, 0.99, 1.0), max(tip, tail * u_tailLight) * dim);
+  float lod = u_cull > 0.0 && !chosen ? smoothstep(u_cull * 0.6, u_cull, v_baseWidth) : 1.0;
   if (lod <= 0.0) discard;
-  float alpha = (v_color.a + u_tail * tail + 0.16 * tip) * ends * edge * u_fade * lod;
+  float alpha = (ghost + (u_tail * tail + 0.16 * tip) * dim) * ends * edge * u_fade * lod;
   if (u_glow > 0.5) { alpha *= 0.32; diffuse = mix(v_color.rgb, diffuse, 0.6); }
   alpha = clamp(alpha, 0.0, 1.0);
   fragColor = vec4(diffuse * alpha, alpha);
