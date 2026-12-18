@@ -10,7 +10,8 @@ import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
 import { SpikeLayer } from "@/lib/spikeLayer";
 import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
-import { type TerrLayers, type TerrKey, addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoire";
+import type { TerrLayers, TerrKey } from "@/lib/territoire";
+import { addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoireMap";
 import {
   AIR,
   type AirKey,
@@ -179,30 +180,74 @@ function renderFrame(g: AirGrid, key: AirKey, t: number, canvas: HTMLCanvasEleme
   const mercMin = merc(latMin);
   const mercMax = merc(latMax);
   const who = AIR[key].who;
+  const frame = g.values[key]?.[t];
   const vals = new Float32Array(W * H);
-  for (let py = 0; py < H; py++) {
-    // l'image est étirée en projection Mercator : on échantillonne donc à latitude Mercator régulière
-    const lat = (invMerc(mercMax - (py / (H - 1)) * (mercMax - mercMin)) * 180) / Math.PI;
+  if (frame) {
+    // Même interpolation bicubique que sampleGridSmooth, mais séparée : chaque ligne de la grille
+    // est d'abord interpolée en longitude pour toutes les colonnes de l'image (une seule fois),
+    // puis chaque pixel ne mélange plus que 4 valeurs en latitude. Environ 5 fois moins de calcul.
+    const nx = g.lons.length;
+    const ny = g.lats.length;
+    const cr = (p0: number, p1: number, p2: number, p3: number, s: number) =>
+      p1 + 0.5 * s * (p2 - p0 + s * (2 * p0 - 5 * p1 + 4 * p2 - p3 + s * (3 * (p1 - p2) + p3 - p0)));
+    const cx = (x: number) => Math.max(0, Math.min(nx - 1, x));
+    const rowsX = new Float32Array(ny * W);
     for (let px = 0; px < W; px++) {
       const lon = lonMin + (px / (W - 1)) * (lonMax - lonMin);
-      vals[py * W + px] = sampleGridSmooth(g, key, t, lat, lon) ?? 0;
+      const fx = (lon - g.lons[0]) / (g.lons[1] - g.lons[0]);
+      const x1 = Math.min(Math.floor(fx), nx - 2);
+      const tx = fx - x1;
+      const a = cx(x1 - 1);
+      const b = cx(x1);
+      const c = cx(x1 + 1);
+      const d = cx(x1 + 2);
+      for (let j = 0; j < ny; j++) rowsX[j * W + px] = cr(frame[j * nx + a], frame[j * nx + b], frame[j * nx + c], frame[j * nx + d], tx);
+    }
+    const cy = (y: number) => Math.max(0, Math.min(ny - 1, y)) * W;
+    for (let py = 0; py < H; py++) {
+      // l'image est étirée en projection Mercator : on échantillonne donc à latitude Mercator régulière
+      const lat = (invMerc(mercMax - (py / (H - 1)) * (mercMax - mercMin)) * 180) / Math.PI;
+      const fy = (lat - g.lats[0]) / (g.lats[1] - g.lats[0]);
+      const y1 = Math.min(Math.floor(fy), ny - 2);
+      const ty = fy - y1;
+      const r0 = cy(y1 - 1);
+      const r1 = cy(y1);
+      const r2 = cy(y1 + 1);
+      const r3 = cy(y1 + 2);
+      for (let px = 0; px < W; px++) vals[py * W + px] = Math.max(0, cr(rowsX[r0 + px], rowsX[r1 + px], rowsX[r2 + px], rowsX[r3 + px], ty));
     }
   }
+  // couleurs : table de 1 024 teintes calculée une fois, plutôt qu'un dégradé recalculé à chaque pixel
+  const bands = AIR[key].bands;
+  const vMax = bands[bands.length - 1] * 1.05;
+  const LUT = 1024;
+  const lut = new Uint8ClampedArray(LUT * 3);
+  for (let i = 0; i < LUT; i++) {
+    const [r, gg, b] = airColor(key, (i / (LUT - 1)) * vMax);
+    lut[i * 3] = r;
+    lut[i * 3 + 1] = gg;
+    lut[i * 3 + 2] = b;
+  }
+  const iso: [number, number][] = [
+    [who, 0.55],
+    [who * 2, 0.3],
+  ];
+  const data = img.data;
   for (let py = 0; py < H; py++) {
     for (let px = 0; px < W; px++) {
       const o = py * W + px;
       const v = vals[o];
-      let [r, gg, b] = airColor(key, v);
+      const li = v > 0 ? Math.max(1, Math.min(LUT - 1, Math.round((v / vMax) * (LUT - 1)))) * 3 : 0;
+      let r = lut[li];
+      let gg = lut[li + 1];
+      let b = lut[li + 2];
       // plus c'est pollué, plus c'est opaque ; bords fondus vers la transparence
       const level = Math.min(1, v / who);
       const edge = Math.min(px, W - 1 - px, py, H - 1 - py) / (Math.min(W, H) * 0.1);
       let alpha = 95 + 140 * level;
       // isolignes : trait clair là où le champ franchit la valeur guide OMS (et son double, plus discret)
       if (px < W - 1 && py < H - 1) {
-        for (const [th, k] of [
-          [who, 0.55],
-          [who * 2, 0.3],
-        ] as const) {
+        for (const [th, k] of iso) {
           const a0 = v > th;
           if (a0 !== vals[o + 1] > th || a0 !== vals[o + W] > th) {
             r += (255 - r) * k;
@@ -213,10 +258,10 @@ function renderFrame(g: AirGrid, key: AirKey, t: number, canvas: HTMLCanvasEleme
         }
       }
       const i = o * 4;
-      img.data[i] = r;
-      img.data[i + 1] = gg;
-      img.data[i + 2] = b;
-      img.data[i + 3] = Math.round(alpha * Math.min(1, edge));
+      data[i] = r;
+      data[i + 1] = gg;
+      data[i + 2] = b;
+      data[i + 3] = Math.round(alpha * Math.min(1, edge));
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -548,7 +593,9 @@ export default function PollutionMap({
     if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
-    map.on("load", () => {
+    // Dès que le style est lu (et non à « load », qui attend toutes les tuiles du fond de carte) :
+    // les couches de données s'affichent sans attendre le fond.
+    map.once("style.load", () => {
       tuneBasemap(map);
       const layers = map.getStyle().layers ?? [];
       const water = layers.find((l) => /water/i.test(l.id) && l.type === "fill");
@@ -1238,23 +1285,45 @@ export default function PollutionMap({
         },
       }, "industrie-glow");
       const solPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10, maxWidth: "340px" });
-      map.on("mousemove", "sols", (e) => {
-        map.getCanvas().style.cursor = "pointer";
-        const p = e.features?.[0]?.properties as Record<string, string> | undefined;
-        if (!p) return;
+      // Le texte descriptif des sites (60 % du poids du fichier) n'est lu qu'au premier survol
+      let extraits: Record<string, string> | null = null;
+      let extraitsLoading = false;
+      let solHover: { p: Record<string, string>; at: maplibregl.LngLat } | null = null;
+      const showSol = () => {
+        if (!solHover) return;
+        const { p, at } = solHover;
         let pols: string[] = [];
         try {
           pols = JSON.parse(p.polluants);
         } catch {}
+        const ex = extraits ? (extraits[p.code] ?? "") : "…";
         solPopup
-          .setLngLat(e.lngLat)
+          .setLngLat(at)
           .setHTML(
-            `<strong>${p.nom || "Site pollué"}</strong><br/><span style="opacity:.7">${p.commune} · instruction ${String(p.statut).toLowerCase()}</span>${pols.length ? `<br/>${pols.join(" · ")}` : ""}<div style="opacity:.65;font-size:11px;margin-top:4px">${p.extrait}</div>`,
+            `<strong>${p.nom || "Site pollué"}</strong><br/><span style="opacity:.7">${p.commune} · instruction ${String(p.statut).toLowerCase()}</span>${pols.length ? `<br/>${pols.join(" · ")}` : ""}${ex ? `<div style="opacity:.65;font-size:11px;margin-top:4px">${ex}</div>` : ""}`,
           )
           .addTo(map);
+      };
+      map.on("mousemove", "sols", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        const p = e.features?.[0]?.properties as Record<string, string> | undefined;
+        if (!p) return;
+        solHover = { p, at: e.lngLat };
+        showSol();
+        if (!extraits && !extraitsLoading) {
+          extraitsLoading = true;
+          fetch("/data/carte/sols-extraits.json")
+            .then((r) => (r.ok ? r.json() : {}))
+            .catch(() => ({}))
+            .then((d: Record<string, string>) => {
+              extraits = d;
+              showSol();
+            });
+        }
       });
       map.on("mouseleave", "sols", () => {
         map.getCanvas().style.cursor = "";
+        solHover = null;
         solPopup.remove();
       });
 
@@ -1504,7 +1573,7 @@ export default function PollutionMap({
       features: d.rows.map((r) => ({
         type: "Feature",
         geometry: { type: "Point", coordinates: [r[4] as number, r[5] as number] },
-        properties: { nom: r[1], commune: r[2], statut: r[3], polluants: JSON.stringify(r[6]), extrait: r[7] },
+        properties: { code: r[0], nom: r[1], commune: r[2], statut: r[3], polluants: JSON.stringify(r[6]) },
       })),
     });
   }
@@ -1558,8 +1627,9 @@ export default function PollutionMap({
 
   function syncAir() {
     const map = mapRef.current;
-    const { airGrid: g, airKey: k, timeIdx: t } = stateRef.current;
-    if (!map || !readyRef.current || !g) return;
+    const { airGrid: g, airKey: k, timeIdx: t, mode: m } = stateRef.current;
+    // le champ d'air n'est calculé que dans la vue Air (il coûtait une seconde de calcul aux autres vues)
+    if (!map || !readyRef.current || !g || m !== "air") return;
     const id = `${g.generatedAt}-${k}`;
     if (framesRef.current?.key !== id) {
       const canvas = document.createElement("canvas");
@@ -1800,7 +1870,7 @@ export default function PollutionMap({
   }, [mode, scale, showSpikes, indus, indusKey]);
   useEffect(syncSols, [sols]);
   useEffect(syncStations, [stations, airKey]);
-  useEffect(syncAir, [airGrid, airKey, timeIdx]);
+  useEffect(syncAir, [airGrid, airKey, timeIdx, mode]);
   useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode, scale, showSat]);
   useEffect(syncEau, [eau, waterKey]);
   useEffect(syncIndus, [indus, indusKey]);

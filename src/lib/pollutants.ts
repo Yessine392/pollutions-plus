@@ -209,8 +209,15 @@ export function normalizeCommune(code: string): string {
   return code;
 }
 
-export const fmt = (v: number | null | undefined, digits = 2) =>
-  v == null ? "–" : v.toLocaleString("fr-FR", { maximumFractionDigits: digits });
+// Un formateur par nombre de décimales, créé une fois : toLocaleString avec options en recrée un
+// à chaque appel (des milliers d'appels par image pour les valeurs affichées sur la carte)
+const FMT = new Map<number, Intl.NumberFormat>();
+export const fmt = (v: number | null | undefined, digits = 2) => {
+  if (v == null) return "–";
+  let f = FMT.get(digits);
+  if (!f) FMT.set(digits, (f = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: digits })));
+  return f.format(v);
+};
 
 // Rejets industriels déclarés (registre IREP). Quantités en kg/an dans les données.
 export type IndusKey = "co2" | "nox" | "so2" | "pm10" | "nh3" | "cov" | "metaux" | "pfas";

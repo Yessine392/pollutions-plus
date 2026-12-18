@@ -39,6 +39,13 @@ export class WindLayer {
   private w = 1;
   private h = 1;
   private dpr = 1;
+  // table Mercator → indice de latitude dans la grille du vent (évite un atan(exp()) par particule)
+  private yLut: Float32Array | null = null;
+  private yLut0 = 0;
+  private yLut1 = 1;
+  // densité adaptative : baisse si une image prend trop de temps (téléphones modestes)
+  private density = 1;
+  private cost = 0;
   private onMove = () => this.clear();
   private onResize = () => this.resize();
 
@@ -82,6 +89,18 @@ export class WindLayer {
   }
 
   setWind(w: Wind | null, t: number) {
+    if (w && w !== this.wind) {
+      const mercY = (lat: number) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
+      const n = 4096;
+      this.yLut0 = mercY(w.lats[w.lats.length - 1]);
+      this.yLut1 = mercY(w.lats[0]);
+      this.yLut = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const y = this.yLut0 + ((this.yLut1 - this.yLut0) * i) / (n - 1);
+        const lat = (Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) * 360) / Math.PI - 90;
+        this.yLut[i] = (lat - w.lats[0]) / (w.lats[1] - w.lats[0]);
+      }
+    }
     this.wind = w;
     this.t = t;
   }
@@ -117,15 +136,20 @@ export class WindLayer {
     this.gl?.clear(this.gl.COLOR_BUFFER_BIT);
   }
 
-  private sample(lon: number, lat: number, out: Float32Array): boolean {
+  // Vent interpolé en un point donné en Mercator normalisé (x, y entre 0 et 1)
+  private sample(x: number, y: number, out: Float32Array): boolean {
     const w = this.wind!;
     const u = w.u[this.t];
     const v = w.v[this.t];
-    if (!u || !v) return false;
+    const lut = this.yLut;
+    if (!u || !v || !lut) return false;
     const nx = w.lons.length;
     const ny = w.lats.length;
-    const fx = (lon - w.lons[0]) / (w.lons[1] - w.lons[0]);
-    const fy = (lat - w.lats[0]) / (w.lats[1] - w.lats[0]);
+    const fx = (x * 360 - 180 - w.lons[0]) / (w.lons[1] - w.lons[0]);
+    const ly = ((y - this.yLut0) / (this.yLut1 - this.yLut0)) * (lut.length - 1);
+    if (!(ly >= 0 && ly <= lut.length - 1)) return false;
+    const l0 = Math.min(Math.floor(ly), lut.length - 2);
+    const fy = lut[l0] + (lut[l0 + 1] - lut[l0]) * (ly - l0);
     if (fx < 0 || fy < 0 || fx > nx - 1 || fy > ny - 1) return false;
     const x0 = Math.min(Math.floor(fx), nx - 2);
     const y0 = Math.min(Math.floor(fy), ny - 2);
@@ -164,7 +188,8 @@ export class WindLayer {
     const by1 = Math.min(y0 + h / world, mercY(wind.lats[0]));
     if (bx1 <= bx0 || by1 <= by0) return;
 
-    const visible = ((bx1 - bx0) * world * ((by1 - by0) * world)) / 70;
+    const started = performance.now();
+    const visible = (((bx1 - bx0) * world * ((by1 - by0) * world)) / 70) * this.density;
     const target = Math.round(Math.min(MAX, Math.max(1500, visible)));
     const spawn = (i: number) => {
       this.px[i] = bx0 + Math.random() * (bx1 - bx0);
@@ -176,7 +201,7 @@ export class WindLayer {
       spawn(i);
       this.age[i] = Math.random() * this.life[i];
     }
-    this.n = target;
+    this.n = target; // si la densité baisse, les particules en trop sont simplement abandonnées
 
     const k = 0.2 / world; // déplacement Mercator par image pour 1 m/s
     const uv = new Float32Array(2);
@@ -185,9 +210,7 @@ export class WindLayer {
     for (let i = 0; i < this.n; i++) {
       const x = this.px[i];
       const y = this.py[i];
-      const lon = x * 360 - 180;
-      const lat = (Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) * 360) / Math.PI - 90;
-      if (this.age[i]++ > this.life[i] || !this.sample(lon, lat, uv)) {
+      if (this.age[i]++ > this.life[i] || !this.sample(x, y, uv)) {
         spawn(i);
         continue;
       }
@@ -195,7 +218,7 @@ export class WindLayer {
       const ny = y - uv[1] * k;
       this.px[i] = nx;
       this.py[i] = ny;
-      const sp = Math.hypot(uv[0], uv[1]);
+      const sp = Math.sqrt(uv[0] * uv[0] + uv[1] * uv[1]);
       const fade = Math.min(1, this.age[i] / 12, (this.life[i] - this.age[i]) / 12);
       const a = (0.16 + Math.min(0.5, sp / 18)) * fade;
       d[o++] = (x - x0) * world;
@@ -225,5 +248,10 @@ export class WindLayer {
     gl.uniform3f(col, 0.93, 0.97, 1);
     gl.bufferData(gl.ARRAY_BUFFER, d.subarray(0, o), gl.DYNAMIC_DRAW);
     gl.drawArrays(gl.LINES, 0, o / 3);
+
+    // moyenne glissante du temps de calcul : au-delà de 6 ms par image, moins de particules ; sous 3 ms, on remonte
+    this.cost = this.cost * 0.9 + (performance.now() - started) * 0.1;
+    if (this.cost > 6 && this.density > 0.3) this.density *= 0.97;
+    else if (this.cost < 3 && this.density < 1) this.density = Math.min(1, this.density * 1.01);
   };
 }

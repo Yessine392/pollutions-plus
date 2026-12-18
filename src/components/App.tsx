@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSwipe } from "@/lib/useSwipe";
-import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
+import { type AirGrid, expandZeros, sampleGridSmooth } from "@/lib/grid";
 import {
   fmt,
   AIR,
@@ -257,10 +257,12 @@ export default function App() {
   const [indusKey, setIndusKey] = useState<IndusKey>("co2");
   const [indus, setIndus] = useState<IndusData | null>(null);
   const [rivKey, setRivKey] = useState<RiverKey>("no3");
+  // Fichier complet des rivières (tous polluants) : seulement pour la fiche lieu.
+  // La carte lit un fichier allégé par polluant (public/data/carte, scripts/build_carte.mjs).
   const [riv, setRiv] = useState<EauData | null>(null);
-  const [nap, setNap] = useState<EauData | null>(null);
+  const [byKey, setByKey] = useState<Record<string, EauData>>({});
   const [milieu, setMilieu] = useState<Milieu>("riv"); // la vue « rivieres » sert aussi aux nappes
-  const rivData = milieu === "nap" ? nap : riv;
+  const rivData = (milieu === "nap" ? byKey[`nappes-${rivKey}`] : (riv ?? byKey[`rivieres-${rivKey}`])) ?? null;
   const [sols, setSols] = useState<EauData | null>(null);
   const [showSols, setShowSols] = useState(true);
   const [dc, setDc] = useState<EauData | null>(null);
@@ -286,7 +288,7 @@ export default function App() {
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
   const [airError, setAirError] = useState(false);
-  const [eau, setEau] = useState<EauData | null>(null);
+  const eau = byKey[`eau-${waterKey}`] ?? null;
   const [timeSel, setTimeSel] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
@@ -348,38 +350,55 @@ export default function App() {
   const [stations, setStations] = useState<Station[]>([]);
   const [stationsUpdated, setStationsUpdated] = useState<string | null>(null);
 
+  // Champ d'air et stations : tout de suite dans la vue Air (ou pour une fiche lieu) ; ailleurs, après
+  // les données de la vue ouverte, pour ne pas leur disputer la bande passante (le champ pèse ~0,5 Mo).
+  const airAsked = useRef(false);
   useEffect(() => {
-    fetch("/api/air")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((g: AirGrid) => setAirGrid(g))
-      .catch(() => setAirError(true));
-    Promise.all([
-      fetch("/data/stations.json").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/stations").then((r) => (r.ok ? r.json() : null)),
-    ])
-      .then(([meta, live]) => {
-        if (!meta?.rows || !live?.values) return;
-        const list: Station[] = [];
-        for (const [code, nom, commune, zone, lon, lat] of meta.rows as [string, string, string, string, number, number][]) {
-          const values = live.values[code];
-          if (values) list.push({ code, nom, commune, zone, lon, lat, values });
-        }
-        setStations(list);
-        setStationsUpdated(live.updated);
-      })
-      .catch(() => {});
-  }, []);
+    if (airAsked.current) return;
+    const vue = new URLSearchParams(window.location.search).get("vue") ?? "";
+    const autre = ["eau", "rivieres", "nappes", "industrie", "territoire"].includes(vue); // lien vers une autre vue
+    const now = !!place || (mode === "air" && (urlReady.current || !autre));
+    const ask = () => {
+      if (airAsked.current) return;
+      airAsked.current = true;
+      fetch("/api/air")
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((g: AirGrid) => setAirGrid(expandZeros(g)))
+        .catch(() => setAirError(true));
+      Promise.all([
+        fetch("/data/stations.json").then((r) => (r.ok ? r.json() : null)),
+        fetch("/api/stations").then((r) => (r.ok ? r.json() : null)),
+      ])
+        .then(([meta, live]) => {
+          if (!meta?.rows || !live?.values) return;
+          const list: Station[] = [];
+          for (const [code, nom, commune, zone, lon, lat] of meta.rows as [string, string, string, string, number, number][]) {
+            const values = live.values[code];
+            if (values) list.push({ code, nom, commune, zone, lon, lat, values });
+          }
+          setStations(list);
+          setStationsUpdated(live.updated);
+        })
+        .catch(() => {});
+    };
+    if (now) return ask();
+    if (!urlReady.current) return; // la vue du lien partagé n'est pas encore appliquée
+    const t = setTimeout(ask, 2500);
+    return () => clearTimeout(t);
+  }, [mode, place]);
 
   // Fichiers nationaux : chargés seulement quand la vue (ou une fiche lieu) en a besoin
   const loaded = useRef(new Set<string>());
   useEffect(() => {
     const need: [string, (d: never) => void][] = [];
-    if (mode === "eau") need.push(["eau", setEau as (d: never) => void]);
-    if ((mode === "rivieres" && milieu === "riv") || place) need.push(["rivieres", setRiv as (d: never) => void]);
-    if (mode === "rivieres" && milieu === "nap") need.push(["nappes", setNap as (d: never) => void]);
+    const light = (f: string) => need.push([`carte/${f}`, ((d: EauData) => setByKey((prev) => ({ ...prev, [f]: d }))) as (d: never) => void]);
+    if (mode === "eau") light(`eau-${waterKey}`);
+    if (place) need.push(["rivieres", setRiv as (d: never) => void]);
+    else if (mode === "rivieres" && milieu === "riv" && !riv) light(`rivieres-${rivKey}`);
+    if (mode === "rivieres" && milieu === "nap" && RIVER[rivKey].milieu === "nap") light(`nappes-${rivKey}`);
     if (mode === "industrie" || place) {
       need.push(["industrie", setIndus as (d: never) => void]);
-      need.push(["sols", setSols as (d: never) => void]);
+      need.push(["carte/sols-carte", setSols as (d: never) => void]);
       need.push(["datacenters", setDc as (d: never) => void]);
     }
     // Vue Territoire : un fichier par couche, à la demande
@@ -396,7 +415,29 @@ export default function App() {
         .then((d) => d && set(d as never))
         .catch(() => {});
     }
-  }, [mode, place, milieu, terrKey]);
+  }, [mode, place, milieu, terrKey, waterKey, rivKey, riv]);
+
+  // Survol d'un onglet : ses fichiers partent tout de suite (cache HTTP d'une heure), le clic les trouve prêts
+  const prefetched = useRef(new Set<string>());
+  const prefetchView = (m: Mode | "nappes") => {
+    const files =
+      m === "eau"
+        ? [`carte/eau-${waterKey}`]
+        : m === "rivieres"
+          ? [`carte/rivieres-${RIVER[rivKey].milieu ? riverKeys("riv")[0] : rivKey}`, "rivieres_mois"]
+          : m === "nappes"
+            ? [`carte/nappes-${RIVER[rivKey].milieu === "nap" ? rivKey : riverKeys("nap")[0]}`, "rivieres_mois"]
+            : m === "industrie"
+              ? ["industrie", "carte/sols-carte", "datacenters"]
+              : m === "territoire"
+                ? TERR[terrKey].files
+                : [];
+    for (const f of files) {
+      if (loaded.current.has(f) || prefetched.current.has(f)) continue;
+      prefetched.current.add(f);
+      fetch(`/data/${f}.json`, { priority: "low" }).catch(() => {});
+    }
+  };
 
   useEffect(() => {
     if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || loaded.current.has("territoires")) return;
@@ -759,7 +800,7 @@ export default function App() {
         terrData={terrData}
         terrVals={terrVals}
       />
-      <OutreMer />
+      <OutreMer hidden={!!place} />
       {scale === "tiles" && terrList && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[#070a12]/85 p-3 pb-28 backdrop-blur-sm sm:pl-[400px] sm:pb-24">
           <div
@@ -856,6 +897,7 @@ export default function App() {
                 ["/comparer", "Comparer"],
                 ["/classements", "Classements"],
                 ["/recits", "Récits"],
+                ["/visualisations", "Visualisations"],
               ].map(([href, label]) => (
                 <a key={href} href={href} className="rounded-full bg-white/5 px-2.5 py-1 text-white/65 ring-1 ring-white/10 hover:bg-white/10 hover:text-white">
                   {label}
@@ -872,6 +914,8 @@ export default function App() {
               return (
                 <button
                   key={m}
+                  onPointerEnter={() => prefetchView(m)}
+                  onFocus={() => prefetchView(m)}
                   onClick={() => {
                     if (m === "nappes" || m === "rivieres") {
                       const mi: Milieu = m === "nappes" ? "nap" : "riv";
@@ -1005,14 +1049,14 @@ export default function App() {
               </div>
             </div>
           )}
-          {scale === "bassins" && riv && milieu === "riv" && (
+          {scale === "bassins" && rivData && milieu === "riv" && (
             <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
                 Les six grands bassins hydrographiques, dessinés par leurs propres stations de mesure. La couleur donne la part des
                 stations où {RIVER[rivKey].short} a dépassé le repère en 24 mois.
               </p>
               <ol className="mt-2 space-y-0.5">
-                {bassinStats(riv, rivKey).map((b, i) => (
+                {bassinStats(rivData, rivKey).map((b, i) => (
                   <li key={b.code} className="flex items-baseline gap-2 px-1 py-0.5 text-xs" title={`${b.over} stations sur ${b.n}`}>
                     <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                     <span className="flex-1 truncate text-white/80">{b.nom}</span>

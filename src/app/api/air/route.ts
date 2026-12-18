@@ -86,13 +86,17 @@ export async function GET() {
     });
 
     const values: AirGrid["values"] = {};
+    const zeros: string[] = [];
     for (const v of VARS) {
-      values[v] = times.map((_, t) =>
+      const series = times.map((_, t) =>
         results.map((r) => {
           const x = r.hourly[v]?.[t];
           return x == null ? 0 : Math.round(x * 10) / 10;
         }),
       );
+      // un pollen hors saison est nul partout : on ne l'envoie pas (jusqu'à 60 % de la réponse en hiver)
+      if (series.every((f) => f.every((x) => x === 0))) zeros.push(v);
+      else values[v] = series;
     }
 
     const body: AirGrid = {
@@ -103,6 +107,7 @@ export async function GET() {
       lons: LONS,
       values,
       wind,
+      zeros,
     };
     return Response.json(body, {
       headers: { "Cache-Control": "public, s-maxage=10800, stale-while-revalidate=3600" },

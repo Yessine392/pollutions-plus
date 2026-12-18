@@ -20,7 +20,8 @@ function where(map: MLMap, list: Terr[]): string | null {
   return null;
 }
 
-export default function OutreMer() {
+/** `hidden` : une fiche lieu occupe le coin, les vignettes s'effacent. */
+export default function OutreMer({ hidden = false }: { hidden?: boolean }) {
   const [list, setList] = useState<Terr[] | null>(null);
   const [here, setHere] = useState<string | null>("fx");
   const [open, setOpen] = useState(false); // sur téléphone : vignettes repliées derrière un bouton
@@ -53,7 +54,7 @@ export default function OutreMer() {
     };
   }, [list]);
 
-  if (!list) return null;
+  if (!list || hidden) return null;
   const go = (t: Terr) => {
     const map = getMap();
     if (!map) return;

@@ -26,7 +26,18 @@ export type AirGrid = {
   values: Record<string, number[][]>;
   // vent à 10 m (m/s) sur une grille plus lâche : u vers l'est, v vers le nord
   wind?: { lats: number[]; lons: number[]; u: number[][]; v: number[][] };
+  // variables nulles partout sur toute la période (pollens hors saison) : absentes de values
+  // dans la réponse de /api/air, recréées par expandZeros() à la réception
+  zeros?: string[];
 };
+
+/** Recrée les variables omises car nulles partout : un seul tableau de zéros partagé par toutes les heures. */
+export function expandZeros(g: AirGrid): AirGrid {
+  if (!g.zeros?.length) return g;
+  const zero = new Array<number>(g.lats.length * g.lons.length).fill(0);
+  for (const k of g.zeros) g.values[k] ??= g.times.map(() => zero);
+  return g;
+}
 
 // Interpolation bilinéaire d'une valeur en un point
 export function sampleGrid(g: AirGrid, v: string, t: number, lat: number, lon: number): number | null {
