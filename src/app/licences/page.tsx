@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/licences" },
 };
 
-const ORDRE: LicenceId[] = ["lo2", "odbl", "copernicus", "cc-by-4", "carto"];
+const ORDRE: LicenceId[] = ["lo2", "odbl", "copernicus", "cc-by-4", "hydrosheds", "carto"];
 
 export default function Page() {
   const ids = Object.keys(SOURCES) as SourceId[];
@@ -106,6 +106,18 @@ export default function Page() {
             Certaines sources populaires ne sont pas utilisées parce que leur licence interdit la mise en cache ou la rediffusion (indices
             de qualité de l&apos;air de WAQI ou IQAir), ou n&apos;autorise pas un usage libre (recensements sous CC BY-NC). Pollutions+ s&apos;en
             tient aux données réutilisables par tous.
+          </p>
+        </section>
+
+        <section className="mt-12 text-sm leading-relaxed text-white/60">
+          <h2 className="mb-2 text-xl font-semibold text-white">Code repris</h2>
+          <p>
+            Les lignes de courant du vent, le matériau lumineux des rivières qui s&apos;écoulent et la table de couleurs par bandes du champ
+            continu reprennent, adaptés à la carte, des parties du code de{" "}
+            <a href="https://github.com/bilawalsidhu/gods-eye-view" className="underline decoration-white/30 hover:text-white">
+              God&apos;s Eye View
+            </a>{" "}
+            (licence MIT, © 2026 Bilawal Sidhu). Aucune donnée de ce projet n&apos;est reprise.
           </p>
         </section>
       </div>

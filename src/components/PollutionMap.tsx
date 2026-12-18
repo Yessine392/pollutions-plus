@@ -10,6 +10,10 @@ import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
 import { SpikeLayer } from "@/lib/spikeLayer";
 import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
+import { FlowLayer, RIVER_STYLE, WIND_STYLE, type FlowPath } from "@/lib/flowLayer";
+import { FieldLayer, type FieldScale } from "@/lib/fieldLayer";
+import { type ReseauCarte, reseauPaths, rubansPaths } from "@/lib/rivers";
+import { bakeWindStreamlines } from "@/lib/gev/streamlines";
 import type { TerrLayers, TerrKey } from "@/lib/territoire";
 import { addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoireMap";
 import {
@@ -76,7 +80,7 @@ export type Mode = "air" | "eau" | "rivieres" | "industrie" | "territoire";
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-export type Scale = "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins" | "communes";
+export type Scale = "champ" | "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins" | "communes";
 export type Parc = {
   nom: string;
   type: "pn" | "pnr";
@@ -119,6 +123,7 @@ type Props = {
   showPlumes: boolean;
   showSpikes?: boolean;
   rubans: RubansData | null;
+  reseau?: ReseauCarte | null;
   parcs: Parc[] | null;
   showParcs: boolean;
   sat: SatData | null;
@@ -332,6 +337,22 @@ function rivGeoJSON(d: EauData, key: RiverKey): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features };
 }
 
+// Échelle du champ continu : rapport à la limite en cinq bandes (couleur au milieu de chaque bande,
+// méthode de God's Eye View), trait clair sur la limite elle-même.
+function fieldScale(): FieldScale {
+  const ramp = waterRamp();
+  const at = (t: number): [number, number, number] => {
+    const m = mix(ramp, t).match(/\d+/g)!.map(Number);
+    return [m[0], m[1], m[2]];
+  };
+  return {
+    bands: [at(0.06), at(0.38), at(0.75), at(1.3), at(1.6)],
+    limits: [0.25, 0.5, 1, 2],
+    limit: 1,
+    opacity: { base: 0.5, perBand: 0.1, max: 0.9 },
+  };
+}
+
 // Dégradé continu entre des couleurs repères
 function mix(stops: [number, [number, number, number]][], t: number): string {
   if (t <= stops[0][0]) return `rgb(${stops[0][1].join(",")})`;
@@ -519,6 +540,7 @@ export default function PollutionMap({
   showPlumes,
   showSpikes = false,
   rubans,
+  reseau = null,
   parcs,
   showParcs,
   sat,
@@ -538,6 +560,12 @@ export default function PollutionMap({
   const spikeRef = useRef<SpikeLayer | null>(null);
   const windCanvasRef = useRef<HTMLCanvasElement>(null);
   const windRef = useRef<WindLayer | null>(null);
+  // Couches WebGL personnalisées : champ continu (robinet, nappes), rivières qui s'écoulent, lignes de courant
+  const fieldRef = useRef<FieldLayer | null>(null);
+  const fieldFailedRef = useRef(false);
+  const syncAllRef = useRef<() => void>(() => {});
+  const flowRef = useRef<FlowLayer | null>(null);
+  const ventRef = useRef<FlowLayer | null>(null);
   const probeRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -546,8 +574,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat, terrKey, terrData });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, parcs, showParcs, sat, showSat, terrKey, terrData };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, reseau, parcs, showParcs, sat, showSat, terrKey, terrData });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, reseau, parcs, showParcs, sat, showSat, terrKey, terrData };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -638,6 +666,14 @@ export default function PollutionMap({
         { id: "no2sat", type: "raster", source: "no2sat", paint: { "raster-opacity": 0, "raster-resampling": "linear", "raster-fade-duration": 0 } },
         beforeAir,
       );
+
+      // Champ continu (robinet, nappes) : sous l'eau du fond de carte, comme le champ de l'air
+      fieldRef.current = new FieldLayer("champ", 5, 7, () => {
+        fieldFailedRef.current = true;
+        // en dehors du rendu de la carte : les points reprennent la place du champ
+        setTimeout(() => syncAllRef.current(), 0);
+      });
+      map.addLayer(fieldRef.current, beforeAir);
 
       // Eau du robinet : un point lumineux par commune
       map.addSource("eau", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -987,6 +1023,13 @@ export default function PollutionMap({
         map.getCanvas().style.cursor = "";
         rubPopup.remove();
       });
+
+      // Rivières qui s'écoulent (WebGL) : au-dessus des rubans, qui ne servent plus qu'aux infobulles
+      flowRef.current = new FlowLayer("flux", RIVER_STYLE);
+      map.addLayer(flowRef.current, firstSymbol?.id);
+      // Lignes de courant du vent (code de God's Eye View)
+      ventRef.current = new FlowLayer("vent", WIND_STYLE);
+      map.addLayer(ventRef.current, firstSymbol?.id);
 
       // Maille hexagonale : mosaïque lumineuse qui résume les points mesurés
       map.addSource("hex", { type: "geojson", data: { type: "FeatureCollection", features: [] }, generateId: true });
@@ -1455,6 +1498,7 @@ export default function PollutionMap({
       syncAll();
     });
 
+    syncAllRef.current = syncAll;
     function syncAll() {
       syncMode();
       if (mapRef.current) syncTerritoire(mapRef.current, { active: stateRef.current.mode === "territoire", key: stateRef.current.terrKey, data: stateRef.current.terrData });
@@ -1470,6 +1514,7 @@ export default function PollutionMap({
       syncRiv();
       syncSols();
       syncDc();
+      syncVent();
     }
 
     return () => {
@@ -1489,7 +1534,9 @@ export default function PollutionMap({
     if (!map || !readyRef.current) return;
     const sc = stateRef.current.scale;
     // en vue par territoire, les aplats remplacent les points et le champ d'air
-    const m = sc === "points" ? stateRef.current.mode : ("territoires" as const);
+    // champ continu : sur la carte graphique, sinon (WebGL2 sans textures flottantes) retour aux points
+    const champ = sc === "champ" && !fieldFailedRef.current;
+    const m = sc === "points" || sc === "champ" ? stateRef.current.mode : ("territoires" as const);
     for (const id of ["dep", "reg"] as const)
       for (const l of ["fill", "line"]) map.setLayoutProperty(`terr-${id}-${l}`, "visibility", sc === id ? "visible" : "none");
     for (const id of ["dep", "reg"] as const) {
@@ -1545,6 +1592,28 @@ export default function PollutionMap({
     for (const id of ["riv-dots", "riv-glow", "riv-heat", "riv-core"]) map.setLayoutProperty(id, "visibility", m === "rivieres" ? "visible" : "none");
     for (const id of ["industrie", "industrie-glow"])
       map.setLayoutProperty(id, "visibility", m === "industrie" ? "visible" : "none");
+    // En champ : la nappe de couleur remplace la chaleur et les points ; les dépassements gardent leur
+    // cœur lumineux, et les points reviennent en zoomant (ils portent les infobulles et le clic).
+    const fieldMode = champ && (m === "eau" || m === "rivieres");
+    fieldRef.current?.setVisible(fieldMode);
+    if (fieldMode) {
+      for (const id of ["eau-heat", "riv-heat"]) map.setLayoutProperty(id, "visibility", "none");
+      syncField();
+    }
+    const dotFade = (near: number): maplibregl.ExpressionSpecification =>
+      fieldMode ? ["interpolate", ["linear"], ["zoom"], 8.2, 0, 10, near] : ["case", ["<=", ["get", "ratio"], 0], near === 0.95 ? 0.55 : 0.6, 0.95];
+    map.setPaintProperty("eau-dots", "circle-opacity", dotFade(0.95));
+    map.setPaintProperty("riv-dots", "circle-opacity", dotFade(0.95));
+    map.setPaintProperty("eau-dots", "circle-stroke-opacity", fieldMode ? ["interpolate", ["linear"], ["zoom"], 8.2, 0, 10, 1] : 1);
+    map.setPaintProperty("riv-dots", "circle-stroke-opacity", fieldMode ? ["interpolate", ["linear"], ["zoom"], 8.2, 0, 10, 1] : 1);
+    // Rivières qui s'écoulent : le tracé WebGL remplace les rubans, gardés invisibles pour les infobulles
+    const flowOn = sc === "rubans";
+    flowRef.current?.setVisible(flowOn);
+    if (flowOn) {
+      for (const l of ["rub-glow", "rub-flow"]) map.setLayoutProperty(l, "visibility", "none");
+      map.setPaintProperty("rub-line", "line-opacity", 0);
+      syncFlow();
+    }
     map.setLayoutProperty("sols", "visibility", m === "industrie" && stateRef.current.showSols ? "visible" : "none");
     for (const id of ["datacenters", "datacenters-glow"])
       map.setLayoutProperty(id, "visibility", m === "industrie" && stateRef.current.showDc ? "visible" : "none");
@@ -1731,6 +1800,45 @@ export default function PollutionMap({
     map.setPaintProperty("rub-glow", "line-opacity", ["case", ["<", ["get", k], 0], 0, 0.45]);
   }
 
+  // Champ continu : chaque commune (robinet) ou point de nappe, rapporté à sa limite
+  const fieldDoneRef = useRef<unknown[]>([]);
+  function syncField() {
+    const map = mapRef.current;
+    const f = fieldRef.current;
+    const st = stateRef.current;
+    if (!map || !readyRef.current || !f || st.scale !== "champ") return;
+    const nap = st.mode === "rivieres" && RIVER[st.rivKey].milieu === "nap";
+    const d = st.mode === "eau" ? st.eau : nap ? st.riv : null;
+    const key = st.mode === "eau" ? st.waterKey : st.rivKey;
+    if (!d) return;
+    const deps = [d, key, st.mode];
+    if (deps.every((x, i) => x === fieldDoneRef.current[i])) return;
+    fieldDoneRef.current = deps;
+    const c = d.columns;
+    const iMax = c.indexOf(`${key}_max`);
+    const iN = c.indexOf(`${key}_n`);
+    const ref = st.mode === "eau" ? WATER[key as WaterKey].limit : RIVER[key as RiverKey].ref;
+    const pts: [number, number, number][] = [];
+    for (const r of d.rows) if (r[iN]) pts.push([r[2] as number, r[3] as number, ((r[iMax] as number) ?? 0) / ref]);
+    f.setData(pts, fieldScale(), nap ? 9 : 5);
+  }
+
+  // Rivières : le réseau détaillé s'il est publié, sinon les grands cours d'eau
+  const flowDoneRef = useRef<unknown[]>([]);
+  function syncFlow() {
+    const f = flowRef.current;
+    const st = stateRef.current;
+    if (!f || !readyRef.current || st.scale !== "rubans") return;
+    const deps = [st.reseau, st.rubans, st.rivKey];
+    if (deps.every((x, i) => x === flowDoneRef.current[i])) return;
+    flowDoneRef.current = deps;
+    const paths: FlowPath[] = st.reseau ? reseauPaths(st.reseau, st.rivKey, waterRamp()) : st.rubans ? rubansPaths(st.rubans, st.rivKey, waterRamp()) : [];
+    // même réseau, autre polluant : seules les couleurs repartent vers la carte graphique
+    f.setPaths(paths, st.reseau ?? st.rubans);
+    // niveau de détail pour le réseau dense seulement (les rubans ne gardent que les grands fleuves)
+    f.setLod(!!st.reseau);
+  }
+
   function syncHex() {
     const map = mapRef.current;
     const st = stateRef.current;
@@ -1756,6 +1864,8 @@ export default function PollutionMap({
     syncTerritoire(map, { active: mode === "territoire", key: terrKey, data: terrData });
   }, [mode, terrKey, terrData]);
   useEffect(syncRubans, [rubans, rivKey]);
+  useEffect(syncField, [scale, mode, eau, waterKey, riv, rivKey]);
+  useEffect(syncFlow, [scale, rubans, reseau, rivKey]);
   useEffect(syncCommunes, [scale, eau, waterKey]);
   // le courant : des tirets clairs glissent de l'amont vers l'aval
   useEffect(() => {
@@ -1816,13 +1926,58 @@ export default function PollutionMap({
     return () => cancelAnimationFrame(raf);
   }, [mode, showPlumes, showSpikes]);
   useEffect(syncDc, [dc]);
-  useEffect(() => {
-    const w = windRef.current;
-    if (!w) return;
-    w.setWind(airGrid?.wind ?? null, timeIdx);
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    w.setActive(mode === "air" && showWind && !!airGrid?.wind && !calm);
-  }, [mode, showWind, airGrid, timeIdx]);
+  // Vent : lignes de courant tracées une fois par heure affichée (algorithme et matériau de God's Eye View).
+  // Elles restent accrochées à la carte quand on la déplace, à la différence des anciennes particules.
+  const ventDoneRef = useRef<unknown[]>([]);
+  const windCacheRef = useRef<{ src: unknown; lines: Map<string, ReturnType<typeof bakeWindStreamlines>> }>({ src: null, lines: new Map() });
+  const showWindRef = useRef(showWind);
+  showWindRef.current = showWind;
+  function syncVent() {
+    const v = ventRef.current;
+    const { airGrid, mode, timeIdx } = stateRef.current;
+    const wind = airGrid?.wind;
+    const on = mode === "air" && showWindRef.current && !!wind;
+    v?.setVisible(on);
+    windRef.current?.setActive(false);
+    if (!v || !on || !wind) return;
+    const t = Math.min(timeIdx, wind.u.length - 1);
+    if (ventDoneRef.current[0] === wind && ventDoneRef.current[1] === t) return;
+    ventDoneRef.current = [wind, t];
+    // lignes tracées gardées pour les huit dernières heures affichées (GEV garde aussi huit images) :
+    // rejouer ou revenir en arrière sur la frise ne retrace rien
+    const cacheKey = `${t}`;
+    if (windCacheRef.current.src !== wind) windCacheRef.current = { src: wind, lines: new Map() };
+    const cache = windCacheRef.current.lines;
+    const lines = cache.get(cacheKey) ?? bakeWindStreamlines({
+      nx: wind.lons.length,
+      ny: wind.lats.length,
+      lon0: wind.lons[0],
+      lat0: wind.lats[0],
+      dx: wind.lons[1] - wind.lons[0],
+      dy: wind.lats[1] - wind.lats[0],
+      u: wind.u[t],
+      v: wind.v[t],
+    });
+    cache.delete(cacheKey);
+    cache.set(cacheKey, lines);
+    if (cache.size > 8) cache.delete(cache.keys().next().value!);
+    v.setPaths(
+      lines.map((l) => {
+        // couleur : plus claire quand le vent forcit (GEV : #80c9e6, la pointe tire vers le blanc)
+        const k = Math.min(1, l.speed / 12);
+        return {
+          coords: l.coordinates,
+          along: l.coordinates.map((_, i) => i / (l.coordinates.length - 1)),
+          colors: [0.5 + 0.3 * k, 0.79 + 0.12 * k, 0.9 + 0.08 * k],
+          width: 1 + 0.6 * k,
+          ghost: 0.1,
+          phase: l.phase,
+          ends: true,
+        };
+      }),
+    );
+  }
+  useEffect(syncVent, [mode, showWind, airGrid, timeIdx]);
   // Panaches : les 150 plus gros émetteurs dans l'air soufflent dans le sens du vent réel
   useEffect(() => {
     const pl = plumeRef.current;

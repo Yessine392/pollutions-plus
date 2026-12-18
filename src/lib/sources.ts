@@ -1,7 +1,7 @@
 // Sources des données et licences : une seule liste, lue par l'API, les cartes intégrables, la page /licences et les exports.
 // Chaque réponse de l'API et chaque intégration rappelle les sources qu'elle utilise et leurs conditions de réutilisation.
 
-export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto";
+export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds";
 
 export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations: string }> = {
   lo2: {
@@ -24,6 +24,12 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
     nom: "Licence des données Copernicus (règlement UE 1159/2013)",
     url: "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
     obligations: "Accès libre et gratuit. Mentionner « Contient des données Copernicus Sentinel modifiées [année] ».",
+  },
+  hydrosheds: {
+    nom: "Licence HydroSHEDS",
+    url: "https://www.hydrosheds.org/products/hydrorivers",
+    obligations:
+      "Usage libre, commercial ou non, à condition de citer : Lehner, B., Grill G. (2013). Global river hydrography and network routing. Hydrological Processes, 27(15): 2171–2186.",
   },
   carto: {
     nom: "Conditions d'usage CARTO et OpenStreetMap",
@@ -51,6 +57,7 @@ export type SourceId =
   | "artif"
   | "ocsge"
   | "contours"
+  | "reseau"
   | "fond";
 
 export type Source = { titre: string; producteur: string; url: string; licence: LicenceId; mention: string };
@@ -181,6 +188,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://github.com/gregoiredavid/france-geojson",
     licence: "lo2",
     mention: "© IGN Admin Express",
+  },
+  reseau: {
+    titre: "Réseau hydrographique (rivières qui s'écoulent)",
+    producteur: "HydroRIVERS v1.0, HydroSHEDS (WWF, Université McGill)",
+    url: "https://www.hydrosheds.org/products/hydrorivers",
+    licence: "hydrosheds",
+    mention: "HydroRIVERS (Lehner & Grill 2013)",
   },
   fond: {
     titre: "Fond de carte",
