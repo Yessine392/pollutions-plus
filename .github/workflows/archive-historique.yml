@@ -1,0 +1,61 @@
+name: "Archive historique (au jour le jour)"
+
+# Garde chaque jour ce que les sources ouvertes ne conservent pas, ou pas longtemps :
+# moyennes journalières des stations d'air (LCSQA), air modélisé CAMS sur la grille de la carte,
+# et une copie par mois des fichiers publiés par le site. Tout va sur la branche `historique`
+# (jamais déployée), que le site lit via raw.githubusercontent.com (page /historique).
+on:
+  schedule:
+    - cron: "40 5 * * *" # chaque matin, une fois le fichier LCSQA de la veille complet
+  workflow_dispatch:
+    inputs:
+      jours:
+        description: "Profondeur du rattrapage en jours"
+        default: "366"
+  push:
+    branches: [main, "claude/**"]
+    paths: ["scripts/archive_historique.py", ".github/workflows/archive-historique.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: archive-historique # une seule écriture à la fois sur la branche historique
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Branche historique
+        run: |
+          git config --global user.name "pollutions-plus-bot"
+          git config --global user.email "actions@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin historique >/dev/null; then
+            git fetch --depth=1 origin historique
+            git worktree add build/historique FETCH_HEAD
+            git -C build/historique checkout -B historique
+          else
+            git worktree add --orphan -b historique build/historique
+          fi
+          # cette branche ne contient que des données : Vercel ne doit jamais la déployer
+          echo '{"git":{"deploymentEnabled":false}}' > build/historique/vercel.json
+          cp scripts/historique-LISEZMOI.md build/historique/README.md
+      - name: Archive
+        env:
+          HISTORIQUE_DIR: build/historique
+          HISTORIQUE_JOURS: ${{ inputs.jours || '366' }}
+        run: python scripts/archive_historique.py tout
+      - name: Enregistrement
+        working-directory: build/historique
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "Rien de nouveau."; exit 0; fi
+          git commit -q -m "Archive du $(date +%Y-%m-%d)"
+          for i in 1 2 3 4; do git push origin historique && exit 0; sleep $((i * 10)); done
+          exit 1

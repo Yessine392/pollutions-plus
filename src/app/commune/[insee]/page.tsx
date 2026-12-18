@@ -19,6 +19,7 @@ import { communeArtif } from "@/lib/commune-artif";
 import { CommuneTendancesSection } from "@/components/tendances/CommuneTendances";
 import { CommuneAlertes } from "@/components/lieux/CommuneAlertes";
 import { CommuneCarte } from "@/components/commune/CommuneCarte";
+import { HistoriqueCommune } from "@/components/historique/HistoriqueCommune";
 
 /** Titre de section avec, à droite, le passage vers la même donnée sur la carte. */
 function TitreCarte({ children, href }: { children: React.ReactNode; href: string }) {
@@ -207,6 +208,8 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         deps={[...new Set([dep, ...ctx.voisines.map((v) => depOf(v.code))])]}
         depCode={dep}
       />
+
+      <HistoriqueCommune lat={s.lat} lon={s.lon} nom={s.nom} />
 
       {(serieNo3 || serieGly) && (
         <section className="mb-10">

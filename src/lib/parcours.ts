@@ -19,6 +19,7 @@ export const SECTIONS: { titre: string; liens: Lien[] }[] = [
       { href: "/classements", label: "Classements", note: "Les départements, du meilleur au pire" },
       { href: "/territoires", label: "Territoires", note: "Régions et départements, puis leurs communes" },
       { href: "/tendances", label: "Tendances", note: "Vingt-cinq ans de mesures" },
+      { href: "/historique", label: "Historique", note: "L'air jour par jour, archivé chaque matin" },
     ],
   },
   {

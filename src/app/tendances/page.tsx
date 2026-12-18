@@ -92,6 +92,13 @@ export default async function Page() {
             les nappes depuis 2000, l&apos;air depuis 2021, les rejets déclarés par les industriels depuis 2003. Une tendance n&apos;est annoncée
             que si elle est nette.
           </p>
+          <p className="mt-3 text-sm text-white/45">
+            Pour l&apos;air jour par jour sur l&apos;année écoulée, archivé chaque matin :{" "}
+            <Link href="/historique" className="text-teal-300 hover:text-teal-200">
+              l&apos;historique
+            </Link>
+            .
+          </p>
         </header>
 
         {!f || !fr ? (
