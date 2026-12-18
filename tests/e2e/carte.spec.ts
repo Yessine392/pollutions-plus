@@ -5,7 +5,8 @@ import { expectDrawn, open } from "./helpers";
 const VUES = [
   { onglet: "Air", fichier: null, couches: ["stations"] },
   { onglet: "Robinet", fichier: "/data/carte/eau-pfas.json", couches: ["eau-dots"] },
-  { onglet: "Rivières", fichier: "/data/carte/rivieres-no3.json", couches: ["riv-dots"] },
+  // par défaut, les rivières s'écoulent : les rubans (invisibles) portent les infobulles
+  { onglet: "Rivières", fichier: "/data/rubans.json", couches: ["rub-line"] },
   { onglet: "Nappes", fichier: "/data/carte/nappes-nno3.json", couches: ["riv-dots"] },
   { onglet: "Industrie", fichier: "/data/industrie.json", couches: ["industrie"] },
   { onglet: "Territoire", fichier: "/data/pesticides.json", couches: ["tc-fill-fr"] },
@@ -22,6 +23,33 @@ for (const v of VUES) {
     expect(errors).toEqual([]);
   });
 }
+
+// Couches WebGL personnalisées (champ continu, rivières qui s'écoulent, lignes de courant) : elles ne
+// se prêtent pas à queryRenderedFeatures, on lit leur état.
+async function customState(page: import("@playwright/test").Page, id: string) {
+  return page.evaluate((i) => {
+    const m = window.__carte as unknown as { style?: { _layers?: Record<string, { implementation?: Record<string, unknown> }> } } | undefined;
+    const l = m?.style?._layers?.[i]?.implementation;
+    return l ? { visible: l.visible, count: l.count, drawn: l.drawn, state: l.state } : null;
+  }, id);
+}
+
+test("rendus continus : champ du robinet et des nappes, rivières qui s'écoulent", async ({ page }) => {
+  const errors = await open(page, "/?vue=eau&p=no3");
+  await expect(page.getByRole("button", { name: "Champ", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await customState(page, "champ"))?.drawn, { timeout: 30_000 }).toBe(true);
+  expect((await customState(page, "champ"))?.count).toBeGreaterThan(1000);
+  // « Détail » rend les points et l'adresse le garde
+  await page.getByRole("button", { name: "Détail", exact: true }).click();
+  await expect.poll(async () => (await customState(page, "champ"))?.visible).toBe(false);
+  await expect(page).toHaveURL(/echelle=points/);
+  await expectDrawn(page, ["eau-dots"]);
+  // rivières : le tracé WebGL reçoit des tronçons
+  await page.getByRole("tab", { name: "Rivières", exact: true }).click();
+  await expect.poll(async () => (await customState(page, "flux"))?.count, { timeout: 30_000 }).toBeGreaterThan(0);
+  expect((await customState(page, "flux"))?.visible).toBe(true);
+  expect(errors).toEqual([]);
+});
 
 test("Territoire : chaque couche s'affiche", async ({ page }) => {
   const errors = await open(page, "/?vue=territoire&p=pesticides");

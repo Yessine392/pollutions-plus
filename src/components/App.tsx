@@ -43,6 +43,7 @@ import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import { NEW_FILES, TERR, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
+import type { ReseauCarte } from "@/lib/rivers";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 
@@ -273,9 +274,12 @@ export default function App() {
   const [showWind, setShowWind] = useState(true);
   const [showPlumes, setShowPlumes] = useState(true);
   const [showSpikes, setShowSpikes] = useState(false);
-  const [scaleSel, setScale] = useState<Scale>("points");
+  // null : le rendu par défaut de la vue (champ continu pour le robinet et les nappes, rivières qui
+  // s'écoulent pour les cours d'eau, points ailleurs)
+  const [scaleSel, setScale] = useState<Scale | null>(null);
   const [terr, setTerr] = useState<TerrData | null>(null);
   const [rubans, setRubans] = useState<RubansData | null>(null);
+  const [reseau, setReseau] = useState<ReseauCarte | null>(null);
   const [parcs, setParcs] = useState<Parc[] | null>(null);
   const [showParcs, setShowParcs] = useState(false);
   const [sat, setSat] = useState<SatData | null>(null);
@@ -286,7 +290,18 @@ export default function App() {
   const [moisIdx, setMoisIdx] = useState<number | null>(null); // null : bilan des 24 mois
   const [moisPlay, setMoisPlay] = useState(false);
   // la maille n'a pas de sens pour l'air (champ déjà continu), les rubans n'existent que pour les rivières
-  const scale: Scale = mode === "territoire" ? "points" : (mode === "air" && scaleSel === "hex") || ((mode !== "rivieres" || milieu === "nap") && (scaleSel === "rubans" || scaleSel === "bassins")) || (mode !== "eau" && scaleSel === "communes") ? "points" : scaleSel;
+  const champOk = mode === "eau" || (mode === "rivieres" && milieu === "nap");
+  const defaultScale: Scale = champOk ? "champ" : mode === "rivieres" ? "rubans" : "points";
+  const wanted = scaleSel ?? defaultScale;
+  const scale: Scale =
+    mode === "territoire"
+      ? "points"
+      : (mode === "air" && wanted === "hex") ||
+          ((mode !== "rivieres" || milieu === "nap") && (wanted === "rubans" || wanted === "bassins")) ||
+          (mode !== "eau" && wanted === "communes") ||
+          (!champOk && wanted === "champ")
+        ? "points"
+        : wanted;
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -443,7 +458,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || loaded.current.has("territoires")) return;
+    if (scale === "points" || scale === "champ" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || loaded.current.has("territoires")) return;
     loaded.current.add("territoires");
     fetch("/data/territoires.json")
       .then((r) => (r.ok ? r.json() : null))
@@ -457,6 +472,11 @@ export default function App() {
     fetch("/data/rubans.json")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setRubans(d as RubansData))
+      .catch(() => {});
+    // réseau détaillé (HydroRIVERS) : publié par la collecte data-reseau.yml ; absent, les rubans suffisent
+    fetch("/data/carte/reseau.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setReseau(d as ReseauCarte))
       .catch(() => {});
   }, [scale]);
 
@@ -582,7 +602,7 @@ export default function App() {
   const moisOn = mode === "rivieres" && milieu === "riv" && moisIdx != null && !!mois && (scale === "dep" || scale === "tiles");
   // Valeur de chaque département ou région pour la vue en cours
   const terrList = useMemo(() => {
-    if (scale === "points" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || !terr) return null;
+    if (scale === "points" || scale === "champ" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || !terr) return null;
     const zones = Object.entries(terr[scale === "reg" ? "reg" : "dep"]);
     const indMax = Math.max(1, ...zones.map(([, z]) => z.ind[indusKey] || 0));
     return zones.map(([code, z]) => {
@@ -729,7 +749,7 @@ export default function App() {
       if (q.get("parcs") === "1") setShowParcs(true);
       if (q.get("sat") === "1") setShowSat(true);
       const ech = q.get("echelle");
-      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes") setScale(ech);
+      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes" || ech === "champ" || ech === "points") setScale(ech);
       if (p && p in RIVER && vue === "rivieres" && !RIVER[p as RiverKey].milieu) setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
@@ -752,7 +772,7 @@ export default function App() {
     const q = new URLSearchParams();
     q.set("vue", mode === "rivieres" && milieu === "nap" ? "nappes" : mode);
     q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey);
-    if (scale !== "points") q.set("echelle", scale);
+    if (scale !== defaultScale) q.set("echelle", scale);
     if (showParcs) q.set("parcs", "1");
     if (showSat && mode === "air") q.set("sat", "1");
     if (place) {
@@ -766,7 +786,7 @@ export default function App() {
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, scale, showParcs, showSat]);
+  }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, scale, defaultScale, showParcs, showSat]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -801,6 +821,7 @@ export default function App() {
         showSpikes={showSpikes}
         scale={scale}
         rubans={rubans}
+        reseau={reseau}
         parcs={parcs}
         showParcs={showParcs}
         sat={sat}
@@ -914,6 +935,9 @@ export default function App() {
                   onPointerEnter={() => prefetchView(m)}
                   onFocus={() => prefetchView(m)}
                   onClick={() => {
+                    // un rendu choisi (champ, détail, rubans) vaut pour une vue ; les découpages
+                    // (communes, départements, régions…) suivent d'une vue à l'autre
+                    if (scaleSel === "points" || scaleSel === "champ" || scaleSel === "rubans") setScale(null);
                     if (m === "nappes" || m === "rivieres") {
                       const mi: Milieu = m === "nappes" ? "nap" : "riv";
                       setMode("rivieres");
@@ -951,6 +975,7 @@ export default function App() {
             <div className="pp-seg flex flex-1 flex-wrap gap-1 rounded-xl p-0.5">
               {(
                 [
+                  ["champ", "Champ"],
                   ["points", "Détail"],
                   ["communes", "Communes"],
                   ["hex", "Maille"],
@@ -961,7 +986,7 @@ export default function App() {
                   ["tiles", "Tuiles"],
                 ] as const
               )
-                .filter(([k]) => (k !== "hex" || mode !== "air") && ((k !== "rubans" && k !== "bassins") || (mode === "rivieres" && milieu === "riv")) && (k !== "communes" || mode === "eau"))
+                .filter(([k]) => (k !== "champ" || champOk) && (k !== "hex" || mode !== "air") && ((k !== "rubans" && k !== "bassins") || (mode === "rivieres" && milieu === "riv")) && (k !== "communes" || mode === "eau"))
                 .map(([k, label]) => (
                 <button
                   key={k}
@@ -998,11 +1023,32 @@ export default function App() {
               )}
             </div>
           )}
+          {scale === "champ" && (
+            <div className="pp-card pp-fade p-3">
+              <p className="text-xs leading-relaxed text-white/65">
+                {mode === "eau"
+                  ? `Une nappe continue tirée des ${eau ? eau.rows.length.toLocaleString("fr-FR") : ""} communes analysées pour ${WATER[waterKey].short} : chaque commune pèse sur ses voisines dans un rayon de quelques kilomètres.`
+                  : `Une nappe continue tirée des points de mesure des eaux souterraines pour ${RIVER[rivKey].short} : chaque point pèse sur ses voisins dans un rayon d'une dizaine de kilomètres.`}{" "}
+                La couleur est une estimation lissée, un peu plus sensible aux valeurs hautes ; le trait clair suit la limite. Là où rien n&apos;est
+                mesuré, la nappe s&apos;efface. Les dépassements gardent leur point lumineux, et les mesures exactes reviennent en zoomant.
+              </p>
+              <div className="mt-2">
+                <div className="h-1.5 rounded-full" style={{ background: waterGradientCss() }} />
+                <div className="mt-1 flex justify-between text-[10px] text-white/40">
+                  <span>non détecté</span>
+                  <span>moitié</span>
+                  <span>{mode === "eau" ? "limite" : "repère"}</span>
+                  <span>au-delà</span>
+                </div>
+              </div>
+            </div>
+          )}
           {scale === "rubans" && (
             <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
-                Les grands cours d&apos;eau, colorés par la moyenne de {RIVER[rivKey].short} aux stations qui les jalonnent. Entre deux
-                stations la couleur est une estimation ; en gris, aucun point de mesure à moins de 15 km. Les tirets suivent le courant.
+                {reseau
+                  ? `${reseau.troncons.length.toLocaleString("fr-FR")} tronçons de rivière, de la source vers la mer : l'eau s'écoule dans le sens du courant, le trait s'élargit avec le débit. Couleur : la moyenne de ${RIVER[rivKey].short} à la station la plus proche le long du cours d'eau (jusqu'à ${reseau.portee_km} km) ; en gris, aucune station assez proche.`
+                  : `Les grands cours d'eau, colorés par la moyenne de ${RIVER[rivKey].short} aux stations qui les jalonnent. Entre deux stations la couleur est une estimation ; en gris, aucun point de mesure à moins de 15 km. La lumière descend le courant, de la source vers la mer.`}
               </p>
               {!rubans && <p className="mt-2 text-xs text-white/50">Chargement des cours d&apos;eau…</p>}
               {rubans && (

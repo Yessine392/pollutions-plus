@@ -167,6 +167,8 @@ SPECS: dict[str, dict] = {
     "artif-communes": {"nouveau": True, "keys": ["source", "updated", "annees", "columns", "france", "dep", "v"], "max_age": MENSUEL},
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"nouveau": True, "keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
+    # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
+    "geo/reseau": {"nouveau": True, "keys": ["source", "updated", "colonnes", "troncons"], "max_age": 800},
 }
 
 # Indicateurs de tendance attendus : (plafond physique, nombre minimal de zones renseignées)
@@ -411,6 +413,18 @@ def check_other(name: str, d: dict, b: Bilan):
         km2 = d.get("km2", 0)
         if not 100000 <= km2 <= 450000:
             b.err(f"surface incohérente : {km2} km² (la métropole en compte 544 000)")
+    elif name == "geo/reseau":
+        tr = d.get("troncons", [])
+        b.info["rows"] = len(tr)
+        if len(tr) < 3000:
+            b.err(f"{len(tr)} tronçons seulement")
+        bad = [t for t in tr[:5000] if not (isinstance(t, list) and len(t) == 5 and isinstance(t[4], list) and len(t[4]) >= 4)]
+        if bad:
+            b.err(f"{len(bad)} tronçons mal formés")
+        else:
+            x, y = tr[0][4][0] / 1e4, tr[0][4][1] / 1e4
+            if not en_france(x, y):
+                b.err(f"premier tronçon hors de France ({x}, {y})")
     elif name == "tendances/france":
         ind = d.get("indicateurs", {})
         b.info["rows"] = len(ind)
