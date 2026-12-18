@@ -2,7 +2,7 @@
 // (plus de 1 Mo) ne fasse pas partie du JavaScript chargé avant l'affichage de la page.
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
-import { BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { ARTIF_RAMP, FOOT_HA, isArtif, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord"];
@@ -211,6 +211,26 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
           line(`${b.xLabel} : ${xv == null ? "pas de donnée" : `<b>${fmtN(xv, b.key === "x-pfas" ? 2 : 0)}</b> ${b.xUnit}` + (c ? ` (${tiers[c[0]]})` : "")}`) +
           line(`${b.yLabel} : ${yv == null ? "pas d'analyse sur un an" : `<b>${fmtN(yv, 3)}</b> ${b.yUnit} au pire` + (c ? `, ${eauTxt[c[1]]}` : "")}`) +
           (c ? `<div style="margin-top:6px;height:6px;border-radius:3px;background:${BIV_COLORS[c[1]][c[0]]}"></div>` : ""),
+      );
+    } else if (isArtif(st.key)) {
+      const a = st.data.artif;
+      if (!a || isAbsent(a)) return;
+      const r = a.v[code];
+      if (!r) return show(e, nom + line("Pas de mesure pour cette commune"));
+      const [ha, pct, ocs, imp] = r;
+      const pc = (v: number | null, d = 1) => (v == null ? "–" : `${fmtN(v, d)} %`);
+      const bar = (v: number | null, col: string) =>
+        v == null ? "" : `<div style="height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:3px"><div style="height:4px;border-radius:2px;width:${Math.min(100, v)}%;background:${col}"></div></div>`;
+      const hi = (k: string) => (st.key === k ? "font-weight:600;opacity:1" : "opacity:.8");
+      show(
+        e,
+        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${ARTIF_RAMP[3]}">Artificialisation des sols</div>` +
+          nom +
+          `<div style="font-size:12px;margin-top:4px;${hi("artif")}">${ha == null ? "Consommation non mesurée" : `<b>${fmtN(ha, ha < 10 ? 1 : 0)} ha</b> consommés de ${a.periode[0]} à ${a.periode[1]}${ha >= 1 ? ` (${fmtN(ha / FOOT_HA)} terrains de foot)` : ""} · ${pc(pct, 2)} de la commune`}</div>` +
+          `<div style="font-size:12px;margin-top:4px;${hi("artif-ocs")}">Sol artificialisé : <b>${pc(ocs)}</b></div>` +
+          bar(ocs, ARTIF_RAMP[3]) +
+          `<div style="font-size:12px;margin-top:4px;${hi("artif-imp")}">Sol imperméabilisé : <b>${pc(imp)}</b></div>` +
+          bar(imp, ARTIF_RAMP[5]),
       );
     } else if (st.key === "radon") {
       const v = st.data.radon?.v[code];

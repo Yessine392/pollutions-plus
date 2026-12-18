@@ -162,6 +162,9 @@ SPECS: dict[str, dict] = {
     },
     "nitrates_zv": {"nouveau": True, "keys": ["type", "source", "updated", "km2", "features"], "max_age": MENSUEL},
     "radon": {"nouveau": True, "keys": ["source", "updated", "v"], "max_age": MENSUEL},
+    # Artificialisation des sols (scripts/build_artif.py) : millésimes annuels, collecte mensuelle
+    "artif": {"nouveau": True, "keys": ["source", "updated", "periode", "columns", "france", "v"], "max_age": MENSUEL},
+    "artif-communes": {"nouveau": True, "keys": ["source", "updated", "annees", "columns", "france", "dep", "v"], "max_age": MENSUEL},
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"nouveau": True, "keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
 }
@@ -384,6 +387,22 @@ def check_other(name: str, d: dict, b: Bilan):
             b.err("classe de potentiel radon hors de 1, 2, 3")
         if name == "casias" and any(not (isinstance(x, list) and len(x) == 3 and 0 <= x[1] <= x[0]) for x in v.values()):
             b.err("comptes incohérents (sites en activité > sites recensés)")
+    elif name in ("artif", "artif-communes"):
+        v = d.get("v", {})
+        b.info["rows"] = len(v)
+        if len(v) < 30000:
+            b.err(f"{len(v)} communes seulement")
+        fr = d.get("france", {})
+        years = (d.get("periode") or [0, 0])[1] - (d.get("periode") or [0, 0])[0] if name == "artif" else len(d.get("annees", []))
+        # la France consomme de l'ordre de 20 000 à 30 000 ha par an
+        if years and not 5000 * years <= (fr.get("ha") or 0) <= 60000 * years:
+            b.err(f"total national incohérent : {fr.get('ha')} ha sur {years} ans")
+        if name == "artif":
+            bad = [c for c, x in v.items() if any(p is not None and not 0 <= p <= 100 for p in x[1:4])]
+            if bad:
+                b.err(f"pourcentages hors de 0-100 : {bad[:3]}")
+            if (fr.get("ocs") or 0) and not 3 <= fr["ocs"] <= 20:
+                b.warn(f"part artificialisée nationale inattendue : {fr['ocs']} %")
     elif name == "nitrates_zv":
         feats = d.get("features", [])
         b.info["rows"] = len(feats)
@@ -445,7 +464,7 @@ def check_dataset(name: str, fix: bool, stale_is_error: bool) -> Bilan:
         return b
 
     changed = False
-    if "columns" in d:
+    if "columns" in d and "v" not in d:  # artif : colonnes décrites, valeurs par commune dans v
         changed = check_table(d, spec, b, fix, rel)
     elif name == "no2_sat":
         check_no2(d, b)

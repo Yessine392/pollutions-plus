@@ -1784,7 +1784,10 @@ export default function App() {
               d&apos;achat n&apos;est pas forcément celui de l&apos;épandage et les codes postaux de moins de six exploitations sont
               masqués. Anciens sites industriels : carte CASIAS (ex-BASIAS, BRGM) et secteurs d&apos;information sur les sols, WFS
               Géorisques. Radon : potentiel radon des communes (IRSN, 2019, découpage communal de l&apos;époque). Baignade : dernier
-              classement des sites surveillés par les ARS (ministère de la Santé), via data.gouv.fr.
+              classement des sites surveillés par les ARS (ministère de la Santé), via data.gouv.fr. Artificialisation : consommation
+              d&apos;espaces naturels, agricoles et forestiers mesurée chaque année par le Cerema à partir des fichiers fonciers (Portail
+              national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
+              par commune par Mon Diagnostic Artificialisation.
             </p>
             <p className="mb-3">
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,

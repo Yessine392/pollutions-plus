@@ -37,6 +37,20 @@ test("Territoire : chaque couche s'affiche", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("Territoire : l'artificialisation et ses trois mesures", async ({ page, request }) => {
+  const errors = await open(page, "/?vue=territoire&p=artif");
+  const seg = page.getByRole("group", { name: "Mesure de l'artificialisation" });
+  await expect(seg).toBeVisible();
+  // tant que la première collecte n'a pas tourné, le fichier manque : le panneau l'annonce
+  const collecte = (await request.get("/data/artif.json")).ok();
+  for (const bouton of ["Consommés", "Artificialisé", "Imperméable"]) {
+    await seg.getByRole("button", { name: bouton, exact: true }).click();
+    if (collecte) await expectDrawn(page, ["tc-fill-fr"]);
+    else await expect(page.getByText(/Nouvelle couche/)).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
 test("le lien partagé rouvre la bonne vue et le bon polluant", async ({ page }) => {
   await open(page, "/?vue=nappes&p=npfas");
   await expect(page.getByRole("tab", { name: "Nappes", exact: true })).toHaveAttribute("aria-selected", "true");

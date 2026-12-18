@@ -14,6 +14,8 @@ import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
 import { SolSection } from "@/components/commune/SolSection";
 import { communeExtra } from "@/lib/commune-extra";
+import { ArtifSection } from "@/components/commune/ArtifSection";
+import { communeArtif } from "@/lib/commune-artif";
 import { CommuneTendancesSection } from "@/components/tendances/CommuneTendances";
 import { CommuneAlertes } from "@/components/lieux/CommuneAlertes";
 
@@ -62,11 +64,12 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
     { nom: s.nom, href: `/commune/${s.code}` },
   ];
   const dep = depOf(s.code);
-  const [x, serieNo3, serieGly, extra] = await Promise.all([
+  const [x, serieNo3, serieGly, extra, artif] = await Promise.all([
     indiceCommune(insee),
     frise(dep, "no3"),
     frise(dep, "gly"),
     communeExtra(insee, { lon: s.lon, lat: s.lat }),
+    communeArtif(insee),
   ]);
   const mapUrl = (vue: string, p: string) =>
     `/?vue=${vue}&p=${p}&lat=${s.lat.toFixed(5)}&lon=${s.lon.toFixed(5)}&lieu=${encodeURIComponent(s.nom)}&insee=${s.code}`;
@@ -263,6 +266,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
       </section>
 
       <SolSection x={extra} nom={s.nom} />
+      <ArtifSection a={artif} nom={s.nom} mapUrl={mapUrl("territoire", "artif")} />
       {(ctx.voisines.length > 0 || ctx.dep) && (
         <nav aria-labelledby="voisines" className="mb-10">
           <h2 id="voisines" className="mb-4 text-xl font-semibold">

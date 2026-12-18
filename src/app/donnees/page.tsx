@@ -176,6 +176,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "artif",
+    titre: "Artificialisation des sols",
+    quoi: "sols naturels, agricoles et forestiers consommés chaque année depuis 2011, part du sol artificialisé et imperméabilisé, par commune",
+    source: "Cerema (fichiers fonciers) et IGN OCS GE via Mon Diagnostic Artificialisation, sur data.gouv.fr",
+    url: "https://artificialisation.developpement-durable.gouv.fr/",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 14 (millésimes annuels)",
+    maxDays: 45,
+  },
+  {
     file: "parcs",
     titre: "Parcs nationaux et régionaux",
     quoi: "contours et bilan des mesures à l'intérieur",

@@ -1,0 +1,36 @@
+name: "Données (artificialisation des sols : consommation d'espaces, OCS GE)"
+
+on:
+  schedule:
+    - cron: "0 5 14 * *" # le 14 de chaque mois (millésimes annuels, publiés au printemps et en été)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_artif.py", ".github/workflows/data-artif.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_artif.py
+        continue-on-error: true
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: |
+          ONLY=$(for f in artif artif-communes; do [ -f "public/data/$f.json" ] && printf "%s," "$f"; done)
+          [ -z "$ONLY" ] || python scripts/check_data.py --fix --only "${ONLY%,}"
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          for f in artif artif-communes; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
+          git diff --cached --quiet || git commit -m "Données artificialisation des sols : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push
