@@ -44,7 +44,7 @@ function Liste({ titre, sous, items, unit, digits }: { titre: string; sous: stri
 export default async function Page() {
   const c = await classements();
   return (
-    <main className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-8 text-white sm:px-10">
+    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-6xl pb-16">
         <SiteNav current="/classements" />
         <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Classements</h1>

@@ -5,6 +5,7 @@ const LINKS = [
   { href: "/ma-commune", label: "Ma commune" },
   { href: "/comparer", label: "Comparer" },
   { href: "/classements", label: "Classements" },
+  { href: "/territoires", label: "Territoires" },
   { href: "/recits/pfas", label: "Récit : les PFAS" },
 ];
 

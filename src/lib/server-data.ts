@@ -176,3 +176,76 @@ export async function allTerritoires() {
   if (!d) return [];
   return [...Object.keys(d.reg).map((code) => ({ type: "reg", code })), ...Object.keys(d.dep).map((code) => ({ type: "dep", code }))];
 }
+
+// ── Liens entre fiches (référencement et navigation) ──────────────────────
+
+/** Département d'une commune d'après son code INSEE (2A/2B en Corse, 3 chiffres outre-mer). */
+export function depOfInsee(insee: string): string {
+  return insee.startsWith("97") ? insee.slice(0, 3) : insee.slice(0, 2);
+}
+
+/** Département, région et communes voisines d'une commune. */
+export async function communeContext(insee: string) {
+  "use cache";
+  cacheLife("days");
+  const [eau, terr] = await Promise.all([load("eau"), loadTerr()]);
+  const depCode = depOfInsee(insee);
+  const dep = terr?.dep[depCode];
+  const reg = dep?.reg && terr?.reg[dep.reg] ? { code: dep.reg, nom: terr.reg[dep.reg].nom } : null;
+  let voisines: { code: string; nom: string; d: number }[] = [];
+  const row = eau?.rows.find((r) => r[0] === insee);
+  if (eau && row) {
+    const here = { lon: row[2] as number, lat: row[3] as number };
+    voisines = eau.rows
+      .filter((r) => r[0] !== insee && Math.abs((r[3] as number) - here.lat) < 0.25 && Math.abs((r[2] as number) - here.lon) < 0.35)
+      .map((r) => ({ code: r[0] as string, nom: r[1] as string, d: km(here, { lon: r[2] as number, lat: r[3] as number }) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 12);
+  }
+  return { dep: dep ? { code: depCode, nom: dep.nom } : null, reg, voisines };
+}
+
+/** Toutes les communes d'un département, de A à Z, avec un drapeau si une limite est dépassée dans l'eau du robinet. */
+export async function communesOfDep(dep: string) {
+  "use cache";
+  cacheLife("days");
+  const eau = await load("eau");
+  if (!eau) return [];
+  const c = eau.columns;
+  const lim: [number, number][] = [
+    [c.indexOf("pfas_max"), 0.1],
+    [c.indexOf("no3_max"), 50],
+    [c.indexOf("pest_max"), 0.5],
+  ];
+  return eau.rows
+    .filter((r) => depOfInsee(r[0] as string) === dep)
+    .map((r) => ({ code: r[0] as string, nom: r[1] as string, over: lim.some(([i, l]) => i >= 0 && ((r[i] as number) ?? 0) > l) }))
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+}
+
+/** Régions et leurs départements, pour la page d'index. */
+export async function territoiresIndex() {
+  "use cache";
+  cacheLife("days");
+  const d = await loadTerr();
+  if (!d) return [];
+  return Object.entries(d.reg)
+    .map(([code, r]) => ({
+      code,
+      nom: r.nom,
+      pfasOver: r.eau.pfas[1],
+      deps: Object.entries(d.dep)
+        .filter(([, x]) => x.reg === code)
+        .map(([c, x]) => ({ code: c, nom: x.nom, pfasOver: x.eau.pfas[1], pfasN: x.eau.pfas[0] }))
+        .sort((a, b) => a.code.localeCompare(b.code)),
+    }))
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+}
+
+/** Date de mise à jour de la carte de l'eau (pour le sitemap). */
+export async function eauUpdated(): Promise<string | null> {
+  "use cache";
+  cacheLife("days");
+  const eau = await load("eau");
+  return (eau?.updated as string | undefined) ?? null;
+}

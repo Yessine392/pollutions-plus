@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { INDUS, RIVER, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
-import { communeSummary, featuredCommunes } from "@/lib/server-data";
+import { communeContext, communeSummary, featuredCommunes } from "@/lib/server-data";
+import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 import { depOf, indiceCommune } from "@/lib/indice";
 import { frise } from "@/lib/usages";
 import { Frise } from "@/components/usages/Frise";
@@ -21,10 +22,14 @@ export async function generateMetadata({ params }: PageProps<"/commune/[insee]">
   if (!s) return { title: "Commune introuvable · Pollutions+" };
   const pfas = s.eau.pfas;
   const over = pfas && pfas.max > WATER.pfas.limit;
+  const title = `Pollution à ${s.nom} : eau du robinet, PFAS, industrie, sols · Pollutions+`;
+  const description = `${s.nom} : ${over ? `PFAS au-dessus de la limite dans l'eau du robinet (${fmt(pfas!.max, 3)} µg/L), ` : ""}${s.industrie.length} sites industriels déclarant des rejets à moins de 10 km, ${s.sols.length} sols pollués à moins de 3 km. Données publiques, sans filtre.`;
   return {
-    title: `Pollution à ${s.nom} : eau du robinet, PFAS, industrie, sols · Pollutions+`,
-    description: `${s.nom} : ${over ? `PFAS au-dessus de la limite dans l'eau du robinet (${fmt(pfas!.max, 3)} µg/L), ` : ""}${s.industrie.length} sites industriels déclarant des rejets à moins de 10 km, ${s.sols.length} sols pollués à moins de 3 km. Données publiques, sans filtre.`,
+    title,
+    description,
     alternates: { canonical: `/commune/${insee}` },
+    openGraph: { type: "article", title, description, url: `/commune/${insee}` },
+    twitter: { title, description },
   };
 }
 
@@ -40,8 +45,14 @@ function Tile({ label, value, sub, alert }: { label: string; value: string; sub?
 
 async function Content({ params }: { params: PageProps<"/commune/[insee]">["params"] }) {
   const { insee } = await params;
-  const s = await communeSummary(insee);
+  const [s, ctx] = await Promise.all([communeSummary(insee), communeContext(insee)]);
   if (!s) notFound();
+  const crumbs = [
+    { nom: "Accueil", href: "/" },
+    ...(ctx.reg ? [{ nom: ctx.reg.nom, href: `/territoire/reg/${ctx.reg.code}` }] : []),
+    ...(ctx.dep ? [{ nom: ctx.dep.nom, href: `/territoire/dep/${ctx.dep.code}` }] : []),
+    { nom: s.nom, href: `/commune/${s.code}` },
+  ];
   const dep = depOf(s.code);
   const [x, serieNo3, serieGly] = await Promise.all([indiceCommune(insee), frise(dep, "no3"), frise(dep, "gly")]);
   const mapUrl = (vue: string, p: string) =>
@@ -49,8 +60,20 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
 
   return (
     <>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "Place",
+          name: s.nom,
+          url: `${SITE}/commune/${s.code}`,
+          identifier: { "@type": "PropertyValue", propertyID: "INSEE", value: s.code },
+          geo: { "@type": "GeoCoordinates", latitude: s.lat, longitude: s.lon },
+          ...(ctx.dep ? { containedInPlace: { "@type": "AdministrativeArea", name: ctx.dep.nom, url: `${SITE}/territoire/dep/${ctx.dep.code}` } } : {}),
+        }}
+      />
       <SiteNav />
       <header className="mb-8">
+        <Breadcrumbs items={crumbs} />
         <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">Pollution à {s.nom}</h1>
         <p className="mt-3 max-w-2xl text-white/60">
           L&apos;eau du robinet, les rivières, les industriels et les sols pollués autour de {s.nom}, d&apos;après les données publiques
@@ -211,13 +234,41 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         )}
         <p className="mt-2 text-xs text-white/40">Sites pollués appelant une action des pouvoirs publics (ex-BASOL, Géorisques).</p>
       </section>
+      {(ctx.voisines.length > 0 || ctx.dep) && (
+        <nav aria-labelledby="voisines" className="mb-10">
+          <h2 id="voisines" className="mb-4 text-xl font-semibold">
+            Autour de {s.nom}
+          </h2>
+          {ctx.voisines.length > 0 && (
+            <ul className="flex flex-wrap gap-2">
+              {ctx.voisines.map((v) => (
+                <li key={v.code}>
+                  <Link
+                    href={`/commune/${v.code}`}
+                    className="inline-flex rounded-full bg-white/5 px-3 py-1.5 text-sm text-white/80 ring-1 ring-white/10 hover:bg-white/10"
+                  >
+                    {v.nom} <span className="ml-1.5 text-white/60">{fmt(v.d, 0)} km</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {ctx.dep && (
+            <p className="mt-4 text-sm">
+              <Link href={`/territoire/dep/${ctx.dep.code}`} className="text-teal-300 hover:text-teal-200">
+                Tout le département ({ctx.dep.nom}) et ses communes →
+              </Link>
+            </p>
+          )}
+        </nav>
+      )}
     </>
   );
 }
 
 export default function Page({ params }: PageProps<"/commune/[insee]">) {
   return (
-    <main className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-10 text-white sm:px-10">
+    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-10 text-white sm:px-10">
       <div className="mx-auto max-w-3xl">
         <Suspense fallback={<p className="text-white/50">Chargement…</p>}>
           <Content params={params} />

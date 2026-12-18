@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { INDUS, type IndusKey, RIVER, riverKeys, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
-import { allTerritoires, territoire } from "@/lib/server-data";
+import { allTerritoires, communesOfDep, territoire } from "@/lib/server-data";
+import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 
 type P = PageProps<"/territoire/[type]/[code]">;
 
@@ -16,10 +17,14 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   const s = await territoire(type, code);
   if (!s) return { title: "Territoire introuvable · Pollutions+" };
   const { t } = s;
+  const title = `Pollution en ${t.nom} : eau du robinet, rivières, industrie, sols · Pollutions+`;
+  const description = `${t.nom} : ${t.eau.pfas[1]} communes au-dessus de la limite PFAS sur ${t.eau.pfas[0]} testées, ${t.ind.n} sites industriels déclarant des rejets, ${t.sols} sols pollués recensés. Données publiques, sans filtre.`;
   return {
-    title: `Pollution en ${t.nom} : eau du robinet, rivières, industrie, sols · Pollutions+`,
-    description: `${t.nom} : ${t.eau.pfas[1]} communes au-dessus de la limite PFAS sur ${t.eau.pfas[0]} testées, ${t.ind.n} sites industriels déclarant des rejets, ${t.sols} sols pollués recensés. Données publiques, sans filtre.`,
+    title,
+    description,
     alternates: { canonical: `/territoire/${type}/${code}` },
+    openGraph: { type: "article", title, description, url: `/territoire/${type}/${code}` },
+    twitter: { title, description },
   };
 }
 
@@ -35,17 +40,30 @@ function Tile({ label, value, sub, alert }: { label: string; value: string; sub?
 
 async function Content({ params }: { params: P["params"] }) {
   const { type, code } = await params;
-  const s = await territoire(type, code);
+  const [s, communes] = await Promise.all([territoire(type, code), type === "dep" ? communesOfDep(code) : Promise.resolve([])]);
   if (!s) notFound();
   const { t, deps, region, annee } = s;
+  const crumbs = [
+    { nom: "Accueil", href: "/" },
+    { nom: "Territoires", href: "/territoires" },
+    ...(region ? [{ nom: region.nom, href: `/territoire/reg/${region.code}` }] : []),
+    { nom: t.nom, href: `/territoire/${type}/${code}` },
+  ];
   const indKeys = (Object.keys(INDUS) as IndusKey[]).filter((k) => t.ind[k] > 0);
 
   return (
     <>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "AdministrativeArea",
+          name: t.nom,
+          url: `${SITE}/territoire/${type}/${code}`,
+          ...(region ? { containedInPlace: { "@type": "AdministrativeArea", name: region.nom, url: `${SITE}/territoire/reg/${region.code}` } } : {}),
+        }}
+      />
       <header className="mb-8">
-        <Link href="/" className="text-sm text-white/50 hover:text-white">
-          ← Pollutions<span className="text-teal-300">+</span>
-        </Link>
+        <Breadcrumbs items={crumbs} />
         <p className="mt-4 text-[11px] uppercase tracking-[0.2em] text-teal-300/80">{type === "dep" ? `Département ${code}` : "Région"}</p>
         <h1 className="mt-1 text-4xl font-semibold tracking-tight sm:text-5xl">{t.nom}</h1>
         <p className="mt-3 max-w-2xl text-white/60">
@@ -206,13 +224,47 @@ async function Content({ params }: { params: P["params"] }) {
           </div>
         </section>
       )}
+      {communes.length > 0 && (
+        <section className="mb-10" aria-labelledby="communes">
+          <h2 id="communes" className="mb-2 text-xl font-semibold">
+            Les {communes.length.toLocaleString("fr-FR")} communes
+          </h2>
+          <p className="mb-4 text-sm text-white/60">
+            La fiche de chaque commune : eau du robinet, rivière la plus proche, industriels et sols pollués autour.{" "}
+            <span className="text-rose-300">●</span> une limite dépassée dans l&apos;eau du robinet sur 12 mois.
+          </p>
+          <details className="group rounded-2xl bg-white/5 ring-1 ring-white/10" open={communes.length <= 60}>
+            <summary className="cursor-pointer list-none px-4 py-3 text-sm text-white/80 hover:text-white">
+              <span className="group-open:hidden">Afficher toutes les communes ▾</span>
+              <span className="hidden group-open:inline">Masquer la liste ▴</span>
+            </summary>
+            <ul className="columns-2 gap-6 px-4 pb-4 text-sm sm:columns-3">
+              {communes.map((c) => (
+                <li key={c.code} className="break-inside-avoid py-0.5">
+                  <Link href={`/commune/${c.code}`} className="text-white/75 hover:text-white hover:underline">
+                    {c.nom}
+                  </Link>
+                  {c.over && (
+                    <>
+                      <span className="ml-1 text-rose-300" aria-hidden="true">
+                        ●
+                      </span>
+                      <span className="sr-only"> (limite dépassée)</span>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
     </>
   );
 }
 
 export default function Page({ params }: P) {
   return (
-    <main className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-10 text-white sm:px-10">
+    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-10 text-white sm:px-10">
       <div className="mx-auto max-w-3xl">
         <Suspense fallback={<p className="text-white/50">Chargement…</p>}>
           <Content params={params} />

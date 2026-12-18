@@ -17,6 +17,14 @@ const nextConfig: NextConfig = {
   // Tuiles des communes : contours fixes, une journée de cache et une semaine de grâce, servies compressées.
   async headers() {
     return [
+      // Le service worker doit toujours être relu, sinon une ancienne version resterait installée
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
+      },
       {
         source: "/data/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],

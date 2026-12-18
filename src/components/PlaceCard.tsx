@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSwipe } from "@/lib/useSwipe";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
-import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor } from "@/lib/pollutants";
+import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 
 function distKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
@@ -87,8 +88,8 @@ function Spark({ series, who, nowIdx }: { series: number[]; who: number; nowIdx:
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-9 w-full overflow-visible">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2={H} gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#f43f5e" />
-          <stop offset={Math.max(0, Math.min(1, wy / H))} stopColor="#fbbf24" />
+          <stop offset="0" stopColor={WATER_STEPS[3].color} />
+          <stop offset={Math.max(0, Math.min(1, wy / H))} stopColor={WATER_STEPS[2].color} />
           <stop offset="1" stopColor="#2dd4bf" />
         </linearGradient>
       </defs>
@@ -142,6 +143,25 @@ export default function PlaceCard({
   const [insee, setInsee] = useState<string | null>(place.citycode ? normalizeCommune(place.citycode) : null);
   const [water, setWater] = useState<Record<WaterKey, WaterStat | null> | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+  // Téléphone : volet du bas, mi-hauteur ou plein écran, à glisser du doigt
+  const [full, setFull] = useState(false);
+  const swipe = useSwipe({
+    onUp: () => setFull(true),
+    onDown: () => (full ? setFull(false) : onClose()),
+    onTap: () => setFull((f) => !f),
+  });
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // Lecteurs d'écran et clavier : la fiche qui s'ouvre prend le focus
+    titleRef.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("[aria-modal='true']")) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   useEffect(() => {
     let alive = true;
@@ -244,11 +264,28 @@ export default function PlaceCard({
     : 0;
 
   return (
-    <aside className="glass pp-panel pp-slide-right pointer-events-auto flex max-h-full w-full flex-col overflow-hidden rounded-3xl sm:w-[380px]">
-      <header className="flex items-start justify-between gap-3 border-b border-white/10 p-5">
+    <aside
+      aria-labelledby="pp-place-title"
+      className={`glass pp-panel pp-slide-right pointer-events-auto flex w-full flex-col overflow-hidden rounded-3xl max-sm:[background:rgba(10,13,22,0.97)]! max-sm:fixed! max-sm:inset-x-2 max-sm:bottom-2 max-sm:z-20 max-sm:w-auto sm:max-h-full sm:w-[380px] ${
+        full ? "max-sm:h-[calc(100dvh-1rem)]" : "max-sm:max-h-[52dvh]"
+      } ${swipe.dragging ? "" : "transition-[height,max-height,transform] duration-300"}`}
+      style={swipe.dragging ? { transform: `translateY(${Math.max(full ? 0 : -40, swipe.dy)}px)` } : undefined}
+    >
+      <button
+        type="button"
+        {...swipe.handlers}
+        aria-label={full ? "Réduire la fiche" : "Agrandir la fiche"}
+        aria-expanded={full}
+        className="flex h-6 w-full shrink-0 touch-none items-center justify-center sm:hidden"
+      >
+        <span className="h-1 w-10 rounded-full bg-white/30" />
+      </button>
+      <header className="flex items-start justify-between gap-3 border-b border-white/10 p-5 max-sm:pt-1">
         <div>
           <p className="pp-eyebrow">Mon environnement</p>
-          <h2 className="pp-display mt-1 text-[1.9rem] leading-[1.05]">{label}</h2>
+          <h2 id="pp-place-title" ref={titleRef} tabIndex={-1} className="pp-display mt-1 text-[1.9rem] leading-[1.05] outline-none">
+            {label}
+          </h2>
           {insee && (
             <a href={`/commune/${insee}`} className="mt-1 inline-block text-xs pp-accent-text opacity-85 hover:opacity-100">
               Fiche complète de la commune →
@@ -288,12 +325,12 @@ export default function PlaceCard({
             </p>
           )}
         </div>
-        <button onClick={onClose} className="rounded-full p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Fermer">
-          ✕
+        <button onClick={onClose} className="-m-1 rounded-full p-2.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Fermer la fiche">
+          <span aria-hidden="true">✕</span>
         </button>
       </header>
 
-      <div className="space-y-6 overflow-y-auto p-5">
+      <div className="space-y-6 overflow-y-auto overscroll-contain p-5">
         <section>
           <h3 className="mb-3 text-sm font-medium text-white/80">L&apos;air que vous respirez</h3>
           <ul className="space-y-3">
@@ -310,7 +347,7 @@ export default function PlaceCard({
                   {series.length > 1 ? (
                     <Spark series={series} who={AIR[k].who} nowIdx={nowIdx} />
                   ) : (
-                    <Bar ratio={ratio} color={ratio > 1 ? "#f43f5e" : ratio > 0.5 ? "#fbbf24" : "#2dd4bf"} />
+                    <Bar ratio={ratio} color={ratio > 1 ? WATER_STEPS[3].color : ratio > 0.5 ? WATER_STEPS[2].color : "#2dd4bf"} />
                   )}
                 </li>
               );

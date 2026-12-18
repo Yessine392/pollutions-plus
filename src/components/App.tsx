@@ -1,7 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSwipe } from "@/lib/useSwipe";
 import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
 import {
   fmt,
@@ -27,6 +28,12 @@ import {
   WATER_STEPS,
   type WaterKey,
   fmtMass,
+  applyPalette,
+  hexRgb,
+  type Palette,
+  PALETTE_KEY,
+  storedPalette,
+  waterGradientCss,
 } from "@/lib/pollutants";
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
@@ -82,9 +89,9 @@ function ramp(t: number): string {
 function rampWater(t: number): string {
   const stops: [number, number[]][] = [
     [0, [44, 62, 84]],
-    [0.31, [56, 189, 248]],
-    [0.62, [251, 191, 36]],
-    [1, [244, 63, 94]],
+    [0.31, hexRgb(WATER_STEPS[1].color)],
+    [0.62, hexRgb(WATER_STEPS[2].color)],
+    [1, hexRgb(WATER_STEPS[3].color)],
   ];
   const x = Math.max(0, Math.min(1, t));
   for (let i = 1; i < stops.length; i++) {
@@ -93,7 +100,7 @@ function rampWater(t: number): string {
       return `rgb(${[0, 1, 2].map((k) => Math.round(stops[i - 1][1][k] + (stops[i][1][k] - stops[i - 1][1][k]) * f)).join(",")})`;
     }
   }
-  return "rgb(244,63,94)";
+  return `rgb(${hexRgb(WATER_STEPS[3].color).join(",")})`;
 }
 
 // Les 30 plus grandes villes : sert au classement en direct de la vue Air
@@ -124,7 +131,15 @@ function Search({ onPick }: { onPick: (p: Place) => void }) {
   };
   const [q, setQ] = useState("");
   const [items, setItems] = useState<Suggestion[]>([]);
+  const [active, setActive] = useState(-1);
   const dq = useDebounced(q, 220);
+  const open = items.length > 0 && q.trim().length >= 3;
+  const pick = (s: Suggestion) => {
+    onPick(s);
+    setItems([]);
+    setActive(-1);
+    setQ(s.label);
+  };
 
   useEffect(() => {
     if (dq.trim().length < 3) return;
@@ -153,7 +168,7 @@ function Search({ onPick }: { onPick: (p: Place) => void }) {
         onClick={locate}
         title="Autour de moi"
         aria-label="Me localiser"
-        className="absolute right-2 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-[rgb(var(--accent))]"
+        className="absolute right-1.5 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-[rgb(var(--accent))]"
       >
         <svg viewBox="0 0 24 24" className={`h-4 w-4 ${locating ? "animate-pulse pp-accent-text" : ""}`} fill="none" stroke="currentColor" strokeWidth="2">
           <circle cx="12" cy="12" r="3" />
@@ -162,25 +177,53 @@ function Search({ onPick }: { onPick: (p: Place) => void }) {
         </svg>
       </button>
       <input
+        id="pp-search"
+        type="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        role="combobox"
+        aria-label="Chercher une adresse ou une commune"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls="pp-search-list"
+        aria-activedescendant={open && active >= 0 ? `pp-sugg-${active}` : undefined}
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setActive(-1);
+        }}
+        onKeyDown={(e) => {
+          if (!open) return;
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setActive((a) => (a + 1) % items.length);
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive((a) => (a <= 0 ? items.length - 1 : a - 1));
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            pick(items[Math.max(0, active)]);
+          } else if (e.key === "Escape") {
+            setItems([]);
+            setActive(-1);
+          }
+        }}
         placeholder="Votre adresse, votre commune…"
-        className="w-full rounded-2xl border border-white/10 bg-white/5 py-3 pl-4 pr-12 text-sm text-white placeholder-white/40 outline-none transition focus:border-[rgb(var(--accent)/0.6)] focus:bg-white/10 focus:shadow-[0_0_0_4px_rgb(var(--accent)/0.12)]"
+        className="w-full appearance-none rounded-2xl border border-white/10 bg-white/5 py-3 pl-4 pr-12 text-base text-white placeholder-white/55 outline-none sm:text-sm [&::-webkit-search-cancel-button]:hidden transition focus:border-[rgb(var(--accent)/0.6)] focus:bg-white/10 focus:shadow-[0_0_0_4px_rgb(var(--accent)/0.12)]"
       />
-      {items.length > 0 && q.trim().length >= 3 && (
-        <ul className="glass pp-fade absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl">
-          {items.map((s) => (
-            <li key={`${s.label}-${s.lat}`}>
-              <button
-                className="w-full px-4 py-2.5 text-left text-sm text-white/85 hover:bg-white/10"
-                onClick={() => {
-                  onPick(s);
-                  setItems([]);
-                  setQ(s.label);
-                }}
-              >
-                {s.label}
-              </button>
+      {open && (
+        <ul id="pp-search-list" role="listbox" aria-label="Suggestions" className="glass pp-fade absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl">
+          {items.map((s, i) => (
+            <li
+              key={`${s.label}-${s.lat}`}
+              id={`pp-sugg-${i}`}
+              role="option"
+              aria-selected={i === active}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(s)}
+              className={`cursor-pointer px-4 py-3 text-left text-sm text-white/85 hover:bg-white/10 ${i === active ? "bg-white/10" : ""}`}
+            >
+              {s.label}
             </li>
           ))}
         </ul>
@@ -246,6 +289,59 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
   const [about, setAbout] = useState(false);
+  // Palette adaptée au daltonisme : appliquée avant le chargement de la carte
+  const [palette, setPaletteState] = useState<Palette>("std");
+  useLayoutEffect(() => {
+    const p = storedPalette();
+    if (p !== "std") {
+      applyPalette(p);
+      // un seul rendu de plus, au montage, pour repeindre les légendes déjà affichées
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPaletteState(p);
+    }
+  }, []);
+  const setPalette = (p: Palette) => {
+    try {
+      localStorage.setItem(PALETTE_KEY, p);
+    } catch {}
+    // la carte construit ses couches une fois : on recharge pour tout repeindre
+    window.location.reload();
+  };
+  // Boîte « Sources et méthode » : focus à l'ouverture, Échap pour fermer, retour du focus au bouton
+  const aboutRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!about) return;
+    const back = document.activeElement as HTMLElement | null;
+    aboutRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAbout(false);
+      if (e.key === "Tab" && aboutRef.current) {
+        const f = aboutRef.current.querySelectorAll<HTMLElement>("button, a[href], input");
+        if (!f.length) return;
+        const first = f[0];
+        const last = f[f.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === aboutRef.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      back?.focus();
+    };
+  }, [about]);
+  const panelSwipe = useSwipe({
+    onUp: () => setPanelOpen(false),
+    onDown: () => setPanelOpen(true),
+    onTap: () => setPanelOpen((o) => !o),
+  });
+  // L'adresse n'est réécrite qu'après la lecture du lien partagé (sinon, en double montage, elle serait perdue)
+  const urlReady = useRef(false);
   const [intro, setIntro] = useState(false);
   const [stations, setStations] = useState<Station[]>([]);
   const [stationsUpdated, setStationsUpdated] = useState<string | null>(null);
@@ -574,6 +670,7 @@ export default function App() {
     const vue = q.get("vue");
     const p = q.get("p");
     const t = setTimeout(() => {
+      urlReady.current = true;
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres" || vue === "territoire") setMode(vue);
       if (p && p in TERR && vue === "territoire") setTerrKey(p as TerrKey);
       if (vue === "nappes") {
@@ -589,6 +686,11 @@ export default function App() {
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
       if (p && p in WATER && vue === "eau") setWaterKey(p as WaterKey);
+      // mouvement réduit demandé par le système : pas de particules ni de panaches animés
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setShowWind(false);
+        setShowPlumes(false);
+      }
       // sur téléphone, la carte d'abord : le panneau s'ouvre avec « Détails »
       if (window.innerWidth < 640) setPanelOpen(false);
       if (Number.isFinite(lat) && Number.isFinite(lon))
@@ -598,6 +700,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!urlReady.current) return;
     const q = new URLSearchParams();
     q.set("vue", mode === "rivieres" && milieu === "nap" ? "nappes" : mode);
     q.set("p", mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey);
@@ -617,6 +720,7 @@ export default function App() {
 
   return (
     <main
+      id="contenu"
       data-mode={mode === "rivieres" && milieu === "nap" ? "nappes" : mode}
       className="relative h-dvh w-full overflow-hidden bg-[#070a12] text-white"
     >
@@ -708,7 +812,11 @@ export default function App() {
 
       {/* Panneau principal */}
       <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-3 sm:flex-row sm:p-5">
-        <section className="glass pp-panel pp-rise pointer-events-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-4 overflow-y-auto rounded-3xl p-4 sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5">
+        <section
+          aria-label="Réglages de la carte"
+          className={`glass pp-panel pp-rise pointer-events-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl p-4 max-sm:pb-0 sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5 ${panelSwipe.dragging ? "" : "transition-transform duration-200"}`}
+          style={panelSwipe.dragging ? { transform: `translateY(${Math.max(-60, Math.min(30, panelSwipe.dy * 0.5))}px)` } : undefined}
+        >
           <div>
             <div className="flex items-center justify-between">
               <h1>
@@ -720,13 +828,14 @@ export default function App() {
                 </button>
               </h1>
               <div className="flex items-center gap-3">
-                <button onClick={() => setAbout(true)} className="whitespace-nowrap text-xs text-white/50 hover:text-white">
+                <button onClick={() => setAbout(true)} className="whitespace-nowrap py-1 text-xs text-white/65 hover:text-white" aria-haspopup="dialog">
                   Sources<span className="hidden sm:inline"> et méthode</span>
                 </button>
                 <button
                   onClick={() => setPanelOpen((o) => !o)}
-                  className="rounded-full bg-white/10 px-2.5 py-1 text-xs text-white/70 sm:hidden"
+                  className="rounded-full bg-white/10 px-3 py-1.5 text-xs text-white/80 sm:hidden"
                   aria-expanded={panelOpen}
+                  aria-controls="pp-panel-details"
                 >
                   {panelOpen ? "Réduire" : "Détails"}
                 </button>
@@ -777,7 +886,7 @@ export default function App() {
             })}
           </div>
 
-          <div className={panelOpen ? "contents" : "hidden sm:contents"}>
+          <div id="pp-panel-details" className={panelOpen ? "contents" : "hidden sm:contents"}>
           <div className={`flex items-center gap-2 text-[11px] ${mode === "territoire" ? "hidden" : ""}`}>
             <span className="pp-eyebrow">Échelle</span>
             <div className="pp-seg flex flex-1 flex-wrap gap-1 rounded-xl p-0.5">
@@ -819,7 +928,7 @@ export default function App() {
               </p>
               {mode !== "industrie" && (
                 <div className="mt-2">
-                  <div className="h-1.5 rounded-full" style={{ background: "linear-gradient(90deg,#2c3e54,#38bdf8 31%,#fbbf24 62%,#f43f5e)" }} />
+                  <div className="h-1.5 rounded-full" style={{ background: waterGradientCss() }} />
                   <div className="mt-1 flex justify-between text-[10px] text-white/40">
                     <span>0</span>
                     <span>moitié</span>
@@ -880,7 +989,7 @@ export default function App() {
                 extrapolation : les communes sans analyse restent sombres.
               </p>
               <div className="mt-2">
-                <div className="h-1.5 rounded-full" style={{ background: "linear-gradient(90deg,#2c3e54,#38bdf8 31%,#fbbf24 62%,#f43f5e)" }} />
+                <div className="h-1.5 rounded-full" style={{ background: waterGradientCss() }} />
                 <div className="mt-1 flex justify-between text-[10px] text-white/40">
                   <span>0</span>
                   <span>moitié</span>
@@ -1368,7 +1477,25 @@ export default function App() {
               <p className="text-[11px] text-white/40">Pire valeur mesurée sur 12 mois, par commune.</p>
             </div>
           )}
+          <a
+            href="/territoires"
+            className="flex items-center justify-between rounded-2xl bg-white/5 px-4 py-3 text-sm text-white/80 ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
+          >
+            <span>Régions, départements, communes : toutes les fiches</span>
+            <span aria-hidden="true">→</span>
+          </a>
           </div>
+          {/* Poignée (téléphone) : glisser vers le haut pour replier, vers le bas pour déplier */}
+          <button
+            type="button"
+            {...panelSwipe.handlers}
+            aria-label={panelOpen ? "Replier le panneau" : "Déplier le panneau"}
+            aria-expanded={panelOpen}
+            aria-controls="pp-panel-details"
+            className="sticky bottom-0 -mx-4 -mt-2 flex h-7 shrink-0 touch-none items-center justify-center bg-gradient-to-t from-[#111622] to-transparent sm:hidden"
+          >
+            <span className="h-1 w-10 rounded-full bg-white/30" />
+          </button>
         </section>
 
         <div className="flex-1" />
@@ -1391,7 +1518,7 @@ export default function App() {
               className="pp-play flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm transition hover:scale-105"
               aria-label={moisPlay ? "Pause" : "Lecture"}
             >
-              {moisPlay ? "❚❚" : "▶"}
+              <span aria-hidden="true">{moisPlay ? "❚❚" : "▶"}</span>
             </button>
             <div className="flex-1">
               <input
@@ -1399,6 +1526,8 @@ export default function App() {
                 min={0}
                 max={mois.months.length - 1}
                 value={moisIdx ?? 0}
+                aria-label="Mois affiché"
+                aria-valuetext={moisLabel(mois.months[moisIdx ?? 0])}
                 onChange={(e) => {
                   setMoisPlay(false);
                   setMoisIdx(+e.target.value);
@@ -1437,7 +1566,7 @@ export default function App() {
               className="pp-play flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm transition hover:scale-105"
               aria-label={playing ? "Pause" : "Lecture"}
             >
-              {playing ? "❚❚" : "▶"}
+              <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
             </button>
             <div className="flex-1">
               <input
@@ -1445,6 +1574,8 @@ export default function App() {
                 min={0}
                 max={airGrid.times.length - 1}
                 value={timeIdx}
+                aria-label="Heure affichée"
+                aria-valuetext={formatHour(airGrid.times[timeIdx])}
                 onChange={(e) => {
                   setPlaying(false);
                   setTimeSel(+e.target.value);
@@ -1469,8 +1600,60 @@ export default function App() {
 
       {about && (
         <div className="pp-fade absolute inset-0 z-30 flex items-center justify-center bg-[#070a12]/70 p-4 backdrop-blur-sm" onClick={() => setAbout(false)}>
-          <div className="glass pp-panel pp-rise max-h-[85dvh] max-w-lg overflow-y-auto rounded-3xl p-6 text-sm leading-relaxed text-white/75" onClick={(e) => e.stopPropagation()}>
-            <h2 className="pp-display mb-3 text-3xl text-white">Sources et méthode</h2>
+          <div
+            ref={aboutRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pp-about-title"
+            tabIndex={-1}
+            className="glass pp-panel pp-rise max-h-[85dvh] max-w-lg overflow-y-auto overscroll-contain rounded-3xl p-6 text-sm leading-relaxed text-white/80 outline-none"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <h2 id="pp-about-title" className="pp-display text-3xl text-white">
+                Sources et méthode
+              </h2>
+              <button
+                onClick={() => setAbout(false)}
+                className="-m-1.5 rounded-full p-2.5 text-white/70 hover:bg-white/10 hover:text-white"
+                aria-label="Fermer"
+              >
+                <span aria-hidden="true">✕</span>
+              </button>
+            </div>
+            <fieldset className="mb-4 rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+              <legend className="sr-only">Affichage</legend>
+              <p className="mb-2 text-[11px] uppercase tracking-[0.15em] text-white/60">Affichage</p>
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]"
+                  checked={palette === "cvd"}
+                  onChange={(e) => setPalette(e.target.checked ? "cvd" : "std")}
+                />
+                <span>
+                  <span className="text-white">Couleurs adaptées au daltonisme</span>
+                  <span className="block text-xs text-white/60">
+                    Dégradés lisibles sans distinguer le rouge du vert (palette « plasma » et couleurs Okabe-Ito). La page se recharge.
+                  </span>
+                </span>
+              </label>
+              <label className="mt-3 flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]"
+                  checked={!showWind && !showPlumes}
+                  onChange={(e) => {
+                    setShowWind(!e.target.checked);
+                    setShowPlumes(!e.target.checked);
+                  }}
+                />
+                <span>
+                  <span className="text-white">Couper les animations</span>
+                  <span className="block text-xs text-white/60">Particules de vent et panaches industriels.</span>
+                </span>
+              </label>
+            </fieldset>
             <p className="mb-3">
               <strong className="text-white">Air.</strong> Prévisions et analyses horaires du service européen Copernicus (CAMS Europe, maille
               d&apos;environ 10 km), récupérées via l&apos;API ouverte Open-Meteo. Couleurs selon les bornes de l&apos;indice européen de
