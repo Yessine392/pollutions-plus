@@ -11,6 +11,8 @@ import { Frise } from "@/components/usages/Frise";
 import { ScoreCard } from "@/components/usages/ScoreCard";
 import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
+import { AirAnnuelSection, SolSection } from "@/components/commune/SolEtAir";
+import { communeExtra } from "@/lib/commune-extra";
 
 export async function generateStaticParams() {
   return (await featuredCommunes()).map((insee) => ({ insee }));
@@ -54,7 +56,12 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
     { nom: s.nom, href: `/commune/${s.code}` },
   ];
   const dep = depOf(s.code);
-  const [x, serieNo3, serieGly] = await Promise.all([indiceCommune(insee), frise(dep, "no3"), frise(dep, "gly")]);
+  const [x, serieNo3, serieGly, extra] = await Promise.all([
+    indiceCommune(insee),
+    frise(dep, "no3"),
+    frise(dep, "gly"),
+    communeExtra(insee, { lon: s.lon, lat: s.lat }),
+  ]);
   const mapUrl = (vue: string, p: string) =>
     `/?vue=${vue}&p=${p}&lat=${s.lat.toFixed(5)}&lon=${s.lon.toFixed(5)}&lieu=${encodeURIComponent(s.nom)}&insee=${s.code}`;
 
@@ -137,6 +144,8 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         </div>
         <p className="mt-2 text-xs text-white/40">Contrôle sanitaire des ARS (Hub&apos;Eau). Limite PFAS : somme de 20 PFAS, 0,1 µg/L.</p>
       </section>
+
+      <AirAnnuelSection x={extra} />
 
       {s.riviere && (
         <section className="mb-10">
@@ -234,6 +243,8 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         )}
         <p className="mt-2 text-xs text-white/40">Sites pollués appelant une action des pouvoirs publics (ex-BASOL, Géorisques).</p>
       </section>
+
+      <SolSection x={extra} nom={s.nom} />
       {(ctx.voisines.length > 0 || ctx.dep) && (
         <nav aria-labelledby="voisines" className="mb-10">
           <h2 id="voisines" className="mb-4 text-xl font-semibold">

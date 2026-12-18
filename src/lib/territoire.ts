@@ -4,7 +4,7 @@
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade";
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone";
 
 export const TERR: Record<TerrKey, { label: string; short: string; blurb: string; files: TerrFile[] }> = {
   pesticides: {
@@ -35,15 +35,65 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
       "Classement sanitaire de chaque plage, lac et rivière surveillés par les ARS, établi sur les quatre dernières saisons (bactéries d'origine fécale : E. coli et entérocoques).",
     files: ["baignade"],
   },
+  nitrates: {
+    label: "Zones vulnérables aux nitrates",
+    short: "Nitrates",
+    blurb:
+      "Territoires où les nitrates d'origine agricole (engrais, lisiers) menacent les rivières, les nappes ou l'eau potable, ou nourrissent les algues vertes. L'État y impose un programme d'action aux agriculteurs : périodes d'épandage, couverture des sols, bandes enherbées.",
+    files: ["nitrates_zv"],
+  },
+  chlordecone: {
+    label: "Chlordécone aux Antilles",
+    short: "Chlordécone",
+    blurb:
+      "Insecticide des bananeraies de Guadeloupe et de Martinique, autorisé jusqu'en 1993. Il imprègne encore les sols pour des siècles et ruisselle vers les rivières et les nappes. Plus de 90 % des Antillais en ont dans le sang. Points : maximum mesuré dans chaque rivière et chaque captage d'eau souterraine.",
+    files: ["chlordecone"],
+  },
 };
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "nitrates_zv" | "chlordecone";
+/** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
+export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone"];
+export type Absent = { absent: true };
+export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent === true;
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
 export type CasiasData = { source: string; updated: string; total: number; v: Record<string, [number, number, number]> };
 export type RadonData = { source: string; updated: string; v: Record<string, 1 | 2 | 3> };
 export type PointsData = { source: string; updated: string; columns: string[]; rows: (string | number)[][] };
-export type TerrLayers = Partial<{ pesticides: PestData; casias: CasiasData; sis: PointsData; radon: RadonData; baignade: PointsData }>;
+export type NitratesData = GeoJSON.FeatureCollection & { source: string; updated: string; km2: number };
+export type ChlordRow = [string, string, "riv" | "nap", number, number, number, number, number, number, number, string, number | null, (number | null)[]];
+export type ChlordData = {
+  source: string;
+  updated: string;
+  debut: string;
+  limite: number;
+  annees: string[];
+  columns: string[];
+  rows: ChlordRow[];
+  robinet: Record<string, [string, number, number, number, number, number, string, number | null, (number | null)[]]>;
+};
+export type TerrLayers = Partial<{
+  pesticides: PestData;
+  casias: CasiasData;
+  sis: PointsData;
+  radon: RadonData;
+  baignade: PointsData;
+  nitrates_zv: NitratesData | Absent;
+  chlordecone: ChlordData | Absent;
+}>;
+
+// Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
+export const CHLORD_CLASSES: { max: number; label: string; color: string }[] = [
+  { max: 0, label: "jamais quantifiée", color: "#64748b" },
+  { max: 0.1, label: "jusqu'à 0,1 µg/L (limite au robinet)", color: "#38bdf8" },
+  { max: 1, label: "0,1 à 1 µg/L (jusqu'à 10 fois la limite)", color: "#fbbf24" },
+  { max: 10, label: "1 à 10 µg/L (jusqu'à 100 fois)", color: "#f97316" },
+  { max: Infinity, label: "plus de 10 µg/L (plus de 100 fois)", color: "#f43f5e" },
+];
+export const chlordClass = (max: number, nq: number) => (nq === 0 || max <= 0 ? 0 : CHLORD_CLASSES.findIndex((c, i) => i > 0 && max <= c.max));
+export const ZV_COLOR = "#a3e635";
+export const ANTILLES: [number, number, number, number] = [-61.85, 14.38, -60.8, 16.52];
 
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
@@ -135,6 +185,8 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&
 
 /** Légende de l'aplat en cours. */
 export function legend(key: TerrKey, c: Classes | null): { color: string; label: string }[] {
+  if (key === "chlordecone") return [...CHLORD_CLASSES].reverse().map((k) => ({ color: k.color, label: k.label }));
+  if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));
   if (!c) return [];
@@ -149,7 +201,8 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
 }
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
-const POINT_LAYERS = ["baignade-glow", "baignade", "sis"];
+const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord"];
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone"]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -240,6 +293,84 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     },
     pointsBefore,
   );
+
+  // Zones vulnérables aux nitrates : voile vert acide et liseré, sous les libellés
+  map.addSource("nitrates_zv", { type: "geojson", data: empty, tolerance: 0.6 });
+  map.addLayer(
+    {
+      id: "zv-fill",
+      type: "fill",
+      source: "nitrates_zv",
+      layout: { visibility: "none" },
+      paint: { "fill-color": ZV_COLOR, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 4, 0.3, 10, 0.18], "fill-antialias": false },
+    },
+    beforeId,
+  );
+  map.addLayer(
+    {
+      id: "zv-line",
+      type: "line",
+      source: "nitrates_zv",
+      layout: { visibility: "none" },
+      paint: { "line-color": ZV_COLOR, "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.3, 10, 1.2] },
+    },
+    beforeId,
+  );
+
+  // Chlordécone : un point par rivière (plein) ou captage d'eau souterraine (cerclé de blanc)
+  map.addSource("chlord", { type: "geojson", data: empty });
+  const cColor = ["match", ["get", "c"], ...CHLORD_CLASSES.flatMap((k, i) => [i, k.color]), CHLORD_CLASSES[0].color] as unknown as maplibregl.ExpressionSpecification;
+  map.addLayer(
+    {
+      id: "chlord-glow",
+      type: "circle",
+      source: "chlord",
+      layout: { visibility: "none" },
+      filter: [">=", ["get", "c"], 2],
+      paint: {
+        "circle-color": cColor,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, ["*", 4, ["get", "c"]], 12, ["*", 11, ["get", "c"]]],
+        "circle-blur": 1,
+        "circle-opacity": 0.5,
+      },
+    },
+    pointsBefore,
+  );
+  map.addLayer(
+    {
+      id: "chlord",
+      type: "circle",
+      source: "chlord",
+      layout: { visibility: "none", "circle-sort-key": ["get", "c"] },
+      paint: {
+        "circle-color": cColor,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, ["+", 2, ["*", 0.7, ["get", "c"]]], 12, ["+", 5, ["*", 1.6, ["get", "c"]]]],
+        "circle-stroke-color": ["case", ["==", ["get", "m"], "nap"], "rgba(255,255,255,0.9)", "rgba(5,8,14,0.85)"],
+        "circle-stroke-width": ["case", ["==", ["get", "m"], "nap"], 1.4, 0.6],
+      },
+    },
+    pointsBefore,
+  );
+}
+
+const fmtUg = (v: number) => `${v.toLocaleString("fr-FR", { maximumFractionDigits: v < 0.1 ? 3 : v < 10 ? 2 : 1 })} µg/L`;
+
+/** Mini-histogramme SVG du maximum annuel (bulle de survol). */
+function yearBars(years: string[], vals: (number | null)[], lim: number) {
+  const top = Math.max(lim * 2, ...vals.map((v) => v ?? 0));
+  const w = 14;
+  const h = 34;
+  const bars = vals
+    .map((v, i) => {
+      if (v == null) return `<rect x="${i * w + 3}" y="${h - 1}" width="${w - 6}" height="1" fill="rgba(255,255,255,.25)"/>`;
+      const bh = Math.max(1.5, (Math.sqrt(v) / Math.sqrt(top)) * (h - 2));
+      const col = CHLORD_CLASSES[chlordClass(v, v > 0 ? 1 : 0)].color;
+      return `<rect x="${i * w + 3}" y="${h - bh}" width="${w - 6}" height="${bh}" rx="1.5" fill="${col}"/>`;
+    })
+    .join("");
+  const ly = h - (Math.sqrt(lim) / Math.sqrt(top)) * (h - 2);
+  const labels = years.map((y, i) => `<text x="${i * w + w / 2}" y="${h + 9}" font-size="7" text-anchor="middle" fill="rgba(255,255,255,.5)">${y.slice(2)}</text>`).join("");
+  return `<svg width="${years.length * w}" height="${h + 11}" style="display:block;margin-top:6px">${bars}<line x1="0" x2="${years.length * w}" y1="${ly}" y2="${ly}" stroke="rgba(255,255,255,.55)" stroke-dasharray="2 2"/>${labels}</svg>`;
 }
 
 type State = { active: boolean; key: TerrKey; data: TerrLayers };
@@ -314,7 +445,39 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
     if (!p) return;
     show(e, `<div style="font-weight:600">${esc(String(p.nom))}</div>` + line(`${esc(String(p.commune))} · secteur d'information sur les sols : étude de sol obligatoire avant de construire`));
   });
-  for (const l of ["baignade", "sis"])
+  map.on("mousemove", "chlord", (e) => {
+    const p = e.features?.[0]?.properties;
+    const d = get().data.chlordecone;
+    if (!p || !d || isAbsent(d)) return;
+    const r = d.rows[Number(p.i)];
+    if (!r) return;
+    const [, nom, milieu, , , max, moy, n, nq, over, date, dernier, annuel] = r;
+    const c = CHLORD_CLASSES[chlordClass(max, nq)];
+    show(
+      e,
+      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${c.color}">${milieu === "nap" ? "Eau souterraine" : "Rivière"} · chlordécone</div>` +
+        `<div style="font-weight:600">${esc(nom)}</div>` +
+        (nq
+          ? line(`Maximum <b style="color:${c.color}">${fmtUg(max)}</b>${max > d.limite ? `, soit ${fmtN(max / d.limite, max / d.limite < 10 ? 1 : 0)} fois la limite au robinet` : ""}`) +
+            line(`Moyenne ${fmtUg(moy)} · quantifiée dans ${fmtN(nq)} analyse${nq > 1 ? "s" : ""} sur ${fmtN(n)}${over ? ` · ${fmtN(over)} au-dessus de 0,1 µg/L` : ""}`)
+          : line(`Jamais quantifiée en ${fmtN(n)} analyse${n > 1 ? "s" : ""}`)) +
+        line(`Dernière analyse : ${date.split("-").reverse().join("/")}${dernier != null && nq ? ` (${dernier > 0 ? fmtUg(dernier) : "non quantifiée"})` : ""}`) +
+        yearBars(d.annees, annuel, d.limite) +
+        `<div style="opacity:.5;font-size:10px">maximum par année · pointillés : 0,1 µg/L</div>`,
+    );
+  });
+  map.on("mousemove", "zv-fill", (e) => {
+    const p = e.features?.[0]?.properties;
+    if (!p || !get().active || get().key !== "nitrates") return;
+    show(
+      e,
+      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${ZV_COLOR}">Zone vulnérable aux nitrates</div>` +
+        `<div style="font-weight:600">Bassin ${esc(String(p.bassin))}</div>` +
+        line("Programme d'action obligatoire pour limiter les fuites d'azote agricole") +
+        (p.maj ? line(`Délimitation mise à jour le ${String(p.maj).split("-").reverse().join("/")}`) : ""),
+    );
+  });
+  for (const l of ["baignade", "sis", "chlord", "zv-fill"])
     map.on("mouseleave", l, () => {
       map.getCanvas().style.cursor = "";
       popup.remove();
@@ -335,11 +498,13 @@ const done = new WeakMap<maplibregl.Map, Set<object>>();
 
 /** Met la carte à jour pour l'état courant. Retourne les classes de l'aplat (pour la légende). */
 export function syncTerritoire(map: maplibregl.Map, st: State): void {
-  const fills = st.active && st.key !== "baignade";
+  const fills = st.active && !POINT_KEYS.includes(st.key);
   for (const l of FILL_LAYERS) map.setLayoutProperty(l, "visibility", fills ? "visible" : "none");
   map.setLayoutProperty("baignade", "visibility", st.active && st.key === "baignade" ? "visible" : "none");
   map.setLayoutProperty("baignade-glow", "visibility", st.active && st.key === "baignade" ? "visible" : "none");
   map.setLayoutProperty("sis", "visibility", st.active && st.key === "casias" ? "visible" : "none");
+  for (const l of ["zv-fill", "zv-line"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "nitrates" ? "visible" : "none");
+  for (const l of ["chlord", "chlord-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "chlordecone" ? "visible" : "none");
   if (!st.active) return;
   const seen = done.get(map) ?? new Set<object>();
   done.set(map, seen);
@@ -356,6 +521,19 @@ export function syncTerritoire(map: maplibregl.Map, st: State): void {
     seen.add(s);
     const c = s.columns;
     (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")] })));
+  }
+  const zv = st.data.nitrates_zv;
+  if (zv && !isAbsent(zv) && !seen.has(zv)) {
+    seen.add(zv);
+    (map.getSource("nitrates_zv") as GeoJSONSource | undefined)?.setData(zv);
+  }
+  const ch = st.data.chlordecone;
+  if (ch && !isAbsent(ch) && !seen.has(ch)) {
+    seen.add(ch);
+    (map.getSource("chlord") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: ch.rows.map((r, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r[3], r[4]] }, properties: { i, m: r[2], c: chlordClass(r[5], r[8]) } })),
+    });
   }
   if (fills) {
     const vals = communeValues(st.key, st.data);

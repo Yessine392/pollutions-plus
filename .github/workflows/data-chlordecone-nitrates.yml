@@ -1,0 +1,40 @@
+name: "Données (chlordécone aux Antilles, zones vulnérables aux nitrates)"
+
+on:
+  schedule:
+    - cron: "0 5 12 * *" # le 12 de chaque mois
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_chlordecone.py", "scripts/build_nitrates.py", ".github/workflows/data-chlordecone-nitrates.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install shapely
+      # deux couches indépendantes : une source en panne n'empêche pas d'écrire l'autre
+      - run: python scripts/build_chlordecone.py
+        continue-on-error: true
+      - run: python scripts/build_nitrates.py
+        continue-on-error: true
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: |
+          ONLY=$(for f in chlordecone nitrates_zv; do [ -f "public/data/$f.json" ] && printf "%s," "$f"; done)
+          [ -z "$ONLY" ] || python scripts/check_data.py --fix --only "${ONLY%,}"
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          for f in chlordecone nitrates_zv; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
+          git diff --cached --quiet || git commit -m "Données chlordécone et zones vulnérables : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push
