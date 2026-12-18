@@ -9,6 +9,7 @@ import { depOf, indiceCommune } from "@/lib/indice";
 import { frise } from "@/lib/usages";
 import { Frise } from "@/components/usages/Frise";
 import { ScoreCard } from "@/components/usages/ScoreCard";
+import { Rose } from "@/components/viz/Rose";
 import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
 
@@ -96,7 +97,10 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
       {x && (
         <section className="mb-10">
           <h2 className="mb-4 text-xl font-semibold">{s.nom} en un coup d&apos;œil</h2>
-          <ScoreCard x={x} />
+          <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+            <ScoreCard x={x} />
+            <Rose x={x} />
+          </div>
         </section>
       )}
 
