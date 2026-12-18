@@ -328,6 +328,8 @@ def build_pesticides(areas):
         "source": f"OFB, banque nationale des ventes de produits phytopharmaceutiques (BNV-D traçabilité), achats {annee} par code postal de l'acheteur ; La Poste, base officielle des codes postaux",
         "annee": annee,
         "updated": TODAY,
+        # total national (chaque code postal compté une fois) : kg toutes substances, dont CMR, dont glyphosate
+        "total": [round(sum(t[i] for t in cp_tot.values())) for i in range(3)],
         # Un groupe = un code postal (ou les codes postaux d'une même grande ville) et ses communes.
         "columns": ["cp", "kg_km2", "kg", "kg_cmr", "kg_glyphosate", "km2", "communes"],
         "rows": sorted(groups.values()),

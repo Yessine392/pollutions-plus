@@ -29,9 +29,8 @@ export default function TerritoirePanel({
   const stat = useMemo(() => {
     if (terrKey === "pesticides" && data.pesticides) {
       const rows = data.pesticides.rows;
-      const kg = rows.reduce((s, r) => s + r[2], 0);
-      const cmr = rows.reduce((s, r) => s + r[3], 0);
-      const gly = rows.reduce((s, r) => s + r[4], 0);
+      // les groupes de grandes villes recouvrent des codes postaux : le total vient du fichier
+      const [kg, cmr, gly] = data.pesticides.total ?? [2, 3, 4].map((i) => rows.reduce((s, r) => s + (r[i] as number), 0));
       return {
         big: fmtKg(kg),
         text: `de substances actives achetées en ${data.pesticides.annee}, dont ${fmtKg(cmr)} classées cancérogènes, mutagènes ou toxiques pour la reproduction et ${fmtKg(gly)} de glyphosate.`,
@@ -45,10 +44,9 @@ export default function TerritoirePanel({
     }
     if (terrKey === "casias" && data.casias) {
       const v = Object.values(data.casias.v);
-      const act = v.reduce((s, x) => s + x[1], 0);
       return {
         big: fmt(data.casias.total),
-        text: `anciens sites industriels et activités de service recensés, dont ${fmt(act)} encore en activité, dans ${fmt(v.length)} communes.${data.sis ? ` Et ${fmt(data.sis.rows.length)} secteurs d'information sur les sols (points jaunes), où une étude de sol est obligatoire avant de construire.` : ""}`,
+        text: `anciens sites industriels et activités de service recensés dans ${fmt(v.length)} communes.${data.sis ? ` Et ${fmt(data.sis.rows.length)} secteurs d'information sur les sols (points jaunes), où une étude de sol est obligatoire avant de construire.` : ""}`,
         topTitle: "Communes qui en comptent le plus",
         top: [] as { key: string; label: string; value: string }[],
       };
