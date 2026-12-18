@@ -2,7 +2,8 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | ArtifKey | BivKey;
+export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
 export type BivKey = "x-pest" | "x-no3" | "x-pfas";
 
 export const TERR: Record<TerrKey, { label: string; short: string; blurb: string; files: TerrFile[] }> = {
@@ -48,6 +49,27 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
       "Insecticide des bananeraies de Guadeloupe et de Martinique, autorisé jusqu'en 1993. Il imprègne encore les sols pour des siècles et ruisselle vers les rivières et les nappes. Plus de 90 % des Antillais en ont dans le sang. Points : maximum mesuré dans chaque rivière et chaque captage d'eau souterraine.",
     files: ["chlordecone"],
   },
+  artif: {
+    label: "Sols consommés depuis 2011",
+    short: "Consommés",
+    blurb:
+      "Champs, prairies et forêts devenus lotissements, zones d'activité ou routes depuis 2011, en part de la surface de chaque commune. Un sol bétonné ne filtre plus l'eau, ne stocke plus le carbone, n'abrite plus la vie. La loi Climat et résilience impose de diviser ce rythme par deux entre 2021 et 2031, puis zéro artificialisation nette en 2050.",
+    files: ["artif"],
+  },
+  "artif-ocs": {
+    label: "Sol artificialisé aujourd'hui",
+    short: "Artificialisé",
+    blurb:
+      "Part de la commune dont le sol est artificialisé : bâti, routes, parkings, mais aussi jardins et pelouses tassés, selon la photo-interprétation de l'IGN (occupation du sol à grande échelle). C'est la mesure qui servira à compter l'artificialisation nette à partir de 2031.",
+    files: ["artif"],
+  },
+  "artif-imp": {
+    label: "Sol imperméabilisé",
+    short: "Imperméable",
+    blurb:
+      "Part de la commune recouverte de bâtiments, de bitume ou de béton : la pluie n'y entre plus, elle ruisselle, se charge en polluants et grossit les crues. Ces surfaces stockent aussi la chaleur des étés (îlots de chaleur).",
+    files: ["artif"],
+  },
   "x-pest": {
     label: "Pesticides achetés × pesticides au robinet",
     short: "Achats × robinet",
@@ -73,11 +95,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
 export const isBiv = (k: TerrKey): k is BivKey => k.startsWith("x-");
+export const ARTIF_KEYS: ArtifKey[] = ["artif", "artif-ocs", "artif-imp"];
+export const isArtif = (k: TerrKey): k is ArtifKey => k.startsWith("artif");
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
-export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone"];
+export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif"];
 export type Absent = { absent: true };
 export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent === true;
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
@@ -96,6 +120,21 @@ export type ChlordData = {
   rows: ChlordRow[];
   robinet: Record<string, [string, number, number, number, number, number, string, number | null, (number | null)[]]>;
 };
+/** Artificialisation (scripts/build_artif.py) : par commune [ha consommés depuis le début de la
+ * période, % de la commune consommé, % artificialisé (OCS GE), % imperméabilisé (OCS GE)]. */
+export type ArtifData = {
+  source: string;
+  source_ocs: string;
+  updated: string;
+  periode: [number, number];
+  millesimes_ocs: [number, number] | null;
+  columns: string[];
+  france: { ha: number; pct: number | null; annuel: number[]; parts: { hab: number; act: number; infra: number; autre: number }; ocs: number | null; imp: number | null; communes: number; top: [string, string, number][] };
+  v: Record<string, [number | null, number | null, number | null, number | null]>;
+};
+export const ARTIF_COL: Record<ArtifKey, number> = { artif: 1, "artif-ocs": 2, "artif-imp": 3 };
+/** Terrain de football (105 × 68 m) en hectares : l'unité parlante des surfaces consommées. */
+export const FOOT_HA = 0.714;
 export type TerrLayers = Partial<{
   pesticides: PestData;
   casias: CasiasData;
@@ -105,6 +144,7 @@ export type TerrLayers = Partial<{
   eau: EauFile;
   nitrates_zv: NitratesData | Absent;
   chlordecone: ChlordData | Absent;
+  artif: ArtifData | Absent;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -121,6 +161,8 @@ export const ANTILLES: [number, number, number, number] = [-61.85, 14.38, -60.8,
 
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
+// Artificialisation : du vert profond (sol vivant) au blanc béton
+export const ARTIF_RAMP = ["#0d3b2c", "#1c6b48", "#7f9f52", "#d6b46a", "#e9906a", "#f6efe6"];
 export const RADON_COLORS: Record<1 | 2 | 3, string> = { 1: "rgba(148,163,184,0.10)", 2: "#c08a3e", 3: "#e8457a" };
 export const RADON_LABELS: Record<1 | 2 | 3, string> = { 1: "Faible", 2: "Faible, mais failles ou mines", 3: "Significatif" };
 export const BAIGNADE_Q: Record<number, { label: string; color: string }> = {
@@ -158,6 +200,11 @@ export function communeValues(key: TerrKey, d: TerrLayers): Map<string, number> 
   } else if (key === "casias") {
     if (!d.casias) return null;
     for (const [c, [n, , km2]] of Object.entries(d.casias.v)) m.set(c, km2 > 0 ? n / km2 : 0);
+  } else if (isArtif(key)) {
+    const a = d.artif;
+    if (!a || isAbsent(a)) return null;
+    const j = ARTIF_COL[key];
+    for (const [c, r] of Object.entries(a.v)) if (r[j] != null) m.set(c, r[j] as number);
   } else if (key === "radon") {
     if (!d.radon) return null;
     for (const [c, v] of Object.entries(d.radon.v)) m.set(c, v);
@@ -168,7 +215,7 @@ export function communeValues(key: TerrKey, d: TerrLayers): Map<string, number> 
 export function classify(key: TerrKey, vals: Map<string, number>): Classes {
   if (key === "radon") return { breaks: [1, 2, 3], colors: [RADON_COLORS[1], RADON_COLORS[2], RADON_COLORS[3]], byCode: vals };
   const breaks = quantileBreaks([...vals.values()]);
-  return { breaks, colors: RAMP.slice(0, breaks.length + 1), byCode: vals };
+  return { breaks, colors: (isArtif(key) ? ARTIF_RAMP : RAMP).slice(0, breaks.length + 1), byCode: vals };
 }
 
 function classOf(c: Classes, v: number, key: TerrKey) {
@@ -311,8 +358,8 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));
   if (!c) return [];
-  const unit = key === "pesticides" ? "kg/km²" : "sites/km²";
-  const d = key === "pesticides" ? 0 : 2;
+  const unit = key === "pesticides" ? "kg/km²" : isArtif(key) ? "% de la commune" : "sites/km²";
+  const d = key === "pesticides" ? 0 : key === "artif" ? 2 : isArtif(key) ? 1 : 2;
   return c.colors
     .map((color, j) => ({
       color,

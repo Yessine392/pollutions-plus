@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
-import { ANTILLES, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, TERR, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { ANTILLES, ARTIF_KEYS, ARTIF_RAMP, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -71,6 +71,34 @@ export default function TerritoirePanel({
         big: fmt(data.casias.total),
         text: `anciens sites industriels et activités de service recensés dans ${fmt(v.length)} communes.${data.sis ? ` Et ${fmt(data.sis.rows.length)} secteurs d'information sur les sols (points jaunes), où une étude de sol est obligatoire avant de construire.` : ""}`,
         topTitle: "Communes qui en comptent le plus",
+        top: [] as { key: string; label: string; value: string }[],
+      };
+    }
+    if (isArtif(terrKey) && data.artif && !isAbsent(data.artif)) {
+      const a = data.artif;
+      const f = a.france;
+      const [d0, d1] = a.periode;
+      const days = (Date.UTC(d1, 0, 1) - Date.UTC(d0, 0, 1)) / 864e5;
+      const pc = (x: number) => Math.round((x / Math.max(1, f.parts.hab + f.parts.act + f.parts.infra + f.parts.autre)) * 100);
+      const m = a.millesimes_ocs;
+      const top = f.top.map(([code, nom, ha]) => ({ key: code, label: nom, value: `${fmt(ha)} ha`, href: `/commune/${code}` }));
+      if (terrKey === "artif")
+        return {
+          big: `${fmt(Math.round(f.ha / 100) * 100)} ha`,
+          text: `de champs, prairies et forêts consommés en France du 1er janvier ${d0} au 1er janvier ${d1}, soit ${fmt(Math.round(f.ha / days / FOOT_HA))} terrains de football chaque jour. ${pc(f.parts.hab)} % pour le logement, ${pc(f.parts.act)} % pour l'activité économique, ${pc(f.parts.infra)} % pour les routes et le rail.`,
+          topTitle: `Communes qui ont le plus consommé depuis ${d0}`,
+          top,
+          annuel: f.annuel,
+          d0,
+        };
+      const v = terrKey === "artif-ocs" ? f.ocs : f.imp;
+      return {
+        big: v != null ? `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %` : "–",
+        text:
+          terrKey === "artif-ocs"
+            ? `du territoire est artificialisé selon l'occupation du sol à grande échelle de l'IGN${m ? ` (photos aériennes de ${m[0]} à ${m[1]} selon les départements)` : ""}, en moyenne pondérée par la surface des communes.`
+            : `du territoire est imperméabilisé (bâti, bitume, béton)${m ? `, photos aériennes de ${m[0]} à ${m[1]} selon les départements` : ""}. Le reste du sol artificialisé, ce sont surtout des jardins, pelouses et terrains tassés.`,
+        topTitle: "",
         top: [] as { key: string; label: string; value: string }[],
       };
     }
@@ -144,24 +172,27 @@ export default function TerritoirePanel({
   }, [terrKey, data]);
 
   const leg = legend(terrKey, classes);
-  const sources = t.files.map((f) => { const d = data[f]; return d && !isAbsent(d) ? d.source : null; }).filter(Boolean) as string[];
+  const sources = t.files
+    .flatMap((f) => {
+      const d = data[f];
+      if (!d || isAbsent(d)) return [];
+      return f === "artif" ? [(d as ArtifData).source, (d as ArtifData).source_ocs] : [d.source];
+    })
+    .filter(Boolean) as string[];
 
   return (
     <div className="pp-stagger space-y-3">
       <div className="flex flex-wrap gap-1.5">
         {terrKeys
-          .filter((k) => !isBiv(k))
-          .map((k) => (
-            <button
-              key={k}
-              onClick={() => setTerrKey(k)}
-              data-active={terrKey === k}
-              aria-pressed={terrKey === k}
-              className="pp-chip"
-            >
-              {TERR[k].short}
-            </button>
-          ))}
+          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif"))
+          .map((k) => {
+            const on = isArtif(k) ? isArtif(terrKey) : terrKey === k;
+            return (
+              <button key={k} onClick={() => !(isArtif(k) && on) && setTerrKey(k)} data-active={on} aria-pressed={on} className="pp-chip">
+                {isArtif(k) ? "Artificialisation" : TERR[k].short}
+              </button>
+            );
+          })}
         <button onClick={() => !isBiv(terrKey) && setTerrKey("x-pest")} data-active={isBiv(terrKey)} aria-pressed={isBiv(terrKey)} className="pp-chip">
           Croiser
         </button>
@@ -169,6 +200,15 @@ export default function TerritoirePanel({
       {isBiv(terrKey) && (
         <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Mesures croisées">
           {BIV_KEYS.map((k) => (
+            <button key={k} onClick={() => setTerrKey(k)} data-active={terrKey === k} aria-pressed={terrKey === k} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
+              {TERR[k].short}
+            </button>
+          ))}
+        </div>
+      )}
+      {isArtif(terrKey) && (
+        <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Mesure de l'artificialisation">
+          {ARTIF_KEYS.map((k) => (
             <button key={k} onClick={() => setTerrKey(k)} data-active={terrKey === k} aria-pressed={terrKey === k} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
               {TERR[k].short}
             </button>
@@ -188,6 +228,7 @@ export default function TerritoirePanel({
         <div className="pp-kpi">
           <p className="pp-accent-text">{stat.big}</p>
           <p className="text-xs leading-relaxed text-white/70">{stat.text}</p>
+          {"annuel" in stat && stat.annuel && <ArtifYears annuel={stat.annuel} d0={stat.d0} />}
         </div>
       )}
       {leg.length > 0 && (
@@ -212,6 +253,16 @@ export default function TerritoirePanel({
           <ol className="space-y-0.5">
             {stat.top.map((r) => {
               const pl = (r as { place?: Place }).place;
+              const href = (r as { href?: string }).href;
+              if (href)
+                return (
+                  <li key={r.key}>
+                    <a href={href} className="flex w-full items-baseline gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs">
+                      <span className="flex-1 truncate text-white/80">{r.label}</span>
+                      <span className="pp-num text-white/55">{r.value}</span>
+                    </a>
+                  </li>
+                );
               return (
                 <li key={r.key}>
                   <button
@@ -230,6 +281,20 @@ export default function TerritoirePanel({
           </ol>
         </div>
       )}
+      {isArtif(terrKey) && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Survolez une commune pour ses trois mesures. Sa fiche détaille chaque année, la destination des sols consommés et son rythme
+          depuis 2021 face à l&apos;objectif de la loi. Pour aller plus loin :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://mondiagartif.beta.gouv.fr/" target="_blank" rel="noreferrer">
+            Mon Diagnostic Artificialisation
+          </a>{" "}
+          et le{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://artificialisation.developpement-durable.gouv.fr/cartographie-artificialisation" target="_blank" rel="noreferrer">
+            portail de l&apos;artificialisation
+          </a>
+          .
+        </p>
+      )}
       {terrKey === "baignade" && (
         <p className="text-[11px] text-white/40">
           Points agrandis : qualité {BAIGNADE_Q[2].label.toLowerCase()} ou {BAIGNADE_Q[1].label.toLowerCase()}. Survolez un point pour le détail.
@@ -246,6 +311,41 @@ export default function TerritoirePanel({
         </p>
       )}
     </div>
+  );
+}
+
+/** Hectares consommés chaque année en France : barres fines, la dernière année en clair. */
+function ArtifYears({ annuel, d0 }: { annuel: number[]; d0?: number }) {
+  const top = Math.max(...annuel, 1);
+  const W = 15;
+  const H = 46;
+  const peak = annuel.indexOf(top);
+  const last = annuel.length - 1;
+  return (
+    <figure className="mt-2">
+      <svg viewBox={`0 0 ${annuel.length * W} ${H + 11}`} className="w-full" role="img" aria-label="Hectares consommés chaque année en France">
+        {annuel.map((v, i) => {
+          const h = Math.max(1.5, (v / top) * (H - 10));
+          return (
+            <g key={i}>
+              <title>{`${(d0 ?? 0) + i} : ${fmt(v)} ha`}</title>
+              <rect x={i * W + 2.5} y={H - h} width={W - 5} height={h} rx={2} fill={ARTIF_RAMP[i === last ? 5 : i >= 10 ? 4 : 3]} opacity={i === last ? 1 : 0.75} />
+              {(i === peak || i === last) && (
+                <text x={i * W + W / 2} y={H - h - 3} fontSize={7} textAnchor="middle" fill="rgba(255,255,255,.75)">
+                  {fmt(Math.round(v / 1000))}k
+                </text>
+              )}
+              {(i % 3 === 0 || i === last) && (
+                <text x={i * W + W / 2} y={H + 9} fontSize={7} textAnchor="middle" fill="rgba(255,255,255,.45)">
+                  {String((d0 ?? 0) + i).slice(2)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption className="text-[10px] text-white/40">Hectares consommés chaque année (milliers). Depuis 2021, la loi impose de diviser le rythme par deux.</figcaption>
+    </figure>
   );
 }
 

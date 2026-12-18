@@ -48,6 +48,8 @@ export type SourceId =
   | "sis"
   | "radon"
   | "baignade"
+  | "artif"
+  | "ocsge"
   | "contours"
   | "fond";
 
@@ -158,6 +160,20 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/qualite-des-sites-de-baignade-1",
     licence: "lo2",
     mention: "Ministère de la Santé, eaux de baignade",
+  },
+  artif: {
+    titre: "Consommation d'espaces naturels, agricoles et forestiers",
+    producteur: "Cerema (fichiers fonciers), Portail national de l'artificialisation",
+    url: "https://www.data.gouv.fr/datasets/consommation-despaces-naturels-agricoles-et-forestiers-du-1er-janvier-2011-au-1er-janvier-2025",
+    licence: "lo2",
+    mention: "Cerema, consommation d'espaces",
+  },
+  ocsge: {
+    titre: "Artificialisation et imperméabilisation des sols (OCS GE)",
+    producteur: "IGN, agrégé par commune par Mon Diagnostic Artificialisation",
+    url: "https://www.data.gouv.fr/datasets/artificialisation-des-sols-donnees-par-region-departement-scot-commune-et-epci",
+    licence: "lo2",
+    mention: "IGN OCS GE, Mon Diagnostic Artificialisation",
   },
   contours: {
     titre: "Contours des communes",
