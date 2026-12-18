@@ -637,3 +637,50 @@ body {
     margin-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* Visite guidée : escales numérotées et barre de progression */
+.pp-escale {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--c) 30%, #0b0f17);
+  color: #fff;
+  font: 600 12px/26px var(--font-geist-mono, monospace);
+  text-align: center;
+  box-shadow: 0 0 0 1.5px var(--c), 0 0 18px var(--c);
+  cursor: pointer;
+  transition: transform 0.3s var(--pp-ease, ease);
+}
+.pp-escale[data-on] {
+  transform: scale(1.35);
+  background: var(--c);
+  animation: pp-escale 1.8s ease-in-out infinite;
+}
+@keyframes pp-escale {
+  50% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--c) 15%, transparent), 0 0 40px var(--c);
+  }
+}
+.pp-escale-bar {
+  position: relative;
+  overflow: hidden;
+}
+.pp-escale-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.7);
+  transform-origin: left;
+  animation: pp-escale-bar var(--d) linear both;
+}
+@keyframes pp-escale-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-escale[data-on],
+  .pp-escale-bar::after {
+    animation: none;
+  }
+}
