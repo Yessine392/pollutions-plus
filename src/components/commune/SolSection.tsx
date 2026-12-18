@@ -1,7 +1,6 @@
-// Sections de la fiche commune ajoutées avec l'outre-mer : le sol et l'agriculture (radon,
-// pesticides achetés, anciens sites industriels, zone vulnérable aux nitrates, chlordécone aux
-// Antilles) et l'air année après année (moyennes annuelles des stations officielles proches).
-import type { AirKeyAn, CommuneExtra } from "@/lib/commune-extra";
+// Section de la fiche commune ajoutée avec l'outre-mer : le sol et l'agriculture (radon,
+// pesticides achetés, anciens sites industriels, zone vulnérable aux nitrates, chlordécone aux Antilles).
+import type { CommuneExtra } from "@/lib/commune-extra";
 
 const nf = (v: number, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
 const kg = (v: number) => (v >= 1000 ? `${nf(v / 1000, v >= 100000 ? 0 : 1)} t` : `${nf(v)} kg`);
@@ -129,84 +128,6 @@ export function SolSection({ x, nom }: { x: CommuneExtra; nom: string }) {
       </div>
       <p className="mt-2 text-xs text-white/40">
         IRSN (radon), Banque nationale des ventes de produits phytosanitaires (pesticides), Géorisques (CASIAS), Sandre (zones vulnérables).
-      </p>
-    </section>
-  );
-}
-
-const AIRK: Record<AirKeyAn, { label: string; oms: number; ue: number; ue2030: number }> = {
-  no2: { label: "Dioxyde d'azote (NO₂)", oms: 10, ue: 40, ue2030: 20 },
-  pm10: { label: "Particules PM10", oms: 15, ue: 40, ue2030: 20 },
-  pm25: { label: "Particules fines PM2,5", oms: 5, ue: 25, ue2030: 10 },
-};
-
-function AirChart({ annees, vals, k }: { annees: number[]; vals: (number | null)[]; k: AirKeyAn }) {
-  const a = AIRK[k];
-  const W = 260;
-  const H = 96;
-  const P = { l: 4, r: 4, t: 8, b: 16 };
-  const max = Math.max(a.ue2030 * 1.25, ...vals.map((v) => v ?? 0)) * 1.08;
-  const bw = (W - P.l - P.r) / annees.length;
-  const y = (v: number) => P.t + (1 - v / max) * (H - P.t - P.b);
-  const color = (v: number) => (v > a.ue2030 ? "#fb7185" : v > a.oms ? "#fbbf24" : "#5eead4");
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${a.label}, moyenne annuelle`}>
-      {vals.map((v, i) =>
-        v == null ? null : (
-          <g key={i}>
-            <rect x={P.l + i * bw + bw * 0.18} y={y(v)} width={bw * 0.64} height={H - P.b - y(v)} rx={3} fill={color(v)} opacity={0.85} />
-            <text x={P.l + i * bw + bw / 2} y={y(v) - 2.5} fontSize={9} textAnchor="middle" fill="rgba(255,255,255,.8)">
-              {nf(v, v < 10 ? 1 : 0)}
-            </text>
-          </g>
-        ),
-      )}
-      <line x1={P.l} x2={W - P.r} y1={y(a.oms)} y2={y(a.oms)} stroke="#5eead4" strokeDasharray="3 3" opacity={0.7} />
-      <line x1={P.l} x2={W - P.r} y1={y(a.ue2030)} y2={y(a.ue2030)} stroke="#fb7185" strokeDasharray="3 3" opacity={0.7} />
-      {annees.map((an, i) => (
-        <text key={an} x={P.l + i * bw + bw / 2} y={H - 3} fontSize={9} textAnchor="middle" fill="rgba(255,255,255,.45)">
-          {an}
-        </text>
-      ))}
-    </svg>
-  );
-}
-
-export function AirAnnuelSection({ x }: { x: CommuneExtra }) {
-  const air = x.air;
-  if (!air) return null;
-  return (
-    <section className="mb-10">
-      <h2 className="mb-1 text-xl font-semibold">L&apos;air, année après année</h2>
-      <p className="mb-4 text-sm text-white/55">
-        Moyenne annuelle des stations officielles les plus proches, en µg/m³. Pointillés verts : recommandation de l&apos;OMS. Pointillés rouges :
-        valeur limite européenne de 2030.
-      </p>
-      <div className="space-y-4">
-        {air.stations.map((s) => (
-          <div key={s.code} className="rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="font-medium">{s.nom}</span>
-              <span className="shrink-0 text-xs text-white/45">
-                {s.commune} · {nf(s.d, 1)} km
-              </span>
-            </div>
-            <div className="mt-3 grid gap-4 sm:grid-cols-3">
-              {(Object.keys(AIRK) as AirKeyAn[])
-                .filter((k) => s.series[k])
-                .map((k) => (
-                  <div key={k}>
-                    <p className="mb-1 text-[11px] uppercase tracking-[0.12em] text-white/50">{AIRK[k].label}</p>
-                    <AirChart annees={air.annees} vals={s.series[k]!} k={k} />
-                  </div>
-                ))}
-            </div>
-          </div>
-        ))}
-      </div>
-      <p className="mt-2 text-xs text-white/40">
-        LCSQA et associations agréées (flux horaire national, données non encore toutes validées), moyennes calculées par Pollutions+ quand la station
-        couvre au moins 75 % de l&apos;année. OMS 2021 : NO₂ 10, PM10 15, PM2,5 5 µg/m³. UE 2030 : NO₂ 20, PM10 20, PM2,5 10 µg/m³.
       </p>
     </section>
   );

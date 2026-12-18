@@ -1,5 +1,5 @@
 // Données complémentaires de la fiche commune : sol et géologie (radon, pesticides achetés, anciens
-// sites industriels, zone vulnérable aux nitrates, chlordécone aux Antilles) et air année par année.
+// sites industriels, zone vulnérable aux nitrates, chlordécone aux Antilles).
 // Lit public/data/*.json côté serveur ; chaque fichier peut manquer (couche pas encore collectée).
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -51,9 +51,7 @@ type Chlord = {
   rows: [string, string, "riv" | "nap", number, number, number, number, number, number, number, string, number | null, (number | null)[]][];
   robinet: Record<string, [string, number, number, number, number, number, string, number | null, (number | null)[]]>;
 };
-type AirAn = { annees: number[]; columns: string[]; rows: [string, string, string, number, number, ...((number | null)[] | null)[]][] };
 
-export type AirKeyAn = "no2" | "pm10" | "pm25";
 export type CommuneExtra = {
   drom: boolean;
   radon: 1 | 2 | 3 | null;
@@ -67,7 +65,6 @@ export type CommuneExtra = {
     robinet: { n: number; nq: number; over: number; max: number; date: string } | null;
     proches: { nom: string; milieu: "riv" | "nap"; d: number; max: number; nq: number; n: number; annuel: (number | null)[] }[];
   } | null;
-  air: { annees: number[]; stations: { code: string; nom: string; commune: string; d: number; series: Partial<Record<AirKeyAn, (number | null)[]>> }[] } | null;
 };
 
 const DROM_ANTILLES = ["971", "972"];
@@ -75,13 +72,12 @@ const DROM_ANTILLES = ["971", "972"];
 export async function communeExtra(insee: string, here: { lon: number; lat: number }): Promise<CommuneExtra> {
   "use cache";
   cacheLife("days");
-  const [radon, pest, casias, zv, chlord, air] = await Promise.all([
+  const [radon, pest, casias, zv, chlord] = await Promise.all([
     load<Radon>("radon"),
     load<Pest>("pesticides"),
     load<Casias>("casias"),
     load<Zv>("nitrates_zv"),
     load<Chlord>("chlordecone"),
-    load<AirAn>("air_annuel"),
   ]);
 
   const pr = pest?.rows.find((r) => r[6].includes(insee));
@@ -114,27 +110,6 @@ export async function communeExtra(insee: string, here: { lon: number; lat: numb
     };
   }
 
-  let airOut: CommuneExtra["air"] = null;
-  if (air) {
-    const keys: AirKeyAn[] = ["no2", "pm10", "pm25"];
-    const near = air.rows
-      .map((r) => ({ r, d: km(here, { lon: r[3], lat: r[4] }) }))
-      .filter((x) => x.d < 20)
-      .sort((a, b) => a.d - b.d)
-      .slice(0, 2);
-    if (near.length)
-      airOut = {
-        annees: air.annees,
-        stations: near.map(({ r, d }) => ({
-          code: r[0],
-          nom: r[1],
-          commune: r[2],
-          d,
-          series: Object.fromEntries(keys.map((k, i) => [k, r[5 + i] as (number | null)[] | null]).filter(([, v]) => v)),
-        })),
-      };
-  }
-
   return {
     drom: insee.startsWith("97"),
     radon: radon?.v[insee] ?? null,
@@ -142,6 +117,5 @@ export async function communeExtra(insee: string, here: { lon: number; lat: numb
     casias: cs ? { n: cs[0], actifs: cs[1], parKm2: cs[2] > 0 ? cs[0] / cs[2] : 0 } : null,
     zv: zvHit,
     chlordecone: ch,
-    air: airOut,
   };
 }

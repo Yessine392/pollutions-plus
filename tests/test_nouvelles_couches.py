@@ -1,4 +1,4 @@
-"""Tests des collectes chlordécone et air annuel (sans réseau) : python -m unittest discover -s tests"""
+"""Tests de la collecte chlordécone (sans réseau) : python -m unittest discover -s tests"""
 import datetime as dt
 import json
 import sys
@@ -9,45 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-import build_air_annuel as air  # noqa: E402
 import build_chlordecone as chl  # noqa: E402
-
-HEAD = ";".join(f'"{h}"' for h in [
-    "Date de début", "Date de fin", "Organisme", "code zas", "Zas", "code site", "nom site", "type d'implantation",
-    "Polluant", "type d'influence", "discriminant", "Réglementaire", "type d'évaluation", "procédure de mesure",
-    "type de valeur", "valeur", "valeur brute", "unité de mesure", "taux de saisie", "couverture temporelle",
-    "couverture de données", "code qualité", "validité"])
-
-
-def ligne(heure, site, pol, val, ok="1", h=1, unite="µg-m3"):
-    d0 = dt.datetime(2024, 1, 1, heure)
-    d1 = d0 + dt.timedelta(hours=h)
-    vals = [d0.strftime("%Y/%m/%d %H:%M:%S"), d1.strftime("%Y/%m/%d %H:%M:%S"), "A", "z", "Z", site, "Nom", "u", pol,
-            "f", "A", "Oui", "x", "p", "moy", val, val, unite, "", "", "", "A", ok]
-    return ";".join(f'"{v}"' for v in vals)
-
-
-class AirAnnuel(unittest.TestCase):
-    def test_moyenne_ponderee_doublons_invalides(self):
-        txt = "\n".join([
-            HEAD,
-            ligne(0, "FR1", "NO2", "10"),
-            ligne(1, "FR1", "NO2", "20"),
-            ligne(1, "FR1", "NO2", "99"),  # même heure : ignorée
-            ligne(2, "FR1", "NO2", "50", ok="-1"),  # invalide
-            ligne(0, "FR1", "PM2.5", "5,5", h=24),  # moyenne journalière
-            ligne(0, "FR1", "SO2", "3"),  # polluant non suivi
-            ligne(3, "FR1", "NO2", "0,02", unite="mg-m3"),
-        ])
-        r = air.parse_day(txt)
-        self.assertEqual(r[("FR1", "no2")], [50.0, 3.0])
-        self.assertEqual(r[("FR1", "pm25")], [5.5 * 24, 24.0])
-        self.assertNotIn(("FR1", "so2"), r)
-
-    def test_entete_inattendu(self):
-        with self.assertRaises(RuntimeError):
-            air.parse_day('"a";"b"\n"1";"2"')
-
 
 class Chlordecone(unittest.TestCase):
     def test_agregats(self):

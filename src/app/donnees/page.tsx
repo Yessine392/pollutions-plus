@@ -176,16 +176,6 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
-    file: "air_annuel",
-    titre: "Air : moyennes annuelles par station",
-    quoi: "NO₂, PM10 et PM2,5, moyenne de chaque année depuis 2021 (stations couvrant au moins 75 % de l'année)",
-    source: "LCSQA et AASQA, flux horaire E2 (moyennes calculées par Pollutions+)",
-    url: "https://www.data.gouv.fr/datasets/5b98b648634f415309d52a50",
-    licence: "Licence Ouverte 2.0",
-    rythme: "chaque mois, le 15 (une année de plus chaque janvier)",
-    maxDays: 45,
-  },
-  {
     file: "parcs",
     titre: "Parcs nationaux et régionaux",
     quoi: "contours et bilan des mesures à l'intérieur",

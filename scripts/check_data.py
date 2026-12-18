@@ -148,7 +148,7 @@ SPECS: dict[str, dict] = {
         "max_age": MENSUEL,
     },
     "casias": {"nouveau": True, "keys": ["source", "updated", "total", "v"], "max_age": MENSUEL},
-    # Outre-mer et nouvelles couches (scripts/build_chlordecone.py, build_nitrates.py, build_air_annuel.py)
+    # Outre-mer et nouvelles couches (scripts/build_chlordecone.py, build_nitrates.py)
     "chlordecone": {
         "nouveau": True,
         "keys": ["source", "updated", "debut", "limite", "annees", "columns", "rows", "robinet"],
@@ -161,13 +161,6 @@ SPECS: dict[str, dict] = {
         "max_age": MENSUEL,
     },
     "nitrates_zv": {"nouveau": True, "keys": ["type", "source", "updated", "km2", "features"], "max_age": MENSUEL},
-    "air_annuel": {
-        "nouveau": True,
-        "keys": ["source", "updated", "annees", "columns", "rows"],
-        "columns": ["code", "nom", "commune", "lon", "lat", "no2", "pm10", "pm25"],
-        "min_rows": 200,
-        "max_age": MENSUEL,
-    },
     "radon": {"nouveau": True, "keys": ["source", "updated", "v"], "max_age": MENSUEL},
 }
 

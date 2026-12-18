@@ -11,7 +11,7 @@ import { Frise } from "@/components/usages/Frise";
 import { ScoreCard } from "@/components/usages/ScoreCard";
 import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
-import { AirAnnuelSection, SolSection } from "@/components/commune/SolEtAir";
+import { SolSection } from "@/components/commune/SolSection";
 import { communeExtra } from "@/lib/commune-extra";
 
 export async function generateStaticParams() {
@@ -144,8 +144,6 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         </div>
         <p className="mt-2 text-xs text-white/40">Contrôle sanitaire des ARS (Hub&apos;Eau). Limite PFAS : somme de 20 PFAS, 0,1 µg/L.</p>
       </section>
-
-      <AirAnnuelSection x={extra} />
 
       {s.riviere && (
         <section className="mb-10">
