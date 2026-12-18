@@ -266,6 +266,7 @@ export default function App() {
   const [showDc, setShowDc] = useState(true);
   const [showWind, setShowWind] = useState(true);
   const [showPlumes, setShowPlumes] = useState(true);
+  const [showSpikes, setShowSpikes] = useState(false);
   const [scaleSel, setScale] = useState<Scale>("points");
   const [terr, setTerr] = useState<TerrData | null>(null);
   const [rubans, setRubans] = useState<RubansData | null>(null);
@@ -383,11 +384,12 @@ export default function App() {
     // Vue Territoire : un fichier par couche, à la demande
     if (mode === "territoire")
       for (const f of TERR[terrKey].files as TerrFile[])
-        need.push([f, ((d: unknown) => setTerrData((prev) => ({ ...prev, [f]: d }))) as (d: never) => void]);
+        // « terr: » : le fichier de l'eau sert aussi à la vue Robinet, avec son propre état
+        need.push([`terr:${f}`, ((d: unknown) => setTerrData((prev) => ({ ...prev, [f]: d }))) as (d: never) => void]);
     for (const [name, set] of need) {
       if (loaded.current.has(name)) continue;
       loaded.current.add(name);
-      fetch(`/data/${name}.json`)
+      fetch(`/data/${name.replace("terr:", "")}.json`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => d && set(d as never))
         .catch(() => {});
@@ -743,7 +745,8 @@ export default function App() {
         dc={dc}
         showDc={showDc}
         showWind={showWind}
-        showPlumes={showPlumes}
+        showPlumes={showPlumes && !showSpikes}
+        showSpikes={showSpikes}
         scale={scale}
         rubans={rubans}
         parcs={parcs}
@@ -1361,7 +1364,23 @@ export default function App() {
                 </ol>
               )}
               {!indus && <p className="text-xs text-white/50">Chargement des sites industriels…</p>}
-              {scale === "points" && indusKey !== "metaux" && indusKey !== "pfas" && airGrid?.wind && (
+              {scale === "points" && indus && (
+                <button
+                  onClick={() => setShowSpikes((v) => !v)}
+                  aria-pressed={showSpikes}
+                  className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
+                    showSpikes ? "bg-rose-500/10 ring-rose-300/25" : "bg-white/5 ring-white/10"
+                  }`}
+                >
+                  <span className={`h-3 w-1 shrink-0 rounded-full ${showSpikes ? "bg-rose-300 shadow-[0_0_8px_#fda4af]" : "bg-white/20"}`} />
+                  <span className="flex-1 text-white/75">
+                    Aiguilles : la hauteur de chaque trait suit les rejets déclarés du site.{" "}
+                    <span className="text-white/45">Remplace les panaches.</span>
+                  </span>
+                  <span className="text-white/40">{showSpikes ? "masquer" : "afficher"}</span>
+                </button>
+              )}
+              {scale === "points" && !showSpikes && indusKey !== "metaux" && indusKey !== "pfas" && airGrid?.wind && (
                 <button
                   onClick={() => setShowPlumes((v) => !v)}
                   className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
