@@ -4,7 +4,8 @@
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade";
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | BivKey;
+export type BivKey = "x-pest" | "x-no3" | "x-pfas";
 
 export const TERR: Record<TerrKey, { label: string; short: string; blurb: string; files: TerrFile[] }> = {
   pesticides: {
@@ -35,15 +36,39 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
       "Classement sanitaire de chaque plage, lac et rivière surveillés par les ARS, établi sur les quatre dernières saisons (bactéries d'origine fécale : E. coli et entérocoques).",
     files: ["baignade"],
   },
+  "x-pest": {
+    label: "Pesticides achetés × pesticides au robinet",
+    short: "Achats × robinet",
+    blurb:
+      "Chaque commune croise deux mesures réelles : les pesticides achetés autour d'elle (en tiers, du moins au plus chargé) et le pire résultat de pesticides dans son eau du robinet sur un an, rapporté à la limite de 0,5 µg/L. Un lien visible n'est pas une preuve : l'eau peut venir d'ailleurs.",
+    files: ["pesticides", "eau"],
+  },
+  "x-no3": {
+    label: "Pesticides achetés × nitrates au robinet",
+    short: "Achats × nitrates",
+    blurb:
+      "Les grandes plaines agricoles achètent beaucoup de pesticides et d'engrais : la carte croise ces achats (en tiers) avec le pire taux de nitrates mesuré au robinet sur un an, rapporté à la limite de 50 mg/L.",
+    files: ["pesticides", "eau"],
+  },
+  "x-pfas": {
+    label: "Anciens sites industriels × PFAS au robinet",
+    short: "Friches × PFAS",
+    blurb:
+      "Densité d'anciens sites industriels de la commune (en tiers) croisée avec le pire résultat PFAS de son eau du robinet sur un an, rapporté à la limite de 0,1 µg/L. Beaucoup de communes n'ont pas encore d'analyse PFAS : elles restent vides.",
+    files: ["casias", "eau"],
+  },
 };
 export const terrKeys = Object.keys(TERR) as TerrKey[];
+export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
+export const isBiv = (k: TerrKey): k is BivKey => k.startsWith("x-");
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau";
+export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
 export type CasiasData = { source: string; updated: string; total: number; v: Record<string, [number, number, number]> };
 export type RadonData = { source: string; updated: string; v: Record<string, 1 | 2 | 3> };
 export type PointsData = { source: string; updated: string; columns: string[]; rows: (string | number)[][] };
-export type TerrLayers = Partial<{ pesticides: PestData; casias: CasiasData; sis: PointsData; radon: RadonData; baignade: PointsData }>;
+export type TerrLayers = Partial<{ pesticides: PestData; casias: CasiasData; sis: PointsData; radon: RadonData; baignade: PointsData; eau: EauFile }>;
 
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
@@ -102,6 +127,103 @@ function classOf(c: Classes, v: number, key: TerrKey) {
   let j = 0;
   while (j < c.breaks.length && v > c.breaks[j]) j++;
   return j;
+}
+
+// ── Carte bivariée : deux mesures réelles par commune, trois classes chacune ──────────────
+// Axe horizontal (pression du territoire) : tiers des communes concernées, du moins au plus chargé.
+// Axe vertical (eau du robinet) : pire résultat sur un an rapporté à la limite de qualité
+// (0 : non détecté ou moins d'un quart de la limite, 1 : d'un quart à la limite, 2 : au-dessus).
+export const BIV_COLORS: string[][] = [
+  // [eau][territoire]
+  ["#28344c", "#6a3a7c", "#c43f93"],
+  ["#1d6c8a", "#6e6aa6", "#d66ab6"],
+  ["#1fc3e6", "#86bdf0", "#ffd3f7"],
+];
+const BIV_EAU: Record<BivKey, { col: string; limit: number; label: string; unit: string }> = {
+  "x-pest": { col: "pest_max", limit: 0.5, label: "Pesticides au robinet", unit: "µg/L" },
+  "x-no3": { col: "no3_max", limit: 50, label: "Nitrates au robinet", unit: "mg/L" },
+  "x-pfas": { col: "pfas_max", limit: 0.1, label: "PFAS au robinet", unit: "µg/L" },
+};
+export type Biv = {
+  key: BivKey;
+  x: Map<string, number>;
+  y: Map<string, number>;
+  xBreaks: [number, number];
+  cls: Map<string, [number, number]>;
+  counts: number[][];
+  xLabel: string;
+  xUnit: string;
+  yLabel: string;
+  yUnit: string;
+  yLimit: number;
+};
+
+export function bivariate(key: BivKey, d: TerrLayers): Biv | null {
+  if (!d.eau) return null;
+  const x = new Map<string, number>();
+  if (key === "x-pfas") {
+    if (!d.casias) return null;
+    for (const [c, [n, , km2]] of Object.entries(d.casias.v)) if (km2 > 0) x.set(c, n / km2);
+  } else {
+    if (!d.pesticides) return null;
+    for (const [, kgKm2, , , , , coms] of d.pesticides.rows) for (const c of coms) x.set(c, kgKm2);
+  }
+  const e = BIV_EAU[key];
+  const iC = d.eau.columns.indexOf("code");
+  const iV = d.eau.columns.indexOf(e.col);
+  const y = new Map<string, number>();
+  for (const r of d.eau.rows) {
+    const v = r[iV];
+    if (typeof v === "number") y.set(String(r[iC]), v);
+  }
+  // tiers calculés sur les communes qui ont les deux mesures
+  const both = [...x.entries()].filter(([c]) => y.has(c)).map(([, v]) => v).sort((a, b) => a - b);
+  if (!both.length) return null;
+  const xBreaks: [number, number] = [both[Math.floor(both.length / 3)], both[Math.floor((2 * both.length) / 3)]];
+  const cls = new Map<string, [number, number]>();
+  const counts = [0, 1, 2].map(() => [0, 0, 0]);
+  for (const [c, xv] of x) {
+    const yv = y.get(c);
+    if (yv == null) continue;
+    const cx = xv <= xBreaks[0] ? 0 : xv <= xBreaks[1] ? 1 : 2;
+    const ratio = yv / e.limit;
+    const cy = ratio <= 0.25 ? 0 : ratio <= 1 ? 1 : 2;
+    cls.set(c, [cx, cy]);
+    counts[cy][cx]++;
+  }
+  return {
+    key,
+    x,
+    y,
+    xBreaks,
+    cls,
+    counts,
+    xLabel: key === "x-pfas" ? "Anciens sites industriels" : "Pesticides achetés",
+    xUnit: key === "x-pfas" ? "sites/km²" : "kg/km²",
+    yLabel: e.label,
+    yUnit: e.unit,
+    yLimit: e.limit,
+  };
+}
+
+function bivExprs(b: Biv): [unknown, unknown] {
+  const groups = new Map<string, string[]>();
+  for (const [code, [cx, cy]] of b.cls) {
+    const col = BIV_COLORS[cy][cx];
+    const g = groups.get(col);
+    if (g) g.push(code);
+    else groups.set(col, [code]);
+  }
+  const byId: unknown[] = ["match", ["id"]];
+  const byCode: unknown[] = ["match", ["get", "code_insee"]];
+  for (const [col, codes] of groups) {
+    byId.push(codes.map(comIdNum), col);
+    byCode.push(codes, col);
+  }
+  if (byId.length === 2) return ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.03)"];
+  byId.push("rgba(255,255,255,0.03)");
+  byCode.push("rgba(255,255,255,0.03)");
+  return [byId, byCode];
 }
 
 // Tuiles communales du site : identifiant numérique (2A004 → 200004), comme comIdNum de PollutionMap
@@ -248,6 +370,7 @@ type State = { active: boolean; key: TerrKey; data: TerrLayers };
 export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
   let pestIdx: { src: PestData; idx: Map<string, PestData["rows"][number]> } | null = null;
+  let bivCache: { src: TerrLayers; key: TerrKey; b: Biv | null } | null = null;
   const show = (e: maplibregl.MapMouseEvent, html: string) => {
     map.getCanvas().style.cursor = "pointer";
     popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
@@ -260,7 +383,23 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
     if (!f || !p || !st.active) return;
     const code = p.code_insee ? String(p.code_insee) : comCode(Number(f.id));
     const nom = p.nom_officiel ? `<div style="font-weight:600">${esc(String(p.nom_officiel))}</div>` : "";
-    if (st.key === "radon") {
+    if (isBiv(st.key)) {
+      if (bivCache?.src !== st.data || bivCache.key !== st.key) bivCache = { src: st.data, key: st.key, b: bivariate(st.key, st.data) };
+      const b = bivCache.b;
+      if (!b) return;
+      const xv = b.x.get(code);
+      const yv = b.y.get(code);
+      const c = b.cls.get(code);
+      const tiers = ["dans le tiers le moins chargé", "dans le tiers du milieu", "dans le tiers le plus chargé"];
+      const eauTxt = ["moins d'un quart de la limite", "entre un quart de la limite et la limite", "au-dessus de la limite"];
+      show(
+        e,
+        nom +
+          line(`${b.xLabel} : ${xv == null ? "pas de donnée" : `<b>${fmtN(xv, b.key === "x-pfas" ? 2 : 0)}</b> ${b.xUnit}` + (c ? ` (${tiers[c[0]]})` : "")}`) +
+          line(`${b.yLabel} : ${yv == null ? "pas d'analyse sur un an" : `<b>${fmtN(yv, 3)}</b> ${b.yUnit} au pire` + (c ? `, ${eauTxt[c[1]]}` : "")}`) +
+          (c ? `<div style="margin-top:6px;height:6px;border-radius:3px;background:${BIV_COLORS[c[1]][c[0]]}"></div>` : ""),
+      );
+    } else if (st.key === "radon") {
       const v = st.data.radon?.v[code];
       show(e, nom + line(v ? `Potentiel radon : catégorie ${v} (${RADON_LABELS[v].toLowerCase()})` : "Potentiel radon non renseigné"));
     } else if (st.key === "casias") {
@@ -358,8 +497,15 @@ export function syncTerritoire(map: maplibregl.Map, st: State): void {
     (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")] })));
   }
   if (fills) {
-    const vals = communeValues(st.key, st.data);
-    const [byId, byCode] = vals ? fillExprs(st.key, classify(st.key, vals)) : ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.03)"];
+    let byId: unknown = "rgba(255,255,255,0.03)";
+    let byCode: unknown = byId;
+    if (isBiv(st.key)) {
+      const b = bivariate(st.key, st.data);
+      if (b) [byId, byCode] = bivExprs(b);
+    } else {
+      const vals = communeValues(st.key, st.data);
+      if (vals) [byId, byCode] = fillExprs(st.key, classify(st.key, vals));
+    }
     map.setPaintProperty("tc-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
     map.setPaintProperty("tc-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
   }

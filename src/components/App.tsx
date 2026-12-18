@@ -383,11 +383,12 @@ export default function App() {
     // Vue Territoire : un fichier par couche, à la demande
     if (mode === "territoire")
       for (const f of TERR[terrKey].files as TerrFile[])
-        need.push([f, ((d: unknown) => setTerrData((prev) => ({ ...prev, [f]: d }))) as (d: never) => void]);
+        // « terr: » : le fichier de l'eau sert aussi à la vue Robinet, avec son propre état
+        need.push([`terr:${f}`, ((d: unknown) => setTerrData((prev) => ({ ...prev, [f]: d }))) as (d: never) => void]);
     for (const [name, set] of need) {
       if (loaded.current.has(name)) continue;
       loaded.current.add(name);
-      fetch(`/data/${name}.json`)
+      fetch(`/data/${name.replace("terr:", "")}.json`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => d && set(d as never))
         .catch(() => {});
