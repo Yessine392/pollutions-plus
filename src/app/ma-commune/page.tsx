@@ -80,7 +80,7 @@ export default async function Page() {
           {[
             ["/comparer", "Comparer", "Jusqu'à quatre communes côte à côte."],
             ["/classements", "Classements", "Départements et communes, du plus au moins exposé."],
-            ["/recits/pfas", "Récit : les PFAS", "Les polluants éternels, de la nappe au robinet."],
+            ["/recits", "Récits", "PFAS, nitrates, pesticides, friches, NO₂ : cinq enquêtes en carte."],
           ].map(([href, t, d]) => (
             <Link key={href} href={href} className="rounded-3xl bg-white/[0.04] p-5 ring-1 ring-white/10 transition hover:bg-white/[0.08]">
               <p className="font-medium">{t} →</p>
