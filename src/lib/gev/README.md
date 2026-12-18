@@ -9,6 +9,9 @@ Chaque fichier indique la source exacte des fonctions reprises.
 | `streamlines.ts` | `src/layers/wind/streamlines.js`, `src/layers/wind/model.js`, `src/geo/vector.js` | tracé des lignes de courant (pas au point milieu, germes à aire égale par l'angle d'or), échantillonnage bilinéaire du vent (non utilisé sur la carte pour l'instant : le vent garde ses particules d'origine, préférées par l'équipe) |
 | `flowShader.ts` | `src/render/cesium/drawStreamlines.js` (`FLOW_MATERIAL`) | le matériau « flux » : trace fantôme, traînée et pointe lumineuse qui glissent dans le sens du courant, extrémités adoucies |
 | `fieldColor.ts` | `src/layers/airQuality/field.js` (`scalePosition`, `colorTable`, `writeColor`, `fieldOpacity`) | table de couleurs par bandes : la couleur d'une bande au milieu de la bande, fondu entre bandes, opacité qui croît avec la valeur |
+| `split.ts` | `src/ui/imagerySplit.js` | séparateur avant / après : bornes, capture du pointeur, flèches (1 %, 5 % avec Maj), Origine/Fin, texte ARIA |
+| `panoramax.ts` | `src/layers/streetLevel/providers/panoramax/policy.js`, `source.js` | lecture d'un item STAC Panoramax (`normalizeItem`, licences, auteur sans courriel, 360°), recherche des photos proches par position et par boîte réunies |
+| `hls.ts` | `src/layers/recentImagery/catalog.js`, `model.js` | catalogue CMR des scènes HLS (Sentinel-2 S30, Landsat L30) et gabarit de tuiles GIBS |
 | `heightFade.ts` | `src/layers/wind/gpuRendering.js` (`windHeightFade`) | fondu selon l'altitude (ici, selon le zoom) |
 
 Texte de la licence d'origine :
