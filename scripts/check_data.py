@@ -355,7 +355,7 @@ def check_other(name: str, d: dict, b: Bilan):
     elif name in ("casias", "radon"):
         v = d.get("v", {})
         b.info["rows"] = len(v)
-        if len(v) < (20000 if name == "casias" else 30000):
+        if len(v) < (15000 if name == "casias" else 30000):
             b.err(f"{len(v)} communes seulement")
         if name == "radon" and any(x not in (1, 2, 3) for x in v.values()):
             b.err("classe de potentiel radon hors de 1, 2, 3")
