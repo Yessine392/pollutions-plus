@@ -823,7 +823,7 @@ export default function PollutionMap({
         tiles: [`${window.location.origin}/data/geo/communes/{z}/{x}/{y}.pbf`],
         minzoom: 3,
         maxzoom: 8,
-        bounds: [-5.2, 41.3, 9.6, 51.1], // métropole et Corse : pas de requête hors de la carte
+        // pas de « bounds » : les tuiles couvrent aussi les cinq départements d'outre-mer
       });
       map.addLayer(
         {

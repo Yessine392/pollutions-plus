@@ -148,6 +148,19 @@ SPECS: dict[str, dict] = {
         "max_age": MENSUEL,
     },
     "casias": {"nouveau": True, "keys": ["source", "updated", "total", "v"], "max_age": MENSUEL},
+    # Outre-mer et nouvelles couches (scripts/build_chlordecone.py, build_nitrates.py)
+    "chlordecone": {
+        "nouveau": True,
+        "keys": ["source", "updated", "debut", "limite", "annees", "columns", "rows", "robinet"],
+        "columns": ["code", "nom", "milieu", "lon", "lat", "max", "moy", "n", "nq", "over", "date", "dernier", "max_annuel"],
+        "min_rows": 40,
+        # des captages de Martinique dépassent 30 µg/L : exceptionnel au-delà de 100
+        "values": {"max": (10000, 100), "moy": (10000, 100)},
+        "dates": ["date"],
+        "date_max_age": 2600,
+        "max_age": MENSUEL,
+    },
+    "nitrates_zv": {"nouveau": True, "keys": ["type", "source", "updated", "km2", "features"], "max_age": MENSUEL},
     "radon": {"nouveau": True, "keys": ["source", "updated", "v"], "max_age": MENSUEL},
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"nouveau": True, "keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
@@ -371,6 +384,14 @@ def check_other(name: str, d: dict, b: Bilan):
             b.err("classe de potentiel radon hors de 1, 2, 3")
         if name == "casias" and any(not (isinstance(x, list) and len(x) == 3 and 0 <= x[1] <= x[0]) for x in v.values()):
             b.err("comptes incohérents (sites en activité > sites recensés)")
+    elif name == "nitrates_zv":
+        feats = d.get("features", [])
+        b.info["rows"] = len(feats)
+        if len(feats) < 5:
+            b.err(f"{len(feats)} zones seulement")
+        km2 = d.get("km2", 0)
+        if not 100000 <= km2 <= 450000:
+            b.err(f"surface incohérente : {km2} km² (la métropole en compte 544 000)")
     elif name == "tendances/france":
         ind = d.get("indicateurs", {})
         b.info["rows"] = len(ind)

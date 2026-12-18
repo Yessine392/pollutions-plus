@@ -2,7 +2,7 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | BivKey;
 export type BivKey = "x-pest" | "x-no3" | "x-pfas";
 
 export const TERR: Record<TerrKey, { label: string; short: string; blurb: string; files: TerrFile[] }> = {
@@ -34,6 +34,20 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
       "Classement sanitaire de chaque plage, lac et rivière surveillés par les ARS, établi sur les quatre dernières saisons (bactéries d'origine fécale : E. coli et entérocoques).",
     files: ["baignade"],
   },
+  nitrates: {
+    label: "Zones vulnérables aux nitrates",
+    short: "Nitrates",
+    blurb:
+      "Territoires où les nitrates d'origine agricole (engrais, lisiers) menacent les rivières, les nappes ou l'eau potable, ou nourrissent les algues vertes. L'État y impose un programme d'action aux agriculteurs : périodes d'épandage, couverture des sols, bandes enherbées.",
+    files: ["nitrates_zv"],
+  },
+  chlordecone: {
+    label: "Chlordécone aux Antilles",
+    short: "Chlordécone",
+    blurb:
+      "Insecticide des bananeraies de Guadeloupe et de Martinique, autorisé jusqu'en 1993. Il imprègne encore les sols pour des siècles et ruisselle vers les rivières et les nappes. Plus de 90 % des Antillais en ont dans le sang. Points : maximum mesuré dans chaque rivière et chaque captage d'eau souterraine.",
+    files: ["chlordecone"],
+  },
   "x-pest": {
     label: "Pesticides achetés × pesticides au robinet",
     short: "Achats × robinet",
@@ -60,13 +74,50 @@ export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
 export const isBiv = (k: TerrKey): k is BivKey => k.startsWith("x-");
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
+/** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
+export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone"];
+export type Absent = { absent: true };
+export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent === true;
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
 export type CasiasData = { source: string; updated: string; total: number; v: Record<string, [number, number, number]> };
 export type RadonData = { source: string; updated: string; v: Record<string, 1 | 2 | 3> };
 export type PointsData = { source: string; updated: string; columns: string[]; rows: (string | number)[][] };
-export type TerrLayers = Partial<{ pesticides: PestData; casias: CasiasData; sis: PointsData; radon: RadonData; baignade: PointsData; eau: EauFile }>;
+export type NitratesData = GeoJSON.FeatureCollection & { source: string; updated: string; km2: number };
+export type ChlordRow = [string, string, "riv" | "nap", number, number, number, number, number, number, number, string, number | null, (number | null)[]];
+export type ChlordData = {
+  source: string;
+  updated: string;
+  debut: string;
+  limite: number;
+  annees: string[];
+  columns: string[];
+  rows: ChlordRow[];
+  robinet: Record<string, [string, number, number, number, number, number, string, number | null, (number | null)[]]>;
+};
+export type TerrLayers = Partial<{
+  pesticides: PestData;
+  casias: CasiasData;
+  sis: PointsData;
+  radon: RadonData;
+  baignade: PointsData;
+  eau: EauFile;
+  nitrates_zv: NitratesData | Absent;
+  chlordecone: ChlordData | Absent;
+}>;
+
+// Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
+export const CHLORD_CLASSES: { max: number; label: string; color: string }[] = [
+  { max: 0, label: "jamais quantifiée", color: "#64748b" },
+  { max: 0.1, label: "jusqu'à 0,1 µg/L (limite au robinet)", color: "#38bdf8" },
+  { max: 1, label: "0,1 à 1 µg/L (jusqu'à 10 fois la limite)", color: "#fbbf24" },
+  { max: 10, label: "1 à 10 µg/L (jusqu'à 100 fois)", color: "#f97316" },
+  { max: Infinity, label: "plus de 10 µg/L (plus de 100 fois)", color: "#f43f5e" },
+];
+export const chlordClass = (max: number, nq: number) => (nq === 0 || max <= 0 ? 0 : CHLORD_CLASSES.findIndex((c, i) => i > 0 && max <= c.max));
+export const ZV_COLOR = "#a3e635";
+export const ANTILLES: [number, number, number, number] = [-61.85, 14.38, -60.8, 16.52];
 
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
@@ -255,6 +306,8 @@ export const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", 
 
 /** Légende de l'aplat en cours. */
 export function legend(key: TerrKey, c: Classes | null): { color: string; label: string }[] {
+  if (key === "chlordecone") return [...CHLORD_CLASSES].reverse().map((k) => ({ color: k.color, label: k.label }));
+  if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));
   if (!c) return [];
