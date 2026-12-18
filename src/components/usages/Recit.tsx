@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { Etape } from "./RecitMap";
+import type { Couche, Etape, Grille } from "@/lib/recit-types";
 
 const RecitMap = dynamic(() => import("./RecitMap"), { ssr: false });
 
@@ -12,7 +12,7 @@ export type Bloc = { etape: Etape; contenu: ReactNode };
  * Récit défilant : la carte reste fixe en arrière-plan, chaque bloc de texte qui passe au centre de l'écran
  * change les calques et le cadrage.
  */
-export function Recit({ blocs, robinet, nappes }: { blocs: Bloc[]; robinet: [number, number, number][]; nappes: [number, number, number][] }) {
+export function Recit({ blocs, couches, grille, accent = "bg-teal-300" }: { blocs: Bloc[]; couches: Couche[]; grille?: Grille; accent?: string }) {
   const [i, setI] = useState(0);
   const refs = useRef<(HTMLElement | null)[]>([]);
   useEffect(() => {
@@ -29,11 +29,11 @@ export function Recit({ blocs, robinet, nappes }: { blocs: Bloc[]; robinet: [num
   return (
     <div className="relative">
       <div className="sticky top-0 h-dvh w-full">
-        <RecitMap etape={blocs[i].etape} robinet={robinet} nappes={nappes} />
+        <RecitMap etape={blocs[i].etape} couches={couches} grille={grille} />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0f17]/80 via-transparent to-transparent" />
         <div className="absolute bottom-4 right-4 flex gap-1.5" aria-hidden>
           {blocs.map((_, k) => (
-            <span key={k} className={`h-1.5 rounded-full transition-all ${k === i ? "w-6 bg-teal-300" : "w-1.5 bg-white/30"}`} />
+            <span key={k} className={`h-1.5 rounded-full transition-all ${k === i ? `w-6 ${accent}` : "w-1.5 bg-white/30"}`} />
           ))}
         </div>
       </div>
