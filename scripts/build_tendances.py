@@ -491,6 +491,7 @@ def assemble():
                 z.append(f"r{dep_reg[dep]}")
         return z
 
+    ecartees = []  # déclarations IREP écartées (erreurs de saisie manifestes)
     indic = {}  # clé -> {meta, years, zones: {zone: [valeurs]}, n: {zone: [effectifs]}}
     per_dep = defaultdict(lambda: {"communes": {}, "rivieres": {}, "nappes": {}, "air": {}, "industrie": {}})
 
@@ -663,6 +664,19 @@ def assemble():
         # fiches : seulement les établissements de la carte (dernier millésime), les totaux comptent tout le monde
         actuels = {r[0] for r in json.loads((DATA / "industrie.json").read_text())["rows"]}
         years = [y for y in range(IREP_DEBUT, TODAY.year + 1) if str(y) in ind["declarants"]]
+        # Erreurs de saisie à la source : une déclaration 50 fois au-dessus des autres années du même
+        # établissement (ou plus de 50 Mt de CO₂ pour un seul site, le double du plus gros émetteur
+        # français) fausserait tous les totaux. Elle est écartée des courbes et listée dans le fichier.
+        for sid, d in ind["stat"].items():
+            for k, ys in d.items():
+                for y, q in list(ys.items()):
+                    autres = [v for yy, v in ys.items() if yy != y and v > 0]
+                    ref = median(autres) if len(autres) >= 3 else None
+                    if (k == "co2" and q > 5e10) or (ref and q > 50 * ref and q > 1e6):
+                        nom = (ind["sites"].get(sid) or ["?"])[0]
+                        log(f"IREP écarté : {nom} ({sid}) {k} {y} = {q:.0f} kg (médiane des autres années {ref})")
+                        ecartees.append([sid, nom, k, int(y), q, None if ref is None else round(ref)])
+                        del ys[y]
         tot = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
         cnt = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
         for sid, d in ind["stat"].items():
@@ -711,6 +725,7 @@ def assemble():
         "annee_partielle": partiel,
         "noms": {**{f"d{k}": v for k, v in noms_dep.items()}, **{f"r{k}": v for k, v in noms_reg.items()}, "FR": "France"},
         "indicateurs": indic,
+        "ecartees": ecartees,
     }
     (OUT / "france.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     log(f"france.json : {len(indic)} indicateurs, {(OUT / 'france.json').stat().st_size // 1024} Ko")

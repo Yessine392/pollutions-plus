@@ -24,6 +24,8 @@ export type France = {
   annee_partielle: number | null;
   noms: Record<string, string>;
   indicateurs: Record<string, Indicateur>;
+  /** déclarations IREP écartées : [id, nom, polluant, année, kg, médiane des autres années] */
+  ecartees?: [string, string, string, number, number, number | null][];
 };
 
 /** [moyenne, max] ou [moyenne, max, nombre d'analyses] pour une année, null sans mesure */

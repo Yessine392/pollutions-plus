@@ -174,6 +174,12 @@ export default async function Page() {
               </Link>
             </li>
           </ul>
+          {f?.ecartees && f.ecartees.length > 0 && (
+            <p className="mt-4 text-xs text-white/45">
+              Écartées des courbes car manifestement erronées à la source (plus de 50 fois les autres années du même site) :{" "}
+              {f.ecartees.map(([, nom, k, y, q]) => `${nom} en ${y} (${k.toUpperCase()}, ${(q / 1e9).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mt déclarées)`).join(" ; ")}.
+            </p>
+          )}
           {f && <p className="mt-4 text-xs text-white/35">Mis à jour le {new Date(f.updated).toLocaleDateString("fr-FR")}.</p>}
         </section>
       </div>
