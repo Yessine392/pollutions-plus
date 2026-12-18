@@ -12,6 +12,7 @@ import { ScoreCard } from "@/components/usages/ScoreCard";
 import { Rose } from "@/components/viz/Rose";
 import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
+import { CommuneAlertes } from "@/components/lieux/CommuneAlertes";
 
 export async function generateStaticParams() {
   return (await featuredCommunes()).map((insee) => ({ insee }));
@@ -28,7 +29,10 @@ export async function generateMetadata({ params }: PageProps<"/commune/[insee]">
   return {
     title,
     description,
-    alternates: { canonical: `/commune/${insee}` },
+    alternates: {
+      canonical: `/commune/${insee}`,
+      types: { "application/rss+xml": [{ url: `/rss/${insee}`, title: `Alertes pollution à ${s.nom}` }] },
+    },
     openGraph: { type: "article", title, description, url: `/commune/${insee}` },
     twitter: { title, description },
   };
@@ -103,6 +107,8 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           </div>
         </section>
       )}
+
+      <CommuneAlertes code={s.code} nom={s.nom} />
 
       <section className="mb-10">
         <ShareBar
