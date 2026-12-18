@@ -1,0 +1,28 @@
+/* Tracé progressif des courbes de tendance, coupé si l'utilisateur préfère moins d'animations */
+.draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+}
+.fade {
+  opacity: 0;
+  animation: fade 0.8s ease 0.5s forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes fade {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draw,
+  .fade {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
