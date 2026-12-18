@@ -143,7 +143,7 @@ export function TrendChart({ annees, series, unite, dec = 1, repere, tendance, p
           </g>
         ))}
         {annees.map((yr, i) =>
-          (i % step === 0 && n - 1 - i >= Math.ceil(step / 2)) || i === n - 1 ? (
+          (i % step === 0 && n - 1 - i >= Math.max(1, step - 1)) || i === n - 1 ? (
             <text
               key={yr}
               x={x(i)}
@@ -174,7 +174,7 @@ export function TrendChart({ annees, series, unite, dec = 1, repere, tendance, p
               {sr.v.map((v, i) => (v == null ? null : <circle key={i} cx={x(i)} cy={y(v)} r={2.6} fill={sr.color} fillOpacity={0.55} />))}
             </g>
           ) : sr.kind === "ref" ? (
-            <path key={sr.label} d={segments(sr.v, false)} fill="none" stroke={sr.color} strokeOpacity="0.55" strokeWidth="1.6" strokeDasharray="4 4" />
+            <path key={sr.label} d={segments(sr.v, true)} fill="none" stroke={sr.color} strokeOpacity="0.55" strokeWidth="1.6" strokeDasharray="4 4" />
           ) : (
             <g key={sr.label}>
               <path d={segments(sr.v, true)} pathLength={1} fill="none" stroke={sr.color} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" className={s.draw} />
@@ -266,7 +266,7 @@ export function TrendChart({ annees, series, unite, dec = 1, repere, tendance, p
 }
 
 /** Petite courbe sans axes, pour les listes. */
-export function Sparkline({ v, color, partielle, annees }: { v: (number | null)[]; color: string; annees: number[]; partielle?: number | null }) {
+export function Sparkline({ v, color, partielle, annees, wide }: { v: (number | null)[]; color: string; annees: number[]; partielle?: number | null; wide?: boolean }) {
   const vals = v.filter((x): x is number => x != null);
   if (vals.length < 2) return null;
   const w = 120;
@@ -285,8 +285,8 @@ export function Sparkline({ v, color, partielle, annees }: { v: (number | null)[
     pen = true;
   });
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-8 w-28 shrink-0" aria-hidden="true">
-      <path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={wide ? "h-9 w-full" : "h-8 w-28 shrink-0"} aria-hidden="true">
+      <path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

@@ -84,7 +84,8 @@ export function tendance(annees: number[], valeurs: (number | null | undefined)[
 
 /** Variation totale sur la période, en %, d'après la droite de tendance (null si non calculable). */
 export function variationTotale(t: Tendance): number | null {
-  if (t.sens === "court" || t.a <= 0) return null;
+  // droite de tendance qui toucherait zéro : la variation totale (-100 %) ne voudrait rien dire
+  if (t.sens === "court" || t.a <= 0 || t.b <= 0) return null;
   return (100 * (t.b - t.a)) / t.a;
 }
 

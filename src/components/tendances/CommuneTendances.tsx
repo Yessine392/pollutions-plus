@@ -124,7 +124,7 @@ export async function CommuneTendancesSection({ insee, nom, here, deps, depCode 
                   repere={{ v: 0.1, label: "limite 0,1 µg/L" }}
                   series={[{ label: "pire analyse", v: pfas.max, color: ROSE }]}
                 />
-                <p className="mt-2 text-[11px] text-white/40">Les PFAS ne sont recherchés systématiquement que depuis 2023 : trop tôt pour une tendance.</p>
+                <p className="mt-2 text-[11px] text-white/40">Les PFAS ne sont recherchés dans l&apos;eau du robinet que depuis peu (obligatoires partout depuis janvier 2026) : trop tôt pour une tendance.</p>
               </Bloc>
             )}
           </div>

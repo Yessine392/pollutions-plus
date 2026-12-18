@@ -22,6 +22,7 @@ const CLASSES: { key: string; titre: string }[] = [
   { key: "ind_co2", titre: "CO₂ des industriels" },
 ];
 
+const mega = (v: number, unite: string) => unite === "t/an" && v >= 1e6;
 const pct = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, signDisplay: "always" });
 
 function Col({ items, sens }: { items: Rang[]; sens: "hausse" | "baisse" }) {
@@ -36,9 +37,15 @@ function Col({ items, sens }: { items: Rang[]; sens: "hausse" | "baisse" }) {
         <ol className="space-y-1 text-sm">
           {items.slice(0, 8).map((x) => (
             <li key={x.zone} className="flex items-baseline justify-between gap-3">
-              <Link href={`/territoire/dep/${x.zone.slice(1)}#tendances`} className="truncate text-white/80 hover:text-white">
-                {x.nom} <span className="text-white/30">{x.zone.slice(1)}</span>
-              </Link>
+              {x.fiche ? (
+                <Link href={`/territoire/dep/${x.zone.slice(1)}#tendances`} className="truncate text-white/80 hover:text-white">
+                  {x.nom} <span className="text-white/30">{x.zone.slice(1)}</span>
+                </Link>
+              ) : (
+                <span className="truncate text-white/80">
+                  {x.nom} <span className="text-white/30">{x.zone.slice(1)}</span>
+                </span>
+              )}
               {x.t.penteRel != null && (
                 <span className={`pp-num shrink-0 text-xs ${sens === "hausse" ? "text-rose-300" : "text-teal-300"}`}>{pct.format(x.t.penteRel)} %/an</span>
               )}
@@ -98,18 +105,21 @@ export default async function Page() {
                 {tuiles.map((s) => {
                   const last = [...s.zone].map((v, i) => [v, s.ind.annees[i]] as const).reverse().find(([v, y]) => v != null && y !== fr.partielle);
                   return (
-                    <div key={s.key} className="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
-                      <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">{s.ind.court}</p>
-                      <div className="mt-1 flex items-end justify-between gap-2">
-                        <p className="pp-num text-2xl font-semibold">
-                          {last ? last[0]!.toLocaleString("fr-FR", { maximumFractionDigits: s.ind.dec ?? 1 }) : "–"}
-                          <span className="ml-1 text-xs font-normal text-white/45">
-                            {s.ind.unite} {last ? `en ${last[1]}` : ""}
-                          </span>
-                        </p>
-                        <Sparkline v={s.zone} annees={s.ind.annees} partielle={fr.partielle} color={accent[s.ind.milieu]} />
+                    <div key={s.key} className="flex flex-col rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
+                      <p className="text-xs font-medium text-white/60">{s.ind.court}</p>
+                      <p className="pp-num mt-1 text-3xl font-semibold tracking-tight">
+                        {!last
+                          ? "–"
+                          : mega(last[0]!, s.ind.unite)
+                            ? (last[0]! / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })
+                            : last[0]!.toLocaleString("fr-FR", { maximumFractionDigits: s.ind.dec ?? 1 })}
+                        <span className="ml-1.5 text-sm font-normal text-white/45">{last && mega(last[0]!, s.ind.unite) ? "millions de t/an" : s.ind.unite}</span>
+                      </p>
+                      <p className="text-xs text-white/40">{last ? `en ${last[1]}` : ""}</p>
+                      <div className="mt-2">
+                        <Sparkline v={s.zone} annees={s.ind.annees} partielle={fr.partielle} color={accent[s.ind.milieu]} wide />
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
                         <TrendBadge t={s.t} compact />
                         {(s.t.sens === "hausse" || s.t.sens === "baisse") && s.t.penteRel != null && (
                           <span className="pp-num text-xs text-white/50">
@@ -175,10 +185,15 @@ export default async function Page() {
             </li>
           </ul>
           {f?.ecartees && f.ecartees.length > 0 && (
-            <p className="mt-4 text-xs text-white/45">
-              Écartées des courbes car manifestement erronées à la source (plus de 50 fois les autres années du même site) :{" "}
+            <details className="mt-4 text-xs text-white/45">
+              <summary className="cursor-pointer hover:text-white/70">
+                {f.ecartees.length} déclarations industrielles écartées des courbes, manifestement erronées à la source
+              </summary>
+              <p className="mt-2">
+              Plus de 50 fois les autres années du même site, ou au-delà de ce qu&apos;aucun site français ne rejette :{" "}
               {f.ecartees.map(([, nom, k, y, q]) => `${nom} en ${y} (${k.toUpperCase()}, ${(q / 1e9).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mt déclarées)`).join(" ; ")}.
-            </p>
+              </p>
+            </details>
           )}
           {f && <p className="mt-4 text-xs text-white/35">Mis à jour le {new Date(f.updated).toLocaleDateString("fr-FR")}.</p>}
         </section>
