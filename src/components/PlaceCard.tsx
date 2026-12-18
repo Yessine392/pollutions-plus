@@ -5,6 +5,10 @@ import { useSwipe } from "@/lib/useSwipe";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
 import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
+import { FollowButton } from "./lieux/FollowButton";
+
+/** « 12 Rue X 69001 Lyon » → « Lyon » ; un nom de commune seul reste tel quel. */
+const nomCommune = (label: string) => label.match(/\b\d{5}\s+(.+)$/)?.[1] ?? label.split(",")[0];
 
 function distKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const R = 6371;
@@ -287,9 +291,18 @@ export default function PlaceCard({
             {label}
           </h2>
           {insee && (
-            <a href={`/commune/${insee}`} className="mt-1 inline-block text-xs pp-accent-text opacity-85 hover:opacity-100">
-              Fiche complète de la commune →
-            </a>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <a
+                href={`/commune/${insee}`}
+                className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-[rgb(var(--accent))]"
+              >
+                Fiche complète <span aria-hidden="true">→</span>
+              </a>
+              <a href={`/comparer?c=${insee}`} className="inline-flex rounded-full bg-white/10 px-3 py-1 text-xs text-white/85 ring-1 ring-white/10 hover:bg-white/15">
+                Comparer
+              </a>
+              <FollowButton code={insee} nom={nomCommune(label)} size="sm" />
+            </div>
           )}
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Verdict

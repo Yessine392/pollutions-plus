@@ -1,3 +1,4 @@
+import { SiteNav } from "@/components/usages/SiteNav";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -65,6 +66,7 @@ async function Content({ params }: { params: P["params"] }) {
           ...(region ? { containedInPlace: { "@type": "AdministrativeArea", name: region.nom, url: `${SITE}/territoire/reg/${region.code}` } } : {}),
         }}
       />
+      <SiteNav current="/territoires" />
       <header className="mb-8">
         <Breadcrumbs items={crumbs} />
         <p className="mt-4 text-[11px] uppercase tracking-[0.2em] text-teal-300/80">{type === "dep" ? `Département ${code}` : "Région"}</p>

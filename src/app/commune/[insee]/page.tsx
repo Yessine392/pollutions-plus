@@ -16,6 +16,19 @@ import { SolSection } from "@/components/commune/SolSection";
 import { communeExtra } from "@/lib/commune-extra";
 import { CommuneTendancesSection } from "@/components/tendances/CommuneTendances";
 import { CommuneAlertes } from "@/components/lieux/CommuneAlertes";
+import { CommuneCarte } from "@/components/commune/CommuneCarte";
+
+/** Titre de section avec, à droite, le passage vers la même donnée sur la carte. */
+function TitreCarte({ children, href }: { children: React.ReactNode; href: string }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h2 className="text-xl font-semibold">{children}</h2>
+      <Link href={href} className="text-sm text-teal-300 hover:text-teal-200">
+        Voir sur la carte <span aria-hidden="true">→</span>
+      </Link>
+    </div>
+  );
+}
 
 export async function generateStaticParams() {
   return (await featuredCommunes()).map((insee) => ({ insee }));
@@ -96,7 +109,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           href={mapUrl("air", "nitrogen_dioxide")}
           className="mt-5 inline-flex rounded-full bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-teal-200"
         >
-          Voir sur la carte, avec l&apos;air en direct →
+          L&apos;air en direct sur la carte →
         </Link>
         <Link
           href={`/comparer?c=${s.code}`}
@@ -105,6 +118,10 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           Comparer avec une autre commune
         </Link>
       </header>
+
+      <section className="mb-10" aria-label={`${s.nom} sur la carte`}>
+        <CommuneCarte insee={s.code} lat={s.lat} lon={s.lon} nom={s.nom} href={mapUrl("eau", "pfas")} />
+      </section>
 
       {x && (
         <section className="mb-10">
@@ -134,7 +151,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
       </section>
 
       <section className="mb-10">
-        <h2 className="mb-4 text-xl font-semibold">L&apos;eau du robinet</h2>
+        <TitreCarte href={mapUrl("eau", "pfas")}>L&apos;eau du robinet</TitreCarte>
         <div className="grid gap-3 sm:grid-cols-3">
           {(Object.keys(WATER) as WaterKey[]).map((k) => {
             const e = s.eau[k];
@@ -159,7 +176,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
 
       {s.riviere && (
         <section className="mb-10">
-          <h2 className="mb-4 text-xl font-semibold">La rivière la plus proche</h2>
+          <TitreCarte href={mapUrl("rivieres", "no3")}>La rivière la plus proche</TitreCarte>
           <p className="mb-3 text-white/70">
             {s.riviere.nom} <span className="text-white/40">· {fmt(s.riviere.d, 1)} km</span>
           </p>
@@ -211,7 +228,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
       )}
 
       <section className="mb-10">
-        <h2 className="mb-4 text-xl font-semibold">Les industriels à moins de 10 km</h2>
+        <TitreCarte href={mapUrl("industrie", "co2")}>Les industriels à moins de 10 km</TitreCarte>
         {s.industrie.length === 0 ? (
           <p className="text-white/55">Aucun site déclarant des rejets.</p>
         ) : (

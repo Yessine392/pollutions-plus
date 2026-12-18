@@ -21,10 +21,20 @@ const mix = (ramp: [number, [number, number, number]][], t: number) => {
   return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * u)).join(",")})`;
 };
 
-type Props = { theme: EmbedTheme; center: [number, number]; zoom: number; insee?: string; titre?: string; legende: boolean; lien: string };
+type Props = {
+  theme: EmbedTheme;
+  center: [number, number];
+  zoom: number;
+  insee?: string;
+  titre?: string;
+  legende: boolean;
+  lien: string;
+  /** Aperçu dans une page du site (fiche commune) : pas de cartouche titre, la page porte déjà le titre. */
+  apercu?: boolean;
+};
 
 /** Carte intégrable : un thème, une vue, une légende, les crédits et un lien vers le site. */
-export default function EmbedMap({ theme, center, zoom, insee, titre, legende, lien }: Props) {
+export default function EmbedMap({ theme, center, zoom, insee, titre, legende, lien, apercu = false }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [stat, setStat] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -208,6 +218,7 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
         <div ref={ref} className="h-full w-full" role="region" aria-label={`Carte : ${t.titre}`} />
       </div>
       <style>{`.maplibregl-ctrl-attrib{color:rgba(255,255,255,.6)!important;font-size:10px}`}</style>
+      {!apercu && (
       <div className="absolute left-3 top-3 max-w-[calc(100%-4.5rem)] rounded-2xl bg-[#070a12]/85 px-3.5 py-2.5 ring-1 ring-white/10 backdrop-blur">
         <h1 className="text-sm font-semibold leading-snug sm:text-base">{titre || t.titre}</h1>
         <p className="text-[11px] text-white/60">{t.sous}</p>
@@ -216,6 +227,7 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
           Pollutions<span className="text-teal-300">+</span> · explorer la carte complète →
         </a>
       </div>
+      )}
       {legende && (
         <div className="pointer-events-none absolute bottom-9 left-3 rounded-xl bg-[#070a12]/85 px-3 py-2 text-[10px] text-white/70 ring-1 ring-white/10 backdrop-blur">
           {theme === "industrie" ? (
