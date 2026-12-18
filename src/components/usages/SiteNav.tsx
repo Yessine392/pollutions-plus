@@ -6,6 +6,7 @@ const LINKS = [
   { href: "/comparer", label: "Comparer" },
   { href: "/classements", label: "Classements" },
   { href: "/territoires", label: "Territoires" },
+  { href: "/visualisations", label: "Visualisations" },
   { href: "/recits/pfas", label: "Récit : les PFAS" },
 ];
 
