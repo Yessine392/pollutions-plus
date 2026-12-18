@@ -2,7 +2,7 @@
 // (plus de 1 Mo) ne fasse pas partie du JavaScript chargé avant l'affichage de la page.
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
-import { BAIGNADE_Q, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN } from "./territoire";
+import { BAIGNADE_Q, BIV_COLORS, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis"];
@@ -104,6 +104,7 @@ type State = { active: boolean; key: TerrKey; data: TerrLayers };
 export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
   let pestIdx: { src: PestData; idx: Map<string, PestData["rows"][number]> } | null = null;
+  let bivCache: { src: TerrLayers; key: TerrKey; b: Biv | null } | null = null;
   const show = (e: maplibregl.MapMouseEvent, html: string) => {
     map.getCanvas().style.cursor = "pointer";
     popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
@@ -116,7 +117,23 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
     if (!f || !p || !st.active) return;
     const code = p.code_insee ? String(p.code_insee) : comCode(Number(f.id));
     const nom = p.nom_officiel ? `<div style="font-weight:600">${esc(String(p.nom_officiel))}</div>` : "";
-    if (st.key === "radon") {
+    if (isBiv(st.key)) {
+      if (bivCache?.src !== st.data || bivCache.key !== st.key) bivCache = { src: st.data, key: st.key, b: bivariate(st.key, st.data) };
+      const b = bivCache.b;
+      if (!b) return;
+      const xv = b.x.get(code);
+      const yv = b.y.get(code);
+      const c = b.cls.get(code);
+      const tiers = ["dans le tiers le moins chargé", "dans le tiers du milieu", "dans le tiers le plus chargé"];
+      const eauTxt = ["moins d'un quart de la limite", "entre un quart de la limite et la limite", "au-dessus de la limite"];
+      show(
+        e,
+        nom +
+          line(`${b.xLabel} : ${xv == null ? "pas de donnée" : `<b>${fmtN(xv, b.key === "x-pfas" ? 2 : 0)}</b> ${b.xUnit}` + (c ? ` (${tiers[c[0]]})` : "")}`) +
+          line(`${b.yLabel} : ${yv == null ? "pas d'analyse sur un an" : `<b>${fmtN(yv, 3)}</b> ${b.yUnit} au pire` + (c ? `, ${eauTxt[c[1]]}` : "")}`) +
+          (c ? `<div style="margin-top:6px;height:6px;border-radius:3px;background:${BIV_COLORS[c[1]][c[0]]}"></div>` : ""),
+      );
+    } else if (st.key === "radon") {
       const v = st.data.radon?.v[code];
       show(e, nom + line(v ? `Potentiel radon : catégorie ${v} (${RADON_LABELS[v].toLowerCase()})` : "Potentiel radon non renseigné"));
     } else if (st.key === "casias") {
@@ -214,8 +231,15 @@ export function syncTerritoire(map: maplibregl.Map, st: State): void {
     (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")] })));
   }
   if (fills) {
-    const vals = communeValues(st.key, st.data);
-    const [byId, byCode] = vals ? fillExprs(st.key, classify(st.key, vals)) : ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.03)"];
+    let byId: unknown = "rgba(255,255,255,0.03)";
+    let byCode: unknown = byId;
+    if (isBiv(st.key)) {
+      const b = bivariate(st.key, st.data);
+      if (b) [byId, byCode] = bivExprs(b);
+    } else {
+      const vals = communeValues(st.key, st.data);
+      if (vals) [byId, byCode] = fillExprs(st.key, classify(st.key, vals));
+    }
     map.setPaintProperty("tc-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
     map.setPaintProperty("tc-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
   }
