@@ -340,6 +340,9 @@ def part_air():
 # ── Industrie (IREP) ──────────────────────────────────────────────────────────
 
 IREP_DEBUT = 2003
+# Plafonds par établissement et par an (kg), bien au-dessus des plus gros émetteurs français connus :
+# au-delà, c'est une erreur d'unité ou de saisie dans la déclaration.
+PLAFOND_SITE = {"co2": 5e10, "nox": 1e8, "so2": 1e8, "cov": 1e7, "metaux": 1e6}
 
 
 def part_industrie():
@@ -468,6 +471,14 @@ def perennes(series_by_station: dict, years: list[int], share=0.6):
     return {s for s, ys in series_by_station.items() if sum(str(y) in ys for y in years) >= need}
 
 
+NOTES = {
+    "pest": "Le saut de 2021 vient en grande partie de nouvelles recherches : des produits de dégradation du chlorothalonil "
+    "et du S-métolachlore, présents depuis longtemps, sont analysés de plus en plus systématiquement depuis.",
+    "pfas": "Les premières années, les PFAS n'étaient recherchés que là où une pollution était soupçonnée : elles "
+    "surreprésentent les communes touchées. La recherche s'est élargie depuis et elle est obligatoire partout depuis janvier 2026.",
+}
+
+
 def assemble():
     parts = {}
     for name in ("eau", "rivieres", "nappes", "air", "industrie"):
@@ -544,7 +555,8 @@ def assemble():
                 f"robinet_{key}_part",
                 {"label": f"{label} : communes au-dessus de la limite", "court": f"{label.split(' dans')[0]} (robinet) > limite",
                  "unite": "%", "milieu": "robinet", "dec": 1, "limite": EAU_LIMITS[key],
-                 "def": f"part des communes analysées où au moins une analyse a dépassé {str(EAU_LIMITS[key]).replace('.', ',')} {unit}"},
+                 "def": f"part des communes analysées où au moins une analyse a dépassé {str(EAU_LIMITS[key]).replace('.', ',')} {unit}",
+                 **({"note": NOTES[key]} if key in NOTES else {})},
                 years,
                 {z: [100 * over[z][y][1] / over[z][y][0] if over[z][y][0] else None for y in years] for z in zs},
                 {z: [over[z][y][0] for y in years] for z in zs},
@@ -672,7 +684,7 @@ def assemble():
                 for y, q in list(ys.items()):
                     autres = [v for yy, v in ys.items() if yy != y and v > 0]
                     ref = median(autres) if len(autres) >= 3 else None
-                    if (k == "co2" and q > 5e10) or (ref and q > 50 * ref and q > 1e6):
+                    if q > PLAFOND_SITE.get(k, 1e12) or (ref and q > 50 * ref and q > 1e6):
                         nom = (ind["sites"].get(sid) or ["?"])[0]
                         log(f"IREP écarté : {nom} ({sid}) {k} {y} = {q:.0f} kg (médiane des autres années {ref})")
                         ecartees.append([sid, nom, k, int(y), q, None if ref is None else round(ref)])
@@ -702,8 +714,8 @@ def assemble():
             ("co2", "CO₂ rejeté par les industriels", "CO₂ (industrie)"),
             ("nox", "Oxydes d'azote rejetés par les industriels", "NOx (industrie)"),
             ("so2", "Oxydes de soufre rejetés par les industriels", "SO₂ (industrie)"),
-            ("pm10", "Particules PM10 rejetées par les industriels", "PM10 (industrie)"),
-            ("nh3", "Ammoniac rejeté par les industriels", "Ammoniac (industrie)"),
+            # PM10 (une dizaine de déclarants) et ammoniac (élevages ajoutés en 2013) : nombre de
+            # déclarants trop changeant pour une tendance, gardés seulement dans les fiches des sites
             ("cov", "Composés organiques volatils rejetés", "COV (industrie)"),
             ("metaux", "Métaux lourds rejetés (air, eau, sol)", "Métaux (industrie)"),
         ):
@@ -711,7 +723,8 @@ def assemble():
             put(
                 f"ind_{key}",
                 {"label": label, "court": court, "unite": "t/an", "milieu": "industrie", "dec": 1 if key == "metaux" else 0,
-                 "def": "somme des quantités déclarées par les établissements au registre IREP (seuls les rejets au-dessus des seuils de déclaration sont déclarés)"},
+                 "def": "somme des quantités déclarées par les établissements au registre IREP",
+                 "note": "Seuls les rejets au-dessus des seuils de déclaration sont déclarés : une baisse peut venir d'une fermeture ou d'un passage sous le seuil."},
                 years,
                 {z: [tot[key][z][y] if cnt[key][z][y] else None for y in years] for z in zs},
                 {z: [len(cnt[key][z][y]) for y in years] for z in zs},

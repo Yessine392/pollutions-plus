@@ -9,6 +9,8 @@ export type Indicateur = {
   unite: string;
   milieu: "robinet" | "rivieres" | "nappes" | "air" | "industrie";
   def: string;
+  /** mise en garde de lecture (changement de méthode, de réseau ou de seuil) */
+  note?: string;
   dec?: number;
   repere?: number;
   repere_label?: string;
