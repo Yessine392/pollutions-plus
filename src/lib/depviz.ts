@@ -23,8 +23,10 @@ const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) /
 export async function depShapes(): Promise<DepShape[]> {
   "use cache";
   cacheLife("days");
-  const g = await read<{ features: Feat[] }>("geo/departements.geojson");
-  if (!g) return [];
+  const brut = await read<{ features: Feat[] }>("geo/departements.geojson");
+  if (!brut) return [];
+  // métropole seulement : avec l'outre-mer, le cadre irait des Antilles à La Réunion
+  const g = { features: brut.features.filter((f) => !f.properties.code.startsWith("97")) };
   const polys = (f: Feat): Ring[][] => (f.geometry.type === "Polygon" ? [f.geometry.coordinates as Ring[]] : (f.geometry.coordinates as Ring[][]));
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const f of g.features)
