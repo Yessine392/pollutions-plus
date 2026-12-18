@@ -11,6 +11,7 @@ import { Frise } from "@/components/usages/Frise";
 import { ScoreCard } from "@/components/usages/ScoreCard";
 import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
+import { CommuneTendancesSection } from "@/components/tendances/CommuneTendances";
 
 export async function generateStaticParams() {
   return (await featuredCommunes()).map((insee) => ({ insee }));
@@ -160,6 +161,14 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           </div>
         </section>
       )}
+
+      <CommuneTendancesSection
+        insee={s.code}
+        nom={s.nom}
+        here={{ lon: s.lon, lat: s.lat }}
+        deps={[...new Set([dep, ...ctx.voisines.map((v) => depOf(v.code))])]}
+        depCode={dep}
+      />
 
       {(serieNo3 || serieGly) && (
         <section className="mb-10">
