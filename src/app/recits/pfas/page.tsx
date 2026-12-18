@@ -4,6 +4,7 @@ import { CommuneSearch } from "@/components/usages/CommuneSearch";
 import { type Bloc, Recit } from "@/components/usages/Recit";
 import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
+import { CartePill } from "@/components/usages/CartePill";
 import { fmt } from "@/lib/pollutants";
 import { type Couche, FRANCE } from "@/lib/recit-types";
 import { recitPfas } from "@/lib/usages";
@@ -193,6 +194,7 @@ export default async function Page() {
         <SiteNav current="/recits/pfas" />
       </div>
       <Recit blocs={blocs} couches={couches} />
+      <CartePill path="/recits/pfas" />
     </main>
   );
 }

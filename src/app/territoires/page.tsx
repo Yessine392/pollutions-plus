@@ -1,3 +1,4 @@
+import { SiteNav } from "@/components/usages/SiteNav";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/Seo";
@@ -20,6 +21,7 @@ export default async function Page() {
   return (
     <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-10 text-white sm:px-10">
       <div className="mx-auto max-w-3xl">
+        <SiteNav current="/territoires" />
         <header className="mb-8">
           <Breadcrumbs
             items={[

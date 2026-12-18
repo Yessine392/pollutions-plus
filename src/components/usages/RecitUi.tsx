@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SiteNav } from "./SiteNav";
+import { CartePill } from "./CartePill";
+import { CARTE_DE } from "@/lib/parcours";
 
 /** Petits éléments communs aux récits défilants. */
 export function Eyebrow({ children, tone = "text-teal-300/80" }: { children: ReactNode; tone?: string }) {
@@ -61,6 +63,7 @@ export function RecitPage({ path, children }: { path: string; children: ReactNod
         <SiteNav current={path} />
       </div>
       {children}
+      <CartePill path={path} />
     </main>
   );
 }
@@ -69,6 +72,14 @@ export function RecitPage({ path, children }: { path: string; children: ReactNod
 export function Suite({ sauf }: { sauf: string }) {
   return (
     <p className="mt-5 text-sm text-white/55">
+      {CARTE_DE[sauf] && (
+        <>
+          <Link href={CARTE_DE[sauf].href} className="font-medium text-white hover:text-teal-200">
+            Explorer sur la carte
+          </Link>
+          {" · "}
+        </>
+      )}
       <Link href="/recits" className="text-white/80 hover:text-white">
         Tous les récits
       </Link>

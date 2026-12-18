@@ -1,5 +1,5 @@
+import { SiteNav } from "@/components/usages/SiteNav";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
@@ -231,10 +231,8 @@ export default async function Page() {
   const list = await etats();
   return (
     <main id="contenu" className="mx-auto min-h-full max-w-4xl px-5 py-10 text-white/80 sm:py-14">
-      <Link href="/" className="text-sm text-white/50 hover:text-white">
-        ← Pollutions<span className="text-teal-300">+</span>
-      </Link>
-      <p className="mt-6 text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Transparence</p>
+      <SiteNav current="/donnees" />
+      <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Transparence</p>
       <h1 className="mt-1 text-4xl font-semibold tracking-tight text-white sm:text-5xl">État des données</h1>
       <p className="mt-4 max-w-2xl text-white/60">
         Chaque carte de Pollutions+ vient d&apos;un jeu de données public, récupéré automatiquement puis contrôlé avant d&apos;être publié.

@@ -59,7 +59,18 @@ const KEY = "pp-intro-vu";
  * Accueil plein écran, par-dessus la carte qui s'anime déjà derrière.
  * Montré une seule fois par navigateur, jamais sur un lien partagé (lieu ou vue précise).
  */
-export default function Intro({ open, onOpenChange, onChoose }: { open: boolean; onOpenChange: (o: boolean) => void; onChoose: (m: IntroChoice) => void }) {
+export default function Intro({
+  open,
+  onOpenChange,
+  onChoose,
+  search,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onChoose: (m: IntroChoice) => void;
+  /** Champ d'adresse : choisir un lieu ferme l'accueil et pose la carte dessus. */
+  search?: (done: () => void) => React.ReactNode;
+}) {
   const [closing, setClosing] = useState(false);
 
   useEffect(() => {
@@ -126,7 +137,19 @@ export default function Intro({ open, onOpenChange, onChoose }: { open: boolean;
           existent&nbsp;: on vous les montre, sans filtre.
         </p>
 
-        <div className="mt-8 grid gap-3 sm:mt-10 sm:grid-cols-2 lg:grid-cols-4">
+        {search && (
+          <div className="pp-rise relative z-10 mt-8 max-w-xl sm:mt-10" style={{ animationDelay: "200ms" }}>
+            <label htmlFor="pp-intro-search" className="text-sm font-medium text-white/85">
+              Où habitez-vous&nbsp;? La carte vous y emmène.
+            </label>
+            <div className="mt-2 rounded-2xl bg-[#0b0f17]/90 backdrop-blur">{search(() => close())}</div>
+          </div>
+        )}
+
+        <p className="pp-rise pp-eyebrow mt-8 sm:mt-10" style={{ animationDelay: "220ms" }}>
+          Ou commencez par un thème
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {ENTRIES.map((e, i) => (
             <button
               key={e.mode}

@@ -37,6 +37,8 @@ import {
 } from "@/lib/pollutants";
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
+import MapMenu from "./MapMenu";
+import { CARTE_KEY, suites } from "@/lib/parcours";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import { NEW_FILES, TERR, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
@@ -116,7 +118,7 @@ const CITIES: [string, number, number][] = [
   ["Perpignan", 42.689, 2.895], ["Rouen", 49.443, 1.1],
 ];
 
-function Search({ onPick }: { onPick: (p: Place) => void }) {
+export function Search({ onPick, id = "pp-search", autoFocus = false }: { onPick: (p: Place) => void; id?: string; autoFocus?: boolean }) {
   const [locating, setLocating] = useState(false);
   const locate = () => {
     if (!navigator.geolocation) return;
@@ -178,16 +180,17 @@ function Search({ onPick }: { onPick: (p: Place) => void }) {
         </svg>
       </button>
       <input
-        id="pp-search"
+        id={id}
         type="search"
+        autoFocus={autoFocus}
         enterKeyHint="search"
         autoComplete="off"
         role="combobox"
         aria-label="Chercher une adresse ou une commune"
         aria-autocomplete="list"
         aria-expanded={open}
-        aria-controls="pp-search-list"
-        aria-activedescendant={open && active >= 0 ? `pp-sugg-${active}` : undefined}
+        aria-controls={`${id}-list`}
+        aria-activedescendant={open && active >= 0 ? `${id}-sugg-${active}` : undefined}
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -213,11 +216,11 @@ function Search({ onPick }: { onPick: (p: Place) => void }) {
         className="w-full appearance-none rounded-2xl border border-white/10 bg-white/5 py-3 pl-4 pr-12 text-base text-white placeholder-white/55 outline-none sm:text-sm [&::-webkit-search-cancel-button]:hidden transition focus:border-[rgb(var(--accent)/0.6)] focus:bg-white/10 focus:shadow-[0_0_0_4px_rgb(var(--accent)/0.12)]"
       />
       {open && (
-        <ul id="pp-search-list" role="listbox" aria-label="Suggestions" className="glass pp-fade absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl">
+        <ul id={`${id}-list`} role="listbox" aria-label="Suggestions" className="glass pp-fade absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl">
           {items.map((s, i) => (
             <li
               key={`${s.label}-${s.lat}`}
-              id={`pp-sugg-${i}`}
+              id={`${id}-sugg-${i}`}
               role="option"
               aria-selected={i === active}
               onMouseDown={(e) => e.preventDefault()}
@@ -759,9 +762,15 @@ export default function App() {
       if (place.citycode) q.set("insee", place.citycode);
     }
     window.history.replaceState(null, "", `?${q}`);
+    // les autres pages proposent « Retour à la carte » vers cette vue exacte
+    try {
+      sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));
+    } catch {}
   }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, scale, showParcs, showSat]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
+  const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
+  const pUrl = mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey;
 
   return (
     <main
@@ -874,9 +883,10 @@ export default function App() {
                   </span>
                 </button>
               </h1>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
+                <MapMenu />
                 <button onClick={() => setAbout(true)} className="whitespace-nowrap py-1 text-xs text-white/65 hover:text-white" aria-haspopup="dialog">
-                  Sources<span className="hidden sm:inline"> et méthode</span>
+                  Sources
                 </button>
                 <button
                   onClick={() => setPanelOpen((o) => !o)}
@@ -891,19 +901,6 @@ export default function App() {
             <p className={`mt-2 text-sm leading-relaxed text-white/60 ${panelOpen ? "" : "hidden sm:block"}`}>
               Ce que vous respirez. Ce que vous buvez. Les données publiques existent : on vous les montre, sans filtre.
             </p>
-            <nav className={`mt-3 flex flex-wrap gap-1.5 text-xs ${panelOpen ? "" : "hidden sm:flex"}`} aria-label="Usages">
-              {[
-                ["/ma-commune", "Ma commune"],
-                ["/comparer", "Comparer"],
-                ["/classements", "Classements"],
-                ["/recits", "Récits"],
-                ["/visualisations", "Visualisations"],
-              ].map(([href, label]) => (
-                <a key={href} href={href} className="rounded-full bg-white/5 px-2.5 py-1 text-white/65 ring-1 ring-white/10 hover:bg-white/10 hover:text-white">
-                  {label}
-                </a>
-              ))}
-            </nav>
           </div>
 
           <Search onPick={onPick} />
@@ -936,6 +933,18 @@ export default function App() {
             })}
           </div>
 
+          <nav className={`-mt-1 ${panelOpen ? "" : "hidden sm:block"}`} aria-label="Aller plus loin">
+            <p className="pp-eyebrow">Aller plus loin</p>
+            <ul className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
+              {suites(vueUrl, pUrl).map((l) => (
+                <li key={l.href}>
+                  <a href={l.href} className="inline-block rounded-full bg-white/5 px-2.5 py-1 text-white/70 ring-1 ring-white/10 hover:bg-white/10 hover:text-white">
+                    {l.label} <span aria-hidden="true">→</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
           <div id="pp-panel-details" className={panelOpen ? "contents" : "hidden sm:contents"}>
           <div className={`flex items-center gap-2 text-[11px] ${mode === "territoire" ? "hidden" : ""}`}>
             <span className="pp-eyebrow">Échelle</span>
@@ -1816,6 +1825,15 @@ export default function App() {
       <Intro
         open={intro}
         onOpenChange={setIntro}
+        search={(done) => (
+          <Search
+            id="pp-intro-search"
+            onPick={(p) => {
+              onPick(p);
+              done();
+            }}
+          />
+        )}
         onChoose={(m) => {
           setMode(m);
           if (m === "rivieres") {

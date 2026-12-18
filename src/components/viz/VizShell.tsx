@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SiteNav } from "@/components/usages/SiteNav";
+import { CartePill } from "@/components/usages/CartePill";
 
 export const VIZ = [
   { id: "tuiles", href: "/visualisations/tuiles", titre: "La France en tuiles", forme: "Grille et bandes", texte: "Une tuile par département, une bande par année : vingt-cinq ans de nitrates, de glyphosate et d'air d'un seul regard." },
@@ -23,7 +24,7 @@ export function VizShell({ current, titre, intro, children, sources }: { current
   return (
     <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-6xl pb-16">
-        <SiteNav current="/visualisations" />
+        <SiteNav current={current} />
         <p className="pp-eyebrow">
           <Link href="/visualisations" className="hover:text-white">
             Visualisations
@@ -41,6 +42,7 @@ export function VizShell({ current, titre, intro, children, sources }: { current
           ))}
         </nav>
       </div>
+      <CartePill path={current} />
     </main>
   );
 }
