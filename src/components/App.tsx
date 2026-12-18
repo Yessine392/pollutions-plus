@@ -37,6 +37,7 @@ import {
 } from "@/lib/pollutants";
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
+import { type Site, siteFromQuery, siteToQuery } from "@/lib/vueSite";
 import MapMenu from "./MapMenu";
 import { CARTE_KEY, suites } from "@/lib/parcours";
 import TerritoirePanel from "./TerritoirePanel";
@@ -46,6 +47,7 @@ import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station,
 import type { ReseauCarte } from "@/lib/rivers";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
+const SiteView = dynamic(() => import("./site/SiteView"), { ssr: false });
 
 type Suggestion = { label: string; lat: number; lon: number; citycode: string };
 
@@ -310,6 +312,8 @@ export default function App() {
   const [timeSel, setTimeSel] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
+  // vue satellite d'un site (usine, sol pollué…) ouverte par-dessus la carte
+  const [site, setSite] = useState<Site | null>(null);
   const [about, setAbout] = useState(false);
   // Palette adaptée au daltonisme : appliquée avant le chargement de la carte
   const [palette, setPaletteState] = useState<Palette>("std");
@@ -763,6 +767,8 @@ export default function App() {
       if (window.innerWidth < 640) setPanelOpen(false);
       if (Number.isFinite(lat) && Number.isFinite(lon))
         setPlace({ label: q.get("lieu") ?? "Lieu partagé", lat, lon, citycode: q.get("insee") ?? undefined });
+      const sq = siteFromQuery(q);
+      if (sq) setSite(sq);
     }, 0);
     return () => clearTimeout(t);
   }, []);
@@ -781,12 +787,13 @@ export default function App() {
       q.set("lieu", place.label);
       if (place.citycode) q.set("insee", place.citycode);
     }
+    if (site) siteToQuery(site, q);
     window.history.replaceState(null, "", `?${q}`);
     // les autres pages proposent « Retour à la carte » vers cette vue exacte
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, scale, defaultScale, showParcs, showSat]);
+  }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -807,6 +814,7 @@ export default function App() {
         eau={eau}
         place={place}
         onPick={onPick}
+        onSite={setSite}
         stations={stations}
         indus={indus}
         indusKey={indusKey}
@@ -831,6 +839,7 @@ export default function App() {
         terrVals={terrVals}
       />
       <OutreMer hidden={!!place} />
+      {site && <SiteView key={`${site.lat},${site.lon}`} site={site} onClose={() => setSite(null)} />}
       {scale === "tiles" && terrList && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[#070a12]/85 p-3 pb-28 backdrop-blur-sm sm:pl-[400px] sm:pb-24">
           <div
@@ -1623,7 +1632,7 @@ export default function App() {
 
         {place && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} sols={sols} dc={dc} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} />
+            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} sols={sols} dc={dc} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} onSite={setSite} />
           </div>
         )}
       </div>

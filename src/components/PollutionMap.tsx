@@ -15,6 +15,7 @@ import { FieldLayer, type FieldScale } from "@/lib/fieldLayer";
 import { type ReseauCarte, reseauPaths, rubansPaths } from "@/lib/rivers";
 import { bakeWindStreamlines } from "@/lib/gev/streamlines";
 import type { TerrLayers, TerrKey } from "@/lib/territoire";
+import type { Site } from "@/lib/vueSite";
 import { addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoireMap";
 import {
   AIR,
@@ -108,6 +109,8 @@ type Props = {
   eau: EauData | null;
   place: Place | null;
   onPick: (p: Place) => void;
+  /** Clic sur un site (usine, sol pollué, SIS, data center) : ouvre la vue satellite */
+  onSite?: (s: Site) => void;
   stations: Station[];
   indus: IndusData | null;
   indusKey: IndusKey;
@@ -525,6 +528,7 @@ export default function PollutionMap({
   eau,
   place,
   onPick,
+  onSite,
   stations,
   indus,
   indusKey,
@@ -574,6 +578,8 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  const onSiteRef = useRef(onSite);
+  onSiteRef.current = onSite;
   const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, reseau, parcs, showParcs, sat, showSat, terrKey, terrData });
   stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, reseau, parcs, showParcs, sat, showSat, terrKey, terrData };
 
@@ -953,6 +959,7 @@ export default function PollutionMap({
         comPopup.remove();
       });
       map.on("click", comLayers, (e) => {
+        if (onSiteRef.current && map.queryRenderedFeatures(e.point, { layers: ["industrie", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l)) }).length) return;
         const f = e.features?.[0];
         if (!f) return;
         const code = comCode(f);
@@ -1343,7 +1350,7 @@ export default function PollutionMap({
         solPopup
           .setLngLat(at)
           .setHTML(
-            `<strong>${p.nom || "Site pollué"}</strong><br/><span style="opacity:.7">${p.commune} · instruction ${String(p.statut).toLowerCase()}</span>${pols.length ? `<br/>${pols.join(" · ")}` : ""}${ex ? `<div style="opacity:.65;font-size:11px;margin-top:4px">${ex}</div>` : ""}`,
+            `<strong>${p.nom || "Site pollué"}</strong><br/><span style="opacity:.7">${p.commune} · instruction ${String(p.statut).toLowerCase()}</span>${pols.length ? `<br/>${pols.join(" · ")}` : ""}${ex ? `<div style="opacity:.65;font-size:11px;margin-top:4px">${ex}</div>` : ""}<div style="margin-top:5px;font-size:10.5px;opacity:.55">Cliquer : vue satellite, avant / après</div>`,
           )
           .addTo(map);
       };
@@ -1402,7 +1409,7 @@ export default function PollutionMap({
         dcPopup
           .setLngLat(e.lngLat)
           .setHTML(
-            `<strong>${p.nom || "Centre de données"}</strong>${p.operateur && p.operateur !== p.nom ? `<br/><span style="opacity:.7">${p.operateur}</span>` : ""}<br/><span style="opacity:.6;font-size:11px">Data center · OpenStreetMap</span>`,
+            `<strong>${p.nom || "Centre de données"}</strong>${p.operateur && p.operateur !== p.nom ? `<br/><span style="opacity:.7">${p.operateur}</span>` : ""}<br/><span style="opacity:.6;font-size:11px">Data center · OpenStreetMap</span><div style="margin-top:5px;font-size:10.5px;opacity:.55">Cliquer : vue satellite, avant / après</div>`,
           )
           .addTo(map);
       });
@@ -1428,7 +1435,7 @@ export default function PollutionMap({
         inPopup
           .setLngLat(e.lngLat)
           .setHTML(
-            `<strong>${p.nom}</strong><br/><span style="opacity:.7">${p.commune} · ${p.activite || "activité non précisée"}</span><br/>${k.short} rejeté : <strong>${fmtMass(+p.v)}/an</strong>${list ? `<div style="margin-top:4px">${list}</div>` : ""}`,
+            `<strong>${p.nom}</strong><br/><span style="opacity:.7">${p.commune} · ${p.activite || "activité non précisée"}</span><br/>${k.short} rejeté : <strong>${fmtMass(+p.v)}/an</strong>${list ? `<div style="margin-top:4px">${list}</div>` : ""}<div style="margin-top:5px;font-size:10.5px;opacity:.55">Cliquer : vue satellite, avant / après</div>`,
           )
           .addTo(map);
       });
@@ -1481,6 +1488,19 @@ export default function PollutionMap({
         popup.remove();
       });
       map.on("click", (e) => {
+        // un site sous le pointeur : vue satellite plutôt que la fiche du lieu
+        const siteLayers = ["industrie", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
+        const s = onSiteRef.current && siteLayers.length ? map.queryRenderedFeatures(e.point, { layers: siteLayers })[0] : undefined;
+        if (s) {
+          const p = s.properties as Record<string, string | number>;
+          const [lon, lat] = (s.geometry as GeoJSON.Point).coordinates;
+          const kind = s.layer.id === "industrie" ? "industrie" : s.layer.id === "sols" ? "sol" : s.layer.id === "sis" ? "sis" : "datacenter";
+          const details = [p.commune, kind === "industrie" ? p.activite : kind === "sol" ? `instruction ${String(p.statut ?? "").toLowerCase()}` : kind === "datacenter" ? p.operateur : null]
+            .filter((x) => x != null && x !== "" && x !== p.nom)
+            .map(String);
+          onSiteRef.current!({ nom: String(p.nom || (kind === "datacenter" ? "Centre de données" : "Site")), lat, lon, kind, details });
+          return;
+        }
         const hit = map.queryRenderedFeatures(e.point, { layers: ["eau-dots"] })[0];
         const tc = stateRef.current.mode === "territoire" ? map.queryRenderedFeatures(e.point, { layers: ["tc-fill"] })[0] : undefined;
         if (hit && stateRef.current.mode === "eau") {

@@ -6,6 +6,7 @@ import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
 import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 import { FollowButton } from "./lieux/FollowButton";
+import type { Site } from "@/lib/vueSite";
 
 /** « 12 Rue X 69001 Lyon » → « Lyon » ; un nom de commune seul reste tel quel. */
 const nomCommune = (label: string) => label.match(/\b\d{5}\s+(.+)$/)?.[1] ?? label.split(",")[0];
@@ -132,7 +133,9 @@ export default function PlaceCard({
   riv,
   sols,
   dc,
+  onSite,
 }: {
+  onSite?: (s: Site) => void;
   sols: EauData | null;
   dc: EauData | null;
   riv: EauData | null;
@@ -222,6 +225,8 @@ export default function PlaceCard({
         co2: (r[iCo2] as number) || 0,
         n: ((r[iNa] as number) || 0) + ((r[iNe] as number) || 0),
         top: (r[c.indexOf("top")] as [string, string, number][]) ?? [],
+        lat: r[iLa] as number,
+        lon: r[iLo] as number,
         d: distKm(place, { lat: r[iLa] as number, lon: r[iLo] as number }),
       }))
       .filter((x) => x.d < 10)
@@ -251,6 +256,8 @@ export default function PlaceCard({
       nom: (r[1] as string) || "Site sans nom",
       statut: r[3] as string,
       pols: (r[6] as unknown as string[]) ?? [],
+      lat: r[5] as number,
+      lon: r[4] as number,
       d: distKm(place, { lat: r[5] as number, lon: r[4] as number }),
     }))
     .filter((x) => x.d < 2)
@@ -303,6 +310,15 @@ export default function PlaceCard({
               </a>
               <FollowButton code={insee} nom={nomCommune(label)} size="sm" />
             </div>
+          )}
+          {onSite && (
+            <button
+              type="button"
+              onClick={() => onSite({ nom: label, lat: place.lat, lon: place.lon, kind: "lieu" })}
+              className="mt-2 inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-xs text-white/85 ring-1 ring-white/10 hover:bg-white/15"
+            >
+              <span aria-hidden="true">◎</span> Vue satellite et avant / après
+            </button>
           )}
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Verdict
@@ -469,7 +485,18 @@ export default function PlaceCard({
                   {neighbours.slice(0, 4).map((x, i) => (
                     <li key={`${x.nom}-${i}`} className="rounded-xl bg-white/5 px-3 py-2">
                       <div className="flex items-baseline justify-between gap-2 text-sm">
-                        <span className="truncate text-white/90">{x.nom}</span>
+                        {onSite ? (
+                          <button
+                            type="button"
+                            title="Vue satellite du site"
+                            onClick={() => onSite({ nom: x.nom, lat: x.lat, lon: x.lon, kind: "industrie", details: [x.commune, x.activite].filter(Boolean) })}
+                            className="truncate text-left text-white/90 underline decoration-white/25 underline-offset-2 hover:decoration-white"
+                          >
+                            {x.nom}
+                          </button>
+                        ) : (
+                          <span className="truncate text-white/90">{x.nom}</span>
+                        )}
                         <span className="shrink-0 text-[11px] tabular-nums text-white/45">{fmt(x.d, 1)} km</span>
                       </div>
                       <p className="truncate text-[11px] text-white/45">{x.activite || x.commune}</p>
@@ -514,7 +541,19 @@ export default function PlaceCard({
                 <ul className="space-y-1">
                   {polluted.slice(0, 3).map((x, i) => (
                     <li key={`${x.nom}-${i}`} className="text-[11px] text-white/55">
-                      <span className="text-white/80">{x.nom}</span> · {fmt(x.d, 1)} km · {x.statut.toLowerCase()}
+                      {onSite ? (
+                        <button
+                          type="button"
+                          title="Vue satellite du site"
+                          onClick={() => onSite({ nom: x.nom, lat: x.lat, lon: x.lon, kind: "sol", details: [`instruction ${x.statut.toLowerCase()}`] })}
+                          className="text-left text-white/80 underline decoration-white/25 underline-offset-2 hover:decoration-white"
+                        >
+                          {x.nom}
+                        </button>
+                      ) : (
+                        <span className="text-white/80">{x.nom}</span>
+                      )}{" "}
+                      · {fmt(x.d, 1)} km · {x.statut.toLowerCase()}
                       {x.pols.length > 0 && ` · ${x.pols.slice(0, 3).join(", ")}`}
                     </li>
                   ))}

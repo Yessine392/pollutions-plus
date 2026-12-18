@@ -485,6 +485,17 @@ body {
   }
 }
 
+/* vue satellite d'un site : repère du site, discret pour ne pas cacher l'image */
+.pp-site-pin {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  background: rgb(var(--accent) / 0.9);
+  box-shadow: 0 0 0 4px rgb(0 0 0 / 0.35), 0 0 24px 4px rgb(var(--accent) / 0.7);
+  pointer-events: none;
+}
+
 .pp-popup .maplibregl-popup-content {
   background: linear-gradient(165deg, rgba(20, 26, 42, 0.95), rgba(9, 12, 22, 0.94));
   backdrop-filter: blur(12px);

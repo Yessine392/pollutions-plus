@@ -112,12 +112,24 @@ export default function Page() {
         <section className="mt-12 text-sm leading-relaxed text-white/60">
           <h2 className="mb-2 text-xl font-semibold text-white">Code repris</h2>
           <p>
-            Les lignes de courant du vent, le matériau lumineux des rivières qui s&apos;écoulent et la table de couleurs par bandes du champ
-            continu reprennent, adaptés à la carte, des parties du code de{" "}
+            Les lignes de courant du vent, le matériau lumineux des rivières qui s&apos;écoulent, la table de couleurs par bandes du champ
+            continu, et dans la vue satellite d&apos;un site le séparateur avant / après, la recherche des photos de rue Panoramax et le
+            catalogue des images Sentinel-2 / Landsat récentes reprennent, adaptés à la carte, des parties du code de{" "}
             <a href="https://github.com/bilawalsidhu/gods-eye-view" className="underline decoration-white/30 hover:text-white">
               God&apos;s Eye View
             </a>{" "}
             (licence MIT, © 2026 Bilawal Sidhu). Aucune donnée de ce projet n&apos;est reprise.
+          </p>
+        </section>
+
+        <section className="mt-12 text-sm leading-relaxed text-white/60">
+          <h2 className="mb-2 text-xl font-semibold text-white">Vue satellite d&apos;un site</h2>
+          <p>
+            Les images sont lues directement chez leurs producteurs, à l&apos;affichage, sans copie sur ce site : orthophotographies de
+            l&apos;IGN (Géoplateforme, Licence Ouverte 2.0), imagerie et archives Wayback d&apos;Esri (Esri, Vantor, Earthstar
+            Geographics), mosaïques Sentinel-2 cloudless d&apos;EOX (CC BY-NC-SA 4.0, données Copernicus Sentinel modifiées), images HLS
+            de la NASA (GIBS, données Copernicus Sentinel-2 et Landsat), bâtiments de la BD TOPO (IGN), photos de rue Panoramax (licence
+            indiquée sur chaque photo), photos Wikimedia Commons (auteur et licence sur chaque photo) et webcams fournies par Windy.com.
           </p>
         </section>
       </div>
