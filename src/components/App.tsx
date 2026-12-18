@@ -45,6 +45,8 @@ import OutreMer from "./OutreMer";
 import { NEW_FILES, TERR, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
+import CoursPanel, { type CoursSel } from "./CoursPanel";
+import { coursParNom } from "@/lib/cours";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 const SiteView = dynamic(() => import("./site/SiteView"), { ssr: false });
@@ -282,6 +284,7 @@ export default function App() {
   const [terr, setTerr] = useState<TerrData | null>(null);
   const [rubans, setRubans] = useState<RubansData | null>(null);
   const [reseau, setReseau] = useState<ReseauCarte | null>(null);
+  const [coursSel, setCoursSel] = useState<CoursSel | null>(null);
   const [parcs, setParcs] = useState<Parc[] | null>(null);
   const [showParcs, setShowParcs] = useState(false);
   const [sat, setSat] = useState<SatData | null>(null);
@@ -830,6 +833,8 @@ export default function App() {
         scale={scale}
         rubans={rubans}
         reseau={reseau}
+        coursSel={scale === "rubans" && mode === "rivieres" ? coursSel : null}
+        onCours={(id) => setCoursSel(id === null ? null : (s) => ({ id, bassin: s?.bassin ?? false }))}
         parcs={parcs}
         showParcs={showParcs}
         sat={sat}
@@ -1059,8 +1064,9 @@ export default function App() {
                   ? `${reseau.troncons.length.toLocaleString("fr-FR")} tronçons de rivière, de la source vers la mer : l'eau s'écoule dans le sens du courant, le trait s'élargit avec le débit. Couleur : la moyenne de ${RIVER[rivKey].short} à la station la plus proche le long du cours d'eau (jusqu'à ${reseau.portee_km} km) ; en gris, aucune station assez proche.`
                   : `Les grands cours d'eau, colorés par la moyenne de ${RIVER[rivKey].short} aux stations qui les jalonnent. Entre deux stations la couleur est une estimation ; en gris, aucun point de mesure à moins de 15 km. La lumière descend le courant, de la source vers la mer.`}
               </p>
-              {!rubans && <p className="mt-2 text-xs text-white/50">Chargement des cours d&apos;eau…</p>}
-              {rubans && (
+              {reseau?.cours && <CoursPanel reseau={reseau} rivKey={rivKey} sel={coursSel} onSel={setCoursSel} />}
+              {!rubans && !reseau && <p className="mt-2 text-xs text-white/50">Chargement des cours d&apos;eau…</p>}
+              {rubans && !coursSel && (
                 <ol className="mt-2 space-y-0.5">
                   {rubans.fleuves
                     .filter((f) => f[rivKey].n >= 3 && f[rivKey].moy != null)
@@ -1069,8 +1075,12 @@ export default function App() {
                     .map((f, i) => (
                       <li
                         key={f.nom}
-                        className="flex items-baseline gap-2 px-1 py-0.5 text-xs"
+                        className={`flex items-baseline gap-2 rounded-lg px-1 py-0.5 text-xs ${reseau?.cours ? "cursor-pointer hover:bg-white/5" : ""}`}
                         title={`${f[rivKey].n} stations sur ${f.km} km, ${f[rivKey].over} au-dessus du repère`}
+                        onClick={() => {
+                          const id = reseau ? coursParNom(reseau, f.nom) : -1;
+                          if (id >= 0) setCoursSel({ id, bassin: false });
+                        }}
                       >
                         <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                         <span className="flex-1 truncate text-white/80">{f.nom}</span>

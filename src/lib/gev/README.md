@@ -6,7 +6,7 @@ Chaque fichier indique la source exacte des fonctions reprises.
 
 | Fichier ici | Repris de | Ce qui est repris |
 | --- | --- | --- |
-| `streamlines.ts` | `src/layers/wind/streamlines.js`, `src/layers/wind/model.js`, `src/geo/vector.js` | tracé des lignes de courant (pas au point milieu, germes à aire égale par l'angle d'or), échantillonnage bilinéaire du vent |
+| `streamlines.ts` | `src/layers/wind/streamlines.js`, `src/layers/wind/model.js`, `src/geo/vector.js` | tracé des lignes de courant (pas au point milieu, germes à aire égale par l'angle d'or), échantillonnage bilinéaire du vent (non utilisé sur la carte pour l'instant : le vent garde ses particules d'origine, préférées par l'équipe) |
 | `flowShader.ts` | `src/render/cesium/drawStreamlines.js` (`FLOW_MATERIAL`) | le matériau « flux » : trace fantôme, traînée et pointe lumineuse qui glissent dans le sens du courant, extrémités adoucies |
 | `fieldColor.ts` | `src/layers/airQuality/field.js` (`scalePosition`, `colorTable`, `writeColor`, `fieldOpacity`) | table de couleurs par bandes : la couleur d'une bande au milieu de la bande, fondu entre bandes, opacité qui croît avec la valeur |
 | `split.ts` | `src/ui/imagerySplit.js` | séparateur avant / après : bornes, capture du pointeur, flèches (1 %, 5 % avec Maj), Origine/Fin, texte ARIA |

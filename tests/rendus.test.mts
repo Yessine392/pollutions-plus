@@ -82,13 +82,13 @@ const riv = { columns: ["code", "nom", "lon", "lat", "no3_moy", "no3_n", "gly_mo
 
 test("réseau : la station colore son tronçon et l'aval proche, pas au-delà de la portée", () => {
   const d = reseauCarte(reseau, riv) as ReseauCarte;
-  assert.deepEqual(d.colonnes.slice(0, 6), ["trace", "dist_km", "debit_m3s", "long_km", "no3", "no3_km"]);
-  const no3 = d.troncons.map((t) => t[4]);
+  assert.deepEqual(d.colonnes.slice(0, 7), ["trace", "dist_km", "debit_m3s", "long_km", "cours", "no3", "no3_km"]);
+  const no3 = d.troncons.map((t) => t[d.colonnes.indexOf("no3")]);
   assert.equal(no3[0], 0.5);
   assert.equal(no3[1], 0.5);
   // le 3e tronçon est à plus de 25 km (milieux distants de ~15 + ~22 km)
   assert.equal(no3[2], -1);
-  assert.equal(d.troncons[0][8], -1); // ampa : aucune station
+  assert.equal(d.troncons[0][d.colonnes.indexOf("ampa")], -1); // ampa : aucune station
   assert.deepEqual(decodeTrace(d.troncons[0][0] as number[]), [[2, 48], [2.1, 48], [2.2, 48]]);
 });
 
