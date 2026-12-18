@@ -3,6 +3,7 @@ import Link from "next/link";
 const LINKS = [
   { href: "/", label: "Carte" },
   { href: "/ma-commune", label: "Ma commune" },
+  { href: "/mes-lieux", label: "Mes lieux" },
   { href: "/comparer", label: "Comparer" },
   { href: "/classements", label: "Classements" },
   { href: "/territoires", label: "Territoires" },
