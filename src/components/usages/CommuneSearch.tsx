@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { normalizeCommune } from "@/lib/pollutants";
 
-type Hit = { label: string; code: string; ctx: string };
+type Hit = { label: string; code: string; ctx: string; nom: string };
 
 /**
  * Recherche d'adresse ou de commune (Géoplateforme IGN). Au choix, envoie vers `href(code)` :
@@ -15,11 +15,14 @@ export function CommuneSearch({
   current = [],
   placeholder = "Votre adresse ou votre commune…",
   autoFocus = false,
+  onPick,
 }: {
   target?: "commune" | "comparer";
   current?: string[];
   placeholder?: string;
   autoFocus?: boolean;
+  /** Au lieu de naviguer, rend la commune choisie (code INSEE et nom). */
+  onPick?: (code: string, nom: string) => void;
 }) {
   const router = useRouter();
   const [q, setQ] = useState("");
@@ -44,7 +47,12 @@ export function CommuneSearch({
             const key = `${p.label}`;
             if (seen.has(key)) continue;
             seen.add(key);
-            out.push({ label: p.label, code: normalizeCommune(String(p.citycode)), ctx: p.type === "municipality" ? p.context : p.city });
+            out.push({
+              label: p.label,
+              code: normalizeCommune(String(p.citycode)),
+              ctx: p.type === "municipality" ? p.context : p.city,
+              nom: String(p.type === "municipality" ? p.name ?? p.city ?? p.label : p.city ?? p.label).replace(/ \d+e Arrondissement$/, ""),
+            });
           }
           setHits(out);
           setActive(0);
@@ -57,8 +65,13 @@ export function CommuneSearch({
     };
   }, [q]);
 
-  const go = (code: string) => {
+  const go = (code: string, nom = "") => {
     setHits([]);
+    if (onPick) {
+      setQ("");
+      onPick(code, nom);
+      return;
+    }
     if (target === "comparer") {
       const list = [...current.filter((c) => c !== code), code].slice(-4);
       router.push(`/comparer?c=${list.join(",")}`);
@@ -74,8 +87,8 @@ export function CommuneSearch({
           const r = await fetch(
             `https://data.geopf.fr/geocodage/reverse?lon=${pos.coords.longitude}&lat=${pos.coords.latitude}&limit=1`,
           ).then((x) => x.json());
-          const code = r.features?.[0]?.properties?.citycode;
-          if (code) go(normalizeCommune(String(code)));
+          const p = r.features?.[0]?.properties;
+          if (p?.citycode) go(normalizeCommune(String(p.citycode)), String(p.city ?? ""));
         } finally {
           setLocating(false);
         }
@@ -102,7 +115,7 @@ export function CommuneSearch({
             setActive((a) => Math.max(0, a - 1));
           } else if (e.key === "Enter") {
             e.preventDefault();
-            go(hits[active].code);
+            go(hits[active].code, hits[active].nom);
           } else if (e.key === "Escape") setHits([]);
         }}
         placeholder={placeholder}
@@ -133,7 +146,7 @@ export function CommuneSearch({
               <button
                 type="button"
                 onMouseEnter={() => setActive(i)}
-                onClick={() => go(h.code)}
+                onClick={() => go(h.code, h.nom)}
                 className={`w-full px-5 py-3 text-left text-sm ${i === active ? "bg-white/10 text-white" : "text-white/80"}`}
               >
                 {h.label}

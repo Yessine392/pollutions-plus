@@ -23,6 +23,7 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
+      { name: "Mes lieux et alertes", short_name: "Mes lieux", url: "/mes-lieux?source=pwa", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "L'air en direct", short_name: "Air", url: "/?vue=air&p=nitrogen_dioxide&source=pwa", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "L'eau du robinet (PFAS)", short_name: "Robinet", url: "/?vue=eau&p=pfas&source=pwa", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "Les territoires", short_name: "Territoires", url: "/territoires", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
