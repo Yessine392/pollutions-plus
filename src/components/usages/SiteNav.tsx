@@ -7,6 +7,8 @@ const LINKS = [
   { href: "/classements", label: "Classements" },
   { href: "/territoires", label: "Territoires" },
   { href: "/recits/pfas", label: "Récit : les PFAS" },
+  { href: "/integrer", label: "Intégrer" },
+  { href: "/api", label: "API" },
 ];
 
 /** Barre de navigation des pages éditoriales (hors carte). */

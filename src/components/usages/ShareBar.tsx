@@ -3,7 +3,21 @@
 import { useState } from "react";
 
 /** Partage (lien, réseaux, e-mail) et export (CSV, JSON, impression en PDF). */
-export function ShareBar({ title, text, path, csv, json }: { title: string; text: string; path: string; csv?: string; json?: string }) {
+export function ShareBar({
+  title,
+  text,
+  path,
+  csv,
+  json,
+  embed,
+}: {
+  title: string;
+  text: string;
+  path: string;
+  csv?: string;
+  json?: string;
+  embed?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const url = () => (typeof window === "undefined" ? path : new URL(path, window.location.origin).toString());
   const share = async () => {
@@ -68,6 +82,11 @@ export function ShareBar({ title, text, path, csv, json }: { title: string; text
       {json && (
         <a className={btn} href={json} download>
           JSON
+        </a>
+      )}
+      {embed && (
+        <a className={btn} href={embed}>
+          Intégrer sur un site
         </a>
       )}
       <button type="button" onClick={() => window.print()} className={btn}>
