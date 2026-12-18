@@ -38,7 +38,8 @@ import {
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
 import TerritoirePanel from "./TerritoirePanel";
-import { TERR, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import OutreMer from "./OutreMer";
+import { NEW_FILES, TERR, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
@@ -409,7 +410,8 @@ export default function App() {
       if (loaded.current.has(name)) continue;
       loaded.current.add(name);
       fetch(`/data/${name.replace("terr:", "")}.json`)
-        .then((r) => (r.ok ? r.json() : null))
+        // couche récente pas encore collectée : le panneau l'explique au lieu de « Chargement… »
+        .then((r) => (r.ok ? r.json() : r.status === 404 && (NEW_FILES as string[]).includes(name.replace("terr:", "")) ? { absent: true } : null))
         .then((d) => d && set(d as never))
         .catch(() => {});
     }
@@ -798,6 +800,7 @@ export default function App() {
         terrData={terrData}
         terrVals={terrVals}
       />
+      <OutreMer hidden={!!place} />
       {scale === "tiles" && terrList && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[#070a12]/85 p-3 pb-28 backdrop-blur-sm sm:pl-[400px] sm:pb-24">
           <div

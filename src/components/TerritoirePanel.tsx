@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
-import { BAIGNADE_Q, BIV_COLORS, BIV_KEYS, TERR, type TerrLayers, type TerrKey, bivariate, classify, communeValues, fmtKg, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { ANTILLES, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, TERR, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -19,7 +20,28 @@ export default function TerritoirePanel({
   onPick: (p: Place) => void;
 }) {
   const t = TERR[terrKey];
+  const absent = t.files.some((f) => isAbsent(data[f]));
   const ready = t.files.every((f) => data[f]);
+
+  // La chlordécone ne concerne que les Antilles : la carte s'y rend si elle regarde ailleurs
+  useEffect(() => {
+    if (terrKey !== "chlordecone") return;
+    let timer = 0;
+    let tries = 0;
+    const fly = () => {
+      const map = (window as unknown as { __carte?: MLMap }).__carte;
+      if (!map || !map.isStyleLoaded()) {
+        if (tries++ < 40) timer = window.setTimeout(fly, 250); // carte pas encore prête (lien direct)
+        return;
+      }
+      const c = map.getCenter();
+      if (c.lng > -63 && c.lng < -60 && c.lat > 13.5 && c.lat < 17.5) return;
+      const wide = window.innerWidth >= 640;
+      map.fitBounds(ANTILLES, { padding: wide ? { top: 60, bottom: 60, left: 430, right: 60 } : { top: 140, bottom: 220, left: 20, right: 20 }, duration: 1800, essential: true });
+    };
+    fly();
+    return () => window.clearTimeout(timer);
+  }, [terrKey]);
   const biv = useMemo(() => (isBiv(terrKey) ? bivariate(terrKey, data) : null), [terrKey, data]);
   const classes = useMemo(() => {
     const v = communeValues(terrKey, data);
@@ -62,6 +84,41 @@ export default function TerritoirePanel({
         top: [],
       };
     }
+    if (terrKey === "nitrates" && data.nitrates_zv && !isAbsent(data.nitrates_zv)) {
+      const km2 = data.nitrates_zv.km2;
+      return {
+        big: `${fmt(Math.round(km2 / 1000) * 1000)} km²`,
+        text: `classés en zones vulnérables aux nitrates, soit environ ${Math.round((km2 / 543940) * 100)} % de la métropole : presque toutes les grandes plaines agricoles.`,
+        topTitle: "",
+        top: [] as { key: string; label: string; value: string }[],
+      };
+    }
+    if (terrKey === "chlordecone" && data.chlordecone && !isAbsent(data.chlordecone)) {
+      const d = data.chlordecone;
+      const rows = d.rows;
+      const over = rows.filter((r) => r[5] > d.limite);
+      const rob = Object.values(d.robinet);
+      const robN = rob.reduce((s, r) => s + r[3], 0);
+      const robOver = rob.reduce((s, r) => s + r[5], 0);
+      const fmtV = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: v < 10 ? 2 : 1 });
+      return {
+        big: fmt(over.length),
+        text:
+          `rivières et captages d'eau souterraine où la chlordécone a dépassé 0,1 µg/L depuis ${d.debut.slice(0, 4)}, sur ${fmt(rows.length)} suivis en Guadeloupe et en Martinique.` +
+          (robN ? ` Au robinet, filtré au charbon actif : ${fmt(robN)} analyses, ${robOver ? `${fmt(robOver)} au-dessus de la limite` : "aucune au-dessus de la limite"}.` : ""),
+        topTitle: "Les plus contaminés (maximum mesuré)",
+        top: [...rows]
+          .sort((a, b) => b[5] - a[5])
+          .slice(0, 6)
+          .map((r) => ({
+            key: r[0],
+            label: r[1],
+            value: `${fmtV(r[5])} µg/L`,
+            color: CHLORD_CLASSES[chlordClass(r[5], r[8])].color,
+            place: { label: r[1], lat: r[4], lon: r[3] },
+          })),
+      };
+    }
     if (terrKey === "baignade" && data.baignade) {
       const c = data.baignade.columns;
       const iQ = c.indexOf("qualite");
@@ -87,7 +144,7 @@ export default function TerritoirePanel({
   }, [terrKey, data]);
 
   const leg = legend(terrKey, classes);
-  const sources = t.files.map((f) => data[f]?.source).filter(Boolean) as string[];
+  const sources = t.files.map((f) => { const d = data[f]; return d && !isAbsent(d) ? d.source : null; }).filter(Boolean) as string[];
 
   return (
     <div className="pp-stagger space-y-3">
@@ -119,7 +176,13 @@ export default function TerritoirePanel({
         </div>
       )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
-      {!ready && <p className="text-xs text-white/45">Chargement des données…</p>}
+      {absent ? (
+        <p className="text-xs leading-relaxed text-white/50">
+          Nouvelle couche : les données arrivent avec la prochaine collecte automatique (le 12 du mois, ou dès la mise en ligne).
+        </p>
+      ) : (
+        !ready && <p className="text-xs text-white/45">Chargement des données…</p>
+      )}
       {biv && <BivLegend biv={biv} />}
       {stat && (
         <div className="pp-kpi">
@@ -157,7 +220,9 @@ export default function TerritoirePanel({
                     className="flex w-full items-baseline gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs"
                   >
                     <span className="flex-1 truncate text-white/80">{r.label}</span>
-                    <span className="pp-num text-white/55">{r.value}</span>
+                    <span className="pp-num text-white/55" style={(r as { color?: string }).color ? { color: (r as { color?: string }).color } : undefined}>
+                      {r.value}
+                    </span>
                   </button>
                 </li>
               );
@@ -168,6 +233,11 @@ export default function TerritoirePanel({
       {terrKey === "baignade" && (
         <p className="text-[11px] text-white/40">
           Points agrandis : qualité {BAIGNADE_Q[2].label.toLowerCase()} ou {BAIGNADE_Q[1].label.toLowerCase()}. Survolez un point pour le détail.
+        </p>
+      )}
+      {terrKey === "chlordecone" && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Points cerclés de blanc : eaux souterraines. Survolez un point pour l&apos;évolution année par année. Les sols contaminés eux-mêmes ne sont pas encore publiés en données ouvertes à l&apos;échelle des deux îles.
         </p>
       )}
       {sources.length > 0 && (
