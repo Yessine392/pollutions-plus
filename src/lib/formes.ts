@@ -122,11 +122,23 @@ export async function tuilesData(): Promise<TuilesData | null> {
   const cols = 12, rows = 12;
   const g = grille(shapes.map((s) => ({ code: s.code, x: s.cx, y: s.cy })), cols, rows);
   const nom = new Map(shapes.map((s) => [s.code, s.nom]));
+  // l'outre-mer, hors du cadre de la métropole, se range en colonne dans le coin de l'Atlantique
+  const libres = (c: number, r: number) => !g.some((t) => t.col === c && t.row === r);
+  Object.keys(f.noms)
+    .filter((k) => /^d97\d$/.test(k))
+    .sort()
+    .forEach((k, i) => {
+      const row = rows - 5 + i;
+      if (row < rows && libres(0, row)) {
+        g.push({ code: k.slice(1), col: 0, row });
+        nom.set(k.slice(1), f.noms[k]);
+      }
+    });
   const indics = TUILES_INDICS.filter((k) => f.indicateurs[k]).map((k) => {
     const ind = f.indicateurs[k];
     const { vue, i0, i1 } = coupe(k, ind, f.annee_partielle);
     const dep: Record<string, Serie> = {};
-    for (const s of shapes) if (ind.zones[`d${s.code}`]) dep[s.code] = ind.zones[`d${s.code}`].slice(i0, i1);
+    for (const t of g) if (ind.zones[`d${t.code}`]) dep[t.code] = ind.zones[`d${t.code}`].slice(i0, i1);
     return { ...vue, fr: (ind.zones.FR ?? []).slice(i0, i1), dep };
   });
   return { cols, rows, tuiles: g.map((t) => ({ ...t, nom: nom.get(t.code) ?? t.code })), indics, source: f.source };
