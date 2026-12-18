@@ -149,6 +149,16 @@ SPECS: dict[str, dict] = {
     },
     "casias": {"nouveau": True, "keys": ["source", "updated", "total", "v"], "max_age": MENSUEL},
     "radon": {"nouveau": True, "keys": ["source", "updated", "v"], "max_age": MENSUEL},
+    # Séries longues (scripts/build_tendances.py)
+    "tendances/france": {"nouveau": True, "keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
+}
+
+# Indicateurs de tendance attendus : (plafond physique, nombre minimal de zones renseignées)
+TENDANCES = {
+    "robinet_no3": (1000, 90), "robinet_no3_part": (100, 90), "robinet_pest_part": (100, 90), "robinet_pfas_part": (100, 30),
+    "riv_no3": (1000, 80), "riv_gly_part": (100, 60), "nap_no3": (1000, 80),
+    "air_no2": (500, 60), "air_pm10": (500, 60), "air_pm25": (500, 40), "air_o3": (500, 40),
+    "ind_co2": (1e9, 80), "ind_nox": (1e8, 80),
 }
 
 GEO = {"geo/communes.geojson": 30000, "geo/departements.geojson": 96, "geo/regions.geojson": 13, "geo/parcs.geojson": 40}
@@ -361,6 +371,30 @@ def check_other(name: str, d: dict, b: Bilan):
             b.err("classe de potentiel radon hors de 1, 2, 3")
         if name == "casias" and any(not (isinstance(x, list) and len(x) == 3 and 0 <= x[1] <= x[0]) for x in v.values()):
             b.err("comptes incohérents (sites en activité > sites recensés)")
+    elif name == "tendances/france":
+        ind = d.get("indicateurs", {})
+        b.info["rows"] = len(ind)
+        for key, (plafond, zmin) in TENDANCES.items():
+            x = ind.get(key)
+            if not x:
+                b.warn(f"indicateur absent : {key} (collecte en échec ?)")
+                continue
+            zones = x.get("zones", {})
+            years = x.get("annees", [])
+            if "FR" not in zones:
+                b.err(f"{key} : pas de série nationale")
+            if len(zones) < zmin:
+                b.err(f"{key} : {len(zones)} zones seulement (plancher {zmin})")
+            for z, vals in zones.items():
+                if len(vals) != len(years):
+                    b.err(f"{key} {z} : {len(vals)} valeurs pour {len(years)} années")
+                    break
+                bad = [v for v in vals if v is not None and not (0 <= v <= plafond)]
+                if bad:
+                    b.err(f"{key} {z} : valeurs impossibles {bad[:3]}")
+                    break
+            if years and sum(v is not None for v in zones.get("FR", [])) < min(4, len(years)):
+                b.err(f"{key} : série nationale trop courte")
     elif name == "parcs":
         b.info["rows"] = len(d.get("parcs", []))
         if len(d.get("parcs", [])) < 40:
