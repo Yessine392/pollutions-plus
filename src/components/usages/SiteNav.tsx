@@ -6,6 +6,7 @@ const LINKS = [
   { href: "/mes-lieux", label: "Mes lieux" },
   { href: "/comparer", label: "Comparer" },
   { href: "/classements", label: "Classements" },
+  { href: "/tendances", label: "Tendances" },
   { href: "/territoires", label: "Territoires" },
   { href: "/visualisations", label: "Visualisations" },
   { href: "/recits", label: "Récits" },

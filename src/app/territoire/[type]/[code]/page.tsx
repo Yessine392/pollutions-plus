@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import { INDUS, type IndusKey, RIVER, riverKeys, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
 import { allTerritoires, communesOfDep, territoire } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
+import { ZoneTendances } from "@/components/tendances/ZoneTendances";
+import { seriesZone } from "@/lib/tendances";
 
 type P = PageProps<"/territoire/[type]/[code]">;
 
@@ -49,6 +51,7 @@ async function Content({ params }: { params: P["params"] }) {
     ...(region ? [{ nom: region.nom, href: `/territoire/reg/${region.code}` }] : []),
     { nom: t.nom, href: `/territoire/${type}/${code}` },
   ];
+  const tz = await seriesZone(`${type === "dep" ? "d" : "r"}${code}`);
   const indKeys = (Object.keys(INDUS) as IndusKey[]).filter((k) => t.ind[k] > 0);
 
   return (
@@ -199,6 +202,21 @@ async function Content({ params }: { params: P["params"] }) {
           {t.ind.n} sites suivis par le registre des émissions polluantes (IREP, Géorisques).
         </p>
       </section>
+
+      {tz && tz.series.length > 0 && (
+      <section className="mb-10 scroll-mt-6" id="tendances" aria-labelledby="tendances-titre">
+        <h2 id="tendances-titre" className="mb-1 text-xl font-semibold">
+          Comment ça évolue
+        </h2>
+        <p className="mb-5 max-w-2xl text-sm text-white/55">
+          Les mesures année par année en {t.nom}, comparées à la France entière.{" "}
+          <Link href="/tendances" className="text-teal-300 hover:text-teal-200">
+            Toutes les tendances →
+          </Link>
+        </p>
+        <ZoneTendances zone={`${type === "dep" ? "d" : "r"}${code}`} nom={t.nom} />
+      </section>
+      )}
 
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">Sols pollués et data centers</h2>

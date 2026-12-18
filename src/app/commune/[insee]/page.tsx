@@ -14,6 +14,7 @@ import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
 import { SolSection } from "@/components/commune/SolSection";
 import { communeExtra } from "@/lib/commune-extra";
+import { CommuneTendancesSection } from "@/components/tendances/CommuneTendances";
 import { CommuneAlertes } from "@/components/lieux/CommuneAlertes";
 
 export async function generateStaticParams() {
@@ -178,6 +179,14 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           </div>
         </section>
       )}
+
+      <CommuneTendancesSection
+        insee={s.code}
+        nom={s.nom}
+        here={{ lon: s.lon, lat: s.lat }}
+        deps={[...new Set([dep, ...ctx.voisines.map((v) => depOf(v.code))])]}
+        depCode={dep}
+      />
 
       {(serieNo3 || serieGly) && (
         <section className="mb-10">

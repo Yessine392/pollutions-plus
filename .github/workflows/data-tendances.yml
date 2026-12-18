@@ -1,0 +1,84 @@
+name: "Données (tendances dans le temps)"
+
+# Séries longues année par année : eau du robinet, rivières, nappes, air, rejets industriels.
+# Chaque partie tourne en parallèle, puis « assemble » écrit public/data/tendances/.
+on:
+  schedule:
+    - cron: "0 3 8 * *" # le 8 de chaque mois
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["scripts/build_tendances.py", ".github/workflows/data-tendances.yml"]
+
+permissions:
+  contents: write
+  actions: read # reprise des collectes d'un passage précédent
+
+# Reprise : un commit dont le message contient « [reprise:<id du passage>] » ne relance pas les
+# collectes (longues : plus d'une heure pour les rivières) et assemble celles du passage indiqué.
+
+concurrency:
+  group: tendances-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  collecte:
+    if: ${{ !contains(github.event.head_commit.message || '', '[reprise:') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        partie: [eau, rivieres, nappes, air, industrie]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_tendances.py ${{ matrix.partie }}
+        env:
+          TENDANCES_THREADS: ${{ matrix.partie == 'air' && '10' || '6' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tendances-${{ matrix.partie }}
+          path: build/tendances/${{ matrix.partie }}.json
+          retention-days: 7
+
+  assemble:
+    needs: collecte
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Passage à reprendre
+        id: reprise
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: echo "run_id=$(printf '%s' "$MSG" | grep -oP '\[reprise:\K[0-9]+' | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tendances-*
+          path: build/tendances
+          merge-multiple: true
+          run-id: ${{ steps.reprise.outputs.run_id || github.run_id }}
+          github-token: ${{ github.token }}
+      - run: ls -la build/tendances
+      - run: python scripts/build_tendances.py assemble
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: python scripts/check_data.py --fix --only tendances/france
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/tendances
+          git diff --cached --quiet && exit 0
+          git commit -m "Données tendances : mise à jour $(date +%Y-%m-%d)"
+          for i in 1 2 3; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep 10
+          done
+          exit 1
