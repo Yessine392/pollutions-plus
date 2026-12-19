@@ -907,9 +907,8 @@ export default function App() {
     return null;
   }, [coupe, mode, airGrid, airKey, timeIdx, eau, waterKey, rivData, rivKey, indus, indusKey]);
   const coupeOk = mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie";
-  useEffect(() => {
-    if (!coupeOk) setCoupe(null);
-  }, [coupeOk]);
+  // Hors des vues qui savent faire une coupe, on la referme (ajustement pendant le rendu).
+  if (!coupeOk && coupe) setCoupe(null);
   useEffect(() => {
     if (!coupe?.trace) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setCoupe(null);
