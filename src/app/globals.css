@@ -903,3 +903,83 @@ body {
   outline-offset: 4px;
   border-radius: 8px;
 }
+
+/* ── Annotations posées sur la carte (façon mapped.earth) ─────── */
+.pp-annot {
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+.pp-annot-corps {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  /* le repère est au pied du trait : le libellé part à droite, aligné sur le trait */
+  animation: pp-annot-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 120ms + 300ms);
+}
+.pp-annot-off {
+  opacity: 0 !important;
+}
+.pp-annot-txt {
+  display: flex;
+  flex-direction: column;
+  padding-left: 9px;
+  border-left: 1px solid rgb(var(--accent) / 0.75);
+  margin-left: 2.5px;
+  padding-right: 14px;
+  /* voile sombre très doux derrière le texte, pour qu'il se lise même sur une nuée de points */
+  background: linear-gradient(90deg, rgba(3, 5, 10, 0.62), rgba(3, 5, 10, 0.35) 70%, transparent);
+  text-shadow:
+    0 1px 2px rgba(3, 5, 10, 0.95),
+    0 0 12px rgba(3, 5, 10, 0.9);
+  white-space: nowrap;
+}
+.pp-annot-nom {
+  font-family: var(--font-carto), ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(226, 232, 245, 0.78);
+}
+.pp-annot-val {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: rgb(var(--accent));
+  font-variant-numeric: lining-nums;
+}
+.pp-annot-note {
+  font-size: 10.5px;
+  color: rgba(226, 232, 245, 0.55);
+}
+.pp-annot-trait {
+  display: block;
+  width: 1px;
+  height: 26px;
+  margin-left: 2.5px;
+  background: linear-gradient(rgb(var(--accent) / 0.75), rgb(var(--accent) / 0.25));
+}
+.pp-annot-point {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow:
+    0 0 0 2px rgb(var(--accent) / 0.55),
+    0 0 12px 2px rgb(var(--accent) / 0.7);
+}
+@keyframes pp-annot-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (max-width: 639px) {
+  .pp-annot {
+    display: none;
+  }
+}

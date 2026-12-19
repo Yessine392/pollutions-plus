@@ -51,6 +51,7 @@ import { coursParNom } from "@/lib/cours";
 import CalquesPanel from "./CalquesPanel";
 import Frise from "./carte/Frise";
 import Cartouche, { type CartoucheData } from "./carte/Cartouche";
+import { type Annot, type Candidat, court, extremes } from "@/lib/annotations";
 import SevesoToggles from "./SevesoToggles";
 import PlastiqueToggles from "./PlastiqueToggles";
 import { PLAST_CATS, type PlastCat, type PlastiqueData } from "@/lib/plastique";
@@ -825,6 +826,49 @@ export default function App() {
     });
   }, [indus]);
 
+  // Annotations sur la carte (façon mapped.earth) : les quatre valeurs les plus fortes de la vue,
+  // nommées à leur place. Seulement sur les rendus à l'échelle du point (pas les aplats).
+  const annots = useMemo<Annot[] | null>(() => {
+    if (place || anim || site) return null;
+    const ponctuel = scale === "points" || scale === "champ" || scale === "rubans";
+    if (!ponctuel) return null;
+    const cands: Candidat[] = [];
+    if (mode === "industrie" && indus) {
+      const c = indus.columns;
+      const [i, iLon, iLat, iNom, iCom] = [indusKey, "lon", "lat", "nom", "commune"].map((k) => c.indexOf(k));
+      for (const r of indus.rows) {
+        const v = (r[i] as number) || 0;
+        if (v > 0)
+          cands.push({ lon: r[iLon] as number, lat: r[iLat] as number, v, nom: court(String(r[iCom] || r[iNom])), valeur: fmtMass(v), note: court(String(r[iNom]), 30) });
+      }
+    } else if (mode === "eau" && eau) {
+      const c = eau.columns;
+      const w = WATER[waterKey];
+      const [iMax, iN] = [`${waterKey}_max`, `${waterKey}_n`].map((k) => c.indexOf(k));
+      for (const r of eau.rows) {
+        const max = (r[iMax] as number) || 0;
+        if ((r[iN] as number) > 0 && max > w.limit)
+          cands.push({ lon: r[2] as number, lat: r[3] as number, v: max, nom: court(String(r[1])), valeur: `${fmt(max, max < 1 ? 3 : 1)} ${w.unit}`, note: `${fmt(max / w.limit, 1)} × la limite` });
+      }
+    } else if (mode === "rivieres" && rivData) {
+      const c = rivData.columns;
+      const k = RIVER[rivKey];
+      const [iMax, iN] = [`${rivKey}_max`, `${rivKey}_n`].map((x) => c.indexOf(x));
+      for (const r of rivData.rows) {
+        const max = (r[iMax] as number) || 0;
+        if ((r[iN] as number) > 0 && max > k.ref)
+          cands.push({ lon: r[2] as number, lat: r[3] as number, v: max, nom: court(String(r[1])), valeur: `${fmt(max, isMg(rivKey) ? 0 : 2)} ${k.unit}`, note: `${fmt(max / k.ref, 1)} × le repère` });
+      }
+    } else if (mode === "air" && stations.length) {
+      const a = AIR[airKey];
+      for (const st of stations) {
+        const m = st.values[airKey];
+        if (m && m[0] > 0) cands.push({ lon: st.lon, lat: st.lat, v: m[0], nom: court(st.commune || st.nom), valeur: `${fmt(m[0], 0)} µg/m³`, note: m[0] > a.who ? "au-dessus de la valeur guide OMS" : "mesure de la dernière heure" });
+      }
+    }
+    return cands.length ? extremes(cands, 4) : null;
+  }, [place, anim, site, scale, mode, indus, indusKey, eau, waterKey, rivData, rivKey, stations, airKey]);
+
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
   const cartouche = useMemo<CartoucheData>(() => {
     const a = AIR[airKey];
@@ -1084,6 +1128,7 @@ export default function App() {
         fond={fond}
         onFond={setFond}
         relief={relief}
+        annots={annots}
       />
       <OutreMer hidden={!!place} />
       {!place && !anim && !site && scale !== "tiles" && (
