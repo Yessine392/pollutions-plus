@@ -2,7 +2,7 @@
 // (plus de 1 Mo) ne fasse pas partie du JavaScript chargé avant l'affichage de la page.
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
-import { ARTIF_RAMP, FOOT_HA, isArtif, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord"];
@@ -231,6 +231,23 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
           bar(ocs, ARTIF_RAMP[3]) +
           `<div style="font-size:12px;margin-top:4px;${hi("artif-imp")}">Sol imperméabilisé : <b>${pc(imp)}</b></div>` +
           bar(imp, ARTIF_RAMP[5]),
+      );
+    } else if (isLum(st.key)) {
+      const l = st.data.lumiere;
+      if (!l || isAbsent(l)) return;
+      const r = l.v[code];
+      if (!r) return show(e, nom + line("Pas de mesure pour cette commune"));
+      const [rad, ev, p] = r;
+      const pr = PRATIQUE[p];
+      const a1 = l.annees[l.annees.length - 1];
+      const hi = (k: string) => (st.key === k ? "font-weight:600;opacity:1" : "opacity:.8");
+      show(
+        e,
+        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${LUM_RAMP[5]}">Pollution lumineuse</div>` +
+          nom +
+          `<div style="font-size:12px;margin-top:4px;${hi("lumiere")}">${rad == null ? "Lumière non mesurée" : `Lumière vers le ciel en ${a1} : <b>${fmtN(rad, rad < 10 ? 2 : 1)}</b> nW/cm²/sr`}</div>` +
+          `<div style="font-size:12px;margin-top:4px;${hi("lumiere-evol")}">${ev == null ? "Évolution non calculable (ciel trop sombre)" : `Depuis ${l.annees[0]} : <b style="color:${ev <= -10 ? EVOL_RAMP[1] : ev >= 10 ? EVOL_RAMP[4] : "inherit"}">${ev > 0 ? "+" : ""}${fmtN(ev, 0)} %</b>`}</div>` +
+          (pr ? `<div style="font-size:12px;margin-top:4px;${hi("lumiere-ext")}"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${pr.color}"></span>${pr.label}</div>` : ""),
       );
     } else if (st.key === "radon") {
       const v = st.data.radon?.v[code];

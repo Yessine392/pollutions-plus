@@ -186,6 +186,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "lumiere",
+    titre: "Pollution lumineuse",
+    quoi: "lumière envoyée vers le ciel chaque année depuis 2014, son évolution et les extinctions de l'éclairage public, par commune",
+    source: "Cerema, cartographie nationale des pratiques d'éclairage nocturne (satellite VIIRS), sur data.gouv.fr",
+    url: "https://www.data.gouv.fr/datasets/683ef7d1be0f78757411a7fd",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 16 (mise à jour annuelle de la source)",
+    maxDays: 45,
+  },
+  {
     file: "parcs",
     titre: "Parcs nationaux et régionaux",
     quoi: "contours et bilan des mesures à l'intérieur",

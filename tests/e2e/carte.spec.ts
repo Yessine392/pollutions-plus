@@ -111,6 +111,21 @@ test("Territoire : l'artificialisation et ses trois mesures", async ({ page, req
   expect(errors).toEqual([]);
 });
 
+test("Territoire : la pollution lumineuse et ses trois mesures", async ({ page, request }) => {
+  const errors = await open(page, "/?vue=territoire&p=lumiere");
+  const seg = page.getByRole("group", { name: "Mesure de la pollution lumineuse" });
+  await expect(seg).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lumière la nuit", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const collecte = (await request.get("/data/lumiere.json")).ok();
+  for (const bouton of ["Évolution", "Extinctions", "Lumière"]) {
+    await seg.getByRole("button", { name: bouton, exact: true }).click();
+    if (collecte) await expectDrawn(page, ["tc-fill-fr"]);
+    else await expect(page.getByText(/Nouvelle couche/)).toBeVisible();
+  }
+  await expect(page).toHaveURL(/p=lumiere/);
+  expect(errors).toEqual([]);
+});
+
 test("le lien partagé rouvre la bonne vue et le bon polluant", async ({ page }) => {
   await open(page, "/?vue=nappes&p=npfas");
   await expect(page.getByRole("tab", { name: "Nappes", exact: true })).toHaveAttribute("aria-selected", "true");

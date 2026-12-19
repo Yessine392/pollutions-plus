@@ -1,0 +1,36 @@
+name: "Données (pollution lumineuse : radiance VIIRS et extinctions, Cerema)"
+
+on:
+  schedule:
+    - cron: "20 5 16 * *" # le 16 de chaque mois (mise à jour annuelle du Cerema, vérifiée chaque mois)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_lumiere.py", ".github/workflows/data-lumiere.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_lumiere.py
+        continue-on-error: true
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: |
+          ONLY=$(for f in lumiere lumiere-communes; do [ -f "public/data/$f.json" ] && printf "%s," "$f"; done)
+          [ -z "$ONLY" ] || python scripts/check_data.py --fix --only "${ONLY%,}"
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          for f in lumiere lumiere-communes; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
+          git diff --cached --quiet || git commit -m "Données pollution lumineuse : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push

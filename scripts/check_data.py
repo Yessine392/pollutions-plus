@@ -165,6 +165,9 @@ SPECS: dict[str, dict] = {
     # Artificialisation des sols (scripts/build_artif.py) : millésimes annuels, collecte mensuelle
     "artif": {"nouveau": True, "keys": ["source", "updated", "periode", "columns", "france", "v"], "max_age": MENSUEL},
     "artif-communes": {"nouveau": True, "keys": ["source", "updated", "annees", "columns", "france", "dep", "v"], "max_age": MENSUEL},
+    # Pollution lumineuse (scripts/build_lumiere.py) : Cerema, mise à jour annuelle, collecte mensuelle
+    "lumiere": {"nouveau": True, "keys": ["source", "updated", "annees", "columns", "france", "v"], "max_age": MENSUEL},
+    "lumiere-communes": {"nouveau": True, "keys": ["source", "updated", "annees", "columns", "france", "v"], "max_age": MENSUEL},
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"nouveau": True, "keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
@@ -405,6 +408,21 @@ def check_other(name: str, d: dict, b: Bilan):
                 b.err(f"pourcentages hors de 0-100 : {bad[:3]}")
             if (fr.get("ocs") or 0) and not 3 <= fr["ocs"] <= 20:
                 b.warn(f"part artificialisée nationale inattendue : {fr['ocs']} %")
+    elif name in ("lumiere", "lumiere-communes"):
+        v = d.get("v", {})
+        b.info["rows"] = len(v)
+        if len(v) < 30000:
+            b.err(f"{len(v)} communes seulement")
+        if len(d.get("annees", [])) < 5:
+            b.err("moins de cinq années de radiance")
+        evol = (d.get("france") or {}).get("evol")
+        # la lumière émise baisse avec les extinctions (≈ -50 % de 2014 à 2025) : un saut ailleurs est suspect
+        if evol is None or not -90 <= evol <= 50:
+            b.warn(f"évolution nationale de la lumière inattendue : {evol} %")
+        if name == "lumiere":
+            bad = [c for c, x in v.items() if not (isinstance(x, list) and len(x) == 3 and x[2] in range(6) and (x[0] is None or x[0] >= 0))]
+            if bad:
+                b.err(f"lignes incohérentes : {bad[:3]}")
     elif name == "nitrates_zv":
         feats = d.get("features", [])
         b.info["rows"] = len(feats)
@@ -478,7 +496,7 @@ def check_dataset(name: str, fix: bool, stale_is_error: bool) -> Bilan:
         return b
 
     changed = False
-    if "columns" in d and "v" not in d:  # artif : colonnes décrites, valeurs par commune dans v
+    if "columns" in d and "v" not in d:  # artif, lumiere : colonnes décrites, valeurs par commune dans v
         changed = check_table(d, spec, b, fix, rel)
     elif name == "no2_sat":
         check_no2(d, b)
