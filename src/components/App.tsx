@@ -962,6 +962,16 @@ export default function App() {
         gauche: `${a.bands[0]}`,
         droite: `${hi} ${airUnit(airKey)}`,
         repere: Math.min(1, a.who / hi),
+        // paliers nommés, comme l'échelle UV de mapped.earth (faible → extrême) : six marches, de ¼ du repère à 8 fois
+        paliers: a.bands.slice(0, -1).map((b, i) => ({
+          couleur: `rgb(${[0, 1, 2].map((k) => Math.round((AIR_COLORS[i][k] + AIR_COLORS[i + 1][k]) / 2)).join(",")})`,
+          mot: ["très bon", "bon", "moyen", "dégradé", "mauvais", "très mauvais"][i],
+          seuil: i === 0 ? "" : fmt(b, b < 10 ? 1 : 0),
+        })),
+        actif: airTop[0] ? (() => {
+          const j = a.bands.findIndex((b, i) => i > 0 && airTop[0].v <= b);
+          return j < 0 ? a.bands.length - 2 : j - 1;
+        })() : undefined,
       };
     } else if (mode === "eau") {
       titre = `${w.short === "Pesticides" ? "Les pesticides" : w.short === "Nitrates" ? "Les nitrates" : w.short} dans l'eau du robinet`;
@@ -977,7 +987,17 @@ export default function App() {
           unite: waterStats.over > 1 ? "communes au-dessus de la limite" : "commune au-dessus de la limite",
           contexte: `sur ${waterStats.tested.toLocaleString("fr-FR")} communes contrôlées · limite ${fmt(w.limit, 2)} ${w.unit}.`,
         };
-      legende = { stops: [WATER_STEPS[0].color, WATER_STEPS[1].color, WATER_STEPS[2].color, WATER_STEPS[3].color], gauche: "non détecté", droite: "au-dessus de la limite" };
+      legende = {
+        stops: [WATER_STEPS[0].color, WATER_STEPS[1].color, WATER_STEPS[2].color, WATER_STEPS[3].color],
+        gauche: "non détecté",
+        droite: "au-dessus de la limite",
+        paliers: [
+          { couleur: WATER_STEPS[0].color, mot: "absent", seuil: "" },
+          { couleur: WATER_STEPS[1].color, mot: "faible", seuil: "0" },
+          { couleur: WATER_STEPS[2].color, mot: "proche", seuil: "½" },
+          { couleur: WATER_STEPS[3].color, mot: "au-dessus", seuil: "limite" },
+        ],
+      };
     } else if (mode === "rivieres") {
       const r = RIVER[rivKey];
       titre = `${r.short} dans ${nap ? "les nappes" : "les rivières"}`;
@@ -995,7 +1015,36 @@ export default function App() {
           unite: rivStats.over > 1 ? "points au-dessus du repère" : "point au-dessus du repère",
           contexte: `sur ${rivStats.tested.toLocaleString("fr-FR")} mesurés · repère : ${r.refLabel}.`,
         };
-      legende = { stops: ["#2c3e54", WATER_STEPS[1].color, WATER_STEPS[2].color, WATER_STEPS[3].color], gauche: "faible", droite: "au-dessus du repère" };
+      legende = {
+        stops: ["#2c3e54", WATER_STEPS[1].color, WATER_STEPS[2].color, WATER_STEPS[3].color],
+        gauche: "faible",
+        droite: "au-dessus du repère",
+        paliers: [
+          { couleur: "#2c3e54", mot: "infime", seuil: "" },
+          { couleur: WATER_STEPS[1].color, mot: "modéré", seuil: "" },
+          { couleur: WATER_STEPS[2].color, mot: "proche", seuil: "½" },
+          { couleur: WATER_STEPS[3].color, mot: "au-dessus", seuil: "repère" },
+        ],
+      };
+      // Relecture des 24 mois : le chiffre devient un compteur qui s'additionne mois après mois (« 414 480 éclairs »)
+      if (moisOn && mois) {
+        const cells = mois.fr.fr[rivKey] ?? [];
+        const i0 = moisIdx ?? 0;
+        let an = 0;
+        let dep = 0;
+        for (let i = 0; i <= i0 && i < cells.length; i++) {
+          an += cells[i]?.[0] ?? 0;
+          dep += cells[i]?.[1] ?? 0;
+        }
+        const ce = cells[i0]?.[1] ?? 0;
+        ligne = `Relecture mois par mois · ${moisLabel(mois.months[i0])}`;
+        chiffre = {
+          valeur: dep.toLocaleString("fr-FR"),
+          compteur: dep,
+          unite: dep > 1 ? "dépassements cumulés" : "dépassement cumulé",
+          contexte: `sur ${an.toLocaleString("fr-FR")} analyses depuis ${moisLabel(mois.months[0])} · ${ce > 0 ? `+${ce.toLocaleString("fr-FR")}` : "aucun"} en ${moisLabel(mois.months[i0])}.`,
+        };
+      }
     } else if (mode === "industrie") {
       titre = `Rejets de ${INDUS[indusKey].short} de l'industrie`;
       ligne = "Registre national IREP · chaque site déclaré";
@@ -1022,7 +1071,7 @@ export default function App() {
       legende,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey]);
+  }, [mode, milieu, scale, relief, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, moisOn, mois, moisIdx]);
 
   const onPick = useCallback((p: Place) => {
     setPlace(p);
