@@ -22,8 +22,8 @@ export function ScoreCard({ x, compact = false }: { x: Indice; compact?: boolean
       <div className={`flex items-center ${compact ? "gap-4" : "gap-5"}`}>
         <GradeBadge grade={x.grade} size={compact ? "ml" : "lg"} />
         <div>
-          <p className="text-[11px] uppercase tracking-[0.18em] text-white/45">Indice Pollutions+</p>
-          <p className={`${compact ? "text-3xl" : "text-4xl"} font-semibold tabular-nums`}>
+          <p className="pp-tile-label text-white/45">Indice Pollutions+</p>
+          <p className={`pp-tile-num ${compact ? "text-[2.1rem]" : "text-[2.8rem]"} leading-none`}>
             {x.score}
             <span className="text-lg text-white/40"> / 100</span>
           </p>

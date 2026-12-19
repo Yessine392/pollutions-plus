@@ -10,8 +10,8 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub?:
   const txt = tone === "alert" ? "text-rose-300" : tone === "warn" ? "text-amber-200" : "text-white";
   return (
     <div className={`rounded-2xl p-4 ring-1 ${ring}`}>
-      <p className="text-[11px] uppercase tracking-[0.15em] text-white/45">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${txt}`}>{value}</p>
+      <p className="pp-tile-label text-white/45">{label}</p>
+      <p className={`pp-tile-num mt-1 text-[1.9rem] leading-tight ${txt}`}>{value}</p>
       {sub && <p className="mt-1 text-xs leading-relaxed text-white/55">{sub}</p>}
     </div>
   );
@@ -56,7 +56,7 @@ export function SolSection({ x, nom }: { x: CommuneExtra; nom: string }) {
 
       {ch && (
         <div className="mb-4 rounded-2xl bg-orange-500/[0.07] p-4 ring-1 ring-orange-300/20">
-          <p className="text-[11px] uppercase tracking-[0.15em] text-orange-200/80">Chlordécone</p>
+          <p className="pp-tile-label text-orange-200/80">Chlordécone</p>
           <p className="mt-1 text-sm leading-relaxed text-white/75">
             L&apos;insecticide des bananeraies, interdit en 1993, contamine encore les sols, les rivières et les nappes des Antilles.
             {ch.robinet

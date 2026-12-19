@@ -475,7 +475,28 @@ body {
   line-height: 1.02;
 }
 .pp-page h2 {
-  letter-spacing: -0.01em;
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+/* intertitres de section : texte un peu plus grand en serif (l'œil de Tailwind text-xl est petit en serif) */
+.pp-page h2.text-xl {
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+/* tuiles chiffrées des fiches : surtitre machine à écrire, chiffre en serif */
+.pp-tile-label {
+  font-family: var(--font-carto), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.pp-tile-num {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 /* ── Carte ───────────────────────────────────────────────────── */
