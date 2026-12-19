@@ -1,0 +1,36 @@
+name: "Données (sites du plastique Géorisques, accidents ARIA)"
+
+on:
+  schedule:
+    - cron: "10 6 8 * *" # le 8 de chaque mois
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_plastique.py", "scripts/build_seveso.py", ".github/workflows/data-plastique.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_plastique.py
+        continue-on-error: true
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: |
+          ONLY=$(for f in plastique; do [ -f "public/data/$f.json" ] && printf "%s," "$f"; done)
+          [ -z "$ONLY" ] || python scripts/check_data.py --fix --only "${ONLY%,}"
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          for f in plastique; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
+          git diff --cached --quiet || git commit -m "Données plastique : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push

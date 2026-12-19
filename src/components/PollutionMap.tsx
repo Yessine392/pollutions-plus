@@ -21,6 +21,7 @@ import { type ReseauCarte, decodeTrace, reseauPaths, rubansPaths, widthFromDisch
 import { coursDuReseau, coursSelection, emprise, nomCours } from "@/lib/cours";
 import type { TerrLayers, TerrKey } from "@/lib/territoire";
 import type { Site } from "@/lib/vueSite";
+import { PLAST_ACC, PLAST_CATS, PLAST_COLOR, PLAST_FEU, PLAST_LABEL, plastAccidentHTML, plastAccidentsGeoJSON, plastiqueGeoJSON, plastiqueHTML, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 import { ACC_RAMP, ARIA_FICHE, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsGeoJSON, sevesoGeoJSON, sevesoHTML } from "@/lib/seveso";
 import { addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoireMap";
 import {
@@ -151,6 +152,11 @@ type Props = {
   showSeveso?: boolean;
   accidents?: EauData | null;
   showAccidents?: boolean;
+  /** Sites du plastique (Géorisques) et accidents qui citent un plastique (ARIA) */
+  plastique?: PlastiqueData | null;
+  showPlast?: boolean;
+  showPlastAcc?: boolean;
+  plastCats?: PlastCat[];
   showWind: boolean;
   scale: Scale;
   terrVals: TerrVals | null;
@@ -587,6 +593,10 @@ export default function PollutionMap({
   showSeveso = false,
   accidents = null,
   showAccidents = false,
+  plastique = null,
+  showPlast = false,
+  showPlastAcc = false,
+  plastCats = PLAST_CATS,
   showWind,
   scale,
   terrVals,
@@ -646,8 +656,9 @@ export default function PollutionMap({
   onCoursRef.current = onCours;
   // clé stable : la liste est recréée à chaque rendu de la page
   const calquesKey = calques.join();
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques, relief });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques, relief };
+  const plastCatsKey = plastCats.join();
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques, relief });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques, relief };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -1610,6 +1621,66 @@ export default function PollutionMap({
         accPopup.remove();
       });
 
+      // Plastique : accidents (incendies orange, autres roses) sous les sites, sites en carrés colorés par activité
+      map.addSource("plast-acc", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "plast-acc",
+        type: "circle",
+        source: "plast-acc",
+        layout: { visibility: "none" },
+        paint: {
+          "circle-color": ["case", ["==", ["get", "incendie"], 1], PLAST_FEU, PLAST_ACC],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["+", 1.2, ["*", 0.5, ["get", "gravite"]]], 9, ["+", 3, ["get", "gravite"]], 13, ["+", 5, ["*", 1.6, ["get", "gravite"]]]],
+          "circle-opacity": ["interpolate", ["linear"], ["get", "age"], 0, 0.95, 20, 0.55, 40, 0.3],
+          "circle-stroke-color": "#1c0a02",
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0, 10, 0.8],
+          "circle-blur": 0.2,
+        },
+      });
+      map.addSource("plastique", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "plastique",
+        type: "circle",
+        source: "plastique",
+        layout: { visibility: "none", "circle-sort-key": ["get", "rang"] },
+        paint: {
+          "circle-color": ["match", ["get", "cat"], "production", PLAST_COLOR.production, "transformation", PLAST_COLOR.transformation, "dechets", PLAST_COLOR.dechets, PLAST_COLOR.stockage],
+          // les grosses capacités de transformation (t/jour) un peu plus grandes
+          "circle-radius": [
+            "interpolate", ["linear"], ["zoom"],
+            4, ["case", ["==", ["get", "cat"], "production"], 2.4, 1.3],
+            8, ["+", ["case", ["==", ["get", "cat"], "production"], 4.5, 2.6], ["min", 2, ["/", ["sqrt", ["get", "q"]], 6]]],
+            12, ["+", ["case", ["==", ["get", "cat"], "production"], 8, 5], ["min", 4, ["/", ["sqrt", ["get", "q"]], 3]]],
+          ],
+          "circle-opacity": 0.92,
+          "circle-stroke-color": "#0b0a12",
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.2, 8, 0.8, 12, 1.4],
+        },
+      });
+      const plPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10, maxWidth: "320px" });
+      map.on("mousemove", "plastique", (e) => {
+        if (map.getLayer("seveso") && map.queryRenderedFeatures(e.point, { layers: ["seveso"] }).length) return;
+        map.getCanvas().style.cursor = "pointer";
+        const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
+        if (!p) return;
+        plPopup.setLngLat(e.lngLat).setHTML(plastiqueHTML(p)).addTo(map);
+      });
+      map.on("mouseleave", "plastique", () => {
+        map.getCanvas().style.cursor = "";
+        plPopup.remove();
+      });
+      map.on("mousemove", "plast-acc", (e) => {
+        if (map.queryRenderedFeatures(e.point, { layers: ["plastique", "seveso"].filter((l) => map.getLayer(l)) }).length) return;
+        map.getCanvas().style.cursor = "pointer";
+        const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
+        if (!p) return;
+        plPopup.setLngLat(e.lngLat).setHTML(plastAccidentHTML(p)).addTo(map);
+      });
+      map.on("mouseleave", "plast-acc", () => {
+        map.getCanvas().style.cursor = "";
+        plPopup.remove();
+      });
+
       // Établissements Seveso : losanges rouges (seuil haut) ou ambre (seuil bas) cerclés d'un halo de danger
       map.addSource("seveso", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({
@@ -1732,13 +1803,19 @@ export default function PollutionMap({
           window.open(ARIA_FICHE.replace("{}", String(acc.properties?.aria)), "_blank", "noopener");
           return;
         }
-        const siteLayers = ["seveso", "industrie", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
+        const plAccOn = map.getLayer("plast-acc") && map.getLayoutProperty("plast-acc", "visibility") !== "none";
+        const plAcc = plAccOn ? map.queryRenderedFeatures(e.point, { layers: ["plast-acc"] })[0] : undefined;
+        if (plAcc && !map.queryRenderedFeatures(e.point, { layers: ["seveso", "plastique"].filter((l) => map.getLayer(l)) }).length) {
+          window.open(ARIA_FICHE.replace("{}", String(plAcc.properties?.aria)), "_blank", "noopener");
+          return;
+        }
+        const siteLayers = ["seveso", "industrie", "plastique", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
         const s = onSiteRef.current && siteLayers.length ? map.queryRenderedFeatures(e.point, { layers: siteLayers })[0] : undefined;
         if (s) {
           const p = s.properties as Record<string, string | number>;
           const [lon, lat] = (s.geometry as GeoJSON.Point).coordinates;
-          const kind = s.layer.id === "industrie" ? "industrie" : s.layer.id === "seveso" ? "seveso" : s.layer.id === "sols" ? "sol" : s.layer.id === "sis" ? "sis" : "datacenter";
-          const details = [p.commune, kind === "seveso" ? `Seveso seuil ${p.seuil}` : kind === "industrie" ? p.activite : kind === "sol" ? `instruction ${String(p.statut ?? "").toLowerCase()}` : kind === "datacenter" ? p.operateur : null]
+          const kind = s.layer.id === "industrie" ? "industrie" : s.layer.id === "seveso" ? "seveso" : s.layer.id === "plastique" ? "plastique" : s.layer.id === "sols" ? "sol" : s.layer.id === "sis" ? "sis" : "datacenter";
+          const details = [p.commune, kind === "seveso" ? `Seveso seuil ${p.seuil}` : kind === "plastique" ? PLAST_LABEL[String(p.cat) as PlastCat] : kind === "industrie" ? p.activite : kind === "sol" ? `instruction ${String(p.statut ?? "").toLowerCase()}` : kind === "datacenter" ? p.operateur : null]
             .filter((x) => x != null && x !== "" && x !== p.nom)
             .map(String);
           onSiteRef.current!({ nom: String(p.nom || (kind === "datacenter" ? "Centre de données" : "Site")), lat, lon, kind, details });
@@ -1789,6 +1866,7 @@ export default function PollutionMap({
       syncDc();
       syncSeveso();
       syncAccidents();
+      syncPlastique();
       syncVent();
     }
 
@@ -1945,6 +2023,16 @@ export default function PollutionMap({
     for (const id of ["seveso", "seveso-halo"])
       map.setLayoutProperty(id, "visibility", on("industrie") && stateRef.current.showSeveso ? "visible" : "none");
     map.setLayoutProperty("accidents", "visibility", on("industrie") && stateRef.current.showAccidents ? "visible" : "none");
+    map.setLayoutProperty("plastique", "visibility", on("industrie") && stateRef.current.showPlast ? "visible" : "none");
+    map.setLayoutProperty("plast-acc", "visibility", on("industrie") && stateRef.current.showPlastAcc ? "visible" : "none");
+  }
+
+  function syncPlastique() {
+    const map = mapRef.current;
+    const { plastique: d, plastCats: cats } = stateRef.current;
+    if (!map || !readyRef.current || !d || !d.rows) return;
+    (map.getSource("plastique") as GeoJSONSource | undefined)?.setData(plastiqueGeoJSON(d, cats));
+    if (d.accidents?.rows) (map.getSource("plast-acc") as GeoJSONSource | undefined)?.setData(plastAccidentsGeoJSON(d.accidents));
   }
 
   function syncSeveso() {
@@ -2201,7 +2289,7 @@ export default function PollutionMap({
     for (const [code, v] of Object.entries(tv)) map.setFeatureState({ source, id: code }, { color: v.color, h: v.h ?? 0 });
   }
 
-  useEffect(syncMode, [mode, showSols, showDc, showSeveso, showAccidents, scale, showParcs, sat, showSat, calquesKey, rivKey, relief]);
+  useEffect(syncMode, [mode, showSols, showDc, showSeveso, showAccidents, showPlast, showPlastAcc, scale, showParcs, sat, showSat, calquesKey, rivKey, relief]);
   // le relief se lit de biais : la carte s'incline à l'allumage et se redresse à l'extinction
   const reliefVu = relief && (scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins");
   const reliefVuRef = useRef(reliefVu);
@@ -2425,6 +2513,7 @@ export default function PollutionMap({
   useEffect(syncSols, [sols]);
   useEffect(syncSeveso, [seveso]);
   useEffect(syncAccidents, [accidents]);
+  useEffect(syncPlastique, [plastique, plastCatsKey]);
   useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx, mode, calquesKey]);
   useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode, scale, showSat]);

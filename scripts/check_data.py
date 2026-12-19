@@ -184,6 +184,14 @@ SPECS: dict[str, dict] = {
         "values": {"gravite": (6, None), "humain": (6, None), "environnement": (6, None), "matieres": (6, None)},
         "max_age": MENSUEL,
     },
+    # Plastique (scripts/build_plastique.py) : sites Géorisques du plastique et accidents ARIA qui citent un plastique
+    "plastique": {
+        "nouveau": True,
+        "keys": ["source", "updated", "total", "categories", "columns", "rows", "accidents", "ademe"],
+        "columns": ["nom", "commune", "insee", "cat", "cats", "q", "regime", "seveso", "ied", "lon", "lat", "aiot", "accidents", "precis"],
+        "min_rows": 3000,
+        "max_age": MENSUEL,
+    },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"nouveau": True, "keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
