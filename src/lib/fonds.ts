@@ -62,7 +62,7 @@ const BRGM =
   "https://geoservices.brgm.fr/geologie?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=GEOLOGIE&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=image/png";
 const CLC = ignTiles("LANDCOVER.CLC18", "png", "CORINE%20Land%20Cover");
 
-// Lieux des vignettes : Lyon et la confluence (villes, fleuves, relief), Paris pour les cartes anciennes
+// Lieux des vignettes : Lyon (villes, fleuves), les Alpes pour le relief, Paris pour les cartes anciennes
 const LYON = { lat: 45.75, lon: 4.85 };
 const PARIS = { lat: 48.853, lon: 2.35 };
 
@@ -141,7 +141,7 @@ export const FONDS: Fond[] = [
     profil: "image",
     tiles: [ESRI_TILES],
     maxzoom: 19,
-    vignette: { tiles: ESRI_TILES, z: 8, ...LYON },
+    vignette: { tiles: ESRI_TILES, z: 12, lat: 45.74, lon: 4.82 },
   },
   {
     id: "nuit",
@@ -185,7 +185,7 @@ export const FONDS: Fond[] = [
     tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/terrain-light_3857/default/g/{z}/{y}/{x}.jpg"],
     maxzoom: 16,
     attribution: 'Terrain Light © <a href="https://maps.eox.at" target="_blank" rel="noopener">EOX</a>, ' + OSM,
-    vignette: { tiles: "https://tiles.maps.eox.at/wmts/1.0.0/terrain-light_3857/default/g/{z}/{y}/{x}.jpg", z: 8, ...LYON },
+    vignette: { tiles: "https://tiles.maps.eox.at/wmts/1.0.0/terrain-light_3857/default/g/{z}/{y}/{x}.jpg", z: 9, lat: 45.1, lon: 6.1 },
   },
   {
     id: "etat-major",
@@ -250,7 +250,7 @@ export type Habillage = {
   courbes: boolean;
   /** Cours d'eau et plans d'eau de l'IGN (BD TOPO) */
   hydro: boolean;
-  /** Limites des communes, départements, régions (IGN Admin Express) */
+  /** Limites des régions, départements, communes */
   limites: boolean;
   /** Noms des lieux */
   libelles: boolean;
@@ -264,7 +264,6 @@ export const DEM_TILES = "https://elevation-tiles-prod.s3.amazonaws.com/terrariu
 export const DEM_ATTR = "Relief : Mapzen Terrain Tiles (AWS Open Data, SRTM, IGN…)";
 export const COURBES_TILES = ignTiles("ELEVATION.CONTOUR.LINE", "png");
 export const HYDRO_TILES = ignTiles("HYDROGRAPHY.HYDROGRAPHY", "png");
-export const LIMITES_TILES = ignTiles("ADMINEXPRESS-COG-CARTO.LATEST", "png");
 
 /* ── Teintes (réglages raster, comme dans Carto Routes) ─────────────── */
 

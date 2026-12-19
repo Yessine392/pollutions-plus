@@ -28,7 +28,7 @@ const HAB: { k: keyof Habillage; label: string; info: string; icon: string }[] =
   { k: "relief3d", label: "Relief en 3D", info: "Incliner la carte : clic droit ou deux doigts", icon: "M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5" },
   { k: "courbes", label: "Courbes de niveau", info: "IGN, à partir de l'échelle d'une vallée", icon: "M4 16c3-4 6 2 9-2s5-1 7-3M4 11c3-4 6 2 9-2s5-1 7-3" },
   { k: "hydro", label: "Cours d'eau IGN", info: "Rivières, ruisseaux, canaux et plans d'eau (BD TOPO)", icon: "M3 15c3-3 5 3 9 0s6 3 9 0M3 9c3-3 5 3 9 0s6 3 9 0" },
-  { k: "limites", label: "Limites des communes", info: "Communes, départements, régions (Admin Express)", icon: "M4 5h7v6H4zM13 5h7v14h-7zM4 13h7v6H4z" },
+  { k: "limites", label: "Limites", info: "Régions, départements, puis communes en zoomant (IGN Admin Express)", icon: "M4 5h7v6H4zM13 5h7v14h-7zM4 13h7v6H4z" },
   { k: "libelles", label: "Noms des lieux", info: "Villes, mers, pays", icon: "M5 6h14M12 6v13M8 19h8" },
 ];
 
@@ -59,7 +59,7 @@ export default function FondsPanel({ value, onChange }: { value: FondState; onCh
 
   useEffect(() => {
     if (!open) return;
-    sheet.current?.querySelector<HTMLElement>("[data-actif='true']")?.focus();
+    sheet.current?.querySelector<HTMLElement>("[data-actif='true']")?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
@@ -126,7 +126,7 @@ export default function FondsPanel({ value, onChange }: { value: FondState; onCh
             role="dialog"
             aria-modal="false"
             aria-labelledby={titreId}
-            className="glass pp-panel pp-rise pointer-events-auto fixed inset-x-2 bottom-2 z-40 flex max-h-[78dvh] flex-col overflow-hidden rounded-3xl sm:inset-x-auto sm:bottom-5 sm:right-[5.5rem] sm:max-h-[calc(100dvh-2.5rem)] sm:w-[372px]"
+            className="glass pp-panel pp-rise pointer-events-auto !fixed bottom-2 left-2 right-2 z-40 flex max-h-[62dvh] flex-col overflow-hidden rounded-3xl !bg-[#0b101c]/95 sm:bottom-5 sm:left-auto sm:right-[6.5rem] sm:max-h-[calc(100dvh-2.5rem)] sm:w-[372px]"
           >
             <div className="flex items-center justify-between px-5 pb-2 pt-4">
               <p id={titreId} className="text-base font-semibold tracking-tight">
@@ -251,7 +251,7 @@ export default function FondsPanel({ value, onChange }: { value: FondState; onCh
                       className="pp-range w-full accent-[rgb(var(--accent))]"
                       aria-label="Intensité du fond"
                     />
-                    <span className="pp-num w-9 text-right text-white/80">{Math.round(value.opacite * 100)} %</span>
+                    <span className="pp-num w-12 shrink-0 whitespace-nowrap text-right text-white/80">{Math.round(value.opacite * 100)} %</span>
                   </label>
                   <p className="mt-1 text-[10.5px] text-white/45">Estomper le fond fait ressortir les données de pollution.</p>
                 </section>

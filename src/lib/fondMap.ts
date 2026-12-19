@@ -6,7 +6,6 @@ import {
   DEM_TILES,
   FOND_PAR_ID,
   HYDRO_TILES,
-  LIMITES_TILES,
   epoquesSatellite,
   paintFond,
   type Fond,
@@ -215,12 +214,15 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
     }
     if (!raster) {
       vis(map, id, true);
+      if (id === b.water) set(map, id, "fill-opacity", b.orig[id]?.["fill-opacity"] ?? 1);
       continue;
     }
     if (id === b.water) {
-      // l'eau masque le champ d'air au large ; ailleurs elle laisse voir l'image
+      // vue Air : l'eau masque le champ au large, à l'échelle de la France seulement ; de près, elle
+      // s'efface pour laisser voir les lacs et les fleuves de l'image
       vis(map, id, ctx.masqueMer);
       set(map, id, "fill-color", profil === "clair" ? "#c9dcea" : "#050811");
+      set(map, id, "fill-opacity", ["interpolate", ["linear"], ["zoom"], 7, 1, 9, 0]);
       continue;
     }
     // sur une image sans frontières (satellite, nuit), on garde les frontières nationales et régionales
@@ -249,15 +251,46 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
   const inv = lignesClaires ? { "raster-brightness-min": 0.85, "raster-brightness-max": 0.1, "raster-hue-rotate": 180 } : {};
   if (h.courbes) poserRaster(map, "hab-courbes", [COURBES_TILES], { minzoom: 11, maxzoom: 18, attribution: "© IGN courbes de niveau", before: b.water, paint: { "raster-opacity": lignesClaires ? 0.55 : 0.8, ...inv } });
   else retirer(map, "hab-courbes");
-  if (h.hydro) poserRaster(map, "hab-hydro", [HYDRO_TILES], { minzoom: 6, maxzoom: 18, attribution: "© IGN BD TOPO hydrographie", before: b.firstSymbol, paint: { "raster-opacity": 0.85 } });
+  if (h.hydro) poserRaster(map, "hab-hydro", [HYDRO_TILES], { minzoom: 6, maxzoom: 18, attribution: "© IGN BD TOPO hydrographie", before: b.firstSymbol, paint: { "raster-opacity": profil === "clair" ? 0.85 : 0.6 } });
   else retirer(map, "hab-hydro");
-  if (h.limites)
-    poserRaster(map, "hab-limites", [LIMITES_TILES], { minzoom: 6, maxzoom: 16, attribution: "© IGN Admin Express", before: b.firstSymbol, paint: { "raster-opacity": 0.8, ...(lignesClaires ? { "raster-brightness-min": 0.9, "raster-brightness-max": 0.2, "raster-saturation": -1 } : {}) } });
-  else retirer(map, "hab-limites");
+  limites(map, h.limites, profil, b.firstSymbol);
 
   // 5. Zoom : les images et plans détaillés permettent d'aller plus près
   const zMax = raster ? Math.max(b.maxZoom, Math.min(18, tilesDuFond(f, s.epoque).maxzoom + 1)) : b.maxZoom;
   if (map.getMaxZoom() !== zMax) map.setMaxZoom(zMax);
+}
+
+/**
+ * Limites administratives, dessinées par le site (plus nettes que les tuiles IGN, qui portent aussi les
+ * noms des intercommunalités) : régions et départements, puis communes en zoomant.
+ */
+function limites(map: MLMap, on: boolean, profil: Profil, before: string | undefined) {
+  const ids = ["hab-lim-com-fr", "hab-lim-com", "hab-lim-dep", "hab-lim-reg"];
+  if (!on) {
+    for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+    return;
+  }
+  const c = profil === "clair" ? "51,65,85" : "226,232,240";
+  for (const [id, url] of [
+    ["hab-dep", "/data/geo/departements.geojson"],
+    ["hab-reg", "/data/geo/regions.geojson"],
+  ] as const)
+    if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: url });
+  const ajout = (id: string, spec: Omit<LayerSpecification, "id">) => {
+    if (!map.getLayer(id)) map.addLayer({ id, ...spec } as LayerSpecification, before && map.getLayer(before) ? before : undefined);
+    map.setLayoutProperty(id, "visibility", "visible");
+  };
+  if (map.getSource("communes-fr"))
+    ajout("hab-lim-com-fr", { type: "line", source: "communes-fr", "source-layer": "commune", minzoom: 7.5, maxzoom: 9, paint: { "line-color": `rgba(${c},0.28)`, "line-width": 0.4 } } as never);
+  if (map.getSource("communes"))
+    ajout("hab-lim-com", { type: "line", source: "communes", "source-layer": "commune", minzoom: 9, paint: { "line-color": `rgba(${c},0.35)`, "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.5, 13, 1.2] } } as never);
+  ajout("hab-lim-dep", { type: "line", source: "hab-dep", minzoom: 5, paint: { "line-color": `rgba(${c},0.5)`, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.6, 10, 1.6], "line-dasharray": [3, 2] } } as never);
+  ajout("hab-lim-reg", { type: "line", source: "hab-reg", paint: { "line-color": `rgba(${c},0.7)`, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.9, 10, 2.4] } } as never);
+  for (const id of ids)
+    if (map.getLayer(id)) {
+      const a = id === "hab-lim-reg" ? 0.7 : id === "hab-lim-dep" ? 0.5 : id === "hab-lim-com" ? 0.35 : 0.28;
+      map.setPaintProperty(id, "line-color", `rgba(${c},${a})`);
+    }
 }
 
 function tuneSymbol(map: MLMap, id: string) {
