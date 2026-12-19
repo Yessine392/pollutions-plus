@@ -167,11 +167,13 @@ body {
   box-shadow: inset 0 0 0 1px rgb(var(--accent) / 0.22);
 }
 .pp-kpi > p:first-child {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 2.1rem;
-  line-height: 1.1;
-  font-weight: 500;
-  letter-spacing: -0.04em;
+  /* grand chiffre éditorial, même serif que le cartouche de la carte */
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 2.45rem;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums tabular-nums;
   text-shadow: 0 0 28px rgb(var(--accent) / 0.45);
 }
 
