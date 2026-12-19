@@ -25,22 +25,22 @@ export default function Cartouche({
   relief?: { on: boolean; onToggle: () => void } | null;
 }) {
   return (
-    <aside aria-label="Ce que montre la carte" className="pp-cartouche pointer-events-none absolute left-[400px] top-5 z-[1] hidden w-[min(460px,calc(100vw-940px))] min-w-[340px] lg:block">
+    <aside aria-label="Ce que montre la carte" className="pp-cartouche pointer-events-none absolute left-[400px] top-5 z-[1] hidden w-[330px] 2xl:w-[440px] lg:block">
       <div key={data.titre + data.surtitre} className="pp-fade">
         <p className="pp-eyebrow pp-cartouche-eyebrow">{data.surtitre}</p>
-        <h2 className="pp-display mt-1.5 text-[40px] leading-[1.02] tracking-[-0.025em] text-white">{data.titre}</h2>
+        <h2 title={data.codage} className="pp-display mt-1.5 text-[30px] leading-[1.04] 2xl:text-[40px] tracking-[-0.025em] text-white">{data.titre}</h2>
         <p className="pp-mono mt-2 text-[11px] uppercase tracking-[0.16em] text-white/70">{data.ligne}</p>
-        <p className="mt-2 max-w-[38ch] text-[13px] leading-snug text-white/60">{data.codage}</p>
+        <p className="mt-2 hidden max-w-[38ch] text-[13px] leading-snug text-white/60 2xl:block">{data.codage}</p>
       </div>
       {data.chiffre && (
-        <div key={data.chiffre.valeur + data.chiffre.unite} className="pp-fade mt-4 flex items-baseline gap-2">
-          <span className="pp-display pp-cartouche-num text-[34px] leading-none">{data.chiffre.valeur}</span>
+        <div key={data.chiffre.valeur + data.chiffre.unite} title={data.chiffre.contexte} className="pp-fade mt-4 flex items-baseline gap-2">
+          <span className="pp-display pp-cartouche-num text-[28px] leading-none 2xl:text-[34px]">{data.chiffre.valeur}</span>
           <span className="text-[13px] text-white/75">{data.chiffre.unite}</span>
         </div>
       )}
-      {data.chiffre && <p className="mt-1 max-w-[42ch] text-[12px] leading-snug text-white/50">{data.chiffre.contexte}</p>}
+      {data.chiffre && <p className="mt-1 hidden max-w-[42ch] text-[12px] leading-snug text-white/50 2xl:block">{data.chiffre.contexte}</p>}
       {data.legende && (
-        <div className="mt-3 w-[220px]">
+        <div className="mt-3 w-[200px]">
           <div className="relative h-[5px] rounded-full" style={{ background: `linear-gradient(90deg, ${data.legende.stops.join(",")})` }}>
             {data.legende.repere != null && (
               <span className="absolute -top-[3px] h-[11px] w-[1.5px] -translate-x-1/2 rounded bg-white shadow-[0_0_6px_white]" style={{ left: `${data.legende.repere * 100}%` }} />

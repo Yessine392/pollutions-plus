@@ -7,7 +7,7 @@ import type { Profil } from "./fonds";
 //   2. une ombre portée, décalée vers l'extérieur du contour, soulève le pays au-dessus du voile ;
 //   3. un liseré fin et un halo à la couleur de la vue soulignent le trait de côte.
 // Le contour vient de public/data/geo/france.json (scripts/build_france_masque.py).
-// Les couches sont posées sous les libellés, avant les couches de données : celles-ci restent au-dessus.
+// Les couches sont posées au sommet du style CARTO, libellés compris : les noms des pays voisins s'effacent.
 
 type Poly = number[][][];
 type Contour = { polys: Poly[]; ombre: number[][][] };

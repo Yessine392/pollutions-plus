@@ -696,8 +696,10 @@ export default function PollutionMap({
       const water = layers.find((l) => /water/i.test(l.id) && l.type === "fill");
       const firstSymbol = layers.find((l) => l.type === "symbol");
       const beforeAir = water?.id ?? firstSymbol?.id;
-      // France détachée : voile sur le reste du monde, posé avant toutes les couches de données
-      poserMasque(map, firstSymbol?.id);
+      // France détachée : voile sur le reste du monde, au-dessus du fond et de ses libellés (sinon les
+      // noms des pays voisins restent vifs) ; les couches de données posées sous les libellés passent
+      // dessous, mais le pays est un trou du voile : seul ce qui déborde à l'étranger s'estompe
+      poserMasque(map, undefined);
 
       // Champ de pollution de l'air (image interpolée, la mer masque le large)
       map.addSource("air", {
