@@ -52,6 +52,8 @@ import CalquesPanel from "./CalquesPanel";
 import Frise from "./carte/Frise";
 import Cartouche, { type CartoucheData } from "./carte/Cartouche";
 import SevesoToggles from "./SevesoToggles";
+import PlastiqueToggles from "./PlastiqueToggles";
+import { PLAST_CATS, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToParam, cleValide } from "@/lib/calques";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
@@ -286,6 +288,11 @@ export default function App() {
   const [showSeveso, setShowSeveso] = useState(true);
   const [accidents, setAccidents] = useState<EauData | { absent: true } | null>(null);
   const [showAccidents, setShowAccidents] = useState(true);
+  // Plastique : sites du plastique (Géorisques) et accidents qui citent un plastique (ARIA), masqués au départ
+  const [plastique, setPlastique] = useState<PlastiqueData | { absent: true } | null>(null);
+  const [showPlast, setShowPlast] = useState(false);
+  const [showPlastAcc, setShowPlastAcc] = useState(false);
+  const [plastCats, setPlastCats] = useState<PlastCat[]>(PLAST_CATS);
   const [showWind, setShowWind] = useState(true);
   const [showPlumes, setShowPlumes] = useState(true);
   const [showSpikes, setShowSpikes] = useState(false);
@@ -478,6 +485,7 @@ export default function App() {
     if (indusOn) {
       need.push(["seveso", setSeveso as (d: never) => void]);
       need.push(["accidents", setAccidents as (d: never) => void]);
+      need.push(["plastique", setPlastique as (d: never) => void]);
     }
     // Vue Territoire : un fichier par couche, à la demande
     if (terrOn)
@@ -489,7 +497,7 @@ export default function App() {
       loaded.current.add(name);
       fetch(`/data/${name.replace("terr:", "")}.json`)
         // couche récente pas encore collectée : le panneau l'explique au lieu de « Chargement… »
-        .then((r) => (r.ok ? r.json() : r.status === 404 && [...NEW_FILES, "seveso", "accidents"].includes(name.replace("terr:", "")) ? { absent: true } : null))
+        .then((r) => (r.ok ? r.json() : r.status === 404 && [...NEW_FILES, "seveso", "accidents", "plastique"].includes(name.replace("terr:", "")) ? { absent: true } : null))
         .then((d) => d && set(d as never))
         .catch(() => {});
     }
@@ -506,7 +514,7 @@ export default function App() {
           : m === "nappes"
             ? [`carte/nappes-${RIVER[rivKey].milieu === "nap" ? rivKey : riverKeys("nap")[0]}`, "rivieres_mois"]
             : m === "industrie"
-              ? ["industrie", "carte/sols-carte", "datacenters", "seveso", "accidents"]
+              ? ["industrie", "carte/sols-carte", "datacenters", "seveso", "accidents", "plastique"]
               : m === "territoire"
                 ? TERR[terrKey].files
                 : [];
@@ -1053,6 +1061,10 @@ export default function App() {
         showSeveso={showSeveso}
         accidents={accidents && "rows" in accidents ? accidents : null}
         showAccidents={showAccidents}
+        plastique={plastique && "rows" in plastique ? plastique : null}
+        showPlast={showPlast}
+        showPlastAcc={showPlastAcc}
+        plastCats={plastCats}
         showWind={showWind}
         showPlumes={showPlumes && !showSpikes}
         showSpikes={showSpikes}
@@ -1803,6 +1815,22 @@ export default function App() {
                 showAccidents={showAccidents}
                 onSeveso={() => setShowSeveso((v) => !v)}
                 onAccidents={() => setShowAccidents((v) => !v)}
+              />
+              <PlastiqueToggles
+                data={plastique}
+                show={showPlast}
+                showAccidents={showPlastAcc}
+                cats={plastCats}
+                onShow={() => {
+                  // afficher le plastique met les couches Seveso en retrait (réactivables) pour qu'il ressorte
+                  if (!showPlast) {
+                    setShowSeveso(false);
+                    setShowAccidents(false);
+                  }
+                  setShowPlast((v) => !v);
+                }}
+                onAccidents={() => setShowPlastAcc((v) => !v)}
+                onCat={(c) => setPlastCats((cs) => (cs.includes(c) ? (cs.length > 1 ? cs.filter((x) => x !== c) : cs) : PLAST_CATS.filter((x) => x === c || cs.includes(x))))}
               />
               {dc && (
                 <button

@@ -7,6 +7,7 @@ type Carte = {
   getLayer(id: string): unknown;
   getLayoutProperty(id: string, p: string): unknown;
   getPitch(): number;
+  getSource(id: string): unknown;
   queryRenderedFeatures(o: { layers: string[] }): unknown[];
 };
 declare global {

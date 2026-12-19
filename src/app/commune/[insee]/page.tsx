@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ACC_RAMP, ARIA_FICHE, GRAVITE, SEVESO_BAS, SEVESO_HAUT } from "@/lib/seveso";
+import { PLAST_CATS, PLAST_COLOR, PLAST_COURT, PLAST_FEU, PLAST_LABEL, type PlastCat } from "@/lib/plastique";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -323,6 +324,64 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           )}
           <p className="mt-2 text-xs text-white/40">
             Installations classées (Géorisques) ; accidents : base ARIA du BARPI, situés à la commune, réutilisation non commerciale.
+          </p>
+        </section>
+      )}
+
+      {(s.plastique.length > 0 || s.plastAccN > 0) && (
+        <section className="mb-10" data-testid="commune-plastique">
+          <TitreCarte href={mapUrl("industrie", "co2")}>Le plastique autour de la commune</TitreCarte>
+          {s.plastique.length > 0 ? (
+            <>
+              <p className="mb-3 text-sm text-white/65">
+                À moins de 5 km :{" "}
+                {PLAST_CATS.filter((c) => s.plastiqueN[c])
+                  .map((c) => `${s.plastiqueN[c]} site${s.plastiqueN[c] > 1 ? "s" : ""} de ${PLAST_COURT[c]}`)
+                  .join(", ")}
+                .
+              </p>
+              <ul className="space-y-1.5 text-sm">
+                {s.plastique.map((x, i) => (
+                  <li key={`${x.nom}-${i}`} className="flex items-baseline gap-2 text-white/70">
+                    <span className="h-2.5 w-2.5 shrink-0 translate-y-[1px] rounded-full" style={{ background: PLAST_COLOR[x.cat as PlastCat] }} />
+                    <span>
+                      <span className="text-white">{x.nom}</span> · {x.commune} · {fmt(x.d, 1)} km ·{" "}
+                      <span style={{ color: PLAST_COLOR[x.cat as PlastCat] }}>{PLAST_LABEL[x.cat as PlastCat]?.toLowerCase()}</span>
+                      {x.q > 0 && <span className="text-white/50"> · {fmt(x.q, 0)} t/jour</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-white/55">Aucun site du plastique à moins de 5 km.</p>
+          )}
+          {s.plastAcc.length > 0 && (
+            <>
+              <h3 className="mb-2 mt-5 text-sm font-medium text-white/80">
+                {s.plastAccN} accident{s.plastAccN > 1 ? "s" : ""} avec du plastique à moins de 10 km, les plus récents
+              </h3>
+              <ul className="space-y-2">
+                {s.plastAcc.map((a) => (
+                  <li key={a.aria} className="rounded-2xl bg-white/5 px-4 py-2.5 ring-1 ring-white/10">
+                    <a href={ARIA_FICHE.replace("{}", String(a.aria))} target="_blank" rel="noreferrer" className="block hover:text-white">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="text-sm text-white/85">{a.titre}</span>
+                        <span className="shrink-0 text-xs text-white/45">
+                          {new Date(`${a.date}T12:00:00`).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}
+                        </span>
+                      </span>
+                      {a.incendie > 0 && <span className="text-xs" style={{ color: PLAST_FEU }}>incendie</span>}
+                      <span className="text-xs text-white/40"> · {a.commune} · fiche ARIA n° {a.aria}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="mt-2 text-xs text-white/40">
+            Installations classées ayant une rubrique du plastique (Géorisques) : une autorisation d&apos;activité, pas une mesure de
+            rejet. Accidents : base ARIA du BARPI, réutilisation non commerciale.
           </p>
         </section>
       )}

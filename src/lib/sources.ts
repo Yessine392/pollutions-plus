@@ -64,6 +64,7 @@ export type SourceId =
   | "lumiere"
   | "seveso"
   | "accidents"
+  | "plastique"
   | "contours"
   | "reseau"
   | "fond";
@@ -210,6 +211,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.aria.developpement-durable.gouv.fr/",
     licence: "barpi",
     mention: "BARPI, base ARIA",
+  },
+  plastique: {
+    titre: "Sites du plastique (installations classées)",
+    producteur: "Géorisques, installations classées (ministère de la Transition écologique) ; chiffres nationaux ADEME",
+    url: "https://www.georisques.gouv.fr/risques/installations/donnees",
+    licence: "lo2",
+    mention: "Géorisques, installations classées ; ADEME",
   },
   contours: {
     titre: "Contours des communes",
