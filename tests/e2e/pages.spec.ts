@@ -26,3 +26,17 @@ test("fichiers de la carte servis", async ({ request }) => {
     expect(r.ok(), f).toBeTruthy();
   }
 });
+
+test("fiche commune : le verdict et « Que faire ? » avant le détail", async ({ page }) => {
+  const errors = await open(page, "/commune/13039");
+  const verdict = page.getByTestId("commune-verdict");
+  await expect(verdict.getByRole("heading", { level: 2 })).toHaveText(/demande votre attention à Fos-sur-Mer/);
+  await expect(verdict.getByRole("link", { name: /PFAS au-dessus de la limite/ })).toHaveAttribute("href", "#eau");
+  const qf = page.getByTestId("commune-que-faire");
+  await expect(qf.getByRole("link", { name: /AtmoSud/ }).first()).toHaveAttribute("href", "https://www.atmosud.org");
+  await expect(qf.getByText(/Si la sirène retentit/)).toBeVisible();
+  const yVerdict = (await verdict.boundingBox())!.y;
+  const yEau = (await page.locator("#eau").boundingBox())!.y;
+  expect(yVerdict).toBeLessThan(yEau);
+  expect(errors).toEqual([]);
+});

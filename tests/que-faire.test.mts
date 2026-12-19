@@ -1,0 +1,73 @@
+// Verdict et « Que faire ? » de la fiche commune
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { prefectureUrl, queFaire, type QueFaireInput } from "../src/lib/que-faire.ts";
+
+const vide: QueFaireInput["s"] = { eau: { pfas: null, no3: null, pest: null }, riviere: null, industrie: [], seveso: [], sols: [], accidentsN: 0 };
+const base = (s: Partial<QueFaireInput["s"]> = {}, extra: QueFaireInput["extra"] = null): QueFaireInput => ({
+  nom: "Testville",
+  s: { ...vide, ...s },
+  extra,
+  dep: { code: "69", nom: "Rhône" },
+  reg: { code: "84", nom: "Auvergne-Rhône-Alpes" },
+});
+const stat = (max: number) => ({ max, last: max, date: "2026-11-01", n: 12 });
+
+test("eau conforme : bonne nouvelle, verdict sans alerte", () => {
+  const r = queFaire(base({ eau: { pfas: stat(0.02), no3: stat(20), pest: null } }));
+  assert.equal(r.ton, "ok");
+  assert.equal(r.constats[0].ton, "ok");
+  assert.match(r.constats[0].titre, /respecte les limites/);
+  assert.match(r.phrase, /Rien d'anormal/);
+});
+
+test("PFAS et nitrates au-dessus : alertes en tête, consignes nourrissons et lien ARS", () => {
+  const r = queFaire(base({ eau: { pfas: stat(0.3), no3: stat(62), pest: stat(0.1) } }));
+  assert.equal(r.ton, "alerte");
+  assert.deepEqual(r.constats.slice(0, 2).map((c) => c.ton), ["alerte", "alerte"]);
+  assert.match(r.phrase, /2 points demandent/);
+  const eau = r.blocs.find((b) => b.id === "eau")!;
+  assert.equal(r.blocs[0].id, "eau");
+  assert.ok(eau.gestes.some((g) => /nourrissons/.test(g.texte)));
+  assert.ok(eau.gestes.some((g) => g.lien?.href === "https://www.auvergne-rhone-alpes.ars.sante.fr"));
+});
+
+test("Seveso, sols et radon : vigilance et blocs dédiés", () => {
+  const r = queFaire(
+    base(
+      {
+        seveso: [{ nom: "Usine", seuil: "haut", commune: "X", d: 3.2, accidents: 0 }],
+        industrie: [{ nom: "Usine", activite: "", d: 3.2, co2: 0, top: [] }],
+        sols: [{ nom: "Friche", statut: "En cours", d: 1, polluants: [] }],
+      },
+      { radon: 3, casias: null, chlordecone: null, pesticides: null },
+    ),
+  );
+  assert.equal(r.ton, "vigilance");
+  assert.deepEqual(r.blocs.map((b) => b.id).sort(), ["air", "eau", "industrie", "radon", "sols"]);
+  assert.ok(r.blocs.find((b) => b.id === "industrie")!.gestes.some((g) => /sirène/.test(g.texte)));
+});
+
+test("contacts : mairie, ARS, association de l'air, préfecture", () => {
+  const r = queFaire(base());
+  assert.deepEqual(r.contacts.map((c) => c.role), ["Mairie", "Santé", "Air", "État"]);
+  assert.equal(r.contacts[2].nom, "Atmo Auvergne-Rhône-Alpes");
+  assert.equal(r.contacts[3].href, "https://www.rhone.gouv.fr");
+});
+
+test("adresse des préfectures", () => {
+  assert.equal(prefectureUrl("21", "Côte-d'Or"), "https://www.cote-dor.gouv.fr");
+  assert.equal(prefectureUrl("95", "Val-d'Oise"), "https://www.val-doise.gouv.fr");
+  assert.equal(prefectureUrl("90", "Territoire de Belfort"), "https://www.territoire-de-belfort.gouv.fr");
+  assert.equal(prefectureUrl("75", "Paris"), "https://www.prefecturedepolice.interieur.gouv.fr");
+});
+
+test("accords : pluriel des groupes de mots et article des communes", async () => {
+  const { aCommune } = await import("../src/lib/que-faire.ts");
+  assert.equal(aCommune("Le Lamentin"), "au Lamentin");
+  assert.equal(aCommune("Les Abymes"), "aux Abymes");
+  assert.equal(aCommune("La Rochelle"), "à la Rochelle");
+  assert.equal(aCommune("Paris"), "à Paris");
+  const r = queFaire(base({ sols: [1, 2].map((i) => ({ nom: `F${i}`, statut: "", d: i, polluants: [] })) }));
+  assert.match(r.constats.find((c) => c.ancre === "sols")!.titre, /^2 sols pollués recensés/);
+});

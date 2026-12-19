@@ -51,7 +51,7 @@ export function SolSection({ x, nom }: { x: CommuneExtra; nom: string }) {
   if (x.radon == null && !p && !c && !ch && x.zv == null) return null;
   return (
     <section className="mb-10">
-      <h2 className="mb-1 text-xl font-semibold">Le sol, l&apos;agriculture et la géologie</h2>
+      <h2 id="sol" className="mb-1 scroll-mt-6 text-xl font-semibold">Le sol, l&apos;agriculture et la géologie</h2>
       <p className="mb-4 text-sm text-white/55">Ce que le sous-sol, les champs et l&apos;histoire industrielle laissent autour de {nom}.</p>
 
       {ch && (
