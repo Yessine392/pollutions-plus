@@ -21,6 +21,7 @@ import { type ReseauCarte, decodeTrace, reseauPaths, rubansPaths, widthFromDisch
 import { coursDuReseau, coursSelection, emprise, nomCours } from "@/lib/cours";
 import type { TerrLayers, TerrKey } from "@/lib/territoire";
 import type { Site } from "@/lib/vueSite";
+import type { Annot } from "@/lib/annotations";
 import { PLAST_ACC, PLAST_CATS, PLAST_COLOR, PLAST_FEU, PLAST_LABEL, plastAccidentHTML, plastAccidentsGeoJSON, plastiqueGeoJSON, plastiqueHTML, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 import { ACC_RAMP, ARIA_FICHE, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsGeoJSON, sevesoGeoJSON, sevesoHTML } from "@/lib/seveso";
 import { addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoireMap";
@@ -177,6 +178,8 @@ type Props = {
   calques?: Mode[];
   /** Aplats par territoire en relief 3D (hauteur = valeur) */
   relief?: boolean;
+  /** valeurs extrêmes nommées à leur place sur la carte (façon mapped.earth) */
+  annots?: Annot[] | null;
   /** Fond de carte, teinte et habillage (relief, courbes, cours d'eau, limites) */
   fond?: FondState;
   onFond?: (f: FondState) => void;
@@ -614,6 +617,7 @@ export default function PollutionMap({
   terrData,
   calques = NO_CALQUES,
   relief = false,
+  annots = null,
   fond = FOND_DEFAUT,
   onFond,
 }: Props) {
@@ -2467,6 +2471,60 @@ export default function PollutionMap({
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     w.setActive(mode === "air" && showWindRef.current && !!airGrid?.wind && !calm);
   }
+  // Annotations : un repère, un trait fin et un libellé posés sur la donnée elle-même. Effacées de
+  // trop près (la carte montre alors chaque point avec son infobulle) et de trop loin.
+  const annotRef = useRef<maplibregl.Marker[]>([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    for (const m of annotRef.current) m.remove();
+    annotRef.current = [];
+    if (!map || !annots?.length) return;
+    const reduit = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    annotRef.current = annots.map((a, i) => {
+      // l'élément du repère est déplacé par MapLibre (transform) : l'animation vit sur un enfant
+      const el = document.createElement("div");
+      el.className = "pp-annot";
+      const corps = document.createElement("div");
+      corps.className = "pp-annot-corps";
+      corps.style.setProperty("--i", String(i));
+      if (reduit) corps.style.animation = "none";
+      const txt = document.createElement("div");
+      txt.className = "pp-annot-txt";
+      const nom = document.createElement("span");
+      nom.className = "pp-annot-nom";
+      nom.textContent = a.nom;
+      const val = document.createElement("span");
+      val.className = "pp-annot-val";
+      val.textContent = a.valeur;
+      txt.append(nom, val);
+      if (a.note) {
+        const note = document.createElement("span");
+        note.className = "pp-annot-note";
+        note.textContent = a.note;
+        txt.append(note);
+      }
+      const trait = document.createElement("span");
+      trait.className = "pp-annot-trait";
+      const point = document.createElement("span");
+      point.className = "pp-annot-point";
+      corps.append(txt, trait, point);
+      el.append(corps);
+      el.setAttribute("aria-hidden", "true");
+      // pied du trait (le point de 6 px) exactement sur la donnée
+      return new maplibregl.Marker({ element: el, anchor: "bottom-left", offset: [-3, 3] }).setLngLat([a.lon, a.lat]).addTo(map);
+    });
+    const vis = () => {
+      const z = map.getZoom();
+      const on = z >= 3.6 && z <= 8.2;
+      for (const m of annotRef.current) m.getElement().classList.toggle("pp-annot-off", !on);
+    };
+    vis();
+    map.on("zoomend", vis);
+    return () => {
+      map.off("zoomend", vis);
+    };
+  }, [annots]);
+
   useEffect(syncVent, [mode, showWind, airGrid, timeIdx]);
   // Panaches : les 150 plus gros émetteurs dans l'air soufflent dans le sens du vent réel
   useEffect(() => {

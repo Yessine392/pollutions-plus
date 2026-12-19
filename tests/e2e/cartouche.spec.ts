@@ -38,3 +38,14 @@ test("relief de la maille : des colonnes hexagonales", async ({ page }) => {
   await expect(page.getByRole("complementary", { name: "Ce que montre la carte" })).toContainText("en relief");
   expect(errors).toEqual([]);
 });
+
+test("annotations : les valeurs les plus fortes sont nommées sur la carte", async ({ page }) => {
+  const errors = await open(page, "/?vue=industrie");
+  const annots = page.locator(".pp-annot");
+  await expect(annots).toHaveCount(4);
+  await expect(annots.first().locator(".pp-annot-val")).toContainText("t");
+  // aplats par département : plus d'annotations ponctuelles
+  await page.goto("/?vue=eau&p=no3&echelle=dep");
+  await expect(page.locator(".pp-annot")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
