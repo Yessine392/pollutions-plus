@@ -23,9 +23,18 @@ test("relief : les départements s'élèvent et la carte s'incline", async ({ pa
   await relief.click();
   await expect(relief).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => vis(page, "terr-dep-relief")).toBe("visible");
-  await expect.poll(() => vis(page, "terr-dep-fill")).toBe("none");
+  // l'aplat reste pour le survol, mais transparent
+  await expect.poll(() => page.evaluate(() => (window.__carte as unknown as { getPaintProperty(l: string, p: string): unknown }).getPaintProperty("terr-dep-fill", "fill-opacity"))).toBe(0);
   await expect.poll(() => page.evaluate(() => window.__carte?.getPitch() ?? 0), { timeout: 10_000 }).toBeGreaterThan(30);
   await relief.click();
-  await expect.poll(() => vis(page, "terr-dep-fill")).toBe("visible");
+  await expect.poll(() => vis(page, "terr-dep-relief")).toBe("none");
+  expect(errors).toEqual([]);
+});
+
+test("relief de la maille : des colonnes hexagonales", async ({ page }) => {
+  const errors = await open(page, "/?vue=eau&p=no3&echelle=hex");
+  await page.getByRole("switch", { name: "Relief" }).click();
+  await expect.poll(() => vis(page, "hex-relief")).toBe("visible");
+  await expect(page.getByRole("complementary", { name: "Ce que montre la carte" })).toContainText("en relief");
   expect(errors).toEqual([]);
 });
