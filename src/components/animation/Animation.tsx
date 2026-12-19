@@ -13,7 +13,14 @@ import {
   type PointAnime,
   REGIONS,
   type Zone,
+  CHAMP_OK,
+  CHAMP_RAYON,
+  type SerieChamp,
+  type TempsFichier,
   anneesDe,
+  champA,
+  decoderTemps,
+  echelleChamp,
   comIdNum,
   degradeCss,
   depsOf,
@@ -29,6 +36,7 @@ import {
   variation,
 } from "@/lib/animation";
 import Mosaique, { type DepGeo } from "./Mosaique";
+import { FieldLayer } from "@/lib/fieldLayer";
 
 const getMap = () => (window as unknown as { __carte?: MLMap }).__carte;
 const PARAMS = ["anim", "zone", "pol", "focus", "de", "a"];
@@ -40,7 +48,7 @@ const VITESSES: [string, number][] = [
 const MAX_POL = 6;
 
 // Couches propres au mode animation, posées au-dessus de tout le reste et retirées à la fermeture
-const LAYERS = ["anim-dim", "anim-dep-fill", "anim-dep-line", "anim-com-fill", "anim-zone-line", "anim-pts-c"];
+const LAYERS = ["anim-champ", "anim-dim", "anim-dep-fill", "anim-dep-line", "anim-com-fill", "anim-zone-line", "anim-pts-c"];
 const SOURCES = ["anim-dim", "anim-dep", "anim-pts"];
 
 function ensureLayers(map: MLMap) {
@@ -202,6 +210,11 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
   // mouvement réduit demandé par le système : un saut par année plutôt qu'un fondu
   const [doux, setDoux] = useState(() => typeof window === "undefined" || !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [mosaique, setMosaique] = useState(false);
+  // rendu : champ continu (toutes les mesures de France, lissées) ou aplats par département / points
+  const [champ, setChamp] = useState(true);
+  const [champPanne, setChampPanne] = useState(false); // WebGL2 sans textures flottantes : pas de champ
+  const [temps, setTemps] = useState<Record<string, { annees: number[]; series: SerieChamp[] } | "absent">>({});
+  const fieldRef = useRef<FieldLayer | null>(null);
   const [depData, setDepData] = useState<Record<string, DepTendances | "absent">>({});
   const [replie, setReplie] = useState(() => typeof window !== "undefined" && window.innerWidth < 640);
   const yRef = useRef(0);
@@ -302,6 +315,18 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
     return m;
   }, [points]);
 
+  const champDispo = CHAMP_OK.includes(focus) && !champPanne;
+  const champOn = champ && champDispo;
+  const tempsFocus = temps[focus] && temps[focus] !== "absent" ? (temps[focus] as { annees: number[]; series: SerieChamp[] }) : null;
+  useEffect(() => {
+    if (!champOn || temps[focus]) return;
+    fetch(`/data/carte/temps/${focus}.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((f: TempsFichier | null) => setTemps((prev) => ({ ...prev, [focus]: f ? { annees: f.annees, series: decoderTemps(f) } : "absent" })))
+      .catch(() => setTemps((prev) => ({ ...prev, [focus]: "absent" })));
+  }, [champOn, focus, temps]);
+  const echChamp = useMemo(() => (fr?.indicateurs[focus] ? echelleChamp(fr.indicateurs[focus].milieu) : null), [fr, focus]);
+
   const draw = useRef<(y: number) => void>(() => {});
   useLayoutEffect(() => {
     draw.current = (yy: number) => {
@@ -310,11 +335,17 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
       const deps = depsOf(zone);
       const ind = fr.indicateurs[focus];
       const ech = echelles[focus];
+      const enChamp = champOn && !!tempsFocus && !!echChamp;
+      const f = fieldRef.current;
+      if (f) {
+        f.setVisible(enChamp);
+        if (enChamp) f.setData(champA(tempsFocus!.series, tempsFocus!.annees, yy), echChamp!, CHAMP_RAYON[ind?.milieu ?? "robinet"] ?? 6);
+      }
       if (geo)
         for (const f of geo) {
           const hors = deps ? !deps.includes(f.code) : false;
           let t: number | null = null;
-          if (!dep && ind && ech && !hors) t = ech.t(valeurA(ind.annees, ind.zones[`d${f.code}`] ?? [], yy));
+          if (!dep && !enChamp && ind && ech && !hors) t = ech.t(valeurA(ind.annees, ind.zones[`d${f.code}`] ?? [], yy));
           map.setFeatureState({ source: "anim-dep", id: f.code }, { t, on: t != null, hors });
         }
       if (!dep) return;
@@ -323,10 +354,12 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
         const t = echPts[p.ind]?.t(v) ?? null;
         if (p.insee) {
           if (p.ind !== comKey || !map.getSource("communes-fr")) continue;
-          map.setFeatureState({ source: "communes-fr", sourceLayer: "commune", id: comIdNum(p.insee) }, { at: t, aon: t != null });
+          // en champ, la pollution choisie est déjà dessinée par le champ
+          const montre = t != null && !(enChamp && p.ind === focus);
+          map.setFeatureState({ source: "communes-fr", sourceLayer: "commune", id: comIdNum(p.insee) }, { at: t, aon: montre });
         } else {
           const r = COUCHE_DEP[p.ind]?.kind === "industrie" && v != null ? 3 + 15 * Math.sqrt(v / (ptsMax[p.ind] || 1)) : 3;
-          map.setFeatureState({ source: "anim-pts", id: p.id }, { t, on: t != null, r });
+          map.setFeatureState({ source: "anim-pts", id: p.id }, { t, on: t != null && !(enChamp && p.ind === focus), r });
         }
       }
     };
@@ -340,9 +373,15 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
     const tryAdd = () => {
       map = getMap();
       if (!map || stop) return;
-      if (!map.getLayer("anim-dim") || !map.getLayer("anim-pts-c")) {
+      if (!map.getLayer("anim-dim") || !map.getLayer("anim-pts-c") || !map.getLayer("anim-champ")) {
         try {
-          if (ensureLayers(map)) setMapOk((n) => n + 1);
+          if (ensureLayers(map)) {
+            if (!map.getLayer("anim-champ")) {
+              fieldRef.current = new FieldLayer("anim-champ", 6, 6, () => setChampPanne(true));
+              map.addLayer(fieldRef.current, "anim-dep-line");
+            }
+            setMapOk((n) => n + 1);
+          }
         } catch {
           /* style pas encore prêt : on retente au prochain événement */
         }
@@ -395,7 +434,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
   // Redessin quand l'année, l'indicateur ou le territoire changent (hors lecture : la boucle s'en charge)
   useEffect(() => {
     if (!playing) draw.current(y);
-  }, [y, focus, zone, echelles, echPts, geo, mapOk, playing, comKey]);
+  }, [y, focus, zone, echelles, echPts, geo, mapOk, playing, comKey, champOn, tempsFocus, echChamp]);
 
   // Cadrage sur le territoire
   useEffect(() => {
@@ -732,6 +771,12 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
                     : `${points.filter((p) => !p.insee).length.toLocaleString("fr-FR")} stations et sites, ${points.filter((p) => p.insee && p.ind === comKey).length.toLocaleString("fr-FR")} communes. Contour de couleur : la famille de pollution. Remplissage : la valeur de l'année.`}
               </p>
             )}
+            {champOn && tempsFocus && (
+              <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+                Champ lissé entre {tempsFocus.series.length.toLocaleString("fr-FR")} points de mesure de France, rapportés au repère. Un point mesuré seulement certaines années est comblé entre deux
+                mesures (jusqu&apos;à 4 ans d&apos;écart) ; ailleurs, le champ s&apos;efface là où personne ne mesure.
+              </p>
+            )}
             {notes.map((ind) => (
               <p key={ind!.label} className="mt-2 text-[11px] leading-relaxed text-amber-100/60">
                 <span className="text-amber-200/80">À lire avec prudence · </span>
@@ -894,26 +939,66 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
                 </div>
               </div>
             </div>
-            {indFocus && echFocus && (
-              <div className="mt-2 flex items-center gap-3 text-[10px] text-white/50">
-                <span className="max-w-[45%] truncate text-white/70">
-                  {indFocus.court}
-                  {dep ? ` · ${COUCHE_DEP[focus]?.libelle ?? ""}` : " · par département"}
-                </span>
-                <span className="pp-num">{fmtVal(echFocus.lo, indFocus, dep != null && indFocus.milieu === "industrie")}</span>
-                <span className="relative h-1.5 flex-1 rounded-full" style={{ background: degradeCss() }}>
-                  {echFocus.repere != null && echFocus.repere > echFocus.lo && echFocus.repere < echFocus.hi && (
-                    <span
-                      className="absolute -top-1 h-3.5 w-0.5 rounded bg-white"
-                      title={`Repère : ${fmtVal(echFocus.repere, indFocus)}`}
-                      style={{ left: `${(echFocus.t(echFocus.repere) ?? 0) * 100}%` }}
-                    />
-                  )}
-                </span>
-                <span className="pp-num">
-                  {fmtVal(echFocus.hi, indFocus, dep != null && indFocus.milieu === "industrie")}
-                  {echFocus.log ? " (log)" : ""}
-                </span>
+            {indFocus && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <div className="pp-seg flex shrink-0 gap-0.5 rounded-xl p-0.5 text-[11px]" role="group" aria-label="Rendu de la carte">
+                  <button
+                    onClick={() => setChamp(true)}
+                    disabled={!champDispo}
+                    aria-pressed={champOn}
+                    data-active={champOn}
+                    title={
+                      champDispo
+                        ? "Champ continu lissé entre toutes les mesures de France"
+                        : champPanne
+                          ? "Votre navigateur ne sait pas dessiner le champ"
+                          : "Pas de mesures par point pour cette pollution : choisissez l'eau ou l'air"
+                    }
+                    className="pp-seg-btn rounded-lg px-2.5 py-1 disabled:opacity-35"
+                  >
+                    Champ
+                  </button>
+                  <button onClick={() => setChamp(false)} aria-pressed={!champOn} data-active={!champOn} className="pp-seg-btn rounded-lg px-2.5 py-1">
+                    {dep ? "Points" : "Départements"}
+                  </button>
+                </div>
+                {champOn && echChamp ? (
+                  <div className="flex min-w-[220px] flex-1 items-center gap-2 text-[10px] text-white/50">
+                    <span className="max-w-[40%] truncate text-white/70">
+                      {indFocus.court} · {COUCHE_DEP[focus]?.libelle.replace(/ par .*/, "") ?? ""}
+                      {!tempsFocus && " · chargement…"}
+                    </span>
+                    <span className="relative h-1.5 flex-1 rounded-full" style={{ background: echChamp.css }}>
+                      {echChamp.labels.map((l, i) => (
+                        <span key={l} className="absolute top-2 -translate-x-1/2 whitespace-nowrap" style={{ left: `${(i + 1) * 20}%` }}>
+                          {l}
+                        </span>
+                      ))}
+                    </span>
+                    <span className="pp-num whitespace-nowrap">repère {fmtVal(COUCHE_DEP[focus] && "repere" in COUCHE_DEP[focus] ? COUCHE_DEP[focus].repere : null, indFocus)}</span>
+                  </div>
+                ) : echFocus ? (
+                  <div className="flex min-w-[220px] flex-1 items-center gap-3 text-[10px] text-white/50">
+                    <span className="max-w-[45%] truncate text-white/70">
+                      {indFocus.court}
+                      {dep ? ` · ${COUCHE_DEP[focus]?.libelle ?? ""}` : " · par département"}
+                    </span>
+                    <span className="pp-num">{fmtVal(echFocus.lo, indFocus, dep != null && indFocus.milieu === "industrie")}</span>
+                    <span className="relative h-1.5 flex-1 rounded-full" style={{ background: degradeCss() }}>
+                      {echFocus.repere != null && echFocus.repere > echFocus.lo && echFocus.repere < echFocus.hi && (
+                        <span
+                          className="absolute -top-1 h-3.5 w-0.5 rounded bg-white"
+                          title={`Repère : ${fmtVal(echFocus.repere, indFocus)}`}
+                          style={{ left: `${(echFocus.t(echFocus.repere) ?? 0) * 100}%` }}
+                        />
+                      )}
+                    </span>
+                    <span className="pp-num">
+                      {fmtVal(echFocus.hi, indFocus, dep != null && indFocus.milieu === "industrie")}
+                      {echFocus.log ? " (log)" : ""}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             )}
           </div>

@@ -1,7 +1,8 @@
 // Mode « Animer dans le temps » de la carte : rejouer année par année les séries longues
 // (public/data/tendances, scripts/build_tendances.py) sur un territoire choisi.
 // Module sans dépendance serveur : il est lu par le navigateur.
-import { AIR_COLORS } from "@/lib/pollutants";
+import { AIR_COLORS, waterRamp } from "@/lib/pollutants";
+import type { FieldScale } from "@/lib/fieldLayer";
 
 export type Milieu = "robinet" | "rivieres" | "nappes" | "air" | "industrie";
 
@@ -293,4 +294,93 @@ export function lireParams(q: URLSearchParams, fr: France | null): Partial<AnimP
   if (de > 1900) out.de = de;
   if (a > 1900) out.a = a;
   return out;
+}
+
+// ── Champ continu animé (public/data/carte/temps, scripts/build_champ_temps.mjs) ─────────────────
+
+/** Fichier national d'un indicateur : [lon, lat, i0, v…], v en centièmes du repère, -1 sans mesure. */
+export type TempsFichier = { annees: number[]; ref: number; pts: number[][] };
+/** Indicateurs qui ont des séries par point de mesure pour toute la France. */
+export const CHAMP_OK = ["robinet_no3", "robinet_no3_part", "robinet_pest_part", "robinet_pfas_part", "riv_no3", "riv_gly_part", "nap_no3", "air_no2", "air_pm10", "air_pm25"];
+/** Rayon d'influence d'une mesure (km) : plus large là où les points sont rares. */
+export const CHAMP_RAYON: Record<string, number> = { robinet: 5, rivieres: 8, nappes: 9, air: 28 };
+/** Années manquantes comblées entre deux mesures si l'écart ne dépasse pas cette durée (les nappes sont souvent mesurées tous les 2 ou 3 ans). */
+export const COMBLE_MAX = 4;
+
+export type SerieChamp = { lon: number; lat: number; v: Float32Array }; // rapport au repère, NaN sans mesure
+
+/** Décode le fichier et comble les trous courts par interpolation linéaire (pas avant la première ni après la dernière mesure). */
+export function decoderTemps(f: TempsFichier): SerieChamp[] {
+  const n = f.annees.length;
+  const out: SerieChamp[] = [];
+  for (const p of f.pts) {
+    const v = new Float32Array(n).fill(NaN);
+    const i0 = p[2];
+    for (let j = 3; j < p.length; j++) if (p[j] >= 0) v[i0 + j - 3] = p[j] / 100;
+    let prev = -1;
+    for (let i = 0; i < n; i++) {
+      if (Number.isNaN(v[i])) continue;
+      if (prev >= 0 && i - prev > 1 && i - prev <= COMBLE_MAX) for (let k = prev + 1; k < i; k++) v[k] = v[prev] + ((v[i] - v[prev]) * (k - prev)) / (i - prev);
+      prev = i;
+    }
+    out.push({ lon: p[0], lat: p[1], v });
+  }
+  return out;
+}
+
+/** Points du champ à l'année fractionnaire y : [lon, lat, rapport au repère]. */
+export function champA(series: SerieChamp[], annees: number[], y: number): [number, number, number][] {
+  const a0 = annees[0];
+  const i = Math.floor(y) - a0;
+  const f = y - Math.floor(y);
+  const out: [number, number, number][] = [];
+  for (const s of series) {
+    const va = i >= 0 && i < s.v.length ? s.v[i] : NaN;
+    const vb = i + 1 >= 0 && i + 1 < s.v.length ? s.v[i + 1] : NaN;
+    let v: number;
+    if (f < 1e-6) v = va;
+    else if (Number.isNaN(va)) v = f > 0.5 ? vb : NaN;
+    else if (Number.isNaN(vb)) v = f < 0.5 ? va : NaN;
+    else v = va + (vb - va) * f;
+    if (!Number.isNaN(v)) out.push([s.lon, s.lat, v]);
+  }
+  return out;
+}
+
+function rampAt(stops: [number, [number, number, number]][], t: number): [number, number, number] {
+  if (t <= stops[0][0]) return stops[0][1];
+  for (let i = 1; i < stops.length; i++)
+    if (t <= stops[i][0]) {
+      const f = (t - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]);
+      return [0, 1, 2].map((k) => Math.round(stops[i - 1][1][k] + (stops[i][1][k] - stops[i - 1][1][k]) * f)) as [number, number, number];
+    }
+  return stops[stops.length - 1][1];
+}
+
+/**
+ * Échelle du champ : rapport au repère en cinq bandes, trait clair sur le repère. L'eau reprend celle du
+ * champ de la carte (¼, ½, 1, 2 fois la limite) ; l'air, les couleurs de l'air (½, 1, 2, 4 fois la valeur OMS).
+ */
+export function echelleChamp(milieu: Milieu): FieldScale & { css: string; labels: string[] } {
+  if (milieu === "air") {
+    const bands = [AIR_COLORS[1], AIR_COLORS[2], AIR_COLORS[3], AIR_COLORS[4], AIR_COLORS[5]];
+    return {
+      bands,
+      limits: [0.5, 1, 2, 4],
+      limit: 1,
+      opacity: { base: 0.55, perBand: 0.08, max: 0.9 },
+      css: `linear-gradient(90deg,${bands.map((c) => `rgb(${c.join(",")})`).join(",")})`,
+      labels: ["½", "repère OMS", "2×", "4×"],
+    };
+  }
+  const ramp = waterRamp();
+  const bands = [rampAt(ramp, 0.06), rampAt(ramp, 0.38), rampAt(ramp, 0.75), rampAt(ramp, 1.3), rampAt(ramp, 1.6)];
+  return {
+    bands,
+    limits: [0.25, 0.5, 1, 2],
+    limit: 1,
+    opacity: { base: 0.5, perBand: 0.1, max: 0.9 },
+    css: `linear-gradient(90deg,${bands.map((c) => `rgb(${c.join(",")})`).join(",")})`,
+    labels: ["¼", "½", "limite", "2×"],
+  };
 }
