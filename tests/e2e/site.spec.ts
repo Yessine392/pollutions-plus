@@ -80,9 +80,13 @@ test("clic sur une usine de la vue Industrie : la vue satellite s'ouvre", async 
   const at = await page.evaluate(() => {
     const m = window.__carte as unknown as Pointable;
     const libre = (c: Pointable, p: { x: number; y: number }) => c.queryRenderedFeatures([p.x, p.y]).filter((f) => f.layer.id !== "industrie" && /seveso|accident|sols|dc/.test(f.layer.id)).length === 0;
+    // et rien de l'interface (cartouche, boutons, annotations) posé au-dessus de ce point
+    const canvas = document.querySelector("canvas.maplibregl-canvas")!;
+    const r = canvas.getBoundingClientRect();
+    const degage = (p: { x: number; y: number }) => document.elementFromPoint(r.left + p.x, r.top + p.y) === canvas;
     return m.queryRenderedFeatures({ layers: ["industrie"] })
       .map((x) => m.project(x.geometry.coordinates))
-      .find((p) => p.x > 420 && p.x < 1200 && p.y > 120 && p.y < 650 && libre(m, p))!;
+      .find((p) => p.x > 420 && p.x < 1200 && p.y > 120 && p.y < 650 && libre(m, p) && degage(p))!;
   });
   await page.locator("canvas.maplibregl-canvas").first().click({ position: { x: at.x, y: at.y } });
   await expect(page.getByRole("dialog").filter({ hasText: "Site industriel déclarant des rejets" })).toBeVisible();

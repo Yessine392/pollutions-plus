@@ -7,6 +7,8 @@ type Carte = {
   getLayer(id: string): unknown;
   getLayoutProperty(id: string, p: string): unknown;
   getPitch(): number;
+  project(ll: [number, number]): { x: number; y: number };
+  getCanvas(): HTMLCanvasElement;
   getSource(id: string): unknown;
   queryRenderedFeatures(o: { layers: string[] }): unknown[];
 };

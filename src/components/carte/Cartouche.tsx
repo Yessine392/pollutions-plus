@@ -19,6 +19,7 @@ export type CartoucheData = {
 export default function Cartouche({
   data,
   relief,
+  coupe,
   frise = false,
 }: {
   data: CartoucheData;
@@ -26,6 +27,8 @@ export default function Cartouche({
   frise?: boolean;
   /** Bouton « Relief » : seulement quand des aplats par territoire sont affichés */
   relief?: { on: boolean; onToggle: () => void } | null;
+  /** Bouton « Coupe » : tracer une ligne et lire le profil des valeurs le long de celle-ci */
+  coupe?: { on: boolean; onToggle: () => void } | null;
 }) {
   return (
     <>
@@ -86,6 +89,23 @@ export default function Cartouche({
               <path d="M8 14V8M12 16V6M16 11V4" />
             </svg>
             Relief
+          </button>
+        )}
+        {coupe && (
+          <button
+            type="button"
+            aria-pressed={coupe.on}
+            onClick={coupe.onToggle}
+            className="pp-cartouche-btn pointer-events-auto"
+            data-active={coupe.on}
+            title="Tracer une ligne sur la carte et lire le profil des valeurs le long de celle-ci"
+          >
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 20L20 4" />
+              <circle cx="4" cy="20" r="2" fill="currentColor" />
+              <circle cx="20" cy="4" r="2" fill="currentColor" />
+            </svg>
+            Coupe
           </button>
         )}
         <p className="pp-mono hidden text-[10px] tracking-[0.06em] text-white/40 2xl:block">{data.aide}</p>
