@@ -256,9 +256,11 @@ export type Habillage = {
   libelles: boolean;
   /** Relief en 3D (carte inclinable) */
   relief3d: boolean;
+  /** France détachée : le reste du monde estompé, une ombre portée sous le pays (façon mapped.earth) */
+  france: boolean;
 };
 
-export const HABILLAGE_DEFAUT: Habillage = { ombrage: false, courbes: false, hydro: false, limites: false, libelles: true, relief3d: false };
+export const HABILLAGE_DEFAUT: Habillage = { ombrage: false, courbes: false, hydro: false, limites: false, libelles: true, relief3d: false, france: true };
 
 export const DEM_TILES = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png";
 export const DEM_ATTR = "Relief : Mapzen Terrain Tiles (AWS Open Data, SRTM, IGN…)";

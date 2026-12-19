@@ -40,7 +40,7 @@ async function Card({ params, searchParams }: P) {
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-[0.2em] text-teal-300/80">Pollution à</p>
-          <h1 className="truncate font-[family-name:var(--font-instrument-serif)] text-3xl leading-tight">{s.nom}</h1>
+          <h1 className="truncate font-[family-name:var(--font-serif)] text-3xl leading-tight">{s.nom}</h1>
           <p className="text-xs text-white/50">
             {ctx.dep ? `${ctx.dep.nom} (${ctx.dep.code})` : ""} · INSEE {s.code}
           </p>
