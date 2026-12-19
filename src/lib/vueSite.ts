@@ -2,7 +2,7 @@
 // Commons) et webcams proches (Windy, par /api/webcams). Les photos de rue sont dans gev/panoramax.ts,
 // l'imagerie datée dans imagerie.ts et gev/hls.ts.
 
-export type SiteKind = "industrie" | "seveso" | "sol" | "sis" | "datacenter" | "lieu";
+export type SiteKind = "industrie" | "seveso" | "plastique" | "sol" | "sis" | "datacenter" | "lieu";
 
 export type Site = {
   nom: string;
@@ -16,6 +16,7 @@ export type Site = {
 export const KIND_LABEL: Record<SiteKind, string> = {
   industrie: "Site industriel déclarant des rejets",
   seveso: "Établissement Seveso (risque d'accident majeur)",
+  plastique: "Site du plastique (installation classée)",
   sol: "Site ou sol pollué",
   sis: "Secteur d'information sur les sols",
   datacenter: "Centre de données",
@@ -36,7 +37,7 @@ export function siteFromQuery(q: URLSearchParams): Site | null {
   const lon = Number(m[2]);
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
   const sk = q.get("sk");
-  const kind: SiteKind = sk === "industrie" || sk === "seveso" || sk === "sol" || sk === "sis" || sk === "datacenter" ? sk : "lieu";
+  const kind: SiteKind = sk === "industrie" || sk === "seveso" || sk === "plastique" || sk === "sol" || sk === "sis" || sk === "datacenter" ? sk : "lieu";
   return { nom: (q.get("sn") ?? "").slice(0, 160) || "Site sur la carte", lat, lon, kind };
 }
 

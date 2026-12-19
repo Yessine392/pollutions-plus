@@ -206,6 +206,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "plastique",
+    titre: "Sites et accidents du plastique",
+    quoi: "installations classées qui produisent, transforment, trient ou stockent des plastiques (rubriques 2660, 2661, 2662, 2663, 2714, 3410-h), et accidents ARIA qui citent un plastique ou touchent une usine de plastiques",
+    source: "Géorisques, API des installations classées ; BARPI, base ARIA ; chiffres nationaux de l'ADEME",
+    url: "https://www.georisques.gouv.fr/risques/installations/donnees",
+    licence: "Licence Ouverte 2.0 (sites) ; usage non commercial, citer le BARPI (accidents)",
+    rythme: "chaque mois, le 8",
+    maxDays: 45,
+  },
+  {
     file: "accidents",
     titre: "Accidents liés aux sites Seveso",
     quoi: "accidents d'installations classées en France rattachés à un site Seveso (cité dans le résumé, ou même commune et même activité)",

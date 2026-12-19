@@ -40,6 +40,11 @@ export type CommuneSummary = {
   seveso: { nom: string; seuil: string; commune: string; d: number; accidents: number }[];
   accidents: { aria: number; date: string; titre: string; gravite: number; commune: string; d: number }[];
   accidentsN: number;
+  /** sites du plastique à moins de 5 km (Géorisques) et accidents qui citent un plastique à moins de 10 km (ARIA) */
+  plastique: { nom: string; cat: string; commune: string; d: number; q: number }[];
+  plastiqueN: Record<string, number>;
+  plastAcc: { aria: number; date: string; titre: string; incendie: number; commune: string; d: number }[];
+  plastAccN: number;
 };
 
 export async function communeSummary(insee: string): Promise<CommuneSummary | null> {
@@ -62,13 +67,14 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
     };
   };
 
-  const [ind, sols, riv, dc, sev, acc] = await Promise.all([
+  const [ind, sols, riv, dc, sev, acc, pla] = await Promise.all([
     load("industrie"),
     load("sols"),
     load("rivieres"),
     load("datacenters"),
     load("seveso"),
     load("accidents"),
+    load("plastique"),
   ]);
 
   const industrie: CommuneSummary["industrie"] = [];
@@ -139,6 +145,33 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
     accidents.sort((a, b) => b.date.localeCompare(a.date));
   }
 
+  const plastique: CommuneSummary["plastique"] = [];
+  const plastiqueN: Record<string, number> = {};
+  const plastAcc: CommuneSummary["plastAcc"] = [];
+  if (pla) {
+    const c = (n: string) => pla.columns.indexOf(n);
+    for (const r of pla.rows) {
+      const d = km(here, { lon: r[c("lon")] as number, lat: r[c("lat")] as number });
+      if (d < 5) {
+        const cat = r[c("cat")] as string;
+        plastiqueN[cat] = (plastiqueN[cat] ?? 0) + 1;
+        plastique.push({ nom: (r[c("nom")] as string) || "Établissement", cat, commune: r[c("commune")] as string, d, q: (r[c("q")] as number) || 0 });
+      }
+    }
+    const rang = ["production", "transformation", "dechets", "stockage"];
+    plastique.sort((a, b) => (a.cat === b.cat ? a.d - b.d : rang.indexOf(a.cat) - rang.indexOf(b.cat)));
+    const pa = pla.accidents as Table | undefined;
+    if (pa?.rows) {
+      const k = (n: string) => pa.columns.indexOf(n);
+      for (const r of pa.rows) {
+        const d = km(here, { lon: r[k("lon")] as number, lat: r[k("lat")] as number });
+        if (d < 10)
+          plastAcc.push({ aria: r[k("aria")] as number, date: r[k("date")] as string, titre: r[k("titre")] as string, incendie: (r[k("incendie")] as number) || 0, commune: r[k("commune")] as string, d });
+      }
+      plastAcc.sort((a, b) => b.date.localeCompare(a.date));
+    }
+  }
+
   return {
     code: insee,
     nom: row[1] as string,
@@ -151,6 +184,10 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
     seveso: seveso.slice(0, 10),
     accidents: accidents.slice(0, 6),
     accidentsN: accidents.length,
+    plastique: plastique.slice(0, 8),
+    plastiqueN,
+    plastAcc: plastAcc.slice(0, 4),
+    plastAccN: plastAcc.length,
   };
 }
 
