@@ -41,8 +41,30 @@ export type PlastiqueData = Table & {
   categories?: Partial<Record<PlastCat, number>>;
   methode?: string;
   accidents?: Table & { stats?: Record<string, number> };
-  ademe?: AdemeChiffre[];
 };
+
+/** Études de l'ADEME rappelées à côté de la carte (vérifiées le 2026-12-19 sur les pages citées) */
+export const PLAST_ADEME: AdemeChiffre[] = [
+  {
+    valeur: "400 kg/ha",
+    texte:
+      "de gros microplastiques, environ 100 millions de particules par hectare, dans un champ amendé 20 ans au compost d'ordures ménagères (site Qualiagro, Yvelines). Les microplastiques s'accumulent dans les sols au fil des épandages, et on en trouve même sans compost.",
+    source: "ADEME, projet PLASTISOL (décembre 2025)",
+    url: "https://librairie.ademe.fr/economie-circulaire-et-dechets/8877-plastisol-devenir-des-microplastiques-dans-les-sols.html",
+  },
+  {
+    valeur: "3 sols sur 4",
+    texte: "contiennent des microplastiques : 76 % des 33 sols du réseau RMQS analysés, 15 particules par kg de sol sec en moyenne, surtout du polyéthylène.",
+    source: "ADEME, projet MICROSOF",
+    url: "https://librairie.ademe.fr/economie-circulaire-et-dechets/6572-projet-microsof-recherche-de-microplastiques-dans-33-sols-francais.html",
+  },
+  {
+    valeur: "18,2 %",
+    texte: "de plastique recyclé dans les plastiques mis en œuvre en France en 2022, contre 14,3 % en 2020. La collecte pour recyclage a progressé de 25 % de 2014 à 2023.",
+    source: "ADEME, Bilan national du recyclage (novembre 2026)",
+    url: "https://data.ademe.fr/datasets/5e7q-gg1ah2jzg6dz222bk9u",
+  },
+];
 
 /** Couleur d'un incendie (orange vif) et des autres accidents (rose pâle) */
 export const PLAST_FEU = "#fb923c";

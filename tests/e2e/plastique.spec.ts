@@ -21,7 +21,6 @@ const PLASTIQUE = {
       [52001, "2012-06-12", 4.83, 45.75, "69123", "Lyon", "", 0, 1, 0, 1, "Rejet de particules de PET", "Récupération de déchets triés", "Rejet prolongé"],
     ],
   },
-  ademe: [{ valeur: "3 sols sur 4", texte: "contiennent des microplastiques.", source: "ADEME", url: "https://librairie.ademe.fr/" }],
 };
 
 async function servir(page: Page, ok: boolean) {
@@ -38,7 +37,7 @@ test("vue Industrie : sites et accidents du plastique, filtrables par activité"
   await expect.poll(() => page.evaluate(() => window.__carte?.getLayoutProperty("plastique", "visibility"))).toBe("none");
   await panneau.getByRole("button", { name: /sites du plastique/ }).click();
   await expectDrawn(page, ["plastique"]);
-  await expect(page.getByTestId("plastique-ademe")).toContainText("3 sols sur 4");
+  await expect(page.getByTestId("plastique-ademe")).toContainText("PLASTISOL");
   await panneau.getByRole("button", { name: /accidents avec du plastique/ }).click();
   await expectDrawn(page, ["plast-acc"]);
 
