@@ -1,13 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
+import { Geist, Geist_Mono, Inconsolata, Source_Serif_4 } from "next/font/google";
 import Pwa from "@/components/Pwa";
 import AlertWatcher from "@/components/lieux/AlertWatcher";
 import "./globals.css";
 
 const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
-// titres : une serif éditoriale, en touches (accueil, pages commune et territoire)
-const serif = Instrument_Serif({ variable: "--font-instrument-serif", subsets: ["latin"], weight: "400", style: ["normal", "italic"] });
+// titres : une serif éditoriale à graisse variable et taille optique (titres, grands chiffres, cartouche),
+// et une machine à écrire pour les surtitres, légendes et mentions, comme sur mapped.earth
+const serif = Source_Serif_4({ variable: "--font-serif", subsets: ["latin"], style: ["normal", "italic"], axes: ["opsz"] });
+const mono = Inconsolata({ variable: "--font-carto", subsets: ["latin"] });
 
 const TITLE = "Pollutions+ · L'air et l'eau en France, sans filtre";
 const DESCRIPTION =
@@ -54,7 +56,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className={`${geist.variable} ${geistMono.variable} ${serif.variable} h-full antialiased`}>
+    <html lang="fr" className={`${geist.variable} ${geistMono.variable} ${serif.variable} ${mono.variable} h-full antialiased`}>
       <body className="h-full">
         <a href="#contenu" className="pp-skip">
           Aller au contenu

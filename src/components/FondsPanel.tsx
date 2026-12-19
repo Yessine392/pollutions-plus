@@ -24,6 +24,7 @@ import {
 const RAPIDES: FondId[] = ["sombre", "plan", "satellite"];
 
 const HAB: { k: keyof Habillage; label: string; info: string; icon: string }[] = [
+  { k: "france", label: "France détachée", info: "Le reste du monde s'efface, la France se pose en relief", icon: "M7 4l6 1 5 4-1 6-4 5-6-1-3-5 1-6z" },
   { k: "ombrage", label: "Ombrage du relief", info: "Montagnes et vallées en clair-obscur", icon: "M3 18l6-9 4 6 3-4 5 7z" },
   { k: "relief3d", label: "Relief en 3D", info: "Incliner la carte : clic droit ou deux doigts", icon: "M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5" },
   { k: "courbes", label: "Courbes de niveau", info: "IGN, à partir de l'échelle d'une vallée", icon: "M4 16c3-4 6 2 9-2s5-1 7-3M4 11c3-4 6 2 9-2s5-1 7-3" },

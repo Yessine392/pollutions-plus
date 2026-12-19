@@ -2,6 +2,7 @@
 
 import { tuneBasemap } from "@/lib/basemap";
 import { appliquerFond, relief3d, snapshotBase } from "@/lib/fondMap";
+import { poserMasque, syncMasque } from "@/lib/masque";
 import { FOND_DEFAUT, FOND_PAR_ID, type FondState } from "@/lib/fonds";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -104,7 +105,20 @@ export type RubansData = {
   troncons: [number, [number, number][], number | null, number | null, number | null][];
 };
 // Valeur affichée pour un territoire : couleur de l'aplat et texte de l'infobulle
-export type TerrVals = Record<string, { color: string; text: string; nom: string }>;
+export type TerrVals = Record<string, { color: string; text: string; nom: string; /** hauteur du relief, 0 à 1 */ h?: number }>;
+
+// Couleur d'accent de chaque vue (mêmes triplets que --pp-* dans globals.css), pour le liseré de côte
+const ACCENTS: Record<Mode | "nappes", [number, number, number]> = {
+  air: [94, 234, 212],
+  eau: [251, 113, 133],
+  rivieres: [56, 189, 248],
+  nappes: [129, 140, 248],
+  industrie: [251, 146, 60],
+  territoire: [190, 242, 100],
+};
+
+// Hauteur du relief des territoires au sommet de l'échelle, en mètres (la France fait ~1 000 km de large)
+const RELIEF_M = 90000;
 
 export type Place = { label: string; lat: number; lon: number; citycode?: string };
 
@@ -151,6 +165,8 @@ type Props = {
   terrData: TerrLayers;
   /** autres vues superposées à la vue principale (rendu allégé) */
   calques?: Mode[];
+  /** Aplats par territoire en relief 3D (hauteur = valeur) */
+  relief?: boolean;
   /** Fond de carte, teinte et habillage (relief, courbes, cours d'eau, limites) */
   fond?: FondState;
   onFond?: (f: FondState) => void;
@@ -579,6 +595,7 @@ export default function PollutionMap({
   terrKey,
   terrData,
   calques = NO_CALQUES,
+  relief = false,
   fond = FOND_DEFAUT,
   onFond,
 }: Props) {
@@ -621,8 +638,8 @@ export default function PollutionMap({
   onCoursRef.current = onCours;
   // clé stable : la liste est recréée à chaque rendu de la page
   const calquesKey = calques.join();
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques, relief });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques, relief };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -679,6 +696,8 @@ export default function PollutionMap({
       const water = layers.find((l) => /water/i.test(l.id) && l.type === "fill");
       const firstSymbol = layers.find((l) => l.type === "symbol");
       const beforeAir = water?.id ?? firstSymbol?.id;
+      // France détachée : voile sur le reste du monde, posé avant toutes les couches de données
+      poserMasque(map, firstSymbol?.id);
 
       // Champ de pollution de l'air (image interpolée, la mer masque le large)
       map.addSource("air", {
@@ -1233,6 +1252,23 @@ export default function PollutionMap({
           },
           firstSymbol?.id,
         );
+        // Relief : chaque territoire s'élève à la hauteur de sa valeur (façon « Rain as a surface »)
+        map.addLayer(
+          {
+            id: `terr-${id}-relief`,
+            type: "fill-extrusion",
+            source: `terr-${id}`,
+            layout: { visibility: "none" },
+            paint: {
+              "fill-extrusion-color": ["coalesce", ["feature-state", "color"], "rgba(255,255,255,0.05)"],
+              "fill-extrusion-height": ["*", ["coalesce", ["feature-state", "h"], 0], RELIEF_M],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-opacity": 0.94,
+              "fill-extrusion-vertical-gradient": true,
+            },
+          },
+          firstSymbol?.id,
+        );
         let hovered: string | null = null;
         const unhover = () => {
           if (hovered) map.setFeatureState({ source: `terr-${id}`, id: hovered }, { hover: false });
@@ -1744,9 +1780,13 @@ export default function PollutionMap({
     if (!map || !readyRef.current) return;
     const f = fondRef.current;
     appliquerFond(map, f, { masqueMer: stateRef.current.mode === "air" });
-    relief3d(map, f.hab.relief3d, (FOND_PAR_ID[f.fond] ?? FOND_PAR_ID.sombre).profil);
+    const profil = (FOND_PAR_ID[f.fond] ?? FOND_PAR_ID.sombre).profil;
+    relief3d(map, f.hab.relief3d, profil);
+    const st = stateRef.current;
+    const accent = ACCENTS[st.mode === "rivieres" && RIVER[st.rivKey].milieu === "nap" ? "nappes" : st.mode];
+    syncMasque(map, f.hab.france !== false, profil, accent);
   }
-  useEffect(syncFond, [fond, mode]);
+  useEffect(syncFond, [fond, mode, rivKey]);
 
   function syncMode() {
     const map = mapRef.current;
@@ -1757,7 +1797,10 @@ export default function PollutionMap({
     const champ = sc === "champ" && !fieldFailedRef.current;
     const m = sc === "points" || sc === "champ" ? stateRef.current.mode : ("territoires" as const);
     for (const id of ["dep", "reg"] as const)
-      for (const l of ["fill", "line"]) map.setLayoutProperty(`terr-${id}-${l}`, "visibility", sc === id ? "visible" : "none");
+      for (const l of ["fill", "line", "relief"]) {
+        const on = sc === id && (l === "relief" ? stateRef.current.relief : l === "fill" ? !stateRef.current.relief : true);
+        map.setLayoutProperty(`terr-${id}-${l}`, "visibility", on ? "visible" : "none");
+      }
     for (const id of ["dep", "reg"] as const) {
       if (sc !== id || terrLoadedRef.current.has(id)) continue;
       terrLoadedRef.current.add(id);
@@ -2117,10 +2160,32 @@ export default function PollutionMap({
     const { scale: sc, terrVals: tv } = stateRef.current;
     if (!map || !readyRef.current || (sc !== "dep" && sc !== "reg") || !tv) return;
     const source = `terr-${sc}`;
-    for (const [code, v] of Object.entries(tv)) map.setFeatureState({ source, id: code }, { color: v.color });
+    for (const [code, v] of Object.entries(tv)) map.setFeatureState({ source, id: code }, { color: v.color, h: v.h ?? 0 });
   }
 
-  useEffect(syncMode, [mode, showSols, showDc, showSeveso, showAccidents, scale, showParcs, sat, showSat, calquesKey, rivKey]);
+  useEffect(syncMode, [mode, showSols, showDc, showSeveso, showAccidents, scale, showParcs, sat, showSat, calquesKey, rivKey, relief]);
+  // le relief se lit de biais : la carte s'incline à l'allumage et se redresse à l'extinction
+  const reliefVu = relief && (scale === "dep" || scale === "reg");
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !readyRef.current) return;
+    if (fondRef.current.hab.relief3d) return; // le relief du terrain gère déjà l'inclinaison
+    if (reliefVu) {
+      map.setMaxPitch(70);
+      map.dragRotate.enable();
+      map.touchPitch.enable();
+      map.touchZoomRotate.enableRotation();
+      map.easeTo({ pitch: 52, bearing: -12, duration: 1400 });
+    } else if (map.getPitch() > 0 || map.getBearing() !== 0) {
+      map.easeTo({ pitch: 0, bearing: 0, duration: 900 });
+      map.once("moveend", () => {
+        if (map.getTerrain() || stateRef.current.relief) return;
+        map.setMaxPitch(0);
+        map.dragRotate.disable();
+        map.touchZoomRotate.disableRotation();
+      });
+    }
+  }, [reliefVu]);
   useEffect(syncTerr, [scale, terrVals]);
   useEffect(() => {
     const map = mapRef.current;

@@ -49,6 +49,8 @@ import type { ReseauCarte } from "@/lib/rivers";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
 import { coursParNom } from "@/lib/cours";
 import CalquesPanel from "./CalquesPanel";
+import Frise from "./carte/Frise";
+import Cartouche, { type CartoucheData } from "./carte/Cartouche";
 import SevesoToggles from "./SevesoToggles";
 import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToParam, cleValide } from "@/lib/calques";
 
@@ -343,6 +345,8 @@ export default function App() {
   const [about, setAbout] = useState(false);
   // mode « Animer dans le temps » : séries annuelles rejouées sur la carte (src/components/animation)
   const [anim, setAnim] = useState(false);
+  // aplats par territoire en relief 3D (bouton du cartouche)
+  const [relief, setRelief] = useState(false);
   // fond de carte, teinte et habillage : gardés d'une visite à l'autre (le relief 3D, lui, repart à plat)
   // (lu au premier rendu : seule la carte, rendue dans le navigateur, s'en sert)
   const [fond, setFondState] = useState<FondState>(() => (typeof window === "undefined" ? FOND_DEFAUT : lireFond()));
@@ -654,6 +658,38 @@ export default function App() {
       .sort((a, b) => b.v - a.v)
       .slice(0, 5);
   }, [airGrid, airKey, timeIdx, pollenVide]);
+  // Frise de l'air : moyenne des 30 grandes villes à chaque heure (la courbe sous le curseur)
+  const airSerie = useMemo(() => {
+    if (!airGrid || pollenVide) return [];
+    return airGrid.times.map((_, t) => {
+      let sum = 0;
+      let n = 0;
+      for (const [, lat, lon] of CITIES) {
+        const v = sampleGridSmooth(airGrid, airKey, t, lat, lon);
+        if (v != null) {
+          sum += v;
+          n++;
+        }
+      }
+      return n ? sum / n : 0;
+    });
+  }, [airGrid, airKey, pollenVide]);
+  // Frise des 24 mois : moyenne des départements assez mesurés, mois par mois
+  const moisSerie = useMemo(() => {
+    if (!mois) return [];
+    return mois.months.map((_, i) => {
+      let sum = 0;
+      let n = 0;
+      for (const d of Object.values(mois.dep)) {
+        const c = d[rivKey]?.[i];
+        if (c && c[0] >= 3 && c[2] != null) {
+          sum += c[2];
+          n++;
+        }
+      }
+      return n ? sum / n : 0;
+    });
+  }, [mois, rivKey]);
   // le mois par mois se lit sur les départements (carte ou tuiles)
   const moisOn = mode === "rivieres" && milieu === "riv" && moisIdx != null && !!mois && (scale === "dep" || scale === "tiles");
   // Valeur de chaque département ou région pour la vue en cours
@@ -672,6 +708,7 @@ export default function App() {
           const vals = z.pts.map(([lon, lat]) => sampleGridSmooth(airGrid, airKey, timeIdx, lat, lon)).filter((x): x is number => x != null);
           if (vals.length) {
             v = vals.reduce((a, b) => a + b, 0) / vals.length;
+            t = Math.min(1, v / (AIR[airKey].who * 2)); // hauteur du relief : deux fois le repère au sommet
             has = true;
             short = `${Math.round(v)} ${airUnit(airKey)}`;
             text = `${AIR[airKey].short} : ${Math.round(v)} ${airUnit(airKey)} en moyenne sur le territoire`;
@@ -717,11 +754,11 @@ export default function App() {
         const [r, g, b] = airColor(airKey, v);
         color = `rgb(${r},${g},${b})`;
       }
-      return { code, nom: z.nom, v, has, color, text, short, grid: z.grid };
+      return { code, nom: z.nom, v, t: has ? t : 0, has, color, text, short, grid: z.grid };
     });
   }, [scale, terr, mode, airGrid, airKey, timeIdx, waterKey, rivKey, indusKey, mois, moisIdx, moisOn]);
   const terrVals = useMemo<TerrVals | null>(
-    () => terrList && Object.fromEntries(terrList.map((z) => [z.code, { color: z.color, text: z.text, nom: z.nom }])),
+    () => terrList && Object.fromEntries(terrList.map((z) => [z.code, { color: z.color, text: z.text, nom: z.nom, h: z.t }])),
     [terrList],
   );
   const terrTop = useMemo(
@@ -779,6 +816,113 @@ export default function App() {
       return i >= 0 && indus.rows.some((r) => ((r[i] as number) || 0) > 0);
     });
   }, [indus]);
+
+  // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
+  const cartouche = useMemo<CartoucheData>(() => {
+    const a = AIR[airKey];
+    const w = WATER[waterKey];
+    const nap = mode === "rivieres" && milieu === "nap";
+    const VUE: Record<string, string> = { air: "Air", eau: "Eau du robinet", rivieres: "Rivières", nappes: "Nappes", industrie: "Industrie", territoire: "Territoire" };
+    const ECH: Record<Scale, string> = {
+      champ: "champ continu",
+      points: "détail",
+      communes: "par commune",
+      hex: "maille",
+      rubans: "rubans",
+      bassins: "bassins versants",
+      dep: "par département",
+      reg: "par région",
+      tiles: "tuiles",
+    };
+    const vue = VUE[nap ? "nappes" : mode];
+    const surtitre = mode === "territoire" ? `${vue} · ${TERR[terrKey].short}` : `${vue} · ${ECH[scale]}${relief && (scale === "dep" || scale === "reg") ? " en relief" : ""}`;
+    const aplat = scale === "dep" || scale === "reg" ? (scale === "dep" ? "département" : "région") : null;
+    const hauteur = relief && aplat ? " La hauteur redit la même valeur." : "";
+    const fin = " Rien d'autre n'est codé.";
+    let titre = "";
+    let ligne = "";
+    let codage = "";
+    let chiffre: CartoucheData["chiffre"] = null;
+    let legende: CartoucheData["legende"] = null;
+    if (mode === "air") {
+      titre = a.label;
+      ligne = airGrid ? `Modèle CAMS · ${formatHour(airGrid.times[timeIdx])}` : "Prévision du modèle européen CAMS";
+      codage = aplat
+        ? `Chaque ${aplat} prend la couleur de la concentration moyenne prévue sur son sol.${hauteur}${fin}`
+        : `La couleur est la concentration prévue heure par heure, en ${airUnit(airKey)} ; les points cerclés de blanc sont les stations officielles.${fin}`;
+      if (airTop[0])
+        chiffre = {
+          valeur: String(Math.round(airTop[0].v)),
+          unite: airUnit(airKey),
+          contexte: `à ${airTop[0].nom}, la grande ville la plus exposée à cette heure${airTop[0].v >= a.who ? `, ${fmt(airTop[0].v / a.who, 1)} fois le repère${a.pollen ? "" : " OMS"}` : ""}.`,
+        };
+      const hi = a.bands[a.bands.length - 1];
+      legende = {
+        stops: AIR_COLORS.map((c) => `rgb(${c.join(",")})`),
+        gauche: `${a.bands[0]}`,
+        droite: `${hi} ${airUnit(airKey)}`,
+        repere: Math.min(1, a.who / hi),
+      };
+    } else if (mode === "eau") {
+      titre = `${w.short === "Pesticides" ? "Les pesticides" : w.short === "Nitrates" ? "Les nitrates" : w.short} dans l'eau du robinet`;
+      ligne = "Contrôle sanitaire · chaque commune";
+      codage = aplat
+        ? `Chaque ${aplat} prend la couleur de sa part de communes au-dessus de la limite.${hauteur}${fin}`
+        : scale === "champ"
+          ? `La couleur est le dernier niveau mesuré rapporté à la limite, diffusé autour de chaque commune.${fin}`
+          : `Chaque point est une commune, coloré par son dernier niveau rapporté à la limite ; un halo signale un dépassement.${fin}`;
+      if (waterStats)
+        chiffre = {
+          valeur: waterStats.over.toLocaleString("fr-FR"),
+          unite: waterStats.over > 1 ? "communes au-dessus de la limite" : "commune au-dessus de la limite",
+          contexte: `sur ${waterStats.tested.toLocaleString("fr-FR")} communes contrôlées · limite ${fmt(w.limit, 2)} ${w.unit}.`,
+        };
+      legende = { stops: [WATER_STEPS[0].color, WATER_STEPS[1].color, WATER_STEPS[2].color, WATER_STEPS[3].color], gauche: "non détecté", droite: "au-dessus de la limite" };
+    } else if (mode === "rivieres") {
+      const r = RIVER[rivKey];
+      titre = `${r.short} dans ${nap ? "les nappes" : "les rivières"}`;
+      ligne = `${nap ? "Chaque captage" : "Chaque point de mesure"} · 24 derniers mois`;
+      codage = aplat
+        ? `Chaque ${aplat} prend la couleur de sa part de points au-dessus du repère.${hauteur}${fin}`
+        : scale === "rubans"
+          ? `Chaque cours d'eau s'écoule en ruban lumineux ; sa couleur est le niveau mesuré le long du tronçon.${fin}`
+          : scale === "champ"
+            ? `La couleur est le niveau maximal mesuré, diffusé autour de chaque captage.${fin}`
+            : `Chaque point est une station, colorée par le niveau maximal mesuré sur 24 mois.${fin}`;
+      if (rivStats)
+        chiffre = {
+          valeur: rivStats.over.toLocaleString("fr-FR"),
+          unite: rivStats.over > 1 ? "points au-dessus du repère" : "point au-dessus du repère",
+          contexte: `sur ${rivStats.tested.toLocaleString("fr-FR")} mesurés · repère : ${r.refLabel}.`,
+        };
+      legende = { stops: ["#2c3e54", WATER_STEPS[1].color, WATER_STEPS[2].color, WATER_STEPS[3].color], gauche: "faible", droite: "au-dessus du repère" };
+    } else if (mode === "industrie") {
+      titre = `Rejets de ${INDUS[indusKey].short} de l'industrie`;
+      ligne = "Registre national IREP · chaque site déclaré";
+      codage = aplat
+        ? `Chaque ${aplat} prend la couleur de la masse totale déclarée sur son sol.${hauteur}${fin}`
+        : `Chaque point est un site ; sa taille suit la masse rejetée dans l'année.${fin}`;
+      if (indusStats)
+        chiffre = {
+          valeur: fmtMass(indusStats.total),
+          unite: `de ${INDUS[indusKey].short} déclarés`,
+          contexte: `par ${indusStats.n.toLocaleString("fr-FR")} sites · les 10 premiers en rejettent ${Math.round(indusStats.share10 * 100)} %.`,
+        };
+    } else {
+      titre = TERR[terrKey].label;
+      ligne = "Ce que le sol garde en mémoire";
+      codage = TERR[terrKey].blurb;
+    }
+    return {
+      surtitre,
+      titre,
+      ligne,
+      codage,
+      chiffre,
+      legende,
+      aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
+    };
+  }, [mode, milieu, scale, relief, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey]);
 
   const onPick = useCallback((p: Place) => {
     setPlace(p);
@@ -926,8 +1070,15 @@ export default function App() {
         calques={calquesModes}
         fond={fond}
         onFond={setFond}
+        relief={relief}
       />
       <OutreMer hidden={!!place} />
+      {!place && !anim && !site && scale !== "tiles" && (
+        <Cartouche
+          data={cartouche}
+          relief={scale === "dep" || scale === "reg" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
+        />
+      )}
       {anim && (
         <Animation
           suggestion={mode === "air" ? "air_no2" : mode === "eau" ? (waterKey === "pfas" ? "robinet_pfas_part" : waterKey === "pest" ? "robinet_pest_part" : "robinet_no3") : mode === "rivieres" ? (milieu === "nap" ? "nap_no3" : "riv_no3") : mode === "industrie" ? "ind_co2" : "riv_no3"}
@@ -1005,7 +1156,7 @@ export default function App() {
               <h1>
                 <button onClick={() => setIntro(true)} className="flex items-center gap-2 text-2xl font-semibold tracking-tight" title="Accueil">
                   <LogoMark className="h-6 w-6" />
-                  <span>
+                  <span className="pp-display text-[27px] leading-none">
                     Pollutions<span className="pp-accent-text">+</span>
                   </span>
                 </button>
@@ -1025,7 +1176,7 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <p className={`mt-2 text-sm leading-relaxed text-white/60 ${panelOpen ? "" : "hidden sm:block"}`}>
+            <p className={`mt-2 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/65 ${panelOpen ? "" : "hidden sm:block"}`}>
               Ce que vous respirez. Ce que vous buvez. Les données publiques existent : on vous les montre, sans filtre.
             </p>
           </div>
@@ -1788,47 +1939,40 @@ export default function App() {
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
-          <div className="glass pp-rise pointer-events-auto flex w-full max-w-2xl items-center gap-4 rounded-2xl px-4 py-3">
-            <button
-              onClick={() => setMoisPlay((p) => !p)}
-              className="pp-play flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm transition hover:scale-105"
-              aria-label={moisPlay ? "Pause" : "Lecture"}
-            >
-              <span aria-hidden="true">{moisPlay ? "❚❚" : "▶"}</span>
-            </button>
-            <div className="flex-1">
-              <input
-                type="range"
-                min={0}
-                max={mois.months.length - 1}
-                value={moisIdx ?? 0}
-                aria-label="Mois affiché"
-                aria-valuetext={moisLabel(mois.months[moisIdx ?? 0])}
-                onChange={(e) => {
-                  setMoisPlay(false);
-                  setMoisIdx(+e.target.value);
-                }}
-                className="pp-range w-full"
-              />
-              <div className="mt-1 flex justify-between text-[10px] text-white/40">
-                <span>{moisLabel(mois.months[0])}</span>
-                <span>{RIVER[rivKey].short}, moyenne du mois par département</span>
-                <span>{moisLabel(mois.months[mois.months.length - 1])}</span>
-              </div>
-            </div>
-            <div className="w-32 shrink-0 text-right">
-              <p className="pp-num text-sm font-medium">{moisLabel(mois.months[moisIdx ?? 0])}</p>
+          <Frise
+            serie={moisSerie}
+            idx={moisIdx ?? 0}
+            onIdx={(i) => {
+              setMoisPlay(false);
+              setMoisIdx(i);
+            }}
+            playing={moisPlay}
+            onPlay={() => setMoisPlay((p) => !p)}
+            date={moisLabel(mois.months[moisIdx ?? 0])}
+            etat={`${RIVER[rivKey].short} · par département`}
+            valeur={
+              moisSerie[moisIdx ?? 0]
+                ? `${fmt(moisSerie[moisIdx ?? 0], isMg(rivKey) ? 1 : 3)} ${RIVER[rivKey].unit} · moyenne des départements`
+                : "trop peu d'analyses ce mois-ci"
+            }
+            reperes={mois.months
+              .map((m, i) => [i / Math.max(1, mois.months.length - 1), m] as const)
+              .filter(([, m]) => m.endsWith("-01") || m.endsWith("-07"))
+              .map(([p, m]) => [p, moisLabel(m)] as [number, string])}
+            label="Mois affiché"
+            valueText={moisLabel(mois.months[moisIdx ?? 0])}
+            action={
               <button
                 onClick={() => {
                   setMoisPlay(false);
                   setMoisIdx(null);
                 }}
-                className="text-[10px] text-white/55 underline decoration-white/30 hover:text-white"
+                className="mt-1 text-[10px] text-white/55 underline decoration-white/30 hover:text-white"
               >
                 revenir au bilan 24 mois
               </button>
-            </div>
-          </div>
+            }
+          />
         </div>
       )}
 
@@ -1836,41 +1980,26 @@ export default function App() {
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
-          <div className="glass pp-rise pointer-events-auto flex w-full max-w-2xl items-center gap-4 rounded-2xl px-4 py-3">
-            <button
-              onClick={() => setPlaying((p) => !p)}
-              className="pp-play flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm transition hover:scale-105"
-              aria-label={playing ? "Pause" : "Lecture"}
-            >
-              <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
-            </button>
-            <div className="flex-1">
-              <input
-                type="range"
-                min={0}
-                max={airGrid.times.length - 1}
-                value={timeIdx}
-                aria-label="Heure affichée"
-                aria-valuetext={formatHour(airGrid.times[timeIdx])}
-                onChange={(e) => {
-                  setPlaying(false);
-                  setTimeSel(+e.target.value);
-                }}
-                className="pp-range w-full"
-              />
-              <div className="mt-1 flex justify-between text-[10px] text-white/40">
-                <span>Hier</span>
-                <span>Maintenant</span>
-                <span>Dans 3 jours</span>
-              </div>
-            </div>
-            <div className="w-32 shrink-0 text-right">
-              <p className="pp-num text-sm font-medium">{formatHour(airGrid.times[timeIdx])}</p>
-              <p className="text-[10px] text-white/45">
-                {timeIdx < nowIdx ? "analyse" : timeIdx === nowIdx ? "maintenant" : "prévision"}
-              </p>
-            </div>
-          </div>
+          <Frise
+            serie={airSerie}
+            idx={timeIdx}
+            onIdx={(i) => {
+              setPlaying(false);
+              setTimeSel(i);
+            }}
+            playing={playing}
+            onPlay={() => setPlaying((p) => !p)}
+            date={formatHour(airGrid.times[timeIdx])}
+            etat={timeIdx < nowIdx ? "analyse" : timeIdx === nowIdx ? "maintenant" : "prévision"}
+            valeur={`${Math.round(airSerie[timeIdx] ?? 0)} ${airUnit(airKey)} · moyenne des grandes villes`}
+            reperes={[
+              [0, "hier"],
+              [nowIdx / Math.max(1, airGrid.times.length - 1), "maintenant"],
+              [1, "dans 3 jours"],
+            ]}
+            label="Heure affichée"
+            valueText={formatHour(airGrid.times[timeIdx])}
+          />
         </div>
       )}
 
