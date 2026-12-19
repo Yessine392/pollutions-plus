@@ -49,6 +49,7 @@ import type { ReseauCarte } from "@/lib/rivers";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
 import { coursParNom } from "@/lib/cours";
 import CalquesPanel from "./CalquesPanel";
+import SevesoToggles from "./SevesoToggles";
 import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToParam, cleValide } from "@/lib/calques";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
@@ -278,6 +279,11 @@ export default function App() {
   const [showSols, setShowSols] = useState(true);
   const [dc, setDc] = useState<EauData | null>(null);
   const [showDc, setShowDc] = useState(true);
+  // Seveso : sites (Géorisques) et accidents liés (ARIA). { absent } tant que la première collecte n'a pas tourné
+  const [seveso, setSeveso] = useState<(EauData & { haut?: number; bas?: number }) | { absent: true } | null>(null);
+  const [showSeveso, setShowSeveso] = useState(true);
+  const [accidents, setAccidents] = useState<EauData | { absent: true } | null>(null);
+  const [showAccidents, setShowAccidents] = useState(true);
   const [showWind, setShowWind] = useState(true);
   const [showPlumes, setShowPlumes] = useState(true);
   const [showSpikes, setShowSpikes] = useState(false);
@@ -465,6 +471,10 @@ export default function App() {
       need.push(["carte/sols-carte", setSols as (d: never) => void]);
       need.push(["datacenters", setDc as (d: never) => void]);
     }
+    if (indusOn) {
+      need.push(["seveso", setSeveso as (d: never) => void]);
+      need.push(["accidents", setAccidents as (d: never) => void]);
+    }
     // Vue Territoire : un fichier par couche, à la demande
     if (terrOn)
       for (const f of TERR[terrKey].files as TerrFile[])
@@ -475,7 +485,7 @@ export default function App() {
       loaded.current.add(name);
       fetch(`/data/${name.replace("terr:", "")}.json`)
         // couche récente pas encore collectée : le panneau l'explique au lieu de « Chargement… »
-        .then((r) => (r.ok ? r.json() : r.status === 404 && (NEW_FILES as string[]).includes(name.replace("terr:", "")) ? { absent: true } : null))
+        .then((r) => (r.ok ? r.json() : r.status === 404 && [...NEW_FILES, "seveso", "accidents"].includes(name.replace("terr:", "")) ? { absent: true } : null))
         .then((d) => d && set(d as never))
         .catch(() => {});
     }
@@ -492,7 +502,7 @@ export default function App() {
           : m === "nappes"
             ? [`carte/nappes-${RIVER[rivKey].milieu === "nap" ? rivKey : riverKeys("nap")[0]}`, "rivieres_mois"]
             : m === "industrie"
-              ? ["industrie", "carte/sols-carte", "datacenters"]
+              ? ["industrie", "carte/sols-carte", "datacenters", "seveso", "accidents"]
               : m === "territoire"
                 ? TERR[terrKey].files
                 : [];
@@ -894,6 +904,10 @@ export default function App() {
         showSols={showSols}
         dc={dc}
         showDc={showDc}
+        seveso={seveso && "rows" in seveso ? seveso : null}
+        showSeveso={showSeveso}
+        accidents={accidents && "rows" in accidents ? accidents : null}
+        showAccidents={showAccidents}
         showWind={showWind}
         showPlumes={showPlumes && !showSpikes}
         showSpikes={showSpikes}
@@ -1630,6 +1644,14 @@ export default function App() {
                   <span className="text-white/40">{showPlumes ? "masquer" : "afficher"}</span>
                 </button>
               )}
+              <SevesoToggles
+                seveso={seveso}
+                accidents={accidents}
+                showSeveso={showSeveso}
+                showAccidents={showAccidents}
+                onSeveso={() => setShowSeveso((v) => !v)}
+                onAccidents={() => setShowAccidents((v) => !v)}
+              />
               {dc && (
                 <button
                   onClick={() => setShowDc((v) => !v)}

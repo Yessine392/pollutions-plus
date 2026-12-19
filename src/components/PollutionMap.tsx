@@ -20,6 +20,7 @@ import { type ReseauCarte, decodeTrace, reseauPaths, rubansPaths, widthFromDisch
 import { coursDuReseau, coursSelection, emprise, nomCours } from "@/lib/cours";
 import type { TerrLayers, TerrKey } from "@/lib/territoire";
 import type { Site } from "@/lib/vueSite";
+import { ACC_RAMP, ARIA_FICHE, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsGeoJSON, sevesoGeoJSON, sevesoHTML } from "@/lib/seveso";
 import { addTerritoireLayers, bindTerritoirePopups, syncTerritoire } from "@/lib/territoireMap";
 import {
   AIR,
@@ -127,6 +128,11 @@ type Props = {
   showSols: boolean;
   dc: EauData | null;
   showDc: boolean;
+  /** Établissements Seveso (Géorisques) et accidents liés (ARIA, BARPI) */
+  seveso?: EauData | null;
+  showSeveso?: boolean;
+  accidents?: EauData | null;
+  showAccidents?: boolean;
   showWind: boolean;
   scale: Scale;
   terrVals: TerrVals | null;
@@ -553,6 +559,10 @@ export default function PollutionMap({
   showSols,
   dc,
   showDc,
+  seveso = null,
+  showSeveso = false,
+  accidents = null,
+  showAccidents = false,
   showWind,
   scale,
   terrVals,
@@ -611,8 +621,8 @@ export default function PollutionMap({
   onCoursRef.current = onCours;
   // clé stable : la liste est recréée à chaque rendu de la page
   const calquesKey = calques.join();
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques };
 
   // Initialisation de la carte
   useEffect(() => {
@@ -993,7 +1003,7 @@ export default function PollutionMap({
         comPopup.remove();
       });
       map.on("click", comLayers, (e) => {
-        if (onSiteRef.current && map.queryRenderedFeatures(e.point, { layers: ["industrie", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l)) }).length) return;
+        if (onSiteRef.current && map.queryRenderedFeatures(e.point, { layers: ["industrie", "seveso", "accidents", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l)) }).length) return;
         const f = e.features?.[0];
         if (!f) return;
         const code = comCode(f);
@@ -1508,8 +1518,79 @@ export default function PollutionMap({
         dcPopup.remove();
       });
 
+      // Accidents liés à un site Seveso (ARIA) : éclats sous les sites, couleur et taille selon la gravité
+      map.addSource("accidents", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "accidents",
+        type: "circle",
+        source: "accidents",
+        paint: {
+          "circle-color": ["interpolate", ["linear"], ["get", "gravite"], 0, ACC_RAMP[0], 1, ACC_RAMP[1], 2, ACC_RAMP[2], 3, ACC_RAMP[3], 4, ACC_RAMP[4]],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["+", 1, ["*", 0.5, ["get", "gravite"]]], 9, ["+", 2.5, ["get", "gravite"]], 13, ["+", 4, ["*", 1.6, ["get", "gravite"]]]],
+          "circle-opacity": ["interpolate", ["linear"], ["get", "age"], 0, 0.95, 20, 0.55, 40, 0.35],
+          "circle-stroke-color": "#1a0606",
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0, 10, 0.8],
+          "circle-blur": 0.15,
+        },
+      });
+      const accPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10, maxWidth: "320px" });
+      map.on("mousemove", "accidents", (e) => {
+        if (map.queryRenderedFeatures(e.point, { layers: ["seveso"] }).length) return;
+        map.getCanvas().style.cursor = "pointer";
+        const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
+        if (!p) return;
+        accPopup.setLngLat(e.lngLat).setHTML(accidentHTML(p)).addTo(map);
+      });
+      map.on("mouseleave", "accidents", () => {
+        map.getCanvas().style.cursor = "";
+        accPopup.remove();
+      });
+
+      // Établissements Seveso : losanges rouges (seuil haut) ou ambre (seuil bas) cerclés d'un halo de danger
+      map.addSource("seveso", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "seveso-halo",
+        type: "circle",
+        source: "seveso",
+        paint: {
+          "circle-color": "rgba(0,0,0,0)",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["case", ["get", "haut"], 4, 2.5], 8, ["case", ["get", "haut"], 12, 8], 12, ["case", ["get", "haut"], 26, 18]],
+          "circle-stroke-color": ["case", ["get", "haut"], SEVESO_HAUT, SEVESO_BAS],
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.6, 10, 1.4],
+          "circle-stroke-opacity": 0.55,
+        },
+      });
+      map.addLayer({
+        id: "seveso",
+        type: "circle",
+        source: "seveso",
+        layout: { "circle-sort-key": ["case", ["get", "haut"], 2, 1] },
+        paint: {
+          "circle-color": ["case", ["get", "haut"], SEVESO_HAUT, SEVESO_BAS],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["case", ["get", "haut"], 2.2, 1.6], 8, ["case", ["get", "haut"], 5, 3.8], 12, ["case", ["get", "haut"], 9, 7]],
+          "circle-stroke-color": "#fff7ed",
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.4, 8, 1.2, 12, 2],
+        },
+      });
+      const sevPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12, maxWidth: "320px" });
+      map.on("mousemove", "seveso", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
+        if (!p) return;
+        sevPopup.setLngLat(e.lngLat).setHTML(sevesoHTML(p)).addTo(map);
+      });
+      map.on("mouseleave", "seveso", () => {
+        map.getCanvas().style.cursor = "";
+        sevPopup.remove();
+      });
+
       const inPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10, maxWidth: "320px" });
       map.on("mousemove", "industrie", (e) => {
+        // un site Seveso au même endroit a sa propre bulle : une seule à la fois
+        if (map.getLayer("seveso") && map.queryRenderedFeatures(e.point, { layers: ["seveso"] }).length) {
+          inPopup.remove();
+          return;
+        }
         map.getCanvas().style.cursor = "pointer";
         const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
         if (!p) return;
@@ -1580,13 +1661,20 @@ export default function PollutionMap({
       });
       map.on("click", (e) => {
         // un site sous le pointeur : vue satellite plutôt que la fiche du lieu
-        const siteLayers = ["industrie", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
+        // accident ARIA : sa fiche officielle s'ouvre dans un nouvel onglet
+        const accLayer = map.getLayer("accidents") && map.getLayoutProperty("accidents", "visibility") !== "none";
+        const acc = accLayer ? map.queryRenderedFeatures(e.point, { layers: ["accidents"] })[0] : undefined;
+        if (acc && !map.queryRenderedFeatures(e.point, { layers: ["seveso"] }).length) {
+          window.open(ARIA_FICHE.replace("{}", String(acc.properties?.aria)), "_blank", "noopener");
+          return;
+        }
+        const siteLayers = ["seveso", "industrie", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
         const s = onSiteRef.current && siteLayers.length ? map.queryRenderedFeatures(e.point, { layers: siteLayers })[0] : undefined;
         if (s) {
           const p = s.properties as Record<string, string | number>;
           const [lon, lat] = (s.geometry as GeoJSON.Point).coordinates;
-          const kind = s.layer.id === "industrie" ? "industrie" : s.layer.id === "sols" ? "sol" : s.layer.id === "sis" ? "sis" : "datacenter";
-          const details = [p.commune, kind === "industrie" ? p.activite : kind === "sol" ? `instruction ${String(p.statut ?? "").toLowerCase()}` : kind === "datacenter" ? p.operateur : null]
+          const kind = s.layer.id === "industrie" ? "industrie" : s.layer.id === "seveso" ? "seveso" : s.layer.id === "sols" ? "sol" : s.layer.id === "sis" ? "sis" : "datacenter";
+          const details = [p.commune, kind === "seveso" ? `Seveso seuil ${p.seuil}` : kind === "industrie" ? p.activite : kind === "sol" ? `instruction ${String(p.statut ?? "").toLowerCase()}` : kind === "datacenter" ? p.operateur : null]
             .filter((x) => x != null && x !== "" && x !== p.nom)
             .map(String);
           onSiteRef.current!({ nom: String(p.nom || (kind === "datacenter" ? "Centre de données" : "Site")), lat, lon, kind, details });
@@ -1634,6 +1722,8 @@ export default function PollutionMap({
       syncRiv();
       syncSols();
       syncDc();
+      syncSeveso();
+      syncAccidents();
       syncVent();
     }
 
@@ -1771,6 +1861,23 @@ export default function PollutionMap({
     map.setLayoutProperty("sols", "visibility", on("industrie") && stateRef.current.showSols ? "visible" : "none");
     for (const id of ["datacenters", "datacenters-glow"])
       map.setLayoutProperty(id, "visibility", on("industrie") && stateRef.current.showDc ? "visible" : "none");
+    for (const id of ["seveso", "seveso-halo"])
+      map.setLayoutProperty(id, "visibility", on("industrie") && stateRef.current.showSeveso ? "visible" : "none");
+    map.setLayoutProperty("accidents", "visibility", on("industrie") && stateRef.current.showAccidents ? "visible" : "none");
+  }
+
+  function syncSeveso() {
+    const map = mapRef.current;
+    const { seveso: d } = stateRef.current;
+    if (!map || !readyRef.current || !d || !d.rows) return;
+    (map.getSource("seveso") as GeoJSONSource | undefined)?.setData(sevesoGeoJSON(d));
+  }
+
+  function syncAccidents() {
+    const map = mapRef.current;
+    const { accidents: d } = stateRef.current;
+    if (!map || !readyRef.current || !d || !d.rows) return;
+    (map.getSource("accidents") as GeoJSONSource | undefined)?.setData(accidentsGeoJSON(d));
   }
 
   function syncDc() {
@@ -2013,7 +2120,7 @@ export default function PollutionMap({
     for (const [code, v] of Object.entries(tv)) map.setFeatureState({ source, id: code }, { color: v.color });
   }
 
-  useEffect(syncMode, [mode, showSols, showDc, scale, showParcs, sat, showSat, calquesKey, rivKey]);
+  useEffect(syncMode, [mode, showSols, showDc, showSeveso, showAccidents, scale, showParcs, sat, showSat, calquesKey, rivKey]);
   useEffect(syncTerr, [scale, terrVals]);
   useEffect(() => {
     const map = mapRef.current;
@@ -2204,6 +2311,8 @@ export default function PollutionMap({
     }
   }, [mode, scale, showSpikes, indus, indusKey]);
   useEffect(syncSols, [sols]);
+  useEffect(syncSeveso, [seveso]);
+  useEffect(syncAccidents, [accidents]);
   useEffect(syncStations, [stations, airKey]);
   useEffect(syncAir, [airGrid, airKey, timeIdx, mode, calquesKey]);
   useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode, scale, showSat]);

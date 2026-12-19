@@ -1,0 +1,117 @@
+// Établissements Seveso (Géorisques) et accidents industriels liés (base ARIA du BARPI).
+// Fichiers : public/data/seveso.json et public/data/accidents.json (scripts/build_seveso.py).
+
+export type Table = { updated?: string | null; columns: string[]; rows: (string | number | null)[][]; [k: string]: unknown };
+
+export const SEVESO_HAUT = "#ff3b47";
+export const SEVESO_BAS = "#fbbf24";
+/** Gravité 0 → 4+ (indice le plus haut de l'échelle européenne : humain, environnement, économie) */
+export const ACC_RAMP = ["#fde68a", "#fb923c", "#f43f5e", "#c026d3", "#7e22ce"];
+export const ARIA_FICHE = "https://www.aria.developpement-durable.gouv.fr/accident/{}/";
+
+export const GRAVITE = ["sans conséquence notable", "conséquences limitées", "conséquences sérieuses", "conséquences graves", "conséquences très graves"];
+
+const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+const col = (t: Table, n: string) => t.columns.indexOf(n);
+const dateFr = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "");
+
+export function sevesoGeoJSON(d: Table): GeoJSON.FeatureCollection {
+  const i = Object.fromEntries(d.columns.map((c, k) => [c, k]));
+  return {
+    type: "FeatureCollection",
+    features: d.rows.map((r) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [r[i.lon] as number, r[i.lat] as number] },
+      properties: {
+        nom: r[i.nom],
+        commune: r[i.commune],
+        seuil: r[i.seuil],
+        haut: r[i.seuil] === "haut",
+        etat: r[i.etat],
+        ied: r[i.ied],
+        accidents: r[i.accidents] ?? 0,
+        dernier: r[i.dernier] ?? "",
+        aiot: r[i.aiot],
+      },
+    })),
+  };
+}
+
+/** Accidents : ceux d'un même lieu s'ouvrent en tournesol autour du site (angle d'or), les plus récents au centre. */
+export function accidentsGeoJSON(d: Table, now = Date.now()): GeoJSON.FeatureCollection {
+  const i = Object.fromEntries(d.columns.map((c, k) => [c, k]));
+  const parLieu = new Map<string, number>();
+  const features: GeoJSON.Feature[] = [];
+  for (const r of d.rows) {
+    const lon = r[i.lon] as number;
+    const lat = r[i.lat] as number;
+    const key = `${lon},${lat}`;
+    const k = parLieu.get(key) ?? 0;
+    parLieu.set(key, k + 1);
+    const a = k * 2.39996;
+    const rad = 0.0011 * Math.sqrt(k + 1);
+    const date = String(r[i.date] ?? "");
+    features.push({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [lon + (rad * Math.cos(a)) / Math.cos((lat * Math.PI) / 180), lat + rad * Math.sin(a)] },
+      properties: {
+        aria: r[i.aria],
+        date,
+        age: date ? (now - Date.parse(date)) / 3.156e10 : 50,
+        commune: r[i.commune],
+        cite: r[i.cite],
+        gravite: Math.min(4, Number(r[i.gravite]) || 0),
+        humain: r[i.humain],
+        environnement: r[i.environnement],
+        titre: r[i.titre],
+        activite: r[i.activite],
+        evenements: r[i.evenements],
+        surSite: r[i.aiot] ? 1 : 0,
+      },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+export function sevesoHTML(p: Record<string, string | number | boolean>): string {
+  const haut = p.haut === true || p.haut === "true";
+  const n = Number(p.accidents) || 0;
+  return (
+    `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${haut ? SEVESO_HAUT : SEVESO_BAS};font-weight:600">Seveso seuil ${esc(p.seuil)}</div>` +
+    `<strong>${esc(p.nom) || "Établissement"}</strong><br/><span style="opacity:.7">${esc(p.commune)}</span>` +
+    (p.etat && !/exploitation/i.test(String(p.etat)) ? `<br/><span style="opacity:.6;font-size:11px">${esc(p.etat)}</span>` : "") +
+    `<div style="margin-top:6px;font-size:11.5px;opacity:.85">${
+      n ? `<strong>${n}</strong> accident${n > 1 ? "s" : ""} rattaché${n > 1 ? "s" : ""} dans ARIA, le dernier le ${esc(dateFr(String(p.dernier)))}` : "Aucun accident rattaché dans ARIA"
+    }</div>` +
+    `<div style="margin-top:4px;font-size:10.5px;opacity:.55">${haut ? "Plan de prévention des risques et information des riverains obligatoires" : "Risque d'accident majeur, seuil de quantités plus bas"} · Cliquer : vue satellite</div>`
+  );
+}
+
+export function accidentHTML(p: Record<string, string | number>): string {
+  const g = Math.min(4, Number(p.gravite) || 0);
+  const lien = Number(p.cite) ? "le résumé cite le statut Seveso" : "même commune et même activité qu'un site Seveso";
+  return (
+    `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${ACC_RAMP[g]};font-weight:600">Accident · ${esc(dateFr(String(p.date)))}</div>` +
+    `<strong>${esc(p.titre)}</strong><br/><span style="opacity:.7">${esc(p.commune)}${p.activite ? ` · ${esc(p.activite)}` : ""}</span>` +
+    (p.evenements ? `<br/><span style="opacity:.6;font-size:11px">${esc(p.evenements)}</span>` : "") +
+    `<div style="margin-top:6px;font-size:11.5px;opacity:.85">Gravité : ${esc(GRAVITE[g])}${Number(p.humain) ? ` · humain ${esc(p.humain)}/6` : ""}${Number(p.environnement) ? ` · environnement ${esc(p.environnement)}/6` : ""}</div>` +
+    `<div style="margin-top:4px;font-size:10.5px;opacity:.55">ARIA n° ${esc(p.aria)} · lien : ${lien}${Number(p.surSite) ? "" : " · position approchée (commune)"} · Cliquer : fiche du BARPI</div>`
+  );
+}
+
+/** Résumé pour le panneau : décomptes et période. */
+export function resumeAccidents(d: Table) {
+  const iDate = col(d, "date");
+  const iG = col(d, "gravite");
+  const iC = col(d, "cite");
+  let premier = "9999";
+  let graves = 0;
+  let cites = 0;
+  for (const r of d.rows) {
+    const y = String(r[iDate] ?? "").slice(0, 4);
+    if (y && y < premier) premier = y;
+    if ((Number(r[iG]) || 0) >= 3) graves++;
+    if (Number(r[iC])) cites++;
+  }
+  return { n: d.rows.length, premier: premier === "9999" ? "" : premier, graves, cites };
+}
