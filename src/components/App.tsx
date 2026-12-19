@@ -39,6 +39,7 @@ import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
 import { type Site, siteFromQuery, siteToQuery } from "@/lib/vueSite";
 import MapMenu from "./MapMenu";
+import { FOND_DEFAUT, ecrireFond, lireFond, type FondState } from "@/lib/fonds";
 import { CARTE_KEY, suites } from "@/lib/parcours";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
@@ -321,6 +322,13 @@ export default function App() {
   const [about, setAbout] = useState(false);
   // mode « Animer dans le temps » : séries annuelles rejouées sur la carte (src/components/animation)
   const [anim, setAnim] = useState(false);
+  // fond de carte, teinte et habillage : gardés d'une visite à l'autre (le relief 3D, lui, repart à plat)
+  // (lu au premier rendu : seule la carte, rendue dans le navigateur, s'en sert)
+  const [fond, setFondState] = useState<FondState>(() => (typeof window === "undefined" ? FOND_DEFAUT : lireFond()));
+  const setFond = useCallback((f: FondState) => {
+    setFondState(f);
+    ecrireFond(f);
+  }, []);
   // Palette adaptée au daltonisme : appliquée avant le chargement de la carte
   const [palette, setPaletteState] = useState<Palette>("std");
   useLayoutEffect(() => {
@@ -854,6 +862,8 @@ export default function App() {
         terrKey={terrKey}
         terrData={terrData}
         terrVals={terrVals}
+        fond={fond}
+        onFond={setFond}
       />
       <OutreMer hidden={!!place} />
       {anim && (
