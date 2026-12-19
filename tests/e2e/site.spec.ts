@@ -51,21 +51,26 @@ test("vue satellite d'une usine : dates IGN, avant / après, bâtiment, photo au
   expect(errors).toEqual([]);
 });
 
+type Pointable = {
+  queryRenderedFeatures(o: { layers: string[] } | [number, number]): { geometry: { coordinates: [number, number] }; layer: { id: string } }[];
+  project(c: [number, number]): { x: number; y: number };
+};
+
 test("clic sur une usine de la vue Industrie : la vue satellite s'ouvre", async ({ page }) => {
   const errors = await open(page, "/?vue=industrie");
   const pt = await expect
     .poll(
       () =>
         page.evaluate(() => {
-          const m = window.__carte as unknown as {
-            queryRenderedFeatures(o: { layers: string[] }): { geometry: { coordinates: [number, number] } }[];
-            project(c: [number, number]): { x: number; y: number };
-            getCanvas(): HTMLCanvasElement;
-          };
+          const m = window.__carte as unknown as Pointable;
           if (!m) return null;
+          // attendre que les sites Seveso (chargés à part) soient dessinés avant de chercher une place libre
+          if (!m.queryRenderedFeatures({ layers: ["seveso"] }).length) return null;
+          // une usine seule sous le clic : un site Seveso ou un accident posé dessus ouvrirait sa propre fiche
+          const libre = (c: Pointable, p: { x: number; y: number }) => c.queryRenderedFeatures([p.x, p.y]).filter((f) => f.layer.id !== "industrie" && /seveso|accident|sols|dc/.test(f.layer.id)).length === 0;
           const f = m.queryRenderedFeatures({ layers: ["industrie"] })
             .map((x) => m.project(x.geometry.coordinates))
-            .find((p) => p.x > 420 && p.x < 1200 && p.y > 120 && p.y < 650);
+            .find((p) => p.x > 420 && p.x < 1200 && p.y > 120 && p.y < 650 && libre(m, p));
           return f ? 1 : null;
         }),
       { timeout: 30_000 },
@@ -73,13 +78,11 @@ test("clic sur une usine de la vue Industrie : la vue satellite s'ouvre", async 
     .toBe(1);
   void pt;
   const at = await page.evaluate(() => {
-    const m = window.__carte as unknown as {
-      queryRenderedFeatures(o: { layers: string[] }): { geometry: { coordinates: [number, number] } }[];
-      project(c: [number, number]): { x: number; y: number };
-    };
+    const m = window.__carte as unknown as Pointable;
+    const libre = (c: Pointable, p: { x: number; y: number }) => c.queryRenderedFeatures([p.x, p.y]).filter((f) => f.layer.id !== "industrie" && /seveso|accident|sols|dc/.test(f.layer.id)).length === 0;
     return m.queryRenderedFeatures({ layers: ["industrie"] })
       .map((x) => m.project(x.geometry.coordinates))
-      .find((p) => p.x > 420 && p.x < 1200 && p.y > 120 && p.y < 650)!;
+      .find((p) => p.x > 420 && p.x < 1200 && p.y > 120 && p.y < 650 && libre(m, p))!;
   });
   await page.locator("canvas.maplibregl-canvas").first().click({ position: { x: at.x, y: at.y } });
   await expect(page.getByRole("dialog").filter({ hasText: "Site industriel déclarant des rejets" })).toBeVisible();
