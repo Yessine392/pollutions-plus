@@ -23,7 +23,7 @@ export default function Page({ searchParams }: PageProps<"/integrer">) {
       <div className="mx-auto max-w-6xl">
         <SiteNav current="/integrer" />
         <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Médias, associations, collectivités</p>
-        <h1 className="mt-1 text-4xl font-semibold tracking-tight sm:text-5xl">Intégrer Pollutions+</h1>
+        <h1 className="mt-1 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">Intégrer Pollutions+</h1>
         <p className="mt-4 max-w-2xl text-white/65">
           Ajoutez à un article ou à votre site la fiche d&apos;une commune ou une carte interactive. C&apos;est gratuit, sans inscription, et
           les chiffres se mettent à jour d&apos;eux-mêmes chaque mois, à partir des données officielles. Les sources sont citées dans

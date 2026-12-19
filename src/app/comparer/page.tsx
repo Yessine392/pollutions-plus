@@ -141,7 +141,7 @@ export default function Page({ searchParams }: PageProps<"/comparer">) {
     <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-6xl pb-16">
         <SiteNav current="/comparer" />
-        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Comparer des communes</h1>
+        <h1 className="pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">Comparer des communes</h1>
         <p className="mt-3 max-w-2xl text-white/60">
           Jusqu&apos;à quatre communes côte à côte : l&apos;indice, ses cinq notes et les mesures qui les fondent.
         </p>

@@ -35,7 +35,7 @@ export default async function Page() {
         <SiteNav current="/ma-commune" />
         <header className="pt-6">
           <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Ma commune en un coup d&apos;œil</p>
-          <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-6xl">Qu&apos;y a-t-il autour de chez vous ?</h1>
+          <h1 className="mt-2 pp-display text-[2.6rem] leading-[1.05] sm:text-6xl">Qu&apos;y a-t-il autour de chez vous ?</h1>
           <p className="mt-4 max-w-2xl text-lg text-white/60">
             L&apos;eau du robinet, la rivière la plus proche, l&apos;air vu du satellite, les industriels et les sols pollués : cinq notes et un
             indice, tirés des données publiques officielles.

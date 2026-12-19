@@ -30,7 +30,7 @@ export function VizShell({ current, titre, intro, children, sources }: { current
             Visualisations
           </Link>
         </p>
-        <h1 className="mt-1 text-4xl font-semibold tracking-tight sm:text-5xl pp-display">{titre}</h1>
+        <h1 className="mt-1 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl pp-display">{titre}</h1>
         <div className="mt-3 max-w-2xl text-white/60">{intro}</div>
         <div className="mt-8">{children}</div>
         {sources && sources.length > 0 && <p className="mt-8 text-xs leading-relaxed text-white/40">Sources : {sources.join(" · ")}.</p>}

@@ -106,7 +106,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
       <SiteNav />
       <header className="mb-8">
         <Breadcrumbs items={crumbs} />
-        <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">Pollution à {s.nom}</h1>
+        <h1 className="mt-4 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">Pollution à {s.nom}</h1>
         <p className="mt-3 max-w-2xl text-white/60">
           L&apos;eau du robinet, les rivières, les industriels et les sols pollués autour de {s.nom}, d&apos;après les données publiques
           officielles. Code INSEE {s.code}.

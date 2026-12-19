@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 const n = (v: number) => v.toLocaleString("fr-FR");
 
 function H({ children }: { children: React.ReactNode }) {
-  return <h2 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{children}</h2>;
+  return <h2 className="pp-display text-[1.9rem] leading-tight sm:text-[2.3rem]">{children}</h2>;
 }
 function P({ children }: { children: React.ReactNode }) {
   return <p className="mt-3 leading-relaxed text-white/70">{children}</p>;
@@ -45,7 +45,7 @@ export default async function Page() {
       contenu: (
         <>
           <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Récit · Eau</p>
-          <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Les polluants éternels</h1>
+          <h1 className="mt-2 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">Les polluants éternels</h1>
           <P>
             Les PFAS sont des milliers de substances chimiques fabriquées pour résister à l&apos;eau, aux graisses et à la chaleur : poêles,
             textiles, emballages, mousses anti-incendie. Leur force est aussi leur défaut : ils ne se dégradent presque pas, et finissent dans

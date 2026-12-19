@@ -47,7 +47,7 @@ export default async function Page() {
     <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-6xl pb-16">
         <SiteNav current="/classements" />
-        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Classements</h1>
+        <h1 className="pp-display text-5xl tracking-tight sm:text-6xl">Classements</h1>
         <p className="mt-3 max-w-2xl text-white/60">
           Où la pollution mesurée est-elle la plus forte ? Les départements et les communes, classés à partir des mêmes données publiques que
           la carte. Cliquez sur une colonne pour changer de critère.
@@ -65,7 +65,7 @@ export default async function Page() {
         </nav>
 
         <section id="departements" className="mt-10 scroll-mt-6">
-          <h2 className="mb-4 text-2xl font-semibold">Les départements</h2>
+          <h2 className="pp-display mb-4 text-[1.75rem]">Les départements</h2>
           <DepTable deps={c.deps} />
           <p className="mt-2 text-xs text-white/40">
             Indice : moyenne de l&apos;indice Pollutions+ des communes du département (
@@ -77,7 +77,7 @@ export default async function Page() {
         </section>
 
         <section id="communes" className="mt-14 scroll-mt-6">
-          <h2 className="mb-1 text-2xl font-semibold">Les communes à l&apos;indice le plus bas</h2>
+          <h2 className="pp-display mb-1 text-[1.75rem]">Les communes à l&apos;indice le plus bas</h2>
           <p className="mb-4 text-sm text-white/55">Sur {c.total.toLocaleString("fr-FR")} communes notées. Un indice bas cumule plusieurs expositions.</p>
           <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {c.pires.map((x, i) => (
@@ -96,7 +96,7 @@ export default async function Page() {
         </section>
 
         <section id="robinet" className="mt-14 scroll-mt-6">
-          <h2 className="mb-4 text-2xl font-semibold">L&apos;eau du robinet au-dessus de la limite</h2>
+          <h2 className="pp-display mb-4 text-[1.75rem]">L&apos;eau du robinet au-dessus de la limite</h2>
           <div className="grid gap-4 md:grid-cols-3">
             <Liste titre="PFAS" sous={`Somme de 20 PFAS, limite ${fmt(WATER.pfas.limit)} µg/L`} items={c.pfas} unit="µg/L" digits={3} />
             <Liste titre="Nitrates" sous={`Limite ${WATER.no3.limit} mg/L`} items={c.no3} unit="mg/L" digits={0} />

@@ -38,7 +38,7 @@ export default function Page() {
       <div className="mx-auto max-w-3xl">
         <SiteNav current="/api" />
         <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Pour les développeurs, journalistes et chercheurs</p>
-        <h1 className="mt-1 text-4xl font-semibold tracking-tight sm:text-5xl">API publique</h1>
+        <h1 className="mt-1 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">API publique</h1>
         <p className="mt-4 max-w-2xl text-white/65">
           Toutes les données de Pollutions+, commune par commune, en JSON. Gratuite, <strong className="text-white">sans clé ni inscription</strong>,
           ouverte à tous les sites (CORS) et mise en cache une heure. Les chiffres sont exactement ceux du site : ils viennent des mêmes fichiers,

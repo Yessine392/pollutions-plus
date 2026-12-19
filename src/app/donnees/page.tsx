@@ -283,7 +283,7 @@ export default async function Page() {
     <main id="contenu" className="mx-auto min-h-full max-w-4xl px-5 py-10 text-white/80 sm:py-14">
       <SiteNav current="/donnees" />
       <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Transparence</p>
-      <h1 className="mt-1 text-4xl font-semibold tracking-tight text-white sm:text-5xl">État des données</h1>
+      <h1 className="mt-1 pp-display text-[2.6rem] leading-[1.05] text-white sm:text-5xl">État des données</h1>
       <p className="mt-4 max-w-2xl text-white/60">
         Chaque carte de Pollutions+ vient d&apos;un jeu de données public, récupéré automatiquement puis contrôlé avant d&apos;être publié.
         Voici pour chacun sa source, sa dernière mise à jour et ce que le contrôle a écarté.

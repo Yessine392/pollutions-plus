@@ -248,7 +248,7 @@ export function MesLieux() {
               return (
                 <article key={l.code} className="flex items-center justify-between gap-3 rounded-3xl bg-white/[0.03] p-5 ring-1 ring-white/10">
                   <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">{l.nom || l.code}</h2>
+                    <h2 className="pp-display text-[1.75rem] leading-tight">{l.nom || l.code}</h2>
                     <p className="text-sm text-white/45">{loading ? "Chargement…" : data ? "Commune absente des données de l'eau." : ""}</p>
                   </div>
                   {actions}

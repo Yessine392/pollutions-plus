@@ -14,7 +14,7 @@ export default function Page() {
     <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-6xl pb-16">
         <SiteNav current="/visualisations" />
-        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl pp-display">Voir autrement</h1>
+        <h1 className="pp-display text-[2.6rem] leading-[1.05] sm:text-5xl pp-display">Voir autrement</h1>
         <p className="mt-3 max-w-2xl text-white/60">
           Les mêmes données publiques que la carte, sous {VIZ.length} formes différentes. Chaque forme fait apparaître ce qu&apos;une autre cache : les masses, les
           répartitions, les saisons, les évolutions, les croisements. Aucune valeur n&apos;est inventée : uniquement des sommes, des moyennes et des comptes.
