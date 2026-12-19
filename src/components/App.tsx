@@ -48,6 +48,8 @@ import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station,
 import type { ReseauCarte } from "@/lib/rivers";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
 import { coursParNom } from "@/lib/cours";
+import CalquesPanel from "./CalquesPanel";
+import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToParam, cleValide } from "@/lib/calques";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 const SiteView = dynamic(() => import("./site/SiteView"), { ssr: false });
@@ -271,7 +273,6 @@ export default function App() {
   const [riv, setRiv] = useState<EauData | null>(null);
   const [byKey, setByKey] = useState<Record<string, EauData>>({});
   const [milieu, setMilieu] = useState<Milieu>("riv"); // la vue « rivieres » sert aussi aux nappes
-  const rivData = (milieu === "nap" ? byKey[`nappes-${rivKey}`] : (riv ?? byKey[`rivieres-${rivKey}`])) ?? null;
   const [sols, setSols] = useState<EauData | null>(null);
   const [showSols, setShowSols] = useState(true);
   const [dc, setDc] = useState<EauData | null>(null);
@@ -293,6 +294,18 @@ export default function App() {
   const [terrKey, setTerrKey] = useState<TerrKey>("pesticides");
   const [terrData, setTerrData] = useState<TerrLayers>({});
   const [mois, setMois] = useState<MoisData | null>(null);
+  // Couches superposées à la vue principale (air, robinet, industrie… en même temps)
+  const [calquesSel, setCalques] = useState<Calque[]>([]);
+  const principale: Calque = mode === "rivieres" ? (milieu === "nap" ? "nappes" : "rivieres") : mode;
+  const calques = calquesActifs(calquesSel, principale);
+  const calquesModes = calques.map(calqueMode);
+  const vueOn = (m: Mode) => mode === m || calquesModes.includes(m);
+  const airOn = vueOn("air");
+  const eauOn = vueOn("eau");
+  const indusOn = vueOn("industrie");
+  const terrOn = vueOn("territoire");
+  // nappes ou cours d'eau, en vue principale ou en couche
+  const rivMilieu: Milieu | null = mode === "rivieres" ? milieu : calques.includes("nappes") ? "nap" : calques.includes("rivieres") ? "riv" : null;
   const [moisIdx, setMoisIdx] = useState<number | null>(null); // null : bilan des 24 mois
   const [moisPlay, setMoisPlay] = useState(false);
   // la maille n'a pas de sens pour l'air (champ déjà continu), les rubans n'existent que pour les rivières
@@ -313,6 +326,8 @@ export default function App() {
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
   const [airError, setAirError] = useState(false);
   const eau = byKey[`eau-${waterKey}`] ?? null;
+  const rivData = ((rivMilieu ?? milieu) === "nap" ? byKey[`nappes-${rivKey}`] : (riv ?? byKey[`rivieres-${rivKey}`])) ?? null;
+  const calquesParam = calques.length ? calquesToParam(calques, { airKey, waterKey, rivKey, indusKey, terrKey }) : "";
   const [timeSel, setTimeSel] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
@@ -390,7 +405,7 @@ export default function App() {
     if (airAsked.current) return;
     const vue = new URLSearchParams(window.location.search).get("vue") ?? "";
     const autre = ["eau", "rivieres", "nappes", "industrie", "territoire"].includes(vue); // lien vers une autre vue
-    const now = !!place || (mode === "air" && (urlReady.current || !autre));
+    const now = !!place || (mode === "air" && (urlReady.current || !autre)) || (urlReady.current && airOn);
     const ask = () => {
       if (airAsked.current) return;
       airAsked.current = true;
@@ -418,24 +433,37 @@ export default function App() {
     if (!urlReady.current) return; // la vue du lien partagé n'est pas encore appliquée
     const t = setTimeout(ask, 2500);
     return () => clearTimeout(t);
-  }, [mode, place]);
+  }, [mode, place, airOn]);
+
+  // Couche nappes ou cours d'eau posée sur une autre vue : le polluant doit être du bon milieu
+  const accorderEaux = (m: Mode, sel: Calque[]) => {
+    if (m === "rivieres") return;
+    const mi: Milieu | null = sel.includes("nappes") ? "nap" : sel.includes("rivieres") ? "riv" : null;
+    if (!mi) return;
+    setMilieu(mi);
+    if ((RIVER[rivKey].milieu ?? "riv") !== mi) setRivKey(riverKeys(mi)[0]);
+  };
+  const poserCalques = (sel: Calque[]) => {
+    setCalques(sel);
+    accorderEaux(mode, sel);
+  };
 
   // Fichiers nationaux : chargés seulement quand la vue (ou une fiche lieu) en a besoin
   const loaded = useRef(new Set<string>());
   useEffect(() => {
     const need: [string, (d: never) => void][] = [];
     const light = (f: string) => need.push([`carte/${f}`, ((d: EauData) => setByKey((prev) => ({ ...prev, [f]: d }))) as (d: never) => void]);
-    if (mode === "eau") light(`eau-${waterKey}`);
+    if (eauOn) light(`eau-${waterKey}`);
     if (place) need.push(["rivieres", setRiv as (d: never) => void]);
-    else if (mode === "rivieres" && milieu === "riv" && !riv) light(`rivieres-${rivKey}`);
-    if (mode === "rivieres" && milieu === "nap" && RIVER[rivKey].milieu === "nap") light(`nappes-${rivKey}`);
-    if (mode === "industrie" || place) {
+    else if (rivMilieu === "riv" && !riv && !RIVER[rivKey].milieu) light(`rivieres-${rivKey}`);
+    if (rivMilieu === "nap" && RIVER[rivKey].milieu === "nap") light(`nappes-${rivKey}`);
+    if (indusOn || place) {
       need.push(["industrie", setIndus as (d: never) => void]);
       need.push(["carte/sols-carte", setSols as (d: never) => void]);
       need.push(["datacenters", setDc as (d: never) => void]);
     }
     // Vue Territoire : un fichier par couche, à la demande
-    if (mode === "territoire")
+    if (terrOn)
       for (const f of TERR[terrKey].files as TerrFile[])
         // « terr: » : le fichier de l'eau sert aussi à la vue Robinet, avec son propre état
         need.push([`terr:${f}`, ((d: unknown) => setTerrData((prev) => ({ ...prev, [f]: d }))) as (d: never) => void]);
@@ -448,7 +476,7 @@ export default function App() {
         .then((d) => d && set(d as never))
         .catch(() => {});
     }
-  }, [mode, place, milieu, terrKey, waterKey, rivKey, riv]);
+  }, [place, terrKey, waterKey, rivKey, riv, eauOn, rivMilieu, indusOn, terrOn]);
 
   // Survol d'un onglet : ses fichiers partent tout de suite (cache HTTP d'une heure), le clic les trouve prêts
   const prefetched = useRef(new Set<string>());
@@ -769,6 +797,24 @@ export default function App() {
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
       if (p && p in WATER && vue === "eau") setWaterKey(p as WaterKey);
+      // couches superposées : c=eau:pfas,industrie:nox (le polluant de la vue principale l'emporte)
+      const cs = calquesFromParam(q.get("c"));
+      if (cs.length) {
+        const vueEaux = vue === "rivieres" || vue === "nappes";
+        for (const [c, k] of cs) {
+          if (c === vue || (vueEaux && (c === "rivieres" || c === "nappes"))) continue;
+          const ok = cleValide(c, k);
+          if (c === "air" && ok) setAirKey(k as AirKey);
+          if (c === "eau" && ok) setWaterKey(k as WaterKey);
+          if (c === "industrie" && ok) setIndusKey(k as IndusKey);
+          if (c === "territoire" && ok) setTerrKey(k as TerrKey);
+          if (c === "rivieres" || c === "nappes") {
+            setMilieu(c === "nappes" ? "nap" : "riv");
+            setRivKey(ok ? (k as RiverKey) : riverKeys(c === "nappes" ? "nap" : "riv")[0]);
+          }
+        }
+        setCalques(cs.map(([c]) => c));
+      }
       // mouvement réduit demandé par le système : pas de particules ni de panaches animés
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         setShowWind(false);
@@ -798,13 +844,14 @@ export default function App() {
       q.set("lieu", place.label);
       if (place.citycode) q.set("insee", place.citycode);
     }
+    if (calquesParam) q.set("c", calquesParam);
     if (site) siteToQuery(site, q);
     window.history.replaceState(null, "", `?${q}`);
     // les autres pages proposent « Retour à la carte » vers cette vue exacte
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat]);
+  }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, calquesParam]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -850,6 +897,7 @@ export default function App() {
         terrKey={terrKey}
         terrData={terrData}
         terrVals={terrVals}
+        calques={calquesModes}
         fond={fond}
         onFond={setFond}
       />
@@ -967,7 +1015,10 @@ export default function App() {
                       setMode("rivieres");
                       setMilieu(mi);
                       if ((RIVER[rivKey].milieu ?? "riv") !== mi) setRivKey(riverKeys(mi)[0]);
-                    } else setMode(m);
+                    } else {
+                      setMode(m);
+                      accorderEaux(m, calquesSel);
+                    }
                   }}
                   role="tab"
                   aria-selected={active}
@@ -980,6 +1031,23 @@ export default function App() {
               );
             })}
           </div>
+
+          <CalquesPanel
+            principale={principale}
+            sel={calquesSel}
+            actifs={calques}
+            onChange={poserCalques}
+            keys={{ airKey, waterKey, rivKey, indusKey, terrKey }}
+            onKey={(c, k) => {
+              if (c === "air") setAirKey(k as AirKey);
+              else if (c === "eau") setWaterKey(k as WaterKey);
+              else if (c === "industrie") setIndusKey(k as IndusKey);
+              else if (c === "territoire") setTerrKey(k as TerrKey);
+              else setRivKey(k as RiverKey);
+            }}
+            onPrefetch={prefetchView}
+            open={panelOpen}
+          />
 
           <nav className={`-mt-1 ${panelOpen ? "" : "hidden sm:block"}`} aria-label="Aller plus loin">
             <p className="pp-eyebrow">Aller plus loin</p>
