@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSwipe } from "@/lib/useSwipe";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
 import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
@@ -103,6 +103,20 @@ function Spark({ series, who, nowIdx }: { series: number[]; who: number; nowIdx:
       <line x1="0" x2={W} y1={wy} y2={wy} stroke="white" strokeOpacity="0.45" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
       <line x1={x(nowIdx)} x2={x(nowIdx)} y1="0" y2={H} stroke="white" strokeOpacity="0.7" vectorEffect="non-scaling-stroke" />
     </svg>
+  );
+}
+
+/** Intertitre éditorial : numéro et surtitre en machine à écrire, titre en serif, filet fin. */
+function Titre({ n, sur, children }: { n: string; sur: string; children: ReactNode }) {
+  return (
+    <h3 className={`mb-3 ${n === "01" ? "" : "border-t border-white/10 pt-3"}`}>
+      <span className="pp-eyebrow block">
+        <span className="text-white/35">{n}</span> · {sur}
+      </span>
+      <span className="mt-1 block font-[family-name:var(--font-serif)] text-[1.2rem] font-semibold leading-tight tracking-[-0.01em] text-white/95">
+        {children}
+      </span>
+    </h3>
   );
 }
 
@@ -274,6 +288,26 @@ export default function PlaceCard({
     ? (Object.keys(WATER) as WaterKey[]).filter((k) => (water[k]?.max ?? 0) > WATER[k].limit).length
     : 0;
 
+  // Une phrase pour tout dire, à la manière des cartouches éditoriaux
+  const resume = (() => {
+    const parts: string[] = [];
+    if (airGrid)
+      parts.push(
+        airAlerts > 0
+          ? `${airAlerts} polluant${airAlerts > 1 ? "s" : ""} de l'air dépasse${airAlerts > 1 ? "nt" : ""} la valeur guide de l'OMS dans les 24 heures`
+          : "l'air reste sous les valeurs guides de l'OMS dans les 24 heures",
+      );
+    if (state === "ok" && water)
+      parts.push(
+        waterAlerts > 0
+          ? `l'eau du robinet a dépassé ${waterAlerts > 1 ? `${waterAlerts} limites` : "une limite"} de qualité en deux ans`
+          : "l'eau du robinet est restée sous les limites de qualité en deux ans",
+      );
+    if (!parts.length) return null;
+    const t = parts.join(", et ");
+    return `Ici, ${t}.`;
+  })();
+
   return (
     <aside
       aria-labelledby="pp-place-title"
@@ -346,13 +380,7 @@ export default function PlaceCard({
               />
             )}
           </div>
-          {(airAlerts > 0 || waterAlerts > 0) && (
-            <p className="mt-2 text-sm text-rose-300">
-              {airAlerts > 0 && `${airAlerts} polluant${airAlerts > 1 ? "s" : ""} de l'air au-dessus des seuils OMS dans les 24 h`}
-              {airAlerts > 0 && waterAlerts > 0 && " · "}
-              {waterAlerts > 0 && `${waterAlerts} dépassement${waterAlerts > 1 ? "s" : ""} dans l'eau du robinet`}
-            </p>
-          )}
+          {resume && <p className="mt-3 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/80">{resume}</p>}
         </div>
         <button onClick={onClose} className="-m-1 rounded-full p-2.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Fermer la fiche">
           <span aria-hidden="true">✕</span>
@@ -361,7 +389,7 @@ export default function PlaceCard({
 
       <div className="space-y-6 overflow-y-auto overscroll-contain p-5">
         <section>
-          <h3 className="mb-3 text-sm font-medium text-white/80">L&apos;air que vous respirez</h3>
+          <Titre n="01" sur="Air">L&apos;air que vous respirez</Titre>
           <ul className="space-y-3">
             {air.map(({ k, now, peak, series }) => {
               const ratio = (peak ?? 0) / AIR[k].who;
@@ -407,7 +435,7 @@ export default function PlaceCard({
         </section>
 
         <section>
-          <h3 className="mb-3 text-sm font-medium text-white/80">L&apos;eau que vous buvez</h3>
+          <Titre n="02" sur="Eau du robinet">L&apos;eau que vous buvez</Titre>
           {state === "loading" && <p className="text-sm text-white/50">Lecture du contrôle sanitaire…</p>}
           {state === "error" && <p className="text-sm text-white/50">Données indisponibles pour ce lieu.</p>}
           {state === "ok" && water && (
@@ -448,7 +476,7 @@ export default function PlaceCard({
 
         {river && (
           <section>
-            <h3 className="mb-3 text-sm font-medium text-white/80">La rivière la plus proche</h3>
+            <Titre n="03" sur="Rivière">La rivière la plus proche</Titre>
             <p className="mb-2 text-sm text-white/80">
               {river.nom} <span className="text-white/40">· {fmt(river.d, 1)} km</span>
             </p>
@@ -472,14 +500,16 @@ export default function PlaceCard({
 
         {indus && (
           <section>
-            <h3 className="mb-3 text-sm font-medium text-white/80">Les industriels autour</h3>
+            <Titre n="04" sur="Industrie">Les industriels autour</Titre>
             {neighbours.length === 0 ? (
               <p className="text-sm text-white/50">Aucun site déclarant des rejets dans un rayon de 10 km.</p>
             ) : (
               <>
                 <p className="mb-2 text-sm text-white/70">
-                  <strong className="text-orange-300">{neighbours.length}</strong> site{neighbours.length > 1 ? "s" : ""} déclarant
-                  des rejets à moins de 10 km.
+                  <strong className="mr-1.5 align-[-0.12em] font-[family-name:var(--font-serif)] text-[2rem] font-semibold leading-none text-orange-300">
+                    {neighbours.length}
+                  </strong>
+                  site{neighbours.length > 1 ? "s" : ""} déclarant des rejets à moins de 10 km.
                 </p>
                 <ul className="space-y-2">
                   {neighbours.slice(0, 4).map((x, i) => (
