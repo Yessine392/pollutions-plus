@@ -1027,3 +1027,48 @@ body {
 .pp-coupe-trace {
   background: radial-gradient(ellipse at center, transparent 55%, rgba(3, 5, 10, 0.25));
 }
+
+/* Légende en paliers nommés (façon échelle UV de mapped.earth) : seuil au-dessus, bloc, mot dessous */
+.pp-palier {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pp-palier-seuil {
+  height: 11px;
+  font-family: var(--font-carto), ui-monospace, monospace;
+  font-size: 9.5px;
+  line-height: 11px;
+  color: rgba(238, 242, 248, 0.42);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.pp-palier-bloc {
+  height: 7px;
+  border-radius: 2px;
+  opacity: 0.78;
+  transition:
+    height 0.3s,
+    opacity 0.3s,
+    box-shadow 0.3s;
+}
+.pp-palier-mot {
+  font-family: var(--font-carto), ui-monospace, monospace;
+  font-size: 9.5px;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  color: rgba(238, 242, 248, 0.5);
+  overflow-wrap: anywhere;
+}
+.pp-palier[data-actif] .pp-palier-bloc {
+  height: 10px;
+  margin-top: -3px;
+  opacity: 1;
+  box-shadow:
+    0 0 12px currentColor,
+    0 0 0 1px rgba(255, 255, 255, 0.85);
+}
+.pp-palier[data-actif] .pp-palier-mot {
+  color: #fff;
+  font-weight: 700;
+}

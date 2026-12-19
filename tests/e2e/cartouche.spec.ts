@@ -83,3 +83,20 @@ test("profil en coupe : deux clics tracent une ligne et son profil s'affiche", a
   await expect(profil).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test("légende en paliers nommés et compteur cumulé pendant la relecture des mois", async ({ page }) => {
+  const errors = await open(page, "/?vue=eau&p=pfas");
+  const c = page.getByRole("complementary", { name: "Ce que montre la carte" });
+  await expect(c.locator(".pp-palier")).toHaveCount(4);
+  await expect(c.locator(".pp-palier-mot").last()).toHaveText("au-dessus");
+  await page.goto("/?vue=rivieres&p=no3");
+  await page.getByRole("button", { name: /Rejouer les/ }).click();
+  await page.getByRole("button", { name: /Pause/ }).first().click();
+  await expect(c.locator("[data-compteur]")).toBeVisible();
+  await expect(c).toContainText(/dépassements? cumulés?/);
+  const lire = async () => Number(((await c.locator("[data-compteur] .pp-cartouche-num").textContent()) ?? "0").replace(/\D/g, ""));
+  const avant = await lire();
+  await page.getByRole("slider", { name: "Mois affiché" }).press("ArrowRight");
+  await expect.poll(lire).toBeGreaterThanOrEqual(avant);
+  expect(errors).toEqual([]);
+});

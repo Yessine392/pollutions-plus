@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+
 // Cartouche éditorial posé sur la carte, à la manière des « salles des cartes » de mapped.earth :
 //   un surtitre en capitales espacées, un grand titre en serif, une ligne en machine à écrire qui dit
 //   ce qui est montré, une phrase qui dit comment c'est codé (« … rien d'autre n'est codé »),
@@ -11,10 +13,63 @@ export type CartoucheData = {
   titre: string;
   ligne: string;
   codage: string;
-  chiffre?: { valeur: string; unite: string; contexte: string } | null;
-  legende?: { stops: string[]; gauche: string; droite: string; repere?: number } | null;
+  /** compteur : le chiffre roule jusqu'à sa nouvelle valeur au lieu d'apparaître (relecture des mois) */
+  chiffre?: { valeur: string; unite: string; contexte: string; compteur?: number } | null;
+  /** paliers : marches nommées (« très bon » → « très mauvais »), actif = la marche du chiffre clé */
+  legende?: {
+    stops: string[];
+    gauche: string;
+    droite: string;
+    repere?: number;
+    paliers?: { couleur: string; mot: string; seuil: string }[];
+    actif?: number;
+  } | null;
   aide: string;
 };
+
+// Compteur qui roule (≈ 0,6 s, décélération) de l'ancienne valeur à la nouvelle, comme les cumuls de mapped.earth
+function Compteur({ valeur }: { valeur: number }) {
+  const [affiche, setAffiche] = useState(valeur);
+  const depuis = useRef(valeur);
+  useEffect(() => {
+    const de = depuis.current;
+    if (de === valeur) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      depuis.current = valeur;
+      const id = requestAnimationFrame(() => setAffiche(valeur));
+      return () => cancelAnimationFrame(id);
+    }
+    const t0 = performance.now();
+    let id = 0;
+    const pas = (t: number) => {
+      const k = Math.min(1, (t - t0) / 600);
+      const v = Math.round(de + (valeur - de) * (1 - Math.pow(1 - k, 3)));
+      depuis.current = v;
+      setAffiche(v);
+      if (k < 1) id = requestAnimationFrame(pas);
+    };
+    id = requestAnimationFrame(pas);
+    return () => cancelAnimationFrame(id);
+  }, [valeur]);
+  return <>{affiche.toLocaleString("fr-FR")}</>;
+}
+
+function Paliers({ l }: { l: NonNullable<CartoucheData["legende"]> }) {
+  const p = l.paliers!;
+  return (
+    <div className="pp-paliers mt-3" style={{ width: p.length > 4 ? 288 : 236 }}>
+      <div className="flex gap-[3px]">
+        {p.map((x, i) => (
+          <div key={i} className="pp-palier min-w-0 flex-1" data-actif={l.actif === i || undefined}>
+            <span className="pp-palier-seuil">{x.seuil}</span>
+            <span className="pp-palier-bloc" style={{ background: x.couleur, color: x.couleur }} />
+            <span className="pp-palier-mot">{x.mot}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function Cartouche({
   data,
@@ -41,7 +96,7 @@ export default function Cartouche({
       <p className="pp-display mt-0.5 text-[19px] leading-[1.05] text-white">{data.titre}</p>
       {data.chiffre && (
         <p className="mt-1 flex items-baseline gap-1.5">
-          <span className="pp-display pp-cartouche-num text-[20px] leading-none">{data.chiffre.valeur}</span>
+          <span className="pp-display pp-cartouche-num text-[20px] leading-none">{data.chiffre.compteur != null ? <Compteur valeur={data.chiffre.compteur} /> : data.chiffre.valeur}</span>
           <span className="text-[11px] leading-tight text-white/75">{data.chiffre.unite}</span>
         </p>
       )}
@@ -54,13 +109,26 @@ export default function Cartouche({
         <p className="mt-2 hidden max-w-[38ch] text-[13px] leading-snug text-white/60 2xl:block">{data.codage}</p>
       </div>
       {data.chiffre && (
-        <div key={data.chiffre.valeur + data.chiffre.unite} title={data.chiffre.contexte} className="pp-fade mt-4 flex items-baseline gap-2">
-          <span className="pp-display pp-cartouche-num text-[28px] leading-none 2xl:text-[34px]">{data.chiffre.valeur}</span>
+        <div
+          key={data.chiffre.compteur != null ? "compteur" : data.chiffre.valeur + data.chiffre.unite}
+          title={data.chiffre.contexte}
+          className="pp-fade mt-4 flex items-baseline gap-2"
+          data-compteur={data.chiffre.compteur != null || undefined}
+        >
+          <span className="pp-display pp-cartouche-num text-[28px] leading-none 2xl:text-[34px]">
+            {data.chiffre.compteur != null ? <Compteur valeur={data.chiffre.compteur} /> : data.chiffre.valeur}
+          </span>
           <span className="text-[13px] text-white/75">{data.chiffre.unite}</span>
         </div>
       )}
-      {data.chiffre && <p className="mt-1 hidden max-w-[42ch] text-[12px] leading-snug text-white/50 2xl:block">{data.chiffre.contexte}</p>}
-      {data.legende && (
+      {data.chiffre && (
+        <p className={`mt-1 max-w-[42ch] text-[12px] leading-snug text-white/50 ${data.chiffre.compteur != null ? "pp-mono uppercase tracking-[0.08em] !text-[10.5px]" : "hidden 2xl:block"}`}>
+          {data.chiffre.contexte}
+        </p>
+      )}
+      {data.legende?.paliers ? (
+        <Paliers l={data.legende} />
+      ) : data.legende && (
         <div className="mt-3 w-[200px]">
           <div className="relative h-[5px] rounded-full" style={{ background: `linear-gradient(90deg, ${data.legende.stops.join(",")})` }}>
             {data.legende.repere != null && (
