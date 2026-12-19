@@ -113,14 +113,14 @@ export default async function Page() {
                   const last = [...s.zone].map((v, i) => [v, s.ind.annees[i]] as const).reverse().find(([v, y]) => v != null && y !== fr.partielle);
                   return (
                     <div key={s.key} className="flex flex-col rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
-                      <p className="text-xs font-medium text-white/60">{s.ind.court}</p>
-                      <p className="pp-num mt-1 text-3xl font-semibold tracking-tight">
+                      <p className="pp-tile-label normal-case! tracking-[0.04em]! text-white/60">{s.ind.court}</p>
+                      <p className="pp-tile-num mt-1.5 text-[2.3rem] leading-none">
                         {!last
                           ? "–"
                           : mega(last[0]!, s.ind.unite)
                             ? (last[0]! / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })
                             : last[0]!.toLocaleString("fr-FR", { maximumFractionDigits: s.ind.dec ?? 1 })}
-                        <span className="ml-1.5 text-sm font-normal text-white/45">{last && mega(last[0]!, s.ind.unite) ? "millions de t/an" : s.ind.unite}</span>
+                        <span className="ml-1.5 font-sans text-sm font-normal tracking-normal text-white/45">{last && mega(last[0]!, s.ind.unite) ? "millions de t/an" : s.ind.unite}</span>
                       </p>
                       <p className="text-xs text-white/40">{last ? `en ${last[1]}` : ""}</p>
                       <div className="mt-2">
