@@ -53,6 +53,7 @@ import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToPara
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 const SiteView = dynamic(() => import("./site/SiteView"), { ssr: false });
+const Animation = dynamic(() => import("./animation/Animation"), { ssr: false });
 
 type Suggestion = { label: string; lat: number; lon: number; citycode: string };
 
@@ -334,6 +335,8 @@ export default function App() {
   // vue satellite d'un site (usine, sol pollué…) ouverte par-dessus la carte
   const [site, setSite] = useState<Site | null>(null);
   const [about, setAbout] = useState(false);
+  // mode « Animer dans le temps » : séries annuelles rejouées sur la carte (src/components/animation)
+  const [anim, setAnim] = useState(false);
   // fond de carte, teinte et habillage : gardés d'une visite à l'autre (le relief 3D, lui, repart à plat)
   // (lu au premier rendu : seule la carte, rendue dans le navigateur, s'en sert)
   const [fond, setFondState] = useState<FondState>(() => (typeof window === "undefined" ? FOND_DEFAUT : lireFond()));
@@ -791,6 +794,7 @@ export default function App() {
       }
       if (q.get("parcs") === "1") setShowParcs(true);
       if (q.get("sat") === "1") setShowSat(true);
+      if (q.get("anim") === "1") setAnim(true);
       const ech = q.get("echelle");
       if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes" || ech === "champ" || ech === "points") setScale(ech);
       if (p && p in RIVER && vue === "rivieres" && !RIVER[p as RiverKey].milieu) setRivKey(p as RiverKey);
@@ -846,12 +850,20 @@ export default function App() {
     }
     if (calquesParam) q.set("c", calquesParam);
     if (site) siteToQuery(site, q);
+    // le mode animation écrit ses propres réglages dans l'adresse : on les garde
+    if (anim) {
+      const cur = new URLSearchParams(window.location.search);
+      for (const k of ["anim", "zone", "pol", "focus", "de", "a"]) {
+        const v = cur.get(k);
+        if (v) q.set(k, v);
+      }
+    }
     window.history.replaceState(null, "", `?${q}`);
     // les autres pages proposent « Retour à la carte » vers cette vue exacte
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, calquesParam]);
+  }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, calquesParam, anim]);
   const a = AIR[airKey];
   const w = WATER[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -902,6 +914,13 @@ export default function App() {
         onFond={setFond}
       />
       <OutreMer hidden={!!place} />
+      {anim && (
+        <Animation
+          suggestion={mode === "air" ? "air_no2" : mode === "eau" ? (waterKey === "pfas" ? "robinet_pfas_part" : waterKey === "pest" ? "robinet_pest_part" : "robinet_no3") : mode === "rivieres" ? (milieu === "nap" ? "nap_no3" : "riv_no3") : mode === "industrie" ? "ind_co2" : "riv_no3"}
+          depInitial={place?.citycode ? (place.citycode.startsWith("97") ? place.citycode.slice(0, 3) : place.citycode.slice(0, 2)) : null}
+          onClose={() => setAnim(false)}
+        />
+      )}
       {site && <SiteView key={`${site.lat},${site.lon}`} site={site} onClose={() => setSite(null)} />}
       {scale === "tiles" && terrList && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[#070a12]/85 p-3 pb-28 backdrop-blur-sm sm:pl-[400px] sm:pb-24">
@@ -963,6 +982,7 @@ export default function App() {
       <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-3 sm:flex-row sm:p-5">
         <section
           aria-label="Réglages de la carte"
+          hidden={anim}
           className={`glass pp-panel pp-rise pointer-events-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl p-4 max-sm:pb-0 sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5 ${panelSwipe.dragging ? "" : "transition-transform duration-200"}`}
           style={panelSwipe.dragging ? { transform: `translateY(${Math.max(-60, Math.min(30, panelSwipe.dy * 0.5))}px)` } : undefined}
         >
@@ -997,6 +1017,22 @@ export default function App() {
           </div>
 
           <Search onPick={onPick} />
+
+          <button
+            onClick={() => {
+              setPlace(null);
+              setAnim(true);
+            }}
+            className="group -mt-1 flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2.5 text-left ring-1 ring-white/10 transition hover:bg-white/[0.08]"
+          >
+            <span className="pp-play flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs transition group-hover:scale-105" aria-hidden="true">
+              ▶
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">Animer dans le temps</span>
+              <span className="block text-[11px] text-white/50">Rejouer plusieurs pollutions année par année, de 2000 à aujourd&apos;hui</span>
+            </span>
+          </button>
 
           <div className="pp-seg grid grid-cols-3 gap-1 p-1 sm:grid-cols-6" role="tablist" aria-label="Vue">
             {(["air", "eau", "rivieres", "nappes", "industrie", "territoire"] as const).map((m) => {
@@ -1726,7 +1762,7 @@ export default function App() {
       </div>
 
       {/* Frise temporelle (air) */}
-      {moisOn && mois && (
+      {moisOn && mois && !anim && (
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
@@ -1774,7 +1810,7 @@ export default function App() {
         </div>
       )}
 
-      {mode === "air" && airGrid && (
+      {mode === "air" && airGrid && !anim && (
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
