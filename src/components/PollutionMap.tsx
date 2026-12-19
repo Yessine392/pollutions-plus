@@ -1851,6 +1851,9 @@ export default function PollutionMap({
     map.setPaintProperty("hex-fill", "fill-opacity", hexRelief ? 0 : HEX_FILL_OPACITY);
     map.setLayoutProperty("hex-line", "visibility", hexOn && !hexRelief ? "visible" : "none");
     map.setLayoutProperty("hex-relief", "visibility", hexRelief ? "visible" : "none");
+    // les volumes passent au-dessus du voile de la France détachée et de son liseré : une colonne
+    // qui déborde du contour à l'écran ne doit pas être voilée ni barrée par le trait de côte
+    if (stateRef.current.relief) for (const id of ["terr-dep-relief", "terr-reg-relief", "hex-relief"]) if (map.getLayer(id)) map.moveLayer(id);
     for (const l of ["parc-fill", "parc-line"]) map.setLayoutProperty(l, "visibility", stateRef.current.showParcs ? "visible" : "none");
     if (stateRef.current.showParcs && !parcsLoadedRef.current) {
       parcsLoadedRef.current = true;
