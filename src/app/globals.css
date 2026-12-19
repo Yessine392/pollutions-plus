@@ -520,6 +520,28 @@ body {
   font-weight: 600;
   color: #fff;
 }
+/* infobulles éditoriales : la première ligne (le lieu) en serif, un filet d'accent au-dessus */
+.pp-popup .maplibregl-popup-content {
+  padding: 12px 15px 11px;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgb(var(--accent) / 0.55),
+    0 18px 44px -14px rgba(0, 0, 0, 0.85);
+}
+.pp-popup .maplibregl-popup-content > div:first-child:not(:only-child),
+.pp-popup .maplibregl-popup-content > strong:first-child:not(:only-child) {
+  display: block;
+  margin-bottom: 3px;
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: #fff;
+}
+.pp-popup .maplibregl-popup-content > strong:first-child + br {
+  display: none;
+}
 .pp-popup .maplibregl-popup-tip {
   display: none;
 }

@@ -835,9 +835,10 @@ export default function App() {
       tiles: "tuiles",
     };
     const vue = VUE[nap ? "nappes" : mode];
-    const surtitre = mode === "territoire" ? `${vue} · ${TERR[terrKey].short}` : `${vue} · ${ECH[scale]}${relief && (scale === "dep" || scale === "reg") ? " en relief" : ""}`;
     const aplat = scale === "dep" || scale === "reg" ? (scale === "dep" ? "département" : "région") : null;
-    const hauteur = relief && aplat ? " La hauteur redit la même valeur." : "";
+    const enRelief = relief && (aplat || scale === "hex" || scale === "bassins");
+    const hauteur = enRelief ? " La hauteur redit la même valeur." : "";
+    const surtitre = mode === "territoire" ? `${vue} · ${TERR[terrKey].short}` : `${vue} · ${ECH[scale]}${enRelief ? " en relief" : ""}`;
     const fin = " Rien d'autre n'est codé.";
     let titre = "";
     let ligne = "";
@@ -1076,7 +1077,7 @@ export default function App() {
       {!place && !anim && !site && scale !== "tiles" && (
         <Cartouche
           data={cartouche}
-          relief={scale === "dep" || scale === "reg" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
+          relief={scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
         />
       )}
       {anim && (

@@ -119,6 +119,10 @@ const ACCENTS: Record<Mode | "nappes", [number, number, number]> = {
 
 // Hauteur du relief des territoires au sommet de l'échelle, en mètres (la France fait ~1 000 km de large)
 const RELIEF_M = 90000;
+// Colonnes de la maille : plus fines, donc un peu plus hautes pour se lire
+const HEX_RELIEF_M = 110000;
+const HEX_FILL_OPACITY: maplibregl.ExpressionSpecification = ["case", ["!=", ["get", "has"], true], 0, ["boolean", ["feature-state", "hover"], false], 1, 0.82];
+const TERR_FILL_OPACITY: maplibregl.ExpressionSpecification = ["case", ["boolean", ["feature-state", "hover"], false], 0.92, 0.68];
 
 export type Place = { label: string; lat: number; lon: number; citycode?: string };
 
@@ -445,6 +449,7 @@ function hexGeoJSON(st: HexState, zoom: number): GeoJSON.FeatureCollection {
           geometry: { type: "Polygon", coordinates: [c.ring] },
           properties: {
             color: mix(waterRamp(), Math.sqrt(b.over / b.n) * 1.6),
+            h: Math.min(1, Math.sqrt(b.over / b.n) * 1.6),
             text: `Bassin ${b.nom} : ${b.over} stations sur ${b.n} au-dessus du repère, moyenne ${fmt(b.moy, isMg(st.rivKey) ? 1 : 3)} ${RIVER[st.rivKey].unit}`,
             has: true,
             over: false,
@@ -499,13 +504,16 @@ function hexGeoJSON(st: HexState, zoom: number): GeoJSON.FeatureCollection {
     features: cells.map((c) => {
       const s = (n: number) => (n > 1 ? "s" : "");
       let color = "rgba(0,0,0,0)";
+      let h = 0; // hauteur du relief, 0 à 1
       let text: string;
       if (!c.n) text = `${c.empty} ${what}${s(c.empty)} sans analyse`;
       else if (st.mode === "industrie") {
         color = mix(INDUS_RAMP, Math.sqrt(c.sum / maxSum));
+        h = Math.sqrt(c.sum / maxSum);
         text = `${fmtMass(c.sum)} déclarés par ${c.n} site${s(c.n)}`;
       } else {
         color = mix(waterRamp(), c.mean / ref);
+        h = Math.sqrt(Math.min(1, c.mean / ref)); // racine : les faibles valeurs restent lisibles
         const digits = unit === "mg/L" ? 1 : 3;
         text =
           `moyenne ${fmt(c.mean, digits)} ${unit} sur ${c.n} ${what}${s(c.n)}` +
@@ -515,7 +523,7 @@ function hexGeoJSON(st: HexState, zoom: number): GeoJSON.FeatureCollection {
       return {
         type: "Feature",
         geometry: { type: "Polygon", coordinates: [c.ring] },
-        properties: { color, text, has: c.n > 0, over: c.over > 0 },
+        properties: { color, text, h, has: c.n > 0, over: c.over > 0 },
       };
     }),
   };
@@ -1169,7 +1177,25 @@ export default function PollutionMap({
           layout: { visibility: "none" },
           paint: {
             "fill-color": ["get", "color"],
-            "fill-opacity": ["case", ["!=", ["get", "has"], true], 0, ["boolean", ["feature-state", "hover"], false], 1, 0.82],
+            "fill-opacity": HEX_FILL_OPACITY,
+          },
+        },
+        firstSymbol?.id,
+      );
+      // Relief de la maille et des bassins : des colonnes hexagonales, hautes comme leur valeur
+      map.addLayer(
+        {
+          id: "hex-relief",
+          type: "fill-extrusion",
+          source: "hex",
+          layout: { visibility: "none" },
+          filter: ["==", ["get", "has"], true],
+          paint: {
+            "fill-extrusion-color": ["get", "color"],
+            "fill-extrusion-height": ["*", ["coalesce", ["get", "h"], 0], HEX_RELIEF_M],
+            "fill-extrusion-base": 0,
+            "fill-extrusion-opacity": 0.95,
+            "fill-extrusion-vertical-gradient": true,
           },
         },
         firstSymbol?.id,
@@ -1236,7 +1262,7 @@ export default function PollutionMap({
             layout: { visibility: "none" },
             paint: {
               "fill-color": ["coalesce", ["feature-state", "color"], "rgba(255,255,255,0.03)"],
-              "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.92, 0.68],
+              "fill-opacity": TERR_FILL_OPACITY,
             },
           },
           beforeAir,
@@ -1798,11 +1824,14 @@ export default function PollutionMap({
     // champ continu : sur la carte graphique, sinon (WebGL2 sans textures flottantes) retour aux points
     const champ = sc === "champ" && !fieldFailedRef.current;
     const m = sc === "points" || sc === "champ" ? stateRef.current.mode : ("territoires" as const);
-    for (const id of ["dep", "reg"] as const)
+    for (const id of ["dep", "reg"] as const) {
       for (const l of ["fill", "line", "relief"]) {
-        const on = sc === id && (l === "relief" ? stateRef.current.relief : l === "fill" ? !stateRef.current.relief : true);
+        const on = sc === id && (l === "relief" ? stateRef.current.relief : true);
         map.setLayoutProperty(`terr-${id}-${l}`, "visibility", on ? "visible" : "none");
       }
+      // en relief, l'aplat devient transparent mais garde le survol et l'infobulle
+      map.setPaintProperty(`terr-${id}-fill`, "fill-opacity", stateRef.current.relief ? 0 : TERR_FILL_OPACITY);
+    }
     for (const id of ["dep", "reg"] as const) {
       if (sc !== id || terrLoadedRef.current.has(id)) continue;
       terrLoadedRef.current.add(id);
@@ -1814,7 +1843,13 @@ export default function PollutionMap({
       };
       map.on("sourcedata", done);
     }
-    for (const l of ["hex-fill", "hex-line"]) map.setLayoutProperty(l, "visibility", sc === "hex" || sc === "bassins" ? "visible" : "none");
+    const hexOn = sc === "hex" || sc === "bassins";
+    const hexRelief = hexOn && stateRef.current.relief;
+    // en relief, l'aplat reste là mais transparent : il porte toujours le survol et l'infobulle
+    map.setLayoutProperty("hex-fill", "visibility", hexOn ? "visible" : "none");
+    map.setPaintProperty("hex-fill", "fill-opacity", hexRelief ? 0 : HEX_FILL_OPACITY);
+    map.setLayoutProperty("hex-line", "visibility", hexOn && !hexRelief ? "visible" : "none");
+    map.setLayoutProperty("hex-relief", "visibility", hexRelief ? "visible" : "none");
     for (const l of ["parc-fill", "parc-line"]) map.setLayoutProperty(l, "visibility", stateRef.current.showParcs ? "visible" : "none");
     if (stateRef.current.showParcs && !parcsLoadedRef.current) {
       parcsLoadedRef.current = true;
@@ -2167,7 +2202,7 @@ export default function PollutionMap({
 
   useEffect(syncMode, [mode, showSols, showDc, showSeveso, showAccidents, scale, showParcs, sat, showSat, calquesKey, rivKey, relief]);
   // le relief se lit de biais : la carte s'incline à l'allumage et se redresse à l'extinction
-  const reliefVu = relief && (scale === "dep" || scale === "reg");
+  const reliefVu = relief && (scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins");
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
