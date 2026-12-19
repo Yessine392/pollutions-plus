@@ -1,7 +1,11 @@
 "use client";
 
 import { tuneBasemap } from "@/lib/basemap";
-import { useEffect, useRef } from "react";
+import { appliquerFond, relief3d, snapshotBase } from "@/lib/fondMap";
+import { FOND_DEFAUT, FOND_PAR_ID, type FondState } from "@/lib/fonds";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import FondsPanel from "./FondsPanel";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -136,6 +140,9 @@ type Props = {
   showSat: boolean;
   terrKey: TerrKey;
   terrData: TerrLayers;
+  /** Fond de carte, teinte et habillage (relief, courbes, cours d'eau, limites) */
+  fond?: FondState;
+  onFond?: (f: FondState) => void;
 };
 
 // Rend l'image du NO2 satellite : une maille par pixel en longitude, lignes rééchantillonnées en Mercator
@@ -556,7 +563,17 @@ export default function PollutionMap({
   showSat,
   terrKey,
   terrData,
+  fond = FOND_DEFAUT,
+  onFond,
 }: Props) {
+  // PollutionMap n'est rendu que dans le navigateur (ssr: false) : document existe
+  const [fondHost] = useState(() => {
+    const el = document.createElement("div");
+    el.className = "maplibregl-ctrl pp-fond-ctrl";
+    return el;
+  });
+  const fondRef = useRef(fond);
+  fondRef.current = fond;
   const parcsLoadedRef = useRef(false);
   const communesLoadedRef = useRef(false);
   const terrLoadedRef = useRef(new Set<string>());
@@ -632,10 +649,13 @@ export default function PollutionMap({
     if (plumeCanvasRef.current) plumeRef.current = new PlumeLayer(map, plumeCanvasRef.current);
     if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    // Choix du fond : un contrôle de la carte (empilé au-dessus du zoom), rempli par React via un portail
+    map.addControl({ onAdd: () => fondHost, onRemove: () => fondHost.remove() }, "bottom-right");
 
     // Dès que le style est lu (et non à « load », qui attend toutes les tuiles du fond de carte) :
     // les couches de données s'affichent sans attendre le fond.
     map.once("style.load", () => {
+      snapshotBase(map); // avant toute retouche : le relevé des couches du fond CARTO
       tuneBasemap(map);
       const layers = map.getStyle().layers ?? [];
       const water = layers.find((l) => /water/i.test(l.id) && l.type === "fill");
@@ -1585,6 +1605,7 @@ export default function PollutionMap({
       });
 
       readyRef.current = true;
+      syncFond();
       syncAll();
     });
 
@@ -1618,6 +1639,15 @@ export default function PollutionMap({
       map.remove();
     };
   }, []);
+
+  function syncFond() {
+    const map = mapRef.current;
+    if (!map || !readyRef.current) return;
+    const f = fondRef.current;
+    appliquerFond(map, f, { masqueMer: stateRef.current.mode === "air" });
+    relief3d(map, f.hab.relief3d, (FOND_PAR_ID[f.fond] ?? FOND_PAR_ID.sombre).profil);
+  }
+  useEffect(syncFond, [fond, mode]);
 
   function syncMode() {
     const map = mapRef.current;
@@ -2183,6 +2213,7 @@ export default function PollutionMap({
       <canvas ref={windCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
       <canvas ref={plumeCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
       <canvas ref={spikeCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
+      {onFond && createPortal(<FondsPanel value={fond} onChange={onFond} />, fondHost)}
     </div>
   );
 }
