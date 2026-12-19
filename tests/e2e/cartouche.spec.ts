@@ -49,3 +49,13 @@ test("annotations : les valeurs les plus fortes sont nommées sur la carte", asy
   await expect(page.locator(".pp-annot")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("cadran du temps : les 24 mois des rivières tournent sur un anneau des mois", async ({ page }) => {
+  const errors = await open(page, "/?vue=rivieres&p=no3");
+  await page.getByRole("button", { name: /Rejouer les/ }).click();
+  const cadran = page.locator("svg.pp-cadran");
+  await expect(cadran).toBeVisible();
+  await expect(cadran.locator(".pp-cadran-grad")).toHaveCount(12);
+  await page.getByRole("button", { name: /Pause/ }).first().click();
+  expect(errors).toEqual([]);
+});

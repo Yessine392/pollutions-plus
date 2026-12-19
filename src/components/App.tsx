@@ -2036,6 +2036,10 @@ export default function App() {
               .map(([p, m]) => [p, moisLabel(m)] as [number, string])}
             label="Mois affiché"
             valueText={moisLabel(mois.months[moisIdx ?? 0])}
+            cadran={(() => {
+              const m = mois.months[moisIdx ?? 0];
+              return { pos: (+m.slice(5, 7) - 1) / 12, graduations: ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], haut: MOIS_FR[+m.slice(5, 7) - 1], bas: m.slice(0, 4) };
+            })()}
             action={
               <button
                 onClick={() => {
@@ -2074,6 +2078,15 @@ export default function App() {
             ]}
             label="Heure affichée"
             valueText={formatHour(airGrid.times[timeIdx])}
+            cadran={(() => {
+              const d = new Date(airGrid.times[timeIdx]);
+              return {
+                pos: (d.getHours() + d.getMinutes() / 60) / 24,
+                graduations: ["0 h", "6 h", "12 h", "18 h"],
+                haut: `${d.getHours()} h`,
+                bas: d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" }),
+              };
+            })()}
           />
         </div>
       )}
