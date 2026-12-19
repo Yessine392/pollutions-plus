@@ -59,3 +59,27 @@ test("cadran du temps : les 24 mois des rivières tournent sur un anneau des moi
   await page.getByRole("button", { name: /Pause/ }).first().click();
   expect(errors).toEqual([]);
 });
+
+test("profil en coupe : deux clics tracent une ligne et son profil s'affiche", async ({ page }) => {
+  const errors = await open(page, "/?vue=rivieres&p=no3");
+  await page.getByRole("button", { name: "Coupe" }).click();
+  const pts = await page.evaluate(() => {
+    const m = window.__carte!;
+    const r = m.getCanvas().getBoundingClientRect();
+    return [[-4.3, 48.3], [7.6, 48.6]].map(([lon, lat]) => {
+      const p = m.project([lon, lat]);
+      return [p.x + r.left, p.y + r.top];
+    });
+  });
+  await page.mouse.click(pts[0][0], pts[0][1]);
+  await page.mouse.click(pts[1][0], pts[1][1]);
+  const profil = page.getByRole("region", { name: "Profil en coupe" });
+  await expect(profil).toBeVisible();
+  await expect(profil).toContainText(/\d+ mesures? à moins de 8 km/);
+  await expect.poll(() => vis(page, "coupe-trait")).not.toBe("none");
+  // les annotations s'effacent pendant la coupe
+  await expect(page.locator(".pp-annot")).toHaveCount(0);
+  await profil.getByRole("button", { name: "Fermer le profil" }).click();
+  await expect(profil).toBeHidden();
+  expect(errors).toEqual([]);
+});

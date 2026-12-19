@@ -180,6 +180,8 @@ type Props = {
   relief?: boolean;
   /** valeurs extrêmes nommées à leur place sur la carte (façon mapped.earth) */
   annots?: Annot[] | null;
+  /** profil en coupe : extrémités A et B, et position survolée (0..1) dans le profil */
+  coupe?: { pts: [number, number][]; survol: number | null } | null;
   /** Fond de carte, teinte et habillage (relief, courbes, cours d'eau, limites) */
   fond?: FondState;
   onFond?: (f: FondState) => void;
@@ -618,6 +620,7 @@ export default function PollutionMap({
   calques = NO_CALQUES,
   relief = false,
   annots = null,
+  coupe = null,
   fond = FOND_DEFAUT,
   onFond,
 }: Props) {
@@ -2524,6 +2527,56 @@ export default function PollutionMap({
       map.off("zoomend", vis);
     };
   }, [annots]);
+
+  // Ligne de coupe : un trait lumineux (halo flou + cœur blanc), A et B nommés, et le point survolé
+  // dans le profil. Posée au sommet du style, au-dessus du voile de la France détachée.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const poser = () => {
+      if (!map.getSource("coupe")) {
+        // la police des lettres A et B doit exister dans les glyphes du fond : on reprend celle de ses libellés
+        const sym = map.getStyle().layers.find((l) => l.type === "symbol" && map.getLayoutProperty(l.id, "text-font"));
+        const police = sym ? (map.getLayoutProperty(sym.id, "text-font") as string[]) : ["Open Sans Regular"];
+        map.addSource("coupe", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({ id: "coupe-halo", type: "line", source: "coupe", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": "rgb(255,236,170)", "line-width": 9, "line-blur": 7, "line-opacity": 0.75 } });
+        map.addLayer({ id: "coupe-trait", type: "line", source: "coupe", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": "#fff7dc", "line-width": 1.6 } });
+        map.addLayer({
+          id: "coupe-pts",
+          type: "circle",
+          source: "coupe",
+          filter: ["==", ["geometry-type"], "Point"],
+          paint: {
+            "circle-radius": ["case", ["==", ["get", "k"], "survol"], 6, 4.5],
+            "circle-color": "#fff",
+            "circle-stroke-color": "rgba(255,236,170,0.6)",
+            "circle-stroke-width": ["case", ["==", ["get", "k"], "survol"], 6, 3],
+            "circle-blur": 0.1,
+          },
+        });
+        map.addLayer({
+          id: "coupe-lettres",
+          type: "symbol",
+          source: "coupe",
+          filter: ["all", ["==", ["geometry-type"], "Point"], ["!=", ["get", "k"], "survol"]],
+          layout: { "text-field": ["get", "k"], "text-size": 13, "text-offset": [0, -1.4], "text-allow-overlap": true, "text-font": police },
+          paint: { "text-color": "#fff", "text-halo-color": "rgba(3,5,10,0.9)", "text-halo-width": 1.6 },
+        });
+      }
+      for (const id of ["coupe-halo", "coupe-trait", "coupe-pts", "coupe-lettres"]) map.moveLayer(id);
+      const f: GeoJSON.Feature[] = [];
+      const p = coupe?.pts ?? [];
+      if (p.length >= 2) f.push({ type: "Feature", geometry: { type: "LineString", coordinates: p }, properties: {} });
+      p.forEach((c, i) => f.push({ type: "Feature", geometry: { type: "Point", coordinates: c }, properties: { k: i ? "B" : "A" } }));
+      if (p.length >= 2 && coupe?.survol != null) {
+        const t = coupe.survol;
+        f.push({ type: "Feature", geometry: { type: "Point", coordinates: [p[0][0] + (p[1][0] - p[0][0]) * t, p[0][1] + (p[1][1] - p[0][1]) * t] }, properties: { k: "survol" } });
+      }
+      (map.getSource("coupe") as GeoJSONSource).setData({ type: "FeatureCollection", features: f });
+    };
+    if (readyRef.current) poser();
+    else map.once("idle", poser);
+  }, [coupe]);
 
   useEffect(syncVent, [mode, showWind, airGrid, timeIdx]);
   // Panaches : les 150 plus gros émetteurs dans l'air soufflent dans le sens du vent réel

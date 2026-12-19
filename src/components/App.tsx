@@ -52,6 +52,8 @@ import CalquesPanel from "./CalquesPanel";
 import Frise from "./carte/Frise";
 import Cartouche, { type CartoucheData } from "./carte/Cartouche";
 import { type Annot, type Candidat, court, extremes } from "@/lib/annotations";
+import { type LngLat, type Profil, dansLeCouloir, distKm, echantillons } from "@/lib/coupe";
+import CoupePanel from "./carte/CoupePanel";
 import SevesoToggles from "./SevesoToggles";
 import PlastiqueToggles from "./PlastiqueToggles";
 import { PLAST_CATS, type PlastCat, type PlastiqueData } from "@/lib/plastique";
@@ -355,6 +357,9 @@ export default function App() {
   const [anim, setAnim] = useState(false);
   // aplats par territoire en relief 3D (bouton du cartouche)
   const [relief, setRelief] = useState(false);
+  // Profil en coupe : deux clics posent A et B ; `trace` vrai tant qu'on attend un clic
+  const [coupe, setCoupe] = useState<{ pts: LngLat[]; trace: boolean } | null>(null);
+  const [coupeSurvol, setCoupeSurvol] = useState<number | null>(null);
   // fond de carte, teinte et habillage : gardés d'une visite à l'autre (le relief 3D, lui, repart à plat)
   // (lu au premier rendu : seule la carte, rendue dans le navigateur, s'en sert)
   const [fond, setFondState] = useState<FondState>(() => (typeof window === "undefined" ? FOND_DEFAUT : lireFond()));
@@ -829,7 +834,7 @@ export default function App() {
   // Annotations sur la carte (façon mapped.earth) : les quatre valeurs les plus fortes de la vue,
   // nommées à leur place. Seulement sur les rendus à l'échelle du point (pas les aplats).
   const annots = useMemo<Annot[] | null>(() => {
-    if (place || anim || site) return null;
+    if (place || anim || site || coupe) return null;
     const ponctuel = scale === "points" || scale === "champ" || scale === "rubans";
     if (!ponctuel) return null;
     const cands: Candidat[] = [];
@@ -867,7 +872,49 @@ export default function App() {
       }
     }
     return cands.length ? extremes(cands, 4) : null;
-  }, [place, anim, site, scale, mode, indus, indusKey, eau, waterKey, rivData, rivKey, stations, airKey]);
+  }, [place, anim, site, coupe, scale, mode, indus, indusKey, eau, waterKey, rivData, rivKey, stations, airKey]);
+
+  // Profil le long de la coupe : champ d'air échantillonné, ou mesures ponctuelles dans un couloir de 8 km
+  const profil = useMemo<Profil | null>(() => {
+    if (!coupe || coupe.pts.length < 2) return null;
+    const [a, b] = coupe.pts;
+    const km = distKm(a, b);
+    if (mode === "air" && airGrid) {
+      const ak = AIR[airKey];
+      const courbe = echantillons(a, b).map(([lon, lat]) => sampleGridSmooth(airGrid, airKey, timeIdx, lat, lon));
+      return { km, courbe, seuil: { v: ak.who, label: `valeur guide OMS ${ak.who} µg/m³` }, unite: "µg/m³", titre: `${ak.label}, ${formatHour(airGrid.times[timeIdx])}`, format: (v) => `${fmt(v, 0)} µg/m³` };
+    }
+    if (mode === "eau" && eau) {
+      const c = eau.columns;
+      const w = WATER[waterKey];
+      const [iMax, iN] = [`${waterKey}_max`, `${waterKey}_n`].map((k) => c.indexOf(k));
+      const points = dansLeCouloir(a, b, eau.rows, (r) => ((r[iN] as number) > 0 ? { lon: r[2] as number, lat: r[3] as number, v: (r[iMax] as number) || 0, nom: String(r[1]) } : null));
+      return { km, points, seuil: { v: w.limit, label: `limite ${fmt(w.limit, w.limit < 1 ? 2 : 0)} ${w.unit}` }, unite: w.unit, titre: `${w.label} au robinet, pire valeur par commune`, format: (v) => `${fmt(v, v < 1 ? 3 : 1)} ${w.unit}` };
+    }
+    if (mode === "rivieres" && rivData) {
+      const c = rivData.columns;
+      const k = RIVER[rivKey];
+      const [iMax, iN] = [`${rivKey}_max`, `${rivKey}_n`].map((x) => c.indexOf(x));
+      const points = dansLeCouloir(a, b, rivData.rows, (r) => ((r[iN] as number) > 0 ? { lon: r[2] as number, lat: r[3] as number, v: (r[iMax] as number) || 0, nom: String(r[1]) } : null));
+      return { km, points, seuil: { v: k.ref, label: `repère ${fmt(k.ref, isMg(rivKey) ? 0 : 2)} ${k.unit}` }, unite: k.unit, titre: `${k.label}, pire valeur par station sur 24 mois`, format: (v) => `${fmt(v, isMg(rivKey) ? 0 : 2)} ${k.unit}` };
+    }
+    if (mode === "industrie" && indus) {
+      const c = indus.columns;
+      const [i, iLon, iLat, iNom] = [indusKey, "lon", "lat", "nom"].map((x) => c.indexOf(x));
+      const points = dansLeCouloir(a, b, indus.rows, (r) => ((r[i] as number) > 0 ? { lon: r[iLon] as number, lat: r[iLat] as number, v: r[i] as number, nom: String(r[iNom]) } : null), 10);
+      return { km, points, unite: "", titre: `Rejets de ${INDUS[indusKey].short} déclarés, site par site`, forme: "aiguilles", couloirKm: 10, format: (v) => fmtMass(v) };
+    }
+    return null;
+  }, [coupe, mode, airGrid, airKey, timeIdx, eau, waterKey, rivData, rivKey, indus, indusKey]);
+  const coupeOk = mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie";
+  // Hors des vues qui savent faire une coupe, on la referme (ajustement pendant le rendu).
+  if (!coupeOk && coupe) setCoupe(null);
+  useEffect(() => {
+    if (!coupe?.trace) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setCoupe(null);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [coupe?.trace]);
 
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
   const cartouche = useMemo<CartoucheData>(() => {
@@ -1129,6 +1176,7 @@ export default function App() {
         onFond={setFond}
         relief={relief}
         annots={annots}
+        coupe={coupe && coupe.pts.length ? { pts: coupe.pts, survol: coupeSurvol } : null}
       />
       <OutreMer hidden={!!place} />
       {!place && !anim && !site && scale !== "tiles" && (
@@ -1136,7 +1184,40 @@ export default function App() {
           data={cartouche}
           frise={(mode === "air" && !!airGrid) || moisOn}
           relief={scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
+          coupe={coupeOk ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
         />
+      )}
+      {coupe?.trace && (
+        <div
+          className="pp-coupe-trace absolute inset-0 z-[2] cursor-crosshair"
+          onClick={(e) => {
+            const map = (window as unknown as { __carte?: import("maplibre-gl").Map }).__carte;
+            if (!map) return;
+            const r = map.getCanvas().getBoundingClientRect();
+            const ll = map.unproject([e.clientX - r.left, e.clientY - r.top]);
+            setCoupe((c) => {
+              const pts = [...(c?.pts ?? []), [ll.lng, ll.lat] as LngLat];
+              return { pts, trace: pts.length < 2 };
+            });
+          }}
+        >
+          <p className="pp-mono pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-[11px] uppercase tracking-[0.14em] text-white ring-1 ring-white/15 lg:top-6">
+            {(coupe.pts.length ?? 0) === 0 ? "Cliquez le point de départ A" : "Cliquez le point d'arrivée B"} · Échap pour annuler
+          </p>
+        </div>
+      )}
+      {profil && !place && !anim && !site && (
+        <div className={`pointer-events-none absolute inset-x-0 z-[3] flex justify-center p-3 sm:pl-[400px] sm:pr-5 ${(mode === "air" && airGrid) || moisOn ? "bottom-[150px] sm:bottom-[132px]" : "bottom-0 sm:bottom-2"}`}>
+          <CoupePanel
+            profil={profil}
+            onFermer={() => {
+              setCoupe(null);
+              setCoupeSurvol(null);
+            }}
+            onRetracer={() => setCoupe({ pts: [], trace: true })}
+            onSurvol={setCoupeSurvol}
+          />
+        </div>
       )}
       {anim && (
         <Animation
