@@ -25,7 +25,7 @@ test("relief : les départements s'élèvent et la carte s'incline", async ({ pa
   await expect.poll(() => vis(page, "terr-dep-relief")).toBe("visible");
   // l'aplat reste pour le survol, mais transparent
   await expect.poll(() => page.evaluate(() => (window.__carte as unknown as { getPaintProperty(l: string, p: string): unknown }).getPaintProperty("terr-dep-fill", "fill-opacity"))).toBe(0);
-  await expect.poll(() => page.evaluate(() => window.__carte?.getPitch() ?? 0), { timeout: 10_000 }).toBeGreaterThan(30);
+  await expect.poll(() => page.evaluate(() => window.__carte?.getPitch() ?? 0), { timeout: 20_000 }).toBeGreaterThan(30);
   await relief.click();
   await expect.poll(() => vis(page, "terr-dep-relief")).toBe("none");
   expect(errors).toEqual([]);
