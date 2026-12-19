@@ -168,6 +168,22 @@ SPECS: dict[str, dict] = {
     # Pollution lumineuse (scripts/build_lumiere.py) : Cerema, mise à jour annuelle, collecte mensuelle
     "lumiere": {"nouveau": True, "keys": ["source", "updated", "annees", "columns", "france", "v"], "max_age": MENSUEL},
     "lumiere-communes": {"nouveau": True, "keys": ["source", "updated", "annees", "columns", "france", "v"], "max_age": MENSUEL},
+    # Seveso (scripts/build_seveso.py) : sites Géorisques et accidents ARIA liés
+    "seveso": {
+        "nouveau": True,
+        "keys": ["source", "updated", "total", "haut", "bas", "columns", "rows"],
+        "columns": ["nom", "commune", "insee", "seuil", "lon", "lat", "naf", "ied", "etat", "aiot", "accidents", "dernier", "precis"],
+        "min_rows": 800,
+        "max_age": MENSUEL,
+    },
+    "accidents": {
+        "nouveau": True,
+        "keys": ["source", "updated", "fiche", "licence", "columns", "rows"],
+        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements"],
+        "min_rows": 300,
+        "values": {"gravite": (6, None), "humain": (6, None), "environnement": (6, None), "matieres": (6, None)},
+        "max_age": MENSUEL,
+    },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"nouveau": True, "keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »

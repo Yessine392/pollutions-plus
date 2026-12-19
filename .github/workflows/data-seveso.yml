@@ -1,0 +1,36 @@
+name: "Données (sites Seveso Géorisques, accidents ARIA du BARPI)"
+
+on:
+  schedule:
+    - cron: "40 5 7 * *" # le 7 de chaque mois (ARIA est republiée tous les deux mois environ)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_seveso.py", ".github/workflows/data-seveso.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_seveso.py
+        continue-on-error: true
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: |
+          ONLY=$(for f in seveso accidents; do [ -f "public/data/$f.json" ] && printf "%s," "$f"; done)
+          [ -z "$ONLY" ] || python scripts/check_data.py --fix --only "${ONLY%,}"
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          for f in seveso accidents; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
+          git diff --cached --quiet || git commit -m "Données Seveso et accidents : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push

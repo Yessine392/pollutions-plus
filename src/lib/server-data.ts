@@ -36,6 +36,10 @@ export type CommuneSummary = {
   sols: { nom: string; statut: string; d: number; polluants: string[] }[];
   riviere: { nom: string; d: number; no3: number | null; gly: number | null; ampa: number | null } | null;
   datacenters: number;
+  /** établissements Seveso à moins de 10 km (Géorisques) et accidents liés (ARIA) */
+  seveso: { nom: string; seuil: string; commune: string; d: number; accidents: number }[];
+  accidents: { aria: number; date: string; titre: string; gravite: number; commune: string; d: number }[];
+  accidentsN: number;
 };
 
 export async function communeSummary(insee: string): Promise<CommuneSummary | null> {
@@ -58,7 +62,14 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
     };
   };
 
-  const [ind, sols, riv, dc] = await Promise.all([load("industrie"), load("sols"), load("rivieres"), load("datacenters")]);
+  const [ind, sols, riv, dc, sev, acc] = await Promise.all([
+    load("industrie"),
+    load("sols"),
+    load("rivieres"),
+    load("datacenters"),
+    load("seveso"),
+    load("accidents"),
+  ]);
 
   const industrie: CommuneSummary["industrie"] = [];
   if (ind) {
@@ -107,6 +118,27 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
   }
   const datacenters = dc ? dc.rows.filter((r) => km(here, { lon: r[2] as number, lat: r[3] as number }) < 10).length : 0;
 
+  const seveso: CommuneSummary["seveso"] = [];
+  if (sev) {
+    const c = (n: string) => sev.columns.indexOf(n);
+    for (const r of sev.rows) {
+      const d = km(here, { lon: r[c("lon")] as number, lat: r[c("lat")] as number });
+      if (d < 10)
+        seveso.push({ nom: (r[c("nom")] as string) || "Établissement", seuil: r[c("seuil")] as string, commune: r[c("commune")] as string, d, accidents: (r[c("accidents")] as number) || 0 });
+    }
+    seveso.sort((a, b) => (a.seuil === b.seuil ? a.d - b.d : a.seuil === "haut" ? -1 : 1));
+  }
+  const accidents: CommuneSummary["accidents"] = [];
+  if (acc) {
+    const c = (n: string) => acc.columns.indexOf(n);
+    for (const r of acc.rows) {
+      const d = km(here, { lon: r[c("lon")] as number, lat: r[c("lat")] as number });
+      if (d < 10)
+        accidents.push({ aria: r[c("aria")] as number, date: r[c("date")] as string, titre: r[c("titre")] as string, gravite: (r[c("gravite")] as number) || 0, commune: r[c("commune")] as string, d });
+    }
+    accidents.sort((a, b) => b.date.localeCompare(a.date));
+  }
+
   return {
     code: insee,
     nom: row[1] as string,
@@ -116,6 +148,9 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
     sols: solsNear.slice(0, 8),
     riviere,
     datacenters,
+    seveso: seveso.slice(0, 10),
+    accidents: accidents.slice(0, 6),
+    accidentsN: accidents.length,
   };
 }
 

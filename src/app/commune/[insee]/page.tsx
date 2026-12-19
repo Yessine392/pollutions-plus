@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ACC_RAMP, ARIA_FICHE, GRAVITE, SEVESO_BAS, SEVESO_HAUT } from "@/lib/seveso";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -267,6 +268,64 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         )}
         <p className="mt-2 text-xs text-white/40">Registre des émissions polluantes (IREP, Géorisques), déclarations annuelles.</p>
       </section>
+
+      {(s.seveso.length > 0 || s.accidentsN > 0) && (
+        <section className="mb-10" data-testid="commune-seveso">
+          <TitreCarte href={mapUrl("industrie", "co2")}>Les sites Seveso à moins de 10 km</TitreCarte>
+          {s.seveso.length === 0 ? (
+            <p className="text-white/55">Aucun établissement Seveso.</p>
+          ) : (
+            <ul className="space-y-1.5 text-sm">
+              {s.seveso.map((x, i) => (
+                <li key={`${x.nom}-${i}`} className="flex items-baseline gap-2 text-white/70">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 translate-y-[1px] rounded-full border border-orange-50/80"
+                    style={{ background: x.seuil === "haut" ? SEVESO_HAUT : SEVESO_BAS }}
+                  />
+                  <span>
+                    <span className="text-white">{x.nom}</span> · {x.commune} · {fmt(x.d, 1)} km ·{" "}
+                    <span style={{ color: x.seuil === "haut" ? SEVESO_HAUT : SEVESO_BAS }}>seuil {x.seuil}</span>
+                    {x.accidents > 0 && (
+                      <span className="text-white/50">
+                        {" "}
+                        · {x.accidents} accident{x.accidents > 1 ? "s" : ""} dans ARIA
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {s.accidents.length > 0 && (
+            <>
+              <h3 className="mb-2 mt-5 text-sm font-medium text-white/80">
+                {s.accidentsN} accident{s.accidentsN > 1 ? "s" : ""} lié{s.accidentsN > 1 ? "s" : ""} à ces sites, les plus récents
+              </h3>
+              <ul className="space-y-2">
+                {s.accidents.map((a) => (
+                  <li key={a.aria} className="rounded-2xl bg-white/5 px-4 py-2.5 ring-1 ring-white/10">
+                    <a href={ARIA_FICHE.replace("{}", String(a.aria))} target="_blank" rel="noreferrer" className="block hover:text-white">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="text-sm text-white/85">{a.titre}</span>
+                        <span className="shrink-0 text-xs text-white/45">
+                          {new Date(`${a.date}T12:00:00`).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}
+                        </span>
+                      </span>
+                      <span className="text-xs" style={{ color: ACC_RAMP[Math.min(4, a.gravite)] }}>
+                        {GRAVITE[Math.min(4, a.gravite)]}
+                      </span>
+                      <span className="text-xs text-white/40"> · {a.commune} · fiche ARIA n° {a.aria}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="mt-2 text-xs text-white/40">
+            Installations classées (Géorisques) ; accidents : base ARIA du BARPI, situés à la commune, réutilisation non commerciale.
+          </p>
+        </section>
+      )}
 
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">Les sols pollués à moins de 3 km</h2>

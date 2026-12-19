@@ -1,0 +1,96 @@
+"use client";
+
+// Vue Industrie : interrupteurs des sites Seveso et des accidents liés, avec leur légende.
+import { ACC_RAMP, GRAVITE, SEVESO_BAS, SEVESO_HAUT, resumeAccidents, type Table } from "@/lib/seveso";
+
+type Absent = { absent: true };
+type Props = {
+  seveso: (Table & { haut?: number; bas?: number }) | Absent | null;
+  accidents: Table | Absent | null;
+  showSeveso: boolean;
+  showAccidents: boolean;
+  onSeveso: () => void;
+  onAccidents: () => void;
+};
+
+const fr = (n: number) => n.toLocaleString("fr-FR");
+
+export default function SevesoToggles({ seveso, accidents, showSeveso, showAccidents, onSeveso, onAccidents }: Props) {
+  if (!seveso && !accidents) return null;
+  if ((seveso && "absent" in seveso) || (accidents && "absent" in accidents))
+    return (
+      <p className="rounded-2xl bg-white/5 px-3 py-2.5 text-xs text-white/60 ring-1 ring-white/10">
+        Sites et accidents Seveso : nouvelle couche, les données arrivent à la première collecte.
+      </p>
+    );
+  const sv = seveso as (Table & { haut?: number; bas?: number }) | null;
+  const ac = accidents as Table | null;
+  const r = ac ? resumeAccidents(ac) : null;
+  return (
+    <div className="space-y-2" data-testid="seveso-toggles">
+      {sv && (
+        <button
+          onClick={onSeveso}
+          aria-pressed={showSeveso}
+          className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-xs ring-1 transition ${
+            showSeveso ? "bg-red-950/40 ring-red-400/30" : "bg-white/5 ring-white/10"
+          }`}
+        >
+          <span className="relative flex h-3 w-3 shrink-0 items-center justify-center">
+            <span
+              className="h-3 w-3 rounded-full border border-orange-50/90"
+              style={{ background: showSeveso ? SEVESO_HAUT : "rgba(255,255,255,.2)", boxShadow: showSeveso ? `0 0 8px ${SEVESO_HAUT}` : undefined }}
+            />
+          </span>
+          <span className="flex-1 text-white/75">
+            <strong className="text-white">{fr(sv.rows.length)}</strong> établissements Seveso :{" "}
+            <span style={{ color: SEVESO_HAUT }}>{fr(sv.haut ?? 0)} seuil haut</span>,{" "}
+            <span style={{ color: SEVESO_BAS }}>{fr(sv.bas ?? 0)} seuil bas</span>.{" "}
+            <span className="text-white/45">Risque d&apos;accident majeur (Géorisques).</span>
+          </span>
+          <span className="text-white/40">{showSeveso ? "masquer" : "afficher"}</span>
+        </button>
+      )}
+      {ac && r && (
+        <button
+          onClick={onAccidents}
+          aria-pressed={showAccidents}
+          className={`pp-toggle flex w-full flex-col gap-2 rounded-2xl px-3 py-2.5 text-left text-xs ring-1 transition ${
+            showAccidents ? "bg-fuchsia-950/30 ring-fuchsia-400/25" : "bg-white/5 ring-white/10"
+          }`}
+        >
+          <span className="flex w-full items-center gap-3">
+            <span
+              className="h-3 w-3 shrink-0 rounded-full"
+              style={{ background: showAccidents ? ACC_RAMP[2] : "rgba(255,255,255,.2)", boxShadow: showAccidents ? `0 0 8px ${ACC_RAMP[2]}` : undefined }}
+            />
+            <span className="flex-1 text-white/75">
+              <strong className="text-white">{fr(r.n)}</strong> accidents liés à un site Seveso depuis {r.premier}, dont{" "}
+              <strong className="text-white">{fr(r.graves)}</strong> aux conséquences graves.{" "}
+              <span className="text-white/45">Base ARIA du BARPI.</span>
+            </span>
+            <span className="text-white/40">{showAccidents ? "masquer" : "afficher"}</span>
+          </span>
+          {showAccidents && (
+            <span className="flex w-full items-center gap-2 pl-6 text-[10.5px] text-white/50">
+              <span>gravité</span>
+              <span className="flex flex-1 overflow-hidden rounded-full">
+                {ACC_RAMP.map((c, i) => (
+                  <span key={c} title={GRAVITE[i]} className="h-1.5 flex-1" style={{ background: c }} />
+                ))}
+              </span>
+              <span>très grave</span>
+            </span>
+          )}
+        </button>
+      )}
+      {ac && showAccidents && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          ARIA situe les accidents à la commune : chacun est rattaché au site Seveso de même activité de sa commune (ou cité dans
+          son résumé), puis disposé en fleur autour de lui. Les plus anciens sont plus pâles. Cliquer un accident ouvre sa fiche
+          officielle. Données BARPI, réutilisation non commerciale.
+        </p>
+      )}
+    </div>
+  );
+}

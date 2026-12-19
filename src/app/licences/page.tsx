@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/licences" },
 };
 
-const ORDRE: LicenceId[] = ["lo2", "odbl", "copernicus", "cc-by-4", "hydrosheds", "carto"];
+const ORDRE: LicenceId[] = ["lo2", "odbl", "copernicus", "cc-by-4", "hydrosheds", "barpi", "carto"];
 
 export default function Page() {
   const ids = Object.keys(SOURCES) as SourceId[];
@@ -33,6 +33,11 @@ export default function Page() {
           <CopyCode code={`Source : ${attribution(["eau", "rivieres", "industrie", "sols"])}. Données de [mois année].`} />
           <p className="mb-3 mt-5 text-sm text-white/60">Si vous utilisez le nombre de data centers ou les contours des parcs (OpenStreetMap) :</p>
           <CopyCode code="© les contributeurs d'OpenStreetMap (ODbL), via Pollutions+" />
+          <p className="mb-3 mt-5 text-sm text-white/60">
+            Si vous reprenez les accidents industriels de la vue Industrie (base ARIA) : leur réutilisation n&apos;est permise que pour un
+            usage non commercial.
+          </p>
+          <CopyCode code="BARPI, base ARIA (ministère de la Transition écologique), via Pollutions+" />
           <p className="mt-4 text-sm text-white/60">
             Chaque réponse de l&apos;<Link href="/api" className="text-teal-300 hover:text-teal-200">API</Link> contient sa propre mention dans
             <code className="mx-1 font-mono text-teal-200">_meta.attribution</code>, et les{" "}

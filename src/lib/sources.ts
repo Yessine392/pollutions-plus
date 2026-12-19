@@ -1,7 +1,7 @@
 // Sources des données et licences : une seule liste, lue par l'API, les cartes intégrables, la page /licences et les exports.
 // Chaque réponse de l'API et chaque intégration rappelle les sources qu'elle utilise et leurs conditions de réutilisation.
 
-export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds";
+export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi";
 
 export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations: string }> = {
   lo2: {
@@ -31,6 +31,11 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
     obligations:
       "Usage libre, commercial ou non, à condition de citer : Lehner, B., Grill G. (2013). Global river hydrography and network routing. Hydrological Processes, 27(15): 2171–2186.",
   },
+  barpi: {
+    nom: "Conditions de réutilisation de la base ARIA (BARPI)",
+    url: "https://www.data.gouv.fr/datasets/mise-a-disposition-de-lintegralite-de-la-base-aria-analyse-recherche-et-information-sur-les-accidents-du-barpi",
+    obligations: "Réutilisation autorisée pour des usages non commerciaux seulement, en citant le BARPI comme source.",
+  },
   carto: {
     nom: "Conditions d'usage CARTO et OpenStreetMap",
     url: "https://carto.com/attributions",
@@ -57,6 +62,8 @@ export type SourceId =
   | "artif"
   | "ocsge"
   | "lumiere"
+  | "seveso"
+  | "accidents"
   | "contours"
   | "reseau"
   | "fond";
@@ -189,6 +196,20 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/683ef7d1be0f78757411a7fd",
     licence: "lo2",
     mention: "Cerema, pratiques d'éclairage nocturne",
+  },
+  seveso: {
+    titre: "Établissements Seveso",
+    producteur: "Géorisques, installations classées (ministère de la Transition écologique)",
+    url: "https://www.georisques.gouv.fr/risques/installations/donnees",
+    licence: "lo2",
+    mention: "Géorisques, installations classées",
+  },
+  accidents: {
+    titre: "Accidents industriels (base ARIA)",
+    producteur: "BARPI, Bureau d'analyse des risques et pollutions industriels (DGPR)",
+    url: "https://www.aria.developpement-durable.gouv.fr/",
+    licence: "barpi",
+    mention: "BARPI, base ARIA",
   },
   contours: {
     titre: "Contours des communes",
