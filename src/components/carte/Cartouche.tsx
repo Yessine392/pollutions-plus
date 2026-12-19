@@ -33,7 +33,7 @@ export default function Cartouche({
         <p className="mt-2 hidden max-w-[38ch] text-[13px] leading-snug text-white/60 2xl:block">{data.codage}</p>
       </div>
       {data.chiffre && (
-        <div key={data.chiffre.valeur + data.chiffre.unite} className="pp-fade mt-4 flex items-baseline gap-2">
+        <div key={data.chiffre.valeur + data.chiffre.unite} title={data.chiffre.contexte} className="pp-fade mt-4 flex items-baseline gap-2">
           <span className="pp-display pp-cartouche-num text-[28px] leading-none 2xl:text-[34px]">{data.chiffre.valeur}</span>
           <span className="text-[13px] text-white/75">{data.chiffre.unite}</span>
         </div>
