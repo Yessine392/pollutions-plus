@@ -24,8 +24,11 @@ import { classerPhotos, espacer, photosAutour, type PhotoSol } from "@/lib/gev/p
 import { splitKey, splitPointer, splitValueText } from "@/lib/gev/split";
 import {
   type Batiment,
+  type Bbox,
   batimentDuSite,
-  batimentsAutour,
+  Batiments,
+  batimentsDans,
+  boite,
   decrireBatiment,
   KIND_LABEL,
   type PhotoCommons,
@@ -34,6 +37,10 @@ import {
   type Webcam,
   type WebcamsReponse,
   windyCarteUrl,
+  type Zone,
+  zoneDuSite,
+  zoneProps,
+  zonesAutour,
 } from "@/lib/vueSite";
 
 const STYLE: maplibregl.StyleSpecification = {
@@ -64,6 +71,28 @@ function setImagery(map: MLMap, e: Epoque, before?: string) {
   if (map.getSource("img")) map.removeSource("img");
   map.addSource("img", { type: "raster", tiles: [e.tiles], tileSize: 256, maxzoom: e.maxzoom, attribution: e.attribution });
   map.addLayer({ id: "img", type: "raster", source: "img", paint: { "raster-fade-duration": 180 } }, before && map.getLayer(before) ? before : undefined);
+}
+
+const nomZone = (z: Zone) => [z.nom, z.nom && z.nature !== "Usine" ? z.nature.toLowerCase() : z.nom ? null : (z.detail ?? z.nature)].filter(Boolean).join(" · ");
+
+/** Usines et zones d'activité (BD TOPO) : voile léger et pointillés ; l'emprise du site en trait plein. */
+function addZones(map: MLMap, interactif: boolean) {
+  map.addSource("zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  if (interactif)
+    map.addLayer({ id: "zones-fill", type: "fill", source: "zones", paint: { "fill-color": "#fbbf24", "fill-opacity": 0.05 } });
+  map.addLayer({
+    id: "zones-line",
+    type: "line",
+    source: "zones",
+    paint: { "line-color": "#fcd34d", "line-width": 1.4, "line-opacity": 0.75, "line-dasharray": [3, 2] },
+  });
+  map.addLayer({
+    id: "zones-site",
+    type: "line",
+    source: "zones",
+    filter: ["==", ["get", "id"], ""],
+    paint: { "line-color": "#fbbf24", "line-width": 3.5, "line-blur": 0.4 },
+  });
 }
 
 /** Petit cône de 18 m dans la direction de la photo (repris de l'idée des cônes de séquence de God's Eye View). */
@@ -124,6 +153,11 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
   const [onglet, setOnglet] = useState<Onglet>("batiment");
   const [batiment, setBatiment] = useState<Batiment | null>(null);
   const [nbBat, setNbBat] = useState<number | null>(null);
+  // usines et zones d'activité de la BD TOPO : l'emprise du site et ses voisines
+  const [zones, setZones] = useState<Zone[] | null>(null);
+  const [zoneSite, setZoneSite] = useState<Zone | null>(null);
+  const [zoneSel, setZoneSel] = useState<Zone | null>(null);
+  const api = useRef<{ chargerBat: (b: Bbox) => void; montrerZone: (z: Zone) => void; zoneDuSite: (z: Zone | null) => void } | null>(null);
   const [photos, setPhotos] = useState<(PhotoSol & { d: number; versSite: boolean })[] | null>(null);
   const [commons, setCommons] = useState<PhotoCommons[] | null>(null);
   const [cams, setCams] = useState<WebcamsReponse | null>(null);
@@ -156,6 +190,7 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
 
     a.on("load", () => {
       setImagery(a, IGN_ACTUELLE);
+      addZones(a, true);
       a.addSource("bat", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       a.addLayer({
         id: "bat-fill",
@@ -205,6 +240,7 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
     });
     b.on("load", () => {
       sync();
+      addZones(b, false);
       // contours et repère aussi sur l'image « avant » : on suit le même bâtiment d'une date à l'autre
       b.addSource("bat", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       b.addLayer({
@@ -231,7 +267,50 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
       if (selId != null) etat(selId, true);
       setBatiment(f ? (f.properties as unknown as Batiment) : null);
     };
-    (a as unknown as { __select: typeof select }).__select = select;
+
+    // Bâtiments : chargés autour du site, puis partout où l'on se déplace (zoom 15 et plus)
+    const reg = new Batiments();
+    let enCours = 0;
+    let auto = false;
+    const chargerBat = (bbox: Bbox) => {
+      if (reg.dejaCharge(bbox) || enCours > 2) return;
+      enCours++;
+      batimentsDans(bbox)
+        .then((fc) => {
+          reg.ajouter(fc, bbox);
+          const data = reg.collection;
+          for (const m of [a, b]) (m.getSource("bat") as GeoJSONSource | undefined)?.setData(data);
+          setNbBat(data.features.length);
+          if (!auto) {
+            const f = batimentDuSite(data, site.lat, site.lon);
+            if (f) {
+              auto = true;
+              select(f);
+            }
+          }
+        })
+        .catch(() => setNbBat((n) => n ?? 0))
+        .finally(() => enCours--);
+    };
+    const vue = (): Bbox => {
+      const bb = a.getBounds();
+      return [bb.getWest(), bb.getSouth(), bb.getEast(), bb.getNorth()];
+    };
+    let t: ReturnType<typeof setTimeout> | undefined;
+    a.on("moveend", () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (a.getZoom() >= 15) chargerBat(vue());
+      }, 350);
+    });
+    const montrerZone = (z: Zone) => {
+      a.fitBounds([[z.bbox[0], z.bbox[1]], [z.bbox[2], z.bbox[3]]], { padding: { top: 90, bottom: 150, left: 40, right: 40 }, maxZoom: 17.5, duration: 900 });
+    };
+    const marquerZone = (z: Zone | null) => {
+      for (const m of [a, b]) if (m.getLayer("zones-site")) m.setFilter("zones-site", ["==", ["get", "id"], z?.id ?? ""]);
+    };
+    api.current = { chargerBat, montrerZone, zoneDuSite: marquerZone };
+
     a.on("click", (e) => {
       const ph = a.queryRenderedFeatures(e.point, { layers: ["photos-cone", "photos-pt", "cams"].filter((l) => a.getLayer(l)) })[0];
       if (ph) {
@@ -240,30 +319,34 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
       }
       const f = a.queryRenderedFeatures(e.point, { layers: a.getLayer("bat-fill") ? ["bat-fill"] : [] })[0];
       select(f ?? null);
-      if (f) setOnglet("batiment");
+      const z = a.queryRenderedFeatures(e.point, { layers: a.getLayer("zones-fill") ? ["zones-fill"] : [] })[0];
+      setZoneSel(z ? zoneProps(z) : null);
+      if (f || z) setOnglet("batiment");
     });
     a.on("mousemove", (e) => {
-      const hit = a.queryRenderedFeatures(e.point, { layers: ["bat-fill", "photos-cone", "photos-pt", "cams"].filter((l) => a.getLayer(l)) }).length;
+      const hit = a.queryRenderedFeatures(e.point, { layers: ["bat-fill", "zones-fill", "photos-cone", "photos-pt", "cams"].filter((l) => a.getLayer(l)) }).length;
       a.getCanvas().style.cursor = hit ? "pointer" : "";
     });
     return () => {
+      clearTimeout(t);
+      api.current = null;
       a.remove();
       b.remove();
       mapA.current = null;
       mapB.current = null;
     };
-  }, [site.lat, site.lon]);
+  }, [site.lat, site.lon, site.nom]);
 
   // ── image affichée ──
   useEffect(() => {
     const a = mapA.current;
     if (!pret || !a) return;
-    setImagery(a, apres, "bat-fill");
+    setImagery(a, apres, "zones-fill");
   }, [apres, pret]);
   useEffect(() => {
     const b = mapB.current;
     if (!b || !avant || !compare) return;
-    const go = () => setImagery(b, avant, "bat-line");
+    const go = () => setImagery(b, avant, "zones-line");
     if (b.isStyleLoaded()) go();
     else b.once("load", go);
   }, [avant, compare]);
@@ -292,18 +375,28 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
     if (!pret) return;
     const ctrl = new AbortController();
     const a = mapA.current!;
-    batimentsAutour(site.lat, site.lon, ctrl.signal)
+    api.current?.chargerBat(boite(site.lat, site.lon, 350));
+    zonesAutour(site.lat, site.lon, ctrl.signal)
       .then((fc) => {
-        (a.getSource("bat") as GeoJSONSource | undefined)?.setData(fc);
-        const b = mapB.current;
-        const versB = () => (b?.getSource("bat") as GeoJSONSource | undefined)?.setData(fc);
-        if (b?.getSource("bat")) versB();
-        else b?.once("load", versB);
-        setNbBat(fc.features.length);
-        const f = batimentDuSite(fc, site.lat, site.lon);
-        if (f) (a as unknown as { __select: (f: GeoJSON.Feature) => void }).__select(f);
+        for (const m of [a, mapB.current]) {
+          const go = () => (m?.getSource("zones") as GeoJSONSource | undefined)?.setData(fc);
+          if (m?.getSource("zones")) go();
+          else m?.once("load", go);
+        }
+        const zs = fc.features.map(zoneProps).sort((x, y) => x.d - y.d);
+        setZones(zs);
+        const z = zoneDuSite(zs, site.nom, site.details?.[0]);
+        setZoneSite(z);
+        api.current?.zoneDuSite(z);
+        if (z) {
+          // l'emprise entière à l'écran, et ses bâtiments s'il n'est pas trop grand
+          const larg = (z.bbox[2] - z.bbox[0]) * 111_320 * Math.cos((site.lat * Math.PI) / 180);
+          const haut = (z.bbox[3] - z.bbox[1]) * 111_320;
+          if (larg > 250 || haut > 250) api.current?.montrerZone(z);
+          if (larg < 2500 && haut < 2500) api.current?.chargerBat(z.bbox);
+        }
       })
-      .catch(() => setNbBat(0));
+      .catch(() => setZones([]));
     photosAutour(site.lat, site.lon, 400, ctrl.signal)
       .then((l) => {
         const list = espacer(classerPhotos(l, site), 20, 30);
@@ -552,7 +645,7 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
           <div className="pp-seg m-3 flex rounded-xl p-0.5 text-xs" role="tablist">
             {(
               [
-                ["batiment", "Bâtiment"],
+                ["batiment", "Site"],
                 ["sol", `Au sol${photos?.length ? ` · ${photos.length}` : ""}`],
                 ["cameras", `Caméras${cams?.webcams.length ? ` · ${cams.webcams.length}` : ""}`],
               ] as [Onglet, string][]
@@ -564,7 +657,56 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
             {onglet === "batiment" && (
-              <section aria-label="Bâtiment sélectionné">
+              <section aria-label="Le site et ses bâtiments">
+                {zones === null ? (
+                  <p className="mb-3 text-white/60">Recherche de l&apos;emprise du site…</p>
+                ) : zoneSite ? (
+                  <button type="button" onClick={() => api.current?.montrerZone(zoneSite)} className="pp-card mb-3 block w-full rounded-2xl p-4 text-left hover:ring-1 hover:ring-amber-300/50">
+                    <p className="pp-eyebrow">Emprise du site</p>
+                    <p className="mt-1 text-white/90">{nomZone(zoneSite)}</p>
+                    <p className="text-[11px] text-white/55">{zoneSite.ha} ha · trait jaune plein sur l&apos;image · BD TOPO, IGN</p>
+                  </button>
+                ) : (
+                  <div className="mb-3 rounded-2xl bg-amber-300/10 p-4 text-[12.5px] text-amber-50/90 ring-1 ring-amber-300/25">
+                    <p>
+                      Le point déclaré par l&apos;exploitant ne tombe dans aucune usine recensée par l&apos;IGN : le registre des rejets donne souvent
+                      l&apos;adresse du siège ou de l&apos;entrée, pas l&apos;emprise de l&apos;usine.
+                    </p>
+                    {zones.length > 0 && <p className="mt-2 text-amber-50/70">Usines et zones d&apos;activité autour (pointillés jaunes) :</p>}
+                    <ul className="mt-1 space-y-1">
+                      {zones
+                        .filter((z) => z.ha >= 1)
+                        .slice(0, 6)
+                        .map((z) => (
+                          <li key={z.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setZoneSel(z);
+                                api.current?.montrerZone(z);
+                              }}
+                              className="w-full rounded-lg px-2 py-1 text-left hover:bg-white/10"
+                            >
+                              <span className="text-white/90">{nomZone(z)}</span>
+                              <span className="text-white/50">
+                                {" "}
+                                · {z.ha} ha · {z.d < 1000 ? `${z.d} m` : `${(z.d / 1000).toFixed(1).replace(".", ",")} km`}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )}
+                {zoneSel && zoneSel.id !== zoneSite?.id && (
+                  <div className="pp-card mb-3 rounded-2xl p-4">
+                    <p className="pp-eyebrow">Zone sélectionnée</p>
+                    <p className="mt-1 text-white/90">{nomZone(zoneSel)}</p>
+                    <p className="text-[11px] text-white/55">
+                      {zoneSel.ha} ha · à {zoneSel.d < 1000 ? `${zoneSel.d} m` : `${(zoneSel.d / 1000).toFixed(1).replace(".", ",")} km`} du point déclaré
+                    </p>
+                  </div>
+                )}
                 {batiment ? (
                   <div className="pp-card rounded-2xl p-4">
                     <p className="pp-eyebrow">Bâtiment sélectionné</p>
@@ -582,7 +724,8 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
                 )}
                 {nbBat ? (
                   <p className="mt-3 text-[11px] text-white/45">
-                    {nbBat} bâtiments dans un rayon de 350 m, contours en orange pour les bâtiments industriels, agricoles ou commerciaux. Source : BD TOPO, IGN.
+                    {nbBat} bâtiments chargés (ils se chargent aussi quand vous vous déplacez, à partir du zoom 15), contours orange pour les bâtiments industriels, agricoles
+                    ou commerciaux. Source : BD TOPO, IGN.
                   </p>
                 ) : null}
                 <div className="mt-4 space-y-2 text-[12px] text-white/70">
