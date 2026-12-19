@@ -79,7 +79,17 @@ export async function mockSite(page: Page) {
     }),
   );
   await page.route(/data\.geopf\.fr\/wfs/, (r) =>
-    r.fulfill({
+    /zone_d_activite/.test(r.request().url())
+      ? r.fulfill({
+          json: {
+            type: "FeatureCollection",
+            features: [
+              { type: "Feature", properties: { cleabs: "Z1", categorie: "Industriel et commercial", nature: "Usine", toponyme: "Usine de Lacq" }, geometry: { type: "Polygon", coordinates: carre(LON - 0.0008, LAT - 0.0006, 0.0016) } },
+              { type: "Feature", properties: { cleabs: "Z2", categorie: "Industriel et commercial", nature: "Zone industrielle", toponyme: "Zone industrielle voisine" }, geometry: { type: "Polygon", coordinates: carre(LON + 0.004, LAT, 0.003) } },
+            ],
+          },
+        })
+      : r.fulfill({
       json: {
         type: "FeatureCollection",
         features: [

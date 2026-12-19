@@ -18,7 +18,7 @@ import {
 import { gibsTemplate, hlsEpoque, joursClairs, parseCmrUmm } from "../src/lib/gev/hls.ts";
 import { capVers, classerPhotos, ecartCap, espacer, licenseLabel, normalizeItem, panoramaxTimeMs } from "../src/lib/gev/panoramax.ts";
 import { clampUnit, splitKey, splitValueText } from "../src/lib/gev/split.ts";
-import { batimentDuSite, batimentsUrl, decrireBatiment, lireBatiment, lireCommons, lireWindy, siteFromQuery, siteToQuery } from "../src/lib/vueSite.ts";
+import { batimentDuSite, Batiments, batimentsUrl, boite, decrireBatiment, distanceAuPolygone, lireBatiment, lireCommons, lireWindy, lireZones, memeExploitant, siteFromQuery, siteToQuery, zoneDuSite, zoneProps, zonesUrl } from "../src/lib/vueSite.ts";
 
 test("tuile Web Mercator : Lacq au zoom 16 (tuile lue sur la Géoplateforme le 2026-12-18)", () => {
   const t = tileOf(43.4125, -0.6261, 16);
@@ -156,24 +156,80 @@ test("lien partageable de la vue satellite", () => {
   assert.equal(siteFromQuery(new URLSearchParams("site=45,2&sk=autre"))!.kind, "lieu");
 });
 
-test("bâtiments BD TOPO : requête WFS lat d'abord, bâtiment du site trouvé, description lisible", () => {
-  const u = new URL(batimentsUrl(43.4125, -0.6261, 100));
+test("bâtiments BD TOPO : requête WFS lat d'abord, jamais une maison voisine comme bâtiment du site", () => {
+  const u = new URL(batimentsUrl(boite(43.4125, -0.6261, 100)));
   assert.equal(u.searchParams.get("TYPENAMES"), "BDTOPO_V3:batiment");
   const bbox = u.searchParams.get("BBOX")!.split(",");
   assert.ok(Number(bbox[0]) > 43 && Number(bbox[1]) < 0);
   const carre = (x: number, y: number, d: number) => [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]];
+  const maison = { usage_1: "Résidentiel" };
+  const atelier = { usage_1: "Industriel" };
   const fc: GeoJSON.FeatureCollection = {
     type: "FeatureCollection",
     features: [
-      { type: "Feature", id: 1, properties: {}, geometry: { type: "Polygon", coordinates: carre(5, 45, 0.001) } },
-      { type: "Feature", id: 2, properties: {}, geometry: { type: "MultiPolygon", coordinates: [carre(5.002, 45, 0.001)] } },
+      { type: "Feature", id: 1, properties: maison, geometry: { type: "Polygon", coordinates: carre(5, 45, 0.0002) } },
+      { type: "Feature", id: 2, properties: atelier, geometry: { type: "MultiPolygon", coordinates: [carre(5.001, 45, 0.0002)] } },
     ],
   };
-  assert.equal(batimentDuSite(fc, 45.0005, 5.0025)!.id, 2);
-  assert.equal(batimentDuSite(fc, 45.0005, 5.00105)!.id, 1); // juste à côté : le plus proche
-  assert.equal(batimentDuSite(fc, 45.01, 5.01), null); // trop loin
+  assert.equal(batimentDuSite(fc, 45.0001, 5.0001)!.id, 1); // dedans : même une maison
+  assert.equal(batimentDuSite(fc, 45.0001, 5.00035), null); // maison à 11 m : pas d'office
+  assert.equal(batimentDuSite(fc, 45.0001, 5.00085)!.id, 2); // atelier à 8 m
+  assert.equal(batimentDuSite(fc, 45.01, 5.01), null);
+  assert.ok(Math.abs(distanceAuPolygone(fc.features[0].geometry, 45.0001, 5.0003) - 0.0001 * 111_320 * Math.cos((45 * Math.PI) / 180)) < 0.5);
   const b = lireBatiment({ usage_1: "Industriel", nature: "Industriel, agricole ou commercial", hauteur: 18.4, nombre_d_etages: 2, date_d_apparition: "1987-01-01", etat_de_l_objet: "En service" }, "x");
   assert.deepEqual(decrireBatiment(b), ["Usage : industriel", "Type : industriel, agricole ou commercial", "Hauteur : 18 m · 2 étages", "Apparu sur les relevés IGN en 1987"]);
+});
+
+test("registre des bâtiments : identifiants stables, pas de doublon entre deux boîtes", () => {
+  const reg = new Batiments();
+  const f = (cleabs: string, x: number) => ({ type: "Feature" as const, properties: { cleabs, usage_1: "Industriel" }, geometry: { type: "Point" as const, coordinates: [x, 45] } });
+  assert.equal(reg.ajouter({ type: "FeatureCollection", features: [f("A", 5), f("B", 5.1)] }, [4.9, 44.9, 5.2, 45.1]), 2);
+  assert.equal(reg.ajouter({ type: "FeatureCollection", features: [f("B", 5.1), f("C", 5.3)] }), 1);
+  assert.deepEqual(reg.collection.features.map((x) => x.id), [1, 2, 3]);
+  assert.equal(reg.collection.features[0].properties!.indus, 1);
+  assert.equal(reg.dejaCharge([5, 45, 5.1, 45.05]), true);
+  assert.equal(reg.dejaCharge([5, 45, 5.3, 45.05]), false);
+});
+
+test("emprise du site : l'usine qui contient le point, sinon une zone au nom de l'exploitant (cas ArcelorMittal Dunkerque)", () => {
+  const u = new URL(zonesUrl([2.3, 51, 2.4, 51.05]));
+  assert.match(u.searchParams.get("CQL_FILTER")!, /^categorie='Industriel et commercial' AND BBOX\(geometrie,2\.30000,51\.00000,2\.40000,51\.05000,'EPSG:4326'\)$/);
+  const carre = (x: number, y: number, d: number) => [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]];
+  const zone = (props: Record<string, string>, x: number, y: number, d: number) => ({ type: "Feature" as const, properties: props, geometry: { type: "Polygon" as const, coordinates: carre(x, y, d) } });
+  const brut: GeoJSON.FeatureCollection = {
+    type: "FeatureCollection",
+    features: [
+      zone({ cleabs: "ZI", nature: "Zone industrielle", toponyme: "Zone Industrielle de Petite Synthe" }, 2.33, 51.01, 0.02),
+      zone({ cleabs: "MK", nature: "Usine", toponyme: "Minakem" }, 2.344, 51.009, 0.002),
+      zone({ cleabs: "AM", nature: "Usine", toponyme: "ArcelorMittal Dunkerque" }, 2.29, 51.0, 0.03),
+    ],
+  };
+  // le point déclaré tombe dans la zone industrielle, hors de toute usine : on prend l'usine au nom de l'exploitant
+  const zs = lireZones(brut, 51.01638, 2.3358).features.map(zoneProps);
+  assert.equal(zs[0].d, 0);
+  assert.ok(zs[2].ha > 500 && zs[2].d > 1000);
+  assert.equal(zoneDuSite(zs, "Arcelormittal France")!.id, "AM");
+  // un autre exploitant sans zone à son nom : la zone qui contient le point
+  assert.equal(zoneDuSite(zs, "Société Inconnue")!.id, "ZI");
+  // point dans l'usine Minakem : l'usine, pas la zone industrielle autour
+  const zs2 = lireZones(brut, 51.0098, 2.3448).features.map(zoneProps);
+  assert.equal(zoneDuSite(zs2, "Minakem Dunkerque Production")!.id, "MK");
+  assert.equal(zoneDuSite(lireZones(brut, 45, 5).features.map(zoneProps), "Rien"), null);
+  // cas réel (BD TOPO, 2026-12-19) : « Arcelor Mittal » n'est qu'un objet de 0 ha dans « Port 3000-4000 »
+  const port: GeoJSON.FeatureCollection = {
+    type: "FeatureCollection",
+    features: [
+      zone({ cleabs: "P", nature: "Zone industrielle", toponyme: "Port 3000-4000" }, 2.26, 51.02, 0.05),
+      zone({ cleabs: "A", nature: "Divers industriel", toponyme: "Arcelor Mittal" }, 2.297, 51.042, 0.0003),
+    ],
+  };
+  const zp = zoneDuSite(lireZones(port, 51.01638, 2.3358).features.map(zoneProps), "Arcelormittal France Dunkerque", "Dunkerque");
+  assert.equal(memeExploitant("Port de Dunkerque", "Arcelormittal France Dunkerque", "Dunkerque"), false);
+  assert.equal(memeExploitant("Total Raffinerie", "TotalEnergies", null), true);
+  assert.equal(memeExploitant("Carrefour Market", "Lafarge Ciments", null), false);
+  assert.equal(memeExploitant("TotalEnergies Raffinerie de Donges", "Total Energies Raffinage France", "Donges"), true);
+  assert.equal(zp!.id, "P");
+  assert.equal(zp!.nom, "Arcelor Mittal · Port 3000-4000");
 });
 
 test("photos Commons et webcams Windy : formes lues, entrées incomplètes écartées", () => {

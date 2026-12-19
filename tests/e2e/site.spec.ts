@@ -19,6 +19,8 @@ test("vue satellite d'une usine : dates IGN, avant / après, bâtiment, photo au
   // bâtiment du site sélectionné d'office
   await expect(vue.getByText("Usage : industriel")).toBeVisible();
   await expect(vue.getByText("Apparu sur les relevés IGN en 1961")).toBeVisible();
+  // emprise de l'usine (BD TOPO) reconnue : le point est dedans
+  await expect(vue.getByRole("button", { name: /Emprise du site\s*Usine de Lacq/ })).toBeVisible();
 
   // avant / après : 1950-65 contre IGN récent, séparateur au clavier
   await vue.getByRole("button", { name: "Avant / après" }).click();
