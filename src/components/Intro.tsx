@@ -119,20 +119,20 @@ export default function Intro({
       <div className="relative mx-auto flex min-h-full max-w-5xl flex-col justify-center px-5 py-10 sm:px-8">
         <div className="pp-rise flex items-center gap-2.5">
           <LogoMark />
-          <span className="text-lg font-semibold tracking-tight">
+          <span className="pp-display text-xl">
             Pollutions<span className="pp-accent-text">+</span>
           </span>
-          <span className="ml-2 hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1 text-[11px] text-white/60 ring-1 ring-white/10 sm:inline-flex">
+          <span className="pp-mono ml-2 hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1 text-[11px] uppercase tracking-[0.14em] text-white/60 ring-1 ring-white/10 sm:inline-flex">
             <span className="pp-live-dot" /> Données publiques, mises à jour en continu
           </span>
         </div>
 
-        <h1 className="pp-rise mt-8 max-w-3xl text-[2.6rem] leading-[1.02] font-semibold tracking-[-0.035em] sm:mt-12 sm:text-7xl" style={{ animationDelay: "80ms" }}>
+        <h1 className="pp-rise pp-display mt-8 max-w-3xl text-[2.7rem] leading-[1.0] tracking-[-0.03em] sm:mt-12 sm:text-[5.2rem]" style={{ animationDelay: "80ms" }}>
           Ce que vous respirez.
           <br />
-          <span className="pp-display font-normal italic text-white/90">Ce que vous buvez.</span>
+          <span className="font-normal italic text-white/85">Ce que vous buvez.</span>
         </h1>
-        <p className="pp-rise mt-5 max-w-xl text-base leading-relaxed text-white/65 sm:text-lg" style={{ animationDelay: "160ms" }}>
+        <p className="pp-rise mt-5 max-w-xl font-[family-name:var(--font-serif)] text-[17px] leading-relaxed text-white/70 sm:text-xl" style={{ animationDelay: "160ms" }}>
           L&apos;air, l&apos;eau du robinet, les rivières, les nappes et l&apos;industrie en France, sur une seule carte. Les données publiques
           existent&nbsp;: on vous les montre, sans filtre.
         </p>
@@ -162,9 +162,9 @@ export default function Intro({
                   {e.icon}
                 </svg>
               </span>
-              <span className="mt-4 block text-[15px] font-semibold tracking-tight text-white">{e.title}</span>
+              <span className="pp-display mt-4 block text-[19px] leading-tight text-white">{e.title}</span>
               <span className="mt-1.5 block text-[13px] leading-relaxed text-white/55">{e.text}</span>
-              <span className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-medium text-white/50 transition group-hover:text-white">
+              <span className="mt-auto inline-flex items-center gap-1 pt-3 pp-mono text-[11px] uppercase tracking-[0.14em] text-white/50 transition group-hover:text-white">
                 Explorer <span className="transition-transform group-hover:translate-x-0.5">→</span>
               </span>
             </button>

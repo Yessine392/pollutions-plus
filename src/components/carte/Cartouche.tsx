@@ -19,12 +19,30 @@ export type CartoucheData = {
 export default function Cartouche({
   data,
   relief,
+  frise = false,
 }: {
   data: CartoucheData;
+  /** Une frise temporelle occupe le bas de l'écran (téléphone : le cartouche se pose au-dessus) */
+  frise?: boolean;
   /** Bouton « Relief » : seulement quand des aplats par territoire sont affichés */
   relief?: { on: boolean; onToggle: () => void } | null;
 }) {
   return (
+    <>
+    {/* Téléphone : un cartouche réduit en bas à gauche (titre et chiffre clé), sans boîte */}
+    <div
+      aria-hidden="true"
+      className={`pp-cartouche pointer-events-none absolute left-3 z-[1] max-w-[62vw] lg:hidden ${frise ? "bottom-[150px]" : "bottom-[calc(env(safe-area-inset-bottom)+16px)]"}`}
+    >
+      <p className="pp-eyebrow pp-cartouche-eyebrow !text-[9.5px]">{data.surtitre}</p>
+      <p className="pp-display mt-0.5 text-[19px] leading-[1.05] text-white">{data.titre}</p>
+      {data.chiffre && (
+        <p className="mt-1 flex items-baseline gap-1.5">
+          <span className="pp-display pp-cartouche-num text-[20px] leading-none">{data.chiffre.valeur}</span>
+          <span className="text-[11px] leading-tight text-white/75">{data.chiffre.unite}</span>
+        </p>
+      )}
+    </div>
     <aside aria-label="Ce que montre la carte" className="pp-cartouche pointer-events-none absolute left-[400px] top-5 z-[1] hidden w-[330px] 2xl:w-[440px] lg:block">
       <div key={data.titre + data.surtitre} className="pp-fade">
         <p className="pp-eyebrow pp-cartouche-eyebrow">{data.surtitre}</p>
@@ -73,5 +91,6 @@ export default function Cartouche({
         <p className="pp-mono hidden text-[10px] tracking-[0.06em] text-white/40 2xl:block">{data.aide}</p>
       </div>
     </aside>
+    </>
   );
 }
