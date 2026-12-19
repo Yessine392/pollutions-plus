@@ -28,7 +28,7 @@ export default function Page() {
                 </div>
                 <div className="flex flex-1 flex-col p-5">
                   <p className="pp-eyebrow">{v.forme}</p>
-                  <h2 className="mt-1 text-xl font-semibold">{v.titre}</h2>
+                  <h2 className="pp-display mt-1 text-[1.45rem] leading-tight">{v.titre}</h2>
                   <p className="mt-2 flex-1 text-sm text-white/60">{v.texte}</p>
                   <span className="mt-4 inline-block text-sm text-teal-300">Ouvrir →</span>
                 </div>
