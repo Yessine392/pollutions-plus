@@ -51,7 +51,7 @@ eau:["/data/carte/eau-"+k(["pfas","no3","pest"],"pfas")+".json"],
 rivieres:["/data/carte/rivieres-"+k(["no3","gly","ampa"],"no3")+".json","/data/rivieres_mois.json"],
 nappes:["/data/carte/nappes-"+k(["nno3","ades","npfas"],"nno3")+".json","/data/rivieres_mois.json"],
 industrie:["/data/industrie.json","/data/carte/sols-carte.json","/data/datacenters.json"],
-territoire:{pesticides:["/data/pesticides.json"],casias:["/data/casias.json","/data/sis.json"],radon:["/data/radon.json"],baignade:["/data/baignade.json"],artif:["/data/artif.json"],"artif-ocs":["/data/artif.json"],"artif-imp":["/data/artif.json"]}
+territoire:{pesticides:["/data/pesticides.json"],casias:["/data/casias.json","/data/sis.json"],radon:["/data/radon.json"],baignade:["/data/baignade.json"],artif:["/data/artif.json"],"artif-ocs":["/data/artif.json"],"artif-imp":["/data/artif.json"],lumiere:["/data/lumiere.json"],"lumiere-evol":["/data/lumiere.json"],"lumiere-ext":["/data/lumiere.json"]}
 }[v];
 if(!f)f=["/api/air","/data/stations.json","/api/stations"];
 if(!f.push)f=f[p]||f.pesticides;

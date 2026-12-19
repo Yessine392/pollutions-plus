@@ -2,7 +2,8 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | ArtifKey | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | ArtifKey | LumKey | BivKey;
+export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
 export type BivKey = "x-pest" | "x-no3" | "x-pfas";
 
@@ -70,6 +71,27 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
       "Part de la commune recouverte de bâtiments, de bitume ou de béton : la pluie n'y entre plus, elle ruisselle, se charge en polluants et grossit les crues. Ces surfaces stockent aussi la chaleur des étés (îlots de chaleur).",
     files: ["artif"],
   },
+  lumiere: {
+    label: "Pollution lumineuse",
+    short: "Lumière",
+    blurb:
+      "Lumière artificielle que chaque commune envoie vers le ciel en cœur de nuit, mesurée par le satellite VIIRS (moyenne de la dernière année). Elle cache les étoiles, désoriente oiseaux migrateurs, chauves-souris et insectes, et dérègle notre sommeil. Les communes sont colorées du noir (ciel préservé) au blanc (halo urbain).",
+    files: ["lumiere"],
+  },
+  "lumiere-evol": {
+    label: "Évolution de la lumière depuis 2014",
+    short: "Évolution",
+    blurb:
+      "Comment la lumière émise par chaque commune a changé entre ses deux premières et ses deux dernières années de mesure. Le bleu signale les communes qui éteignent ou rénovent leur éclairage (crise de l'énergie de 2022, LED), le rouge celles qui s'éclairent davantage.",
+    files: ["lumiere"],
+  },
+  "lumiere-ext": {
+    label: "Extinction de l'éclairage public",
+    short: "Extinctions",
+    blurb:
+      "Ce que le satellite a vu changer dans l'éclairage de chaque commune depuis 2014 : extinction totale en cœur de nuit, extinction partielle ou rénovation (LED), abandon d'une extinction, ou extension de l'éclairage. Détection automatique du Cerema : une commune peut corriger sa classe.",
+    files: ["lumiere"],
+  },
   "x-pest": {
     label: "Pesticides achetés × pesticides au robinet",
     short: "Achats × robinet",
@@ -97,11 +119,13 @@ export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
 export const isBiv = (k: TerrKey): k is BivKey => k.startsWith("x-");
 export const ARTIF_KEYS: ArtifKey[] = ["artif", "artif-ocs", "artif-imp"];
 export const isArtif = (k: TerrKey): k is ArtifKey => k.startsWith("artif");
+export const LUM_KEYS: LumKey[] = ["lumiere", "lumiere-evol", "lumiere-ext"];
+export const isLum = (k: TerrKey): k is LumKey => k.startsWith("lumiere");
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
-export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif"];
+export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere"];
 export type Absent = { absent: true };
 export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent === true;
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
@@ -133,6 +157,39 @@ export type ArtifData = {
   v: Record<string, [number | null, number | null, number | null, number | null]>;
 };
 export const ARTIF_COL: Record<ArtifKey, number> = { artif: 1, "artif-ocs": 2, "artif-imp": 3 };
+/** Pollution lumineuse (scripts/build_lumiere.py) : par commune [radiance de la dernière année en
+ * nW/cm²/sr, évolution en % depuis les deux premières années, pratique d'éclairage (0 à 5)]. */
+export type LumData = {
+  source: string;
+  updated: string;
+  annees: number[];
+  pratiques: string[];
+  columns: string[];
+  france: {
+    communes: number;
+    pratiques: Record<"E" | "R" | "A" | "D" | "X" | "HT", number>;
+    pop_extinction: number;
+    lumiere: number[];
+    evol: number | null;
+    top_extinction: [string, string, number, string | null][];
+  };
+  v: Record<string, [number | null, number | null, number]>;
+};
+// Radiance (nW/cm²/sr) : bornes fixes, du ciel noir au halo des grandes villes (échelle des cartes de pollution lumineuse)
+export const LUM_BREAKS = [0.2, 0.4, 0.8, 1.5, 3, 6, 12, 25];
+export const LUM_RAMP = ["#070b1d", "#142360", "#1d4f9e", "#1f8f8a", "#6dbb4a", "#f2d43d", "#f39233", "#e8463c", "#fff2e8"];
+// Évolution (%) : bleu = moins de lumière, rouge = plus
+export const EVOL_BREAKS = [-60, -30, -10, 10, 30];
+export const EVOL_RAMP = ["#2f5bea", "#38bdf8", "#a5e8f7", "#3b4658", "#fb923c", "#ef4444"];
+export const PRATIQUE: { code: string; label: string; color: string }[] = [
+  { code: "E", label: "Extinction totale en cœur de nuit", color: "#38bdf8" },
+  { code: "R", label: "Extinction partielle ou rénovation", color: "#a78bfa" },
+  { code: "A", label: "Abandon de l'extinction", color: "#fb923c" },
+  { code: "D", label: "Extension de l'éclairage", color: "#f43f5e" },
+  { code: "X", label: "Aucun changement détecté", color: "#475569" },
+  { code: "HT", label: "Ciel trop sombre pour être suivi", color: "#111a33" },
+];
+export const LUM_COL: Record<LumKey, number> = { lumiere: 0, "lumiere-evol": 1, "lumiere-ext": 2 };
 /** Terrain de football (105 × 68 m) en hectares : l'unité parlante des surfaces consommées. */
 export const FOOT_HA = 0.714;
 export type TerrLayers = Partial<{
@@ -145,6 +202,7 @@ export type TerrLayers = Partial<{
   nitrates_zv: NitratesData | Absent;
   chlordecone: ChlordData | Absent;
   artif: ArtifData | Absent;
+  lumiere: LumData | Absent;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -205,6 +263,11 @@ export function communeValues(key: TerrKey, d: TerrLayers): Map<string, number> 
     if (!a || isAbsent(a)) return null;
     const j = ARTIF_COL[key];
     for (const [c, r] of Object.entries(a.v)) if (r[j] != null) m.set(c, r[j] as number);
+  } else if (isLum(key)) {
+    const l = d.lumiere;
+    if (!l || isAbsent(l)) return null;
+    const j = LUM_COL[key];
+    for (const [c, r] of Object.entries(l.v)) if (r[j] != null) m.set(c, r[j] as number);
   } else if (key === "radon") {
     if (!d.radon) return null;
     for (const [c, v] of Object.entries(d.radon.v)) m.set(c, v);
@@ -214,12 +277,16 @@ export function communeValues(key: TerrKey, d: TerrLayers): Map<string, number> 
 
 export function classify(key: TerrKey, vals: Map<string, number>): Classes {
   if (key === "radon") return { breaks: [1, 2, 3], colors: [RADON_COLORS[1], RADON_COLORS[2], RADON_COLORS[3]], byCode: vals };
+  if (key === "lumiere") return { breaks: LUM_BREAKS, colors: LUM_RAMP, byCode: vals };
+  if (key === "lumiere-evol") return { breaks: EVOL_BREAKS, colors: EVOL_RAMP, byCode: vals };
+  if (key === "lumiere-ext") return { breaks: [0, 1, 2, 3, 4], colors: PRATIQUE.map((p) => p.color), byCode: vals };
   const breaks = quantileBreaks([...vals.values()]);
   return { breaks, colors: (isArtif(key) ? ARTIF_RAMP : RAMP).slice(0, breaks.length + 1), byCode: vals };
 }
 
 function classOf(c: Classes, v: number, key: TerrKey) {
   if (key === "radon") return v - 1;
+  if (key === "lumiere-ext") return v;
   let j = 0;
   while (j < c.breaks.length && v > c.breaks[j]) j++;
   return j;
@@ -357,6 +424,17 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));
+  if (key === "lumiere-ext") return PRATIQUE.map((p) => ({ color: p.color, label: p.label }));
+  if (key === "lumiere-evol")
+    return EVOL_RAMP.map((color, j) => ({
+      color,
+      label: j === 0 ? `moins de ${EVOL_BREAKS[0]} %` : j === EVOL_BREAKS.length ? `plus de +${EVOL_BREAKS[j - 1]} %` : `${EVOL_BREAKS[j - 1] > 0 ? "+" : ""}${EVOL_BREAKS[j - 1]} à ${EVOL_BREAKS[j] > 0 ? "+" : ""}${EVOL_BREAKS[j]} %`,
+    })).reverse();
+  if (key === "lumiere")
+    return LUM_RAMP.map((color, j) => ({
+      color,
+      label: j === 0 ? `ciel noir, moins de ${fmtN(LUM_BREAKS[0], 2)}` : j === LUM_BREAKS.length ? `halo urbain, plus de ${fmtN(LUM_BREAKS[j - 1])} nW/cm²/sr` : `${fmtN(LUM_BREAKS[j - 1], 2)} à ${fmtN(LUM_BREAKS[j], 2)}`,
+    })).reverse();
   if (!c) return [];
   const unit = key === "pesticides" ? "kg/km²" : isArtif(key) ? "% de la commune" : "sites/km²";
   const d = key === "pesticides" ? 0 : key === "artif" ? 2 : isArtif(key) ? 1 : 2;

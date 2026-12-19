@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
-import { ANTILLES, ARTIF_KEYS, ARTIF_RAMP, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -102,6 +102,36 @@ export default function TerritoirePanel({
         top: [] as { key: string; label: string; value: string }[],
       };
     }
+    if (isLum(terrKey) && data.lumiere && !isAbsent(data.lumiere)) {
+      const l = data.lumiere;
+      const f = l.france;
+      const a0 = l.annees[0];
+      const a1 = l.annees[l.annees.length - 1];
+      const nE = f.pratiques.E ?? 0;
+      const nR = f.pratiques.R ?? 0;
+      const top = f.top_extinction.map(([code, nom, pop, d]) => ({
+        key: code,
+        label: d ? `${nom} (depuis ${d.slice(0, 4)})` : nom,
+        value: `${fmt(Math.round(pop / 1000))} k hab.`,
+        href: `/commune/${code}`,
+      }));
+      const lumYears = { lumiere: f.lumiere, a0 };
+      if (terrKey === "lumiere-ext")
+        return {
+          big: fmt(nE),
+          text: `communes éteignent tout leur éclairage public en cœur de nuit, et ${fmt(nR)} l'ont réduit ou rénové. ${fmt(Math.round(f.pop_extinction / 1e5) / 10)} millions d'habitants vivent dans une commune qui éteint. Changements détectés par satellite chaque mois depuis ${a0}.`,
+          topTitle: "Grandes villes qui éteignent la nuit",
+          top,
+          lumYears,
+        };
+      return {
+        big: f.evol != null ? `${f.evol > 0 ? "+" : ""}${fmt(Math.round(f.evol))} %` : "–",
+        text: `de lumière envoyée vers le ciel par les communes françaises entre ${a0} et ${a1}, d'après le satellite VIIRS. Les extinctions nocturnes et le passage aux LED ont fait reculer le halo, mais il reste visible depuis presque tout le territoire.`,
+        topTitle: "",
+        top: [] as { key: string; label: string; value: string }[],
+        lumYears,
+      };
+    }
     if (terrKey === "radon" && data.radon) {
       const v = Object.values(data.radon.v);
       const n3 = v.filter((x) => x === 3).length;
@@ -184,12 +214,13 @@ export default function TerritoirePanel({
     <div className="pp-stagger space-y-3">
       <div className="flex flex-wrap gap-1.5">
         {terrKeys
-          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif"))
+          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere"))
           .map((k) => {
-            const on = isArtif(k) ? isArtif(terrKey) : terrKey === k;
+            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : null;
+            const on = grp ? grp(terrKey) : terrKey === k;
             return (
-              <button key={k} onClick={() => !(isArtif(k) && on) && setTerrKey(k)} data-active={on} aria-pressed={on} className="pp-chip">
-                {isArtif(k) ? "Artificialisation" : TERR[k].short}
+              <button key={k} onClick={() => !(grp && on) && setTerrKey(k)} data-active={on} aria-pressed={on} className="pp-chip">
+                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : TERR[k].short}
               </button>
             );
           })}
@@ -215,6 +246,15 @@ export default function TerritoirePanel({
           ))}
         </div>
       )}
+      {isLum(terrKey) && (
+        <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Mesure de la pollution lumineuse">
+          {LUM_KEYS.map((k) => (
+            <button key={k} onClick={() => setTerrKey(k)} data-active={terrKey === k} aria-pressed={terrKey === k} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
+              {TERR[k].short}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
       {absent ? (
         <p className="text-xs leading-relaxed text-white/50">
@@ -229,6 +269,7 @@ export default function TerritoirePanel({
           <p className="pp-accent-text">{stat.big}</p>
           <p className="text-xs leading-relaxed text-white/70">{stat.text}</p>
           {"annuel" in stat && stat.annuel && <ArtifYears annuel={stat.annuel} d0={stat.d0} />}
+          {"lumYears" in stat && stat.lumYears && <LumYears {...stat.lumYears} />}
         </div>
       )}
       {leg.length > 0 && (
@@ -295,6 +336,16 @@ export default function TerritoirePanel({
           .
         </p>
       )}
+      {isLum(terrKey) && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Survolez une commune pour sa lumière, son évolution et sa pratique d&apos;éclairage. Pour voir la France de nuit en image, choisissez le fond
+          « Lumières la nuit » dans le bouton Fonds. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://www.data.gouv.fr/datasets/683ef7d1be0f78757411a7fd" target="_blank" rel="noreferrer">
+            cartographie nationale des pratiques d&apos;éclairage nocturne
+          </a>{" "}
+          (Cerema).
+        </p>
+      )}
       {terrKey === "baignade" && (
         <p className="text-[11px] text-white/40">
           Points agrandis : qualité {BAIGNADE_Q[2].label.toLowerCase()} ou {BAIGNADE_Q[1].label.toLowerCase()}. Survolez un point pour le détail.
@@ -345,6 +396,42 @@ function ArtifYears({ annuel, d0 }: { annuel: number[]; d0?: number }) {
         })}
       </svg>
       <figcaption className="text-[10px] text-white/40">Hectares consommés chaque année (milliers). Depuis 2021, la loi impose de diviser le rythme par deux.</figcaption>
+    </figure>
+  );
+}
+
+/** Lumière totale envoyée vers le ciel chaque année, en France (somme des communes), en ligne qui descend. */
+function LumYears({ lumiere, a0 }: { lumiere: number[]; a0: number }) {
+  const top = Math.max(...lumiere, 1);
+  const W = 15;
+  const H = 46;
+  const last = lumiere.length - 1;
+  return (
+    <figure className="mt-2">
+      <svg viewBox={`0 0 ${lumiere.length * W} ${H + 11}`} className="w-full" role="img" aria-label="Lumière envoyée vers le ciel chaque année en France">
+        {lumiere.map((v, i) => {
+          const h = Math.max(1.5, (v / top) * (H - 10));
+          const pct = Math.round((v / lumiere[0] - 1) * 100);
+          return (
+            <g key={i}>
+              <title>{`${a0 + i} : ${i === 0 ? "référence" : `${pct > 0 ? "+" : ""}${pct} % par rapport à ${a0}`}`}</title>
+              <rect x={i * W + 2.5} y={H - h} width={W - 5} height={h} rx={2} fill={LUM_RAMP[i === last ? 6 : 5]} opacity={i === last ? 1 : 0.35 + (0.4 * i) / last} />
+              {i === last && (
+                <text x={i * W + W / 2} y={H - h - 3} fontSize={7} textAnchor="middle" fill="rgba(255,255,255,.75)">
+                  {pct > 0 ? "+" : ""}
+                  {pct} %
+                </text>
+              )}
+              {(i % 3 === 0 || i === last) && (
+                <text x={i * W + W / 2} y={H + 9} fontSize={7} textAnchor="middle" fill="rgba(255,255,255,.45)">
+                  {String(a0 + i).slice(2)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption className="text-[10px] text-white/40">Lumière totale émise vers le ciel chaque année (satellite VIIRS, moyenne des mois mesurés).</figcaption>
     </figure>
   );
 }

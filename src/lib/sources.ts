@@ -56,6 +56,7 @@ export type SourceId =
   | "baignade"
   | "artif"
   | "ocsge"
+  | "lumiere"
   | "contours"
   | "reseau"
   | "fond";
@@ -181,6 +182,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/artificialisation-des-sols-donnees-par-region-departement-scot-commune-et-epci",
     licence: "lo2",
     mention: "IGN OCS GE, Mon Diagnostic Artificialisation",
+  },
+  lumiere: {
+    titre: "Cartographie nationale des pratiques d'éclairage nocturne",
+    producteur: "Cerema, d'après les images nocturnes VIIRS (NASA, NOAA)",
+    url: "https://www.data.gouv.fr/datasets/683ef7d1be0f78757411a7fd",
+    licence: "lo2",
+    mention: "Cerema, pratiques d'éclairage nocturne",
   },
   contours: {
     titre: "Contours des communes",
