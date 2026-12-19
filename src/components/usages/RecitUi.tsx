@@ -9,10 +9,10 @@ export function Eyebrow({ children, tone = "text-teal-300/80" }: { children: Rea
   return <p className={`text-[11px] uppercase tracking-[0.2em] ${tone}`}>{children}</p>;
 }
 export function Titre({ children }: { children: ReactNode }) {
-  return <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">{children}</h1>;
+  return <h1 className="mt-2 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">{children}</h1>;
 }
 export function H({ children }: { children: ReactNode }) {
-  return <h2 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{children}</h2>;
+  return <h2 className="pp-display text-[1.9rem] leading-tight sm:text-[2.3rem]">{children}</h2>;
 }
 export function P({ children }: { children: ReactNode }) {
   return <p className="mt-3 leading-relaxed text-white/70">{children}</p>;

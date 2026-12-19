@@ -98,16 +98,16 @@ export default async function Page() {
             >
               <div className={`pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-gradient-to-br ${r.glow} to-transparent blur-2xl`} />
               <p className="text-[11px] uppercase tracking-[0.2em] text-white/45">{r.eyebrow}</p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-tight">{r.titre}</h2>
+              <h2 className="pp-display mt-2 text-[1.85rem] leading-tight">{r.titre}</h2>
               <p className="mt-2 max-w-md text-sm text-white/60">{r.texte}</p>
-              <p className={`mt-6 text-5xl font-semibold tabular-nums tracking-tight ${r.tone}`}>{r.chiffre}</p>
+              <p className={`pp-tile-num mt-6 text-[3.6rem] leading-none ${r.tone}`}>{r.chiffre}</p>
               <p className="mt-1 text-sm text-white/50">{r.legende}</p>
               <p className="mt-5 text-sm text-white/80 transition group-hover:translate-x-1">Lire le récit →</p>
             </Link>
           ))}
         </div>
         <section className="mt-12 rounded-3xl bg-white/[0.03] p-6 ring-1 ring-white/10">
-          <h2 className="text-xl font-semibold">Que signifie ce chiffre ?</h2>
+          <h2 className="pp-display text-[1.5rem]">Que signifie ce chiffre ?</h2>
           <p className="mt-2 max-w-2xl text-sm text-white/60">
             0,1 µg/L, 50 mg/L, catégorie 3, classe « insuffisante » : chaque repère a une histoire et des limites. La page Comprendre explique,
             pour chaque polluant suivi sur le site, d&apos;où vient le seuil, ce qu&apos;il protège et ce qu&apos;il ne dit pas.

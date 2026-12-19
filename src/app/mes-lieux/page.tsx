@@ -17,7 +17,7 @@ export default function Page() {
         <SiteNav current="/mes-lieux" />
         <header className="pb-8 pt-6">
           <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Mes lieux</p>
-          <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-6xl">Soyez prévenu, chez vous et chez vos proches</h1>
+          <h1 className="mt-2 pp-display text-[2.6rem] leading-[1.05] sm:text-6xl">Soyez prévenu, chez vous et chez vos proches</h1>
           <p className="mt-4 max-w-2xl text-lg text-white/60">
             Suivez jusqu&apos;à douze communes. Pollutions+ vous signale quand l&apos;eau du robinet dépasse une limite de qualité ou qu&apos;un pic de
             pollution de l&apos;air est prévu. Sans compte, sans e-mail.

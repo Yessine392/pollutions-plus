@@ -140,7 +140,7 @@ export function LieuCarte({
       <header className="flex flex-wrap items-start gap-4">
         <GradeBadge grade={x.grade} size="ml" />
         <div className="min-w-0 flex-1">
-          <h2 className="text-2xl font-semibold tracking-tight">
+          <h2 className="pp-display text-[1.75rem] leading-tight">
             <Link href={`/commune/${x.code}`} className="hover:text-teal-200">
               {x.nom}
             </Link>

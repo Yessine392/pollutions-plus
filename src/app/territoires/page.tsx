@@ -29,7 +29,7 @@ export default async function Page() {
               { nom: "Territoires", href: "/territoires" },
             ]}
           />
-          <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">La pollution, territoire par territoire</h1>
+          <h1 className="mt-4 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">La pollution, territoire par territoire</h1>
           <p className="mt-3 max-w-2xl text-white/65">
             Choisissez une région ou un département : son bilan, puis la liste de ses communes, chacune avec sa fiche. Le chiffre entre
             parenthèses compte les communes où l&apos;eau du robinet a dépassé la limite PFAS en 12 mois.

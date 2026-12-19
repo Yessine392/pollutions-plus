@@ -70,7 +70,7 @@ async function Content({ params }: { params: P["params"] }) {
       <header className="mb-8">
         <Breadcrumbs items={crumbs} />
         <p className="mt-4 text-[11px] uppercase tracking-[0.2em] text-teal-300/80">{type === "dep" ? `Département ${code}` : "Région"}</p>
-        <h1 className="mt-1 text-4xl font-semibold tracking-tight sm:text-5xl">{t.nom}</h1>
+        <h1 className="mt-1 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">{t.nom}</h1>
         <p className="mt-3 max-w-2xl text-white/60">
           Le bilan des pollutions mesurées en {t.nom} : eau du robinet, rivières, rejets industriels et sols pollués, d&apos;après les données
           publiques officielles.
