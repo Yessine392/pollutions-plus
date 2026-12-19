@@ -1768,6 +1768,7 @@ export default function PollutionMap({
       readyRef.current = true;
       syncFond();
       syncAll();
+      if (reliefVuRef.current) syncInclinaison();
     });
 
     syncAllRef.current = syncAll;
@@ -2203,26 +2204,35 @@ export default function PollutionMap({
   useEffect(syncMode, [mode, showSols, showDc, showSeveso, showAccidents, scale, showParcs, sat, showSat, calquesKey, rivKey, relief]);
   // le relief se lit de biais : la carte s'incline à l'allumage et se redresse à l'extinction
   const reliefVu = relief && (scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins");
-  useEffect(() => {
+  const reliefVuRef = useRef(reliefVu);
+  reliefVuRef.current = reliefVu;
+  // Inclinaison du relief : appelée au changement, et une fois la carte prête (un clic avant la fin
+  // du chargement serait sinon perdu). Si un autre mouvement de caméra coupe l'animation, on finit d'un coup.
+  function syncInclinaison() {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
     if (fondRef.current.hab.relief3d) return; // le relief du terrain gère déjà l'inclinaison
-    if (reliefVu) {
+    if (reliefVuRef.current) {
       map.setMaxPitch(70);
       map.dragRotate.enable();
       map.touchPitch.enable();
       map.touchZoomRotate.enableRotation();
       map.easeTo({ pitch: 52, bearing: -12, duration: 1400 });
+      map.once("moveend", () => {
+        if (reliefVuRef.current && map.getPitch() < 45) map.jumpTo({ pitch: 52, bearing: -12 });
+      });
     } else if (map.getPitch() > 0 || map.getBearing() !== 0) {
       map.easeTo({ pitch: 0, bearing: 0, duration: 900 });
       map.once("moveend", () => {
-        if (map.getTerrain() || stateRef.current.relief) return;
+        if (map.getTerrain() || reliefVuRef.current) return;
+        if (map.getPitch() > 0) map.jumpTo({ pitch: 0, bearing: 0 });
         map.setMaxPitch(0);
         map.dragRotate.disable();
         map.touchZoomRotate.disableRotation();
       });
     }
-  }, [reliefVu]);
+  }
+  useEffect(syncInclinaison, [reliefVu]);
   useEffect(syncTerr, [scale, terrVals]);
   useEffect(() => {
     const map = mapRef.current;

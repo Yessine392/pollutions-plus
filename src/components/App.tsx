@@ -1077,6 +1077,7 @@ export default function App() {
       {!place && !anim && !site && scale !== "tiles" && (
         <Cartouche
           data={cartouche}
+          frise={(mode === "air" && !!airGrid) || moisOn}
           relief={scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
         />
       )}
