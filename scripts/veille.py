@@ -4,24 +4,37 @@ et la santé des flux en direct du site. Écrit sur la sortie standard un ticket
 un problème, et rien sinon. Bibliothèque standard uniquement.
 
 Usage : python scripts/veille.py rapport.json
-Variables : GH_TOKEN et GITHUB_REPOSITORY (état des collectes), SITE (adresse du site en ligne).
+Variables : GH_TOKEN et GITHUB_REPOSITORY (état des collectes), SITE (adresse du site en ligne),
+CRON_SECRET (lecture du bilan des erreurs du site, /api/obs).
 """
 import datetime as dt
 import json
 import os
 import sys
 import urllib.request
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-COLLECTES = {
-    "data-eau.yml": "Eau du robinet et stations",
-    "data-industrie.yml": "Industrie, sols pollués, data centers",
-    "data-rivieres.yml": "Rivières",
-    "data-nappes.yml": "Nappes phréatiques",
-    "data-parcs.yml": "Parcs",
-    "data-no2.yml": "NO₂ satellite",
-    "data-territoire.yml": "Territoire : pesticides, anciens sites industriels, SIS, radon, baignade",
-}
+WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+SOI = "veille.yml"  # la veille ne se surveille pas elle-même : son échec se voit dans l'onglet Actions
+
+
+def collectes(dossier=WORKFLOWS):
+    """Tous les workflows du dépôt (sauf la veille), avec le nom affiché dans GitHub Actions.
+    Lus dans .github/workflows : un nouveau workflow est suivi sans toucher à ce script."""
+    out = {}
+    for f in sorted(dossier.glob("*.y*ml")):
+        if f.name == SOI:
+            continue
+        nom = f.stem
+        for ligne in f.read_text(encoding="utf-8").splitlines():
+            if ligne.startswith("name:"):
+                nom = ligne[5:].strip().strip('"').strip("'") or nom
+                break
+        out[f.name] = nom
+    return out
+
+
 UA = {"User-Agent": "pollutions-plus-veille"}
 
 
@@ -49,16 +62,17 @@ def problemes_collectes():
         return []
     out = []
     h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
-    for wf, label in COLLECTES.items():
+    for wf, label in collectes().items():
         try:
-            _, raw = get(f"https://api.github.com/repos/{repo}/actions/workflows/{wf}/runs?per_page=1&status=completed", h)
+            # branche main seulement : une CI rouge sur une branche de travail n'est pas une panne
+            _, raw = get(f"https://api.github.com/repos/{repo}/actions/workflows/{wf}/runs?per_page=1&status=completed&branch=main", h)
         except Exception as exc:  # noqa: BLE001
             out.append(f"{label} : état de la collecte illisible ({exc})")
             continue
         runs = json.loads(raw).get("workflow_runs", [])
         if runs and runs[0].get("conclusion") not in ("success", "skipped"):
             r = runs[0]
-            out.append(f"{label} : dernière collecte en échec ({r.get('conclusion')}, {r.get('created_at', '')[:10]}) : {r.get('html_url')}")
+            out.append(f"{label} (`{wf}`) : dernière exécution en échec ({r.get('conclusion')}, {r.get('created_at', '')[:10]}) : {r.get('html_url')}")
     return out
 
 
@@ -94,11 +108,43 @@ def problemes_site():
     return out
 
 
+SEUIL_ERREURS = 20  # erreurs côté navigateur en 24 h au-delà desquelles on prévient
+
+
+def problemes_erreurs():
+    """Erreurs remontées par le site lui-même (navigateurs et serveur) sur les dernières 24 heures."""
+    secret = os.environ.get("CRON_SECRET")
+    if not secret:
+        return []
+    site = os.environ.get("SITE", "https://pollutions-plus.vercel.app").rstrip("/")
+    try:
+        _, raw = get(site + "/api/obs?jours=1", {"Authorization": f"Bearer {secret}"})
+        d = json.loads(raw)
+    except Exception as exc:  # noqa: BLE001
+        return [f"`/api/obs` illisible ({exc})"]
+    return erreurs_a_signaler(d)
+
+
+def erreurs_a_signaler(d, seuil=SEUIL_ERREURS):
+    if not d.get("actif"):
+        return []
+    liste = d.get("erreurs", {}).get("liste", [])
+    serveur = [e for e in liste if e.get("origine") == "serveur"]
+    total = d.get("erreurs", {}).get("dernieres24h", 0)
+    if total < seuil and not serveur:
+        return []
+    out = [f"{total} erreur(s) remontée(s) par le site en 24 h, dont {sum(e.get('n', 0) for e in serveur)} côté serveur. Les plus fréquentes :"]
+    for e in (serveur + [e for e in liste if e not in serveur])[:5]:
+        out.append(f"{e.get('origine')} × {e.get('n')} sur `{e.get('page')}` : {e.get('message')}" + (f" (`{e.get('source')}`)" if e.get("source") else ""))
+    return out
+
+
 def main():
     sections = [
         ("Fichiers de données", problemes_fichiers(sys.argv[1] if len(sys.argv) > 1 else "rapport.json")),
         ("Collectes automatiques", problemes_collectes()),
         ("Site en ligne", problemes_site()),
+        ("Erreurs relevées par le site", problemes_erreurs()),
     ]
     if not any(items for _, items in sections):
         return

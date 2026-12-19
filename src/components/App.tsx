@@ -865,10 +865,9 @@ export default function App() {
           cands.push({ lon: r[2] as number, lat: r[3] as number, v: max, nom: court(String(r[1])), valeur: `${fmt(max, isMg(rivKey) ? 0 : 2)} ${k.unit}`, note: `${fmt(max / k.ref, 1)} × le repère` });
       }
     } else if (mode === "air" && stations.length) {
-      const a = AIR[airKey];
       for (const st of stations) {
         const m = st.values[airKey];
-        if (m && m[0] > 0) cands.push({ lon: st.lon, lat: st.lat, v: m[0], nom: court(st.commune || st.nom), valeur: `${fmt(m[0], 0)} µg/m³`, note: m[0] > a.who ? "au-dessus de la valeur guide OMS" : "mesure de la dernière heure" });
+        if (m && m[0] > 0) cands.push({ lon: st.lon, lat: st.lat, v: m[0], nom: court(st.commune || st.nom), valeur: `${fmt(m[0], 0)} µg/m³`, note: "mesure de la dernière heure, non validée" });
       }
     }
     return cands.length ? extremes(cands, 4) : null;

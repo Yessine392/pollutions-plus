@@ -286,6 +286,11 @@ def check_table(d: dict, spec: dict, b: Bilan, fix: bool, rel: str) -> bool:
         b.err(f"{bad_len} lignes n'ont pas {len(cols)} colonnes")
         return False
 
+    incomplet = d.get("incomplet")
+    if isinstance(incomplet, list) and incomplet:
+        b.warn(f"collecte incomplète sur {len(incomplet)} lot(s) (plafond de l'API atteint) : "
+               + "; ".join(f"{x.get('parametre')} {x.get('departement')} {x.get('jour')}" for x in incomplet[:3] if isinstance(x, dict)))
+
     changed = False
     if "lon" in cols:
         i, j = cols.index("lon"), cols.index("lat")

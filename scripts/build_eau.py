@@ -34,25 +34,52 @@ def get_json(url, tries=4):
             time.sleep(3 * (k + 1))
 
 
-def fetch_param(code, dept, date_min):
-    rows, page = [], 1
+# Hub'Eau refuse d'aller au-delà de 20 000 résultats par requête (page × size). Plutôt que de
+# tronquer en silence, on coupe la période en deux tant qu'elle dépasse ce plafond.
+PAGE = 5000
+PLAFOND = 20000
+TRONQUES = []  # (paramètre, département, période, attendus, reçus) si un seul jour dépasse encore le plafond
+
+
+def _fenetre(code, dept, debut, fin):
+    """Toutes les analyses entre debut et fin (dates incluses), en découpant la période si besoin."""
+    rows, page, total = [], 1, None
     while True:
         q = urllib.parse.urlencode(
             {
                 "code_parametre": code,
                 "code_departement": dept,
-                "date_min_prelevement": date_min,
+                "date_min_prelevement": f"{debut.isoformat()}T00:00:00Z",
+                "date_max_prelevement": f"{fin.isoformat()}T23:59:59Z",
                 "fields": FIELDS,
-                "size": 5000,
+                "size": PAGE,
                 "page": page,
             }
         )
         data = get_json(f"{HUBEAU}?{q}")
+        if total is None:
+            total = data.get("count")
+            if isinstance(total, int) and total > PLAFOND and fin > debut:
+                milieu = debut + (fin - debut) // 2
+                return _fenetre(code, dept, debut, milieu) + _fenetre(code, dept, milieu + dt.timedelta(days=1), fin)
         batch = data.get("data", [])
         rows.extend(batch)
-        if len(batch) < 5000 or page * 5000 >= 20000:
+        if len(batch) < PAGE:
+            return rows
+        if page * PAGE >= PLAFOND:
+            # « count » absent ou faux : on découpe quand même plutôt que de perdre la fin
+            if fin > debut:
+                milieu = debut + (fin - debut) // 2
+                return _fenetre(code, dept, debut, milieu) + _fenetre(code, dept, milieu + dt.timedelta(days=1), fin)
+            TRONQUES.append((code, dept, debut.isoformat(), total, len(rows)))
+            print(f"  ATTENTION {code} {dept} {debut} : plus de {PLAFOND} analyses le même jour, liste incomplète", file=sys.stderr)
             return rows
         page += 1
+
+
+def fetch_param(code, dept, date_min, date_max=None):
+    debut = dt.date.fromisoformat(date_min)
+    return _fenetre(code, dept, debut, date_max or dt.date.today())
 
 
 def main():
@@ -103,6 +130,10 @@ def main():
         + [f"{k}_{f}" for k in PARAMS for f in ("max", "last", "date", "n")],
         "rows": out_rows,
     }
+    if TRONQUES:
+        payload["incomplet"] = [
+            {"parametre": c, "departement": d, "jour": j, "attendus": n, "recus": r} for c, d, j, n, r in TRONQUES
+        ]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     print(f"OK : {len(out_rows)} communes -> {OUT}")

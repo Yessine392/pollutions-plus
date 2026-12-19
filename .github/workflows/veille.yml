@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
       SITE: https://pollutions-plus.vercel.app
     steps:
       - uses: actions/checkout@v4
