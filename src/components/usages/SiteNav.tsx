@@ -15,7 +15,7 @@ const estCourant = (href: string, current?: string) => !!current && (current ===
 export function SiteNav({ current }: { current?: string }) {
   return (
     <nav className="relative z-30 mb-8 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm print:hidden" aria-label="Navigation principale">
-      <Link href="/" className="mr-1 text-lg font-semibold tracking-tight text-white">
+      <Link href="/" className="pp-display mr-1 text-[1.4rem] leading-none text-white">
         Pollutions<span className="text-teal-300">+</span>
       </Link>
       <RetourCarte className="max-sm:order-last max-sm:w-full max-sm:justify-center" />

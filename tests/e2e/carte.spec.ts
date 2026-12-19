@@ -131,9 +131,19 @@ test("le lien partagé rouvre la bonne vue et le bon polluant", async ({ page })
   await expect(page.getByRole("tab", { name: "Nappes", exact: true })).toHaveAttribute("aria-selected", "true");
   await expectDrawn(page, ["riv-dots"]);
   // le fichier du polluant demandé est parti avec le HTML (préchargement), sans le champ d'air
-  const lus = await page.evaluate(() => performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname));
-  expect(lus).toContain("/data/carte/nappes-npfas.json");
-  expect(lus).not.toContain("/api/air");
+  const lus = await page.evaluate(() =>
+    (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).map((e) => ({
+      path: new URL(e.name).pathname,
+      debut: e.startTime,
+      fin: e.responseEnd,
+    })),
+  );
+  const nappes = lus.find((e) => e.path === "/data/carte/nappes-npfas.json");
+  expect(nappes).toBeTruthy();
+  // le champ d'air part 2,5 s après la vue ouverte (sur une machine lente, ce délai peut tomber avant
+  // la fin du test) : il ne doit jamais partir avant que le fichier de la vue soit arrivé
+  const air = lus.find((e) => e.path === "/api/air");
+  if (air) expect(air.debut).toBeGreaterThan(nappes!.fin);
   await expect(page).toHaveURL(/vue=nappes/);
 });
 

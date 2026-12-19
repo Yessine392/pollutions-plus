@@ -19,8 +19,8 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub?:
   const txt = tone === "warn" ? "text-amber-200" : tone === "good" ? "text-emerald-200" : "text-white";
   return (
     <div className={`rounded-2xl p-4 ring-1 ${ring}`}>
-      <p className="text-[11px] uppercase tracking-[0.15em] text-white/45">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${txt}`}>{value}</p>
+      <p className="pp-tile-label text-white/45">{label}</p>
+      <p className={`pp-tile-num mt-1 text-[1.9rem] leading-tight ${txt}`}>{value}</p>
       {sub && <p className="mt-1 text-xs leading-relaxed text-white/55">{sub}</p>}
     </div>
   );
@@ -89,7 +89,7 @@ export function ArtifSection({ a, nom, mapUrl }: { a: CommuneArtif | null; nom: 
         <div className="mb-3 rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.15em] text-white/45">
+              <p className="pp-tile-label text-white/45">
                 Consommés du 1er janvier {d0} au 1er janvier {d1}
               </p>
               <p className="mt-1 text-3xl font-semibold tabular-nums" style={{ color: ARTIF_RAMP[4] }}>
@@ -103,7 +103,7 @@ export function ArtifSection({ a, nom, mapUrl }: { a: CommuneArtif | null; nom: 
             </div>
             {ratio != null && r && (
               <div className="sm:text-right">
-                <p className="text-[11px] uppercase tracking-[0.15em] text-white/45">Rythme depuis 2021</p>
+                <p className="pp-tile-label text-white/45">Rythme depuis 2021</p>
                 <p className={`mt-1 text-lg font-semibold tabular-nums ${ratio <= 0.5 ? "text-emerald-300" : ratio < 1 ? "text-amber-200" : "text-rose-300"}`}>
                   {r.ref === 0 && r.depuis === 0 ? "aucune" : `${ratio <= 1 ? "−" : "+"}${nf(Math.abs(1 - ratio) * 100)} %`}
                 </p>

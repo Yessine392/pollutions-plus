@@ -34,8 +34,8 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 function Tile({ label, value, sub, alert }: { label: string; value: string; sub?: string; alert?: boolean }) {
   return (
     <div className={`rounded-2xl p-4 ring-1 ${alert ? "bg-rose-500/10 ring-rose-400/25" : "bg-white/5 ring-white/10"}`}>
-      <p className="text-[11px] uppercase tracking-[0.15em] text-white/45">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${alert ? "text-rose-300" : "text-white"}`}>{value}</p>
+      <p className="pp-tile-label text-white/45">{label}</p>
+      <p className={`pp-tile-num mt-1 text-[1.9rem] leading-tight ${alert ? "text-rose-300" : "text-white"}`}>{value}</p>
       {sub && <p className="mt-1 text-xs text-white/55">{sub}</p>}
     </div>
   );
