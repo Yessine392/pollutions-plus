@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import Cadran, { type CadranData } from "./Cadran";
 
 // Frise temporelle façon mapped.earth (River Pulse, pluie, foudre) : la courbe de toute la période en
 // aire pâle derrière le curseur, la valeur du moment au-dessus du repère, la date en grand à gauche.
@@ -19,6 +20,7 @@ export default function Frise({
   label,
   valueText,
   action,
+  cadran,
 }: {
   serie: number[];
   idx: number;
@@ -36,6 +38,8 @@ export default function Frise({
   label: string;
   valueText: string;
   action?: React.ReactNode;
+  /** cadran circulaire du cycle (heures du jour, mois de l'année), à la place de la date en grand */
+  cadran?: CadranData;
 }) {
   const gid = useId().replace(/:/g, "");
   const n = serie.length;
@@ -56,11 +60,21 @@ export default function Frise({
           {action}
         </div>
       </div>
-      <div className="hidden w-44 shrink-0 pb-1 sm:block">
-        <p className="pp-display text-[23px] leading-[1.05] text-white">{date}</p>
-        {etat && <div className="pp-mono mt-1.5 text-[10px] uppercase tracking-[0.14em] text-white/50">{etat}</div>}
-        {action}
-      </div>
+      {cadran ? (
+        <div className="hidden w-[150px] shrink-0 items-center gap-2 sm:flex">
+          <Cadran {...cadran} taille={78} />
+          <div className="min-w-0">
+            {etat && <div className="pp-mono text-[10px] uppercase leading-snug tracking-[0.14em] text-white/55">{etat}</div>}
+            {action}
+          </div>
+        </div>
+      ) : (
+        <div className="hidden w-44 shrink-0 pb-1 sm:block">
+          <p className="pp-display text-[23px] leading-[1.05] text-white">{date}</p>
+          {etat && <div className="pp-mono mt-1.5 text-[10px] uppercase tracking-[0.14em] text-white/50">{etat}</div>}
+          {action}
+        </div>
+      )}
       <button
         onClick={onPlay}
         className="pp-play mb-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm transition hover:scale-105"

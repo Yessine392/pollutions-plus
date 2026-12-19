@@ -983,3 +983,30 @@ body {
     display: none;
   }
 }
+
+/* ── Cadran circulaire du temps (frises) ───────────────────────── */
+.pp-cadran-grad {
+  font-family: var(--font-carto), ui-monospace, monospace;
+  font-size: 7.5px;
+  font-weight: 600;
+  fill: rgba(226, 232, 245, 0.5);
+}
+.pp-cadran-haut {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 15px;
+  font-weight: 600;
+  fill: #fff;
+}
+.pp-cadran-bas {
+  font-family: var(--font-carto), ui-monospace, monospace;
+  font-size: 7.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  fill: rgba(226, 232, 245, 0.6);
+}
+.pp-cadran-arc {
+  filter: drop-shadow(0 0 3px rgb(var(--accent) / 0.8));
+}
+.pp-cadran-pt {
+  filter: drop-shadow(0 0 4px #fff);
+}
