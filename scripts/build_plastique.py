@@ -15,7 +15,6 @@ Sources :
   plastiques (code NAF). ARIA ne localise qu'à la
   commune : l'accident est posé sur le site du plastique de sa commune quand il n'y en a qu'un, sinon
   au centre de la commune.
-- Chiffres nationaux : études de l'ADEME (texte fixe, voir ADEME ci-dessous), rappelés dans le panneau.
 """
 from __future__ import annotations
 
@@ -45,23 +44,6 @@ PLAST_SIGLES = re.compile(r"\bPVC\b|\bPET\b")
 NAF_PLAST = re.compile(r"mati[eè]res plastiques|en plastique", re.I)
 NAF_EXCLU = re.compile(r"machines|chimiques de base", re.I)
 INCENDIE = re.compile(r"incendie|feu\b|fire", re.I)
-
-# Chiffres nationaux rappelés à côté de la carte (vérifiés le 2026-12-19 sur les publications citées)
-ADEME = [
-    {
-        "valeur": "3 sols sur 4",
-        "texte": "contiennent des microplastiques : 76 % des 33 sols du réseau RMQS analysés, 15 particules par kg de sol sec en moyenne, surtout du polyéthylène.",
-        "source": "ADEME, projet MICROSOF",
-        "url": "https://librairie.ademe.fr/economie-circulaire-et-dechets/6572-projet-microsof-recherche-de-microplastiques-dans-33-sols-francais.html",
-    },
-    {
-        "valeur": "18,2 %",
-        "texte": "de plastique recyclé dans les plastiques mis en œuvre en France en 2022, contre 14,3 % en 2020. La collecte pour recyclage a progressé de 25 % de 2014 à 2023.",
-        "source": "ADEME, Bilan national du recyclage (novembre 2026)",
-        "url": "https://data.ademe.fr/datasets/5e7q-gg1ah2jzg6dz222bk9u",
-    },
-]
-
 
 def categorie(rubs: list[dict]) -> tuple[set[str], float | None]:
     cats: set[str] = set()
@@ -255,7 +237,6 @@ def main():
             "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "incendie", "gravite", "humain", "environnement", "titre", "activite", "evenements"],
             "rows": acc,
         },
-        "ademe": ADEME,
     }
     (DATA / "plastique.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
     print(f"écrit : plastique.json ({len(sites)} sites, {len(acc)} accidents)")

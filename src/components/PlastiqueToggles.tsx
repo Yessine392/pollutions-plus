@@ -1,7 +1,7 @@
 "use client";
 
 // Vue Industrie : sites du plastique (par activité), accidents qui citent un plastique, chiffres ADEME.
-import { PLAST_CATS, PLAST_COLOR, PLAST_FEU, PLAST_ACC, PLAST_LABEL, PLAST_PUCE, resumePlastAccidents, type PlastCat, type PlastiqueData } from "@/lib/plastique";
+import { PLAST_CATS, PLAST_COLOR, PLAST_FEU, PLAST_ACC, PLAST_ADEME, PLAST_LABEL, PLAST_PUCE, resumePlastAccidents, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 
 type Props = {
   data: PlastiqueData | { absent: true } | null;
@@ -85,15 +85,15 @@ export default function PlastiqueToggles({ data, show, showAccidents, cats, onSh
           <span className="text-white/40">{showAccidents ? "masquer" : "afficher"}</span>
         </button>
       )}
-      {data.ademe && data.ademe.length > 0 && (show || showAccidents) && (
+      {(show || showAccidents) && (
         <div className="grid gap-2 sm:grid-cols-2" data-testid="plastique-ademe">
-          {data.ademe.map((a) => (
+          {PLAST_ADEME.map((a, i) => (
             <a
               key={a.valeur}
               href={a.url}
               target="_blank"
               rel="noopener"
-              className="pp-card block rounded-2xl bg-white/[.04] px-3 py-2.5 text-[11px] leading-snug text-white/60 ring-1 ring-white/10 transition hover:ring-pink-300/30"
+              className={`pp-card block rounded-2xl ${i === 0 ? "sm:col-span-2" : ""} bg-white/[.04] px-3 py-2.5 text-[11px] leading-snug text-white/60 ring-1 ring-white/10 transition hover:ring-pink-300/30`}
             >
               <span className="pp-num block text-lg text-pink-200">{a.valeur}</span>
               {a.texte} <span className="text-white/40">{a.source}.</span>
