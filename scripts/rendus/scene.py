@@ -43,7 +43,8 @@ def soleil(azimut, hauteur, force, angle=3, couleur=(1, 1, 1)):
     o.rotation_euler = (math.radians(90 - hauteur), 0, math.radians(180 - azimut))
 
 
-def matiere(couleur=None, attribut=None, rugosite=0.8, brillant=0.2):
+def matiere(couleur=None, attribut=None, rugosite=0.8, brillant=0.2, lueur=0.0):
+    """`lueur` : la matière éclaire de sa propre couleur, dosée sommet par sommet par le canal alpha."""
     m = bpy.data.materials.new("m")
     m.use_nodes = True
     nt = m.node_tree
@@ -56,6 +57,13 @@ def matiere(couleur=None, attribut=None, rugosite=0.8, brillant=0.2):
         a = nt.nodes.new("ShaderNodeAttribute")
         a.attribute_name = attribut
         nt.links.new(a.outputs["Color"], b.inputs["Base Color"])
+        if lueur:
+            f = nt.nodes.new("ShaderNodeMath")
+            f.operation = "MULTIPLY"
+            f.inputs[1].default_value = lueur
+            nt.links.new(a.outputs["Alpha"], f.inputs[0])
+            nt.links.new(f.outputs[0], b.inputs["Emission Strength"])
+            nt.links.new(a.outputs["Color"], b.inputs["Emission Color"])
     return m
 
 
@@ -75,7 +83,7 @@ def maillage(v, f, m, couleur=None, lisse=False):
     if couleur is not None:
         a = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
         c = np.ones((len(couleur), 4), "f4")
-        c[:, :3] = couleur
+        c[:, : couleur.shape[1]] = couleur
         a.data.foreach_set("color", c.ravel())
     me.materials.append(m)
     o = bpy.data.objects.new("o", me)

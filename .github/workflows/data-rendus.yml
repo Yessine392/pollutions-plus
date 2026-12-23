@@ -1,4 +1,4 @@
-name: "Rendus de la carte (pesticides, rivières, nuit)"
+name: "Rendus de la carte (pesticides, rivières, nuit, nappes)"
 
 # Refait les images de scripts/rendus à partir des données à jour. Trimestriel : les données de fond
 # changent peu et chaque passage pèse environ 25 Mo dans l'historique du dépôt.
@@ -34,6 +34,8 @@ jobs:
           python rivieres.py
           python pesticides.py
           python nuit.py
+          python nappes.py no3
+          RENDUS_PX_KM=2.6 python nappes.py ades pfas
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"

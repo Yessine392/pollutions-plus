@@ -58,7 +58,7 @@ import CalquesPanel from "./CalquesPanel";
 import Frise from "./carte/Frise";
 import VignettesIndustrie from "@/components/carte/VignettesIndustrie";
 import { moitie } from "@/lib/moitie";
-import { PEST_PAPIER, SAT_COULEURS, SAT_NIVEAUX } from "@/lib/papier";
+import { NAPPES_CREUX, PEST_PAPIER, SAT_COULEURS, SAT_NIVEAUX, type NappeKey } from "@/lib/papier";
 import Cartouche, { type CartoucheData } from "./carte/Cartouche";
 import { type Annot, type Candidat, court, extremes } from "@/lib/annotations";
 import { type LngLat, type Profil, dansLeCouloir, distKm, echantillons } from "@/lib/coupe";
@@ -338,7 +338,9 @@ export default function App() {
   const [moisPlay, setMoisPlay] = useState(false);
   // la maille n'a pas de sens pour l'air (champ déjà continu), les rubans n'existent que pour les rivières
   const champOk = mode === "eau" || (mode === "rivieres" && milieu === "nap");
-  const defaultScale: Scale = champOk ? "champ" : mode === "rivieres" ? "rubans" : "points";
+  // nappes creusées : un bloc opaque, qui cacherait une couche posée sur tout le pays
+  const creuxOk = mode === "rivieres" && milieu === "nap" && !calques.some((c) => c === "air" || c === "territoire");
+  const defaultScale: Scale = creuxOk ? "creux" : champOk ? "champ" : mode === "rivieres" ? "rubans" : "points";
   const wanted = scaleSel ?? defaultScale;
   const scale: Scale =
     mode === "territoire"
@@ -346,9 +348,11 @@ export default function App() {
       : (mode === "air" && wanted === "hex") ||
           ((mode !== "rivieres" || milieu === "nap") && (wanted === "rubans" || wanted === "bassins")) ||
           (mode !== "eau" && wanted === "communes") ||
-          (!champOk && wanted === "champ")
+          (!champOk && (wanted === "champ" || wanted === "creux"))
         ? "points"
-        : wanted;
+        : wanted === "creux" && !creuxOk
+          ? "champ"
+          : wanted;
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<EauKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
@@ -569,7 +573,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (scale === "points" || scale === "champ" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || loaded.current.has("territoires")) return;
+    if (scale === "points" || scale === "champ" || scale === "creux" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || loaded.current.has("territoires")) return;
     loaded.current.add("territoires");
     fetch("/data/territoires.json")
       .then((r) => (r.ok ? r.json() : null))
@@ -745,7 +749,7 @@ export default function App() {
   const moisOn = mode === "rivieres" && milieu === "riv" && moisIdx != null && !!mois && (scale === "dep" || scale === "tiles");
   // Valeur de chaque département ou région pour la vue en cours
   const terrList = useMemo(() => {
-    if (scale === "points" || scale === "champ" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || !terr) return null;
+    if (scale === "points" || scale === "champ" || scale === "creux" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || !terr) return null;
     const zones = Object.entries(terr[scale === "reg" ? "reg" : "dep"]);
     const indMax = Math.max(1, ...zones.map(([, z]) => z.ind[indusKey] || 0));
     return zones.map(([code, z]) => {
@@ -872,7 +876,7 @@ export default function App() {
   // nommées à leur place. Seulement sur les rendus à l'échelle du point (pas les aplats).
   const annots = useMemo<Annot[] | null>(() => {
     if (place || anim || site || coupe) return null;
-    const ponctuel = scale === "points" || scale === "champ" || scale === "rubans";
+    const ponctuel = scale === "points" || scale === "champ" || scale === "creux" || scale === "rubans";
     if (!ponctuel) return null;
     const cands: Candidat[] = [];
     if (mode === "industrie" && indus) {
@@ -964,6 +968,7 @@ export default function App() {
     const nap = mode === "rivieres" && milieu === "nap";
     const VUE: Record<string, string> = { air: "Air", eau: "Eau du robinet", rivieres: "Rivières", nappes: "Nappes", industrie: "Industrie", territoire: "Territoire" };
     const ECH: Record<Scale, string> = {
+      creux: "relief creusé",
       champ: "champ continu",
       points: "détail",
       communes: "par commune",
@@ -1062,6 +1067,8 @@ export default function App() {
         ? `Chaque ${aplat} prend la couleur de sa part de points au-dessus du repère.${hauteur}${fin}`
         : scale === "rubans"
           ? `Chaque cours d'eau s'écoule en ruban lumineux ; sa couleur est le niveau mesuré le long du tronçon.${fin}`
+          : scale === "creux"
+            ? `Plus le sol est creusé et sombre, plus la moyenne sur 24 mois est haute ; chaque perle est un point dont le maximum dépasse le repère.${fin}`
           : scale === "champ"
             ? `La couleur est le niveau maximal mesuré, diffusé autour de chaque captage.${fin}`
             : `Chaque point est une station, colorée par le niveau maximal mesuré sur 24 mois.${fin}`;
@@ -1082,6 +1089,21 @@ export default function App() {
           { couleur: WATER_STEPS[3].color, mot: "au-dessus", seuil: "repère" },
         ],
       };
+      if (scale === "creux") {
+        const c = NAPPES_CREUX[theme];
+        const s = NAPPES_CREUX.seuils[rivKey as NappeKey];
+        legende = {
+          stops: [...c],
+          gauche: "faible",
+          droite: "au-dessus du repère",
+          paliers: [
+            { couleur: c[1], mot: "faible", seuil: "" },
+            { couleur: c[4], mot: "modéré", seuil: fmt(s[3], 3) },
+            { couleur: c[6], mot: "élevé", seuil: fmt(s[5], 3) },
+            { couleur: c[8], mot: "très élevé", seuil: fmt(s[7], 3) },
+          ],
+        };
+      }
       // Relecture des 24 mois : le chiffre devient un compteur qui s'additionne mois après mois (« 414 480 éclairs »)
       if (moisOn && mois) {
         const cells = mois.fr.fr[rivKey] ?? [];
@@ -1210,7 +1232,7 @@ export default function App() {
       if (q.get("sat") === "1") setShowSat(true);
       if (q.get("anim") === "1") setAnim(true);
       const ech = q.get("echelle");
-      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes" || ech === "champ" || ech === "points") setScale(ech);
+      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes" || ech === "champ" || ech === "creux" || ech === "points") setScale(ech);
       if (p && p in RIVER && vue === "rivieres" && !RIVER[p as RiverKey].milieu) setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
@@ -1289,6 +1311,7 @@ export default function App() {
       data-mode={mode === "rivieres" && milieu === "nap" ? "nappes" : mode}
       data-theme={themeVu}
       data-nuit={nuit || undefined}
+      data-creux={scale === "creux" || undefined}
       className="relative h-dvh w-full overflow-hidden bg-[var(--pp-bg)] text-white"
     >
       <PollutionMap
@@ -1513,7 +1536,7 @@ export default function App() {
                   onClick={() => {
                     // un rendu choisi (champ, détail, rubans) vaut pour une vue ; les découpages
                     // (communes, départements, régions…) suivent d'une vue à l'autre
-                    if (scaleSel === "points" || scaleSel === "champ" || scaleSel === "rubans") setScale(null);
+                    if (scaleSel === "points" || scaleSel === "champ" || scaleSel === "creux" || scaleSel === "rubans") setScale(null);
                     if (m === "nappes" || m === "rivieres") {
                       const mi: Milieu = m === "nappes" ? "nap" : "riv";
                       setMode("rivieres");
@@ -1571,6 +1594,7 @@ export default function App() {
             <div className="pp-seg flex flex-1 flex-wrap gap-1 rounded-xl p-0.5">
               {(
                 [
+                  ["creux", "Creusée"],
                   ["champ", "Champ"],
                   ["points", "Détail"],
                   ["communes", "Communes"],
@@ -1582,7 +1606,7 @@ export default function App() {
                   ["tiles", "Tuiles"],
                 ] as const
               )
-                .filter(([k]) => (k !== "champ" || champOk) && (k !== "hex" || mode !== "air") && ((k !== "rubans" && k !== "bassins") || (mode === "rivieres" && milieu === "riv")) && (k !== "communes" || mode === "eau"))
+                .filter(([k]) => (k !== "creux" || creuxOk) && (k !== "champ" || champOk) && (k !== "hex" || mode !== "air") && ((k !== "rubans" && k !== "bassins") || (mode === "rivieres" && milieu === "riv")) && (k !== "communes" || mode === "eau"))
                 .map(([k, label]) => (
                 <button
                   key={k}
@@ -1617,6 +1641,30 @@ export default function App() {
                   </div>
                 </div>
               )}
+            </div>
+          )}
+          {scale === "creux" && (
+            <div className="pp-card pp-fade p-3">
+              <p className="text-xs leading-relaxed text-white/65">
+                La France est creusée à la mesure de ses nappes : plus la cavité est profonde, plus l&apos;eau souterraine est chargée en moyenne
+                ({RIVER[rivKey].short}, 24 mois). Entre les points de mesure, la profondeur est une estimation lissée ; en gris, aucun point à moins de
+                32 km.
+              </p>
+              <div className="mt-2 flex items-start" role="img" aria-label={`Paliers en ${RIVER[rivKey].unit} : ${NAPPES_CREUX.seuils[rivKey as NappeKey].map((s) => fmt(s, 3)).join(", ")}`}>
+                {NAPPES_CREUX[theme].map((c, i) => (
+                  <div key={c} className="min-w-0 flex-1">
+                    <div style={{ background: c, marginTop: i * 2, height: 26 - i * 2 }} />
+                    <div className="mt-1 text-center text-[9px] tabular-nums text-white/50">{i ? fmt(NAPPES_CREUX.seuils[rivKey as NappeKey][i - 1], 3).replace(/^0,/, ",") : "0"}</div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-white/55">
+                <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: NAPPES_CREUX.perle }} />
+                <span>
+                  Point dont le maximum dépasse le repère ({fmt(RIVER[rivKey].ref, 2)} {RIVER[rivKey].unit}). Paliers en {RIVER[rivKey].unit}. En zoomant, chaque point
+                  de mesure apparaît, coloré par son maximum.
+                </span>
+              </p>
             </div>
           )}
           {scale === "champ" && (
