@@ -10,9 +10,9 @@ test("moitié des rejets : le plus petit nombre de sites, zéros ignorés", () =
   assert.deepEqual(moitie([]), { n: 0, parts: [], part: 0 });
 });
 
-test("thème : clair partout sauf sur les fonds nocturnes", () => {
+test("thème : les fonds nocturnes appellent le foncé, le papier le clair, le satellite aucun", () => {
   assert.equal(themeDuFond("papier"), "papier");
-  assert.equal(themeDuFond("satellite"), "papier");
+  assert.equal(themeDuFond("satellite"), null);
   assert.equal(themeDuFond("nuit"), "sombre");
 });
 

@@ -8,6 +8,7 @@ import { RIVIERE_PAPIER, SAT_COULEURS, SAT_NIVEAUX, poserPapier, poserRendus, sy
 import { StrateLayer, champDepuisGrille, champSatellite, type Strates } from "@/lib/strateLayer";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { reprendreCadrage } from "@/lib/cadrage";
 import FondsPanel from "./FondsPanel";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
@@ -751,7 +752,7 @@ export default function PollutionMap({
       map = new maplibregl.Map({
       container: ref.current,
       style: STYLE,
-      ...cadrage(),
+      ...(reprendreCadrage() ?? cadrage()),
       minZoom: 3.5,
       maxZoom: 13,
       maxPitch: 0,

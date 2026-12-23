@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { TuilesData } from "@/lib/formes";
-import { Bulle, Cadre, Codage, ENCRE2, Puces, Tableau, lisse, nf, rampe, useLargeur } from "./kit";
+import { Bulle, Cadre, Codage, Puces, Tableau, lisse, nf, rampe, useLargeur } from "./kit";
 
 type Mode = "courbes" | "bandes";
 const TEINTE: [number, number, number] = [56, 189, 248];
@@ -149,7 +149,7 @@ export default function Tuiles({ data }: { data: TuilesData }) {
             </p>
           )}
           <p className="text-xs leading-relaxed text-white/50">
-            <span style={{ color: ENCRE2 }}>Ce qui est mesuré :</span> {ind.def}.{ind.repere != null ? ` Repère : ${nf(ind.repere, ind.dec)} ${ind.unite} (${ind.repereLabel}).` : ""}
+            <span className="text-white/75">Ce qui est mesuré :</span> {ind.def}.{ind.repere != null ? ` Repère : ${nf(ind.repere, ind.dec)} ${ind.unite} (${ind.repereLabel}).` : ""}
             {ind.note ? ` ${ind.note}` : ""}
           </p>
         </aside>

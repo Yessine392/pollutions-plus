@@ -284,7 +284,7 @@ async function Content({ params }: { params: P["params"] }) {
 
 export default function Page({ params }: P) {
   return (
-    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-10 text-white sm:px-10">
+    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-10 text-white sm:px-10">
       <div className="mx-auto max-w-3xl">
         <Suspense fallback={<p className="text-white/50">Chargement…</p>}>
           <Content params={params} />

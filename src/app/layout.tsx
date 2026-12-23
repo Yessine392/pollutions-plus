@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Inconsolata, Source_Serif_4 } from "next/font/google";
+import ThemeSync from "@/components/theme/ThemeSync";
+import { SCRIPT_THEME, THEME_BARRE, THEME_DEFAUT } from "@/lib/theme";
+import { Suspense } from "react";
 import Pwa from "@/components/Pwa";
 import AlertWatcher from "@/components/lieux/AlertWatcher";
 import "./globals.css";
@@ -47,8 +50,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#070a12",
-  colorScheme: "dark",
+  themeColor: THEME_BARRE[THEME_DEFAUT],
+  colorScheme: "light dark",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -56,8 +59,15 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className={`${geist.variable} ${geistMono.variable} ${serif.variable} ${mono.variable} h-full antialiased`}>
+    <html lang="fr" data-theme={THEME_DEFAUT} suppressHydrationWarning className={`${geist.variable} ${geistMono.variable} ${serif.variable} ${mono.variable} h-full antialiased`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_THEME }} />
+      </head>
       <body className="h-full">
+        {/* lit l'adresse : isolé pour que les pages restent rendues d'avance */}
+        <Suspense fallback={null}>
+          <ThemeSync />
+        </Suspense>
         <a href="#contenu" className="pp-skip">
           Aller au contenu
         </a>

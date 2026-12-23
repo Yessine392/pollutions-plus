@@ -49,7 +49,7 @@ export default function Rideau({ shapes, months, dep, w, h }: Props) {
       {label}
       <select value={v} onChange={(e) => set(+e.target.value)} className="rounded-lg bg-white/5 px-2 py-1 text-white ring-1 ring-white/10">
         {months.map((m, i) => (
-          <option key={m} value={i} className="bg-[#0b0f17]">
+          <option key={m} value={i} className="bg-[var(--pp-bg-2)]">
             {moisLabel(m, true)}
           </option>
         ))}
@@ -74,6 +74,7 @@ export default function Rideau({ shapes, months, dep, w, h }: Props) {
       </div>
       <div
         ref={box}
+        data-theme="sombre"
         className="relative touch-none select-none overflow-hidden rounded-3xl bg-[#070b12] ring-1 ring-white/10"
         onPointerDown={(e) => {
           drag.current = true;

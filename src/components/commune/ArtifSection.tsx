@@ -38,7 +38,7 @@ function Years({ a }: { a: CommuneArtif }) {
   const cap = a.rythme ? a.rythme.ref / 2 : null;
   return (
     <svg viewBox={`0 0 ${v.length * W} ${H + 16}`} className="w-full" role="img" aria-label="Hectares consommés chaque année">
-      {i21 > 0 && <rect x={i21 * W} y={0} width={(v.length - i21) * W} height={H} fill="rgba(255,255,255,.035)" rx={6} />}
+      {i21 > 0 && <rect x={i21 * W} y={0} width={(v.length - i21) * W} height={H} fill="color-mix(in srgb, var(--color-white) 3.5%, transparent)" rx={6} />}
       {v.map((x, i) => (
         <g key={i}>
           <title>{`${a.annees[i]} : ${ha(x)}`}</title>
@@ -51,15 +51,15 @@ function Years({ a }: { a: CommuneArtif }) {
             fill={i >= i21 && i21 > 0 ? (cap != null && x > cap ? ARTIF_RAMP[4] : ARTIF_RAMP[2]) : ARTIF_RAMP[3]}
             opacity={x > 0 ? 0.9 : 0.35}
           />
-          <text x={i * W + W / 2} y={H + 12} fontSize={9} textAnchor="middle" fill="rgba(255,255,255,.45)">
+          <text x={i * W + W / 2} y={H + 12} fontSize={9} textAnchor="middle" fill="color-mix(in srgb, var(--color-white) 45%, transparent)">
             {String(a.annees[i]).slice(2)}
           </text>
         </g>
       ))}
       {cap != null && i21 > 0 && (
         <>
-          <line x1={i21 * W} x2={v.length * W} y1={y(cap)} y2={y(cap)} stroke="rgba(255,255,255,.6)" strokeDasharray="3 3" />
-          <text x={v.length * W - 4} y={y(cap) - 4} fontSize={8.5} textAnchor="end" fill="rgba(255,255,255,.6)">
+          <line x1={i21 * W} x2={v.length * W} y1={y(cap)} y2={y(cap)} stroke="color-mix(in srgb, var(--color-white) 60%, transparent)" strokeDasharray="3 3" />
+          <text x={v.length * W - 4} y={y(cap) - 4} fontSize={8.5} textAnchor="end" fill="color-mix(in srgb, var(--color-white) 60%, transparent)">
             moitié du rythme 2011-2021
           </text>
         </>

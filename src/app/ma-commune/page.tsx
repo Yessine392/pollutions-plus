@@ -30,7 +30,7 @@ const VILLES: [string, string][] = [
 export default async function Page() {
   const { repartition, total } = await classements();
   return (
-    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-8 text-white sm:px-10">
+    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-3xl">
         <SiteNav current="/ma-commune" />
         <header className="pt-6">

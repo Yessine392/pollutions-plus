@@ -45,7 +45,10 @@ import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
 import { type Site, siteFromQuery, siteToQuery } from "@/lib/vueSite";
 import MapMenu from "./MapMenu";
-import { FOND_DEFAUT, ecrireFond, lireFond, themeDuFond, type FondState, type Theme } from "@/lib/fonds";
+import { ecrireFond, themeDuFond, type FondState } from "@/lib/fonds";
+import { choisirTheme, lireFondAccorde, lireTheme, poserTheme, suivreTheme, type Theme } from "@/lib/theme";
+import { garderCadrage } from "@/lib/cadrage";
+import ThemeToggle from "./theme/ThemeToggle";
 import { CARTE_KEY, suites } from "@/lib/parcours";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
@@ -371,17 +374,27 @@ export default function App() {
   const [coupeSurvol, setCoupeSurvol] = useState<number | null>(null);
   // fond de carte, teinte et habillage : gardés d'une visite à l'autre (le relief 3D, lui, repart à plat)
   // (lu au premier rendu : seule la carte, rendue dans le navigateur, s'en sert)
-  const [fond, setFondState] = useState<FondState>(() => (typeof window === "undefined" ? FOND_DEFAUT : lireFond()));
-  // le premier rendu (serveur) est en papier ; le fond enregistré décide avant l'affichage de la carte
+  const [fond, setFondState] = useState<FondState>(lireFondAccorde);
+  // le premier rendu (serveur) est en papier ; le choix enregistré décide avant l'affichage de la carte
   const [theme, setTheme] = useState<Theme>("papier");
   const setFond = useCallback(
     (f: FondState) => {
       ecrireFond(f);
-      // papier ↔ sombre : la carte construit ses couches et ses encres une fois, on recharge pour tout repeindre
-      if (themeDuFond(f.fond) !== theme) window.location.reload();
+      // un fond de nuit appelle le thème foncé, le papier le thème clair
+      const t = themeDuFond(f.fond);
+      if (t && t !== theme) choisirTheme(t);
       else setFondState(f);
     },
     [theme],
+  );
+  // clair ↔ foncé : la carte construit ses couches et ses encres une fois, on recharge pour tout repeindre
+  useEffect(
+    () =>
+      suivreTheme(() => {
+        garderCadrage();
+        window.location.reload();
+      }),
+    [],
   );
   // Palette adaptée au daltonisme : appliquée avant le chargement de la carte
   const [palette, setPaletteState] = useState<Palette>("std");
@@ -389,7 +402,7 @@ export default function App() {
   const [encres, setEncres] = useState(0);
   useLayoutEffect(() => {
     const p = storedPalette();
-    const t = themeDuFond(lireFond().fond);
+    const t = lireTheme();
     applyPalette(p, t === "papier");
     encresTerritoire(t === "papier");
     // un seul rendu de plus, au montage, pour repeindre les légendes déjà affichées
@@ -398,7 +411,7 @@ export default function App() {
     setTheme(t);
     setEncres(1);
     return () => {
-      // les autres pages du site restent sombres
+      // les graphiques des autres pages sont dessinés sur des planches foncées
       applyPalette(p);
       encresTerritoire(false);
     };
@@ -407,13 +420,7 @@ export default function App() {
   const nuit = mode === "territoire" && isLum(terrKey);
   const themeVu: Theme = nuit || site ? "sombre" : theme;
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = themeVu;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    meta?.setAttribute("content", themeVu === "papier" ? "#ece8df" : "#070a12");
-    return () => {
-      delete document.documentElement.dataset.theme;
-      meta?.setAttribute("content", "#070a12");
-    };
+    poserTheme(themeVu);
   }, [themeVu]);
   const setPalette = (p: Palette) => {
     try {
@@ -1287,7 +1294,8 @@ export default function App() {
     <main
       id="contenu"
       data-mode={mode === "rivieres" && milieu === "nap" ? "nappes" : mode}
-      data-theme={themeVu}
+      // avant la lecture du choix, <html> porte déjà le bon thème (script de l'en-tête)
+      data-theme={encres ? themeVu : undefined}
       data-nuit={nuit || undefined}
       className="relative h-dvh w-full overflow-hidden bg-[var(--pp-bg)] text-white"
     >
@@ -1459,16 +1467,14 @@ export default function App() {
               <h1>
                 <button onClick={() => setIntro(true)} className="flex items-center gap-2 text-2xl font-semibold tracking-tight" title="Accueil">
                   <LogoMark className="h-6 w-6" />
-                  <span className="pp-display text-[24px] leading-none sm:text-[27px]">
+                  <span className="pp-display text-[24px] leading-none max-[389px]:text-[20px] sm:text-[27px]">
                     Pollutions<span className="pp-accent-text">+</span>
                   </span>
                 </button>
               </h1>
               <div className="flex items-center gap-1.5 sm:gap-2.5">
+                <ThemeToggle />
                 <MapMenu />
-                <button onClick={() => setAbout(true)} className="whitespace-nowrap py-1 text-xs text-white/65 hover:text-white" aria-haspopup="dialog">
-                  Sources
-                </button>
                 <button
                   onClick={() => setPanelOpen((o) => !o)}
                   className="rounded-full bg-white/10 px-3 py-1.5 text-xs text-white/80 sm:hidden"
@@ -1480,7 +1486,10 @@ export default function App() {
               </div>
             </div>
             <p className={`mt-2 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/65 ${panelOpen ? "" : "hidden sm:block"}`}>
-              Ce que vous respirez. Ce que vous buvez. Les données publiques existent : on vous les montre, sans filtre.
+              Ce que vous respirez. Ce que vous buvez. Les données publiques existent : on vous les montre, sans filtre.{" "}
+              <button onClick={() => setAbout(true)} className="font-sans text-xs not-italic text-white/65 underline decoration-white/30 underline-offset-4 hover:text-white" aria-haspopup="dialog">
+                Sources
+              </button>
             </p>
           </div>
 
@@ -1868,7 +1877,7 @@ export default function App() {
                     <span key={b}>{b}</span>
                   ))}
                 </div>
-                <p className="mt-1 text-[11px] text-white/40">{airUnit(airKey)} · repère blanc : {a.pollen ? a.whoLabel.replace("Exposition", "exposition") : a.whoLabel.toLowerCase()}</p>
+                <p className="mt-1 text-[11px] text-white/40">{airUnit(airKey)} · repère : {a.pollen ? a.whoLabel.replace("Exposition", "exposition") : a.whoLabel.toLowerCase()}</p>
               </div>
               {stations.length > 0 && (
                 <p className="flex items-center gap-2 text-[11px] text-white/55">
