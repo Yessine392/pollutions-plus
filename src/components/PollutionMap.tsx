@@ -1979,7 +1979,7 @@ export default function PollutionMap({
         const pile = colonneEn(map, e.lngLat.lng, e.lngLat.lat);
         if (pile?.commune) {
           const [lon, lat] = pile.contour.reduce((a, b) => (b[1] < a[1] ? b : a));
-          onPickRef.current({ label: pile.commune.nom, lat, lon, citycode: pile.commune.code });
+          choisir({ label: pile.commune.nom, lat, lon, citycode: pile.commune.code }, e.point);
           return;
         }
         const hit = map.queryRenderedFeatures(e.point, { layers: ["eau-dots"] })[0];
