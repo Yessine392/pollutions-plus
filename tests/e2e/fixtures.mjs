@@ -1,7 +1,6 @@
 // Réponses factices pour les tests de bout en bout : la CI ne doit dépendre ni d'Open-Meteo,
 // ni du LCSQA, ni des fonds de carte CARTO / IGN. Valeurs déterministes et plausibles.
 import { readFileSync } from "node:fs";
-import { gzipSync } from "node:zlib";
 
 const step = 0.7;
 const lats = Array.from({ length: Math.round((52.3 - 40.4) / step) + 1 }, (_, i) => +(40.4 + i * step).toFixed(2));
@@ -53,8 +52,8 @@ export const basemapStyle = {
 
 // Branche toutes les réponses factices sur une page ou un contexte Playwright
 export async function mockExternal(target, root = ".") {
-  // compressé comme le ferait le CDN : les mesures de poids restent réalistes
-  const air = gzipSync(JSON.stringify(airGrid()));
+  // non compressé : le navigateur ne décompresse pas une réponse interceptée, le JSON serait illisible
+  const air = JSON.stringify(airGrid());
   const st = JSON.stringify(stationsLive(root));
   // Playwright essaie les routes de la plus récente à la plus ancienne : le blocage général d'abord
   await target.route(/cartocdn\.com|openstreetmap\.(org|fr)|opentopomap\.org|data\.geopf\.fr\/(tms|wmts)|arcgisonline\.com|maps\.eox\.at|gibs\.earthdata\.nasa\.gov|brgm\.fr|elevation-tiles-prod|tiles\.mapterhorn\.com|discomap\.eea\.europa\.eu/, (r) => r.abort());
@@ -68,6 +67,6 @@ export async function mockExternal(target, root = ".") {
   );
   await target.route(/data\.geopf\.fr\/geocodage\/reverse/, (r) => r.fulfill({ json: { features: [] } }));
   await target.route(/hubeau\.eaufrance\.fr/, (r) => r.fulfill({ json: { data: [], count: 0 } }));
-  await target.route(/\/api\/air$/, (r) => r.fulfill({ body: air, headers: { "content-type": "application/json", "content-encoding": "gzip" } }));
+  await target.route(/\/api\/air$/, (r) => r.fulfill({ body: air, contentType: "application/json" }));
   await target.route(/\/api\/stations$/, (r) => r.fulfill({ body: st, contentType: "application/json" }));
 }

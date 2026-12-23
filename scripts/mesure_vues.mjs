@@ -1,7 +1,8 @@
 // Banc de mesure des vues de la carte (hors CI) : pour chaque vue, temps jusqu'à ce que la carte
 // soit au repos avec ses données, tâches longues du fil principal, octets et fichiers chargés.
 // Processeur ralenti 4 fois (téléphone milieu de gamme) ; MOBILE=1 simule aussi le réseau 4G lent
-// de Lighthouse (1,6 Mbit/s, 150 ms). Services externes simulés (tests/e2e/fixtures.mjs).
+// de Lighthouse (1,6 Mbit/s, 150 ms). Services externes simulés (tests/e2e/fixtures.mjs) ; /api/air y est
+// servi non compressé, son poids est donc surestimé.
 //
 //   npm run build && npx next start -p 3000 &
 //   node scripts/mesure_vues.mjs            (BASE=http://… pour une autre adresse, VUES=eau,air…)
