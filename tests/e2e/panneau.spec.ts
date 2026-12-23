@@ -4,7 +4,7 @@ import { expectDrawn, open } from "./helpers";
 // Panneau de gauche, plein écran et désélection d'un lieu.
 
 test("le panneau de gauche se masque, reste masqué au rechargement, et se rouvre", async ({ page }) => {
-  const errors = await open(page, "/?vue=eau");
+  const errors = await open(page, "/?vue=eau&echelle=points");
   const panneau = page.getByRole("region", { name: "Réglages de la carte" });
   await expect(panneau).toBeVisible();
   await page.getByRole("button", { name: "Masquer le panneau" }).click();
@@ -18,7 +18,7 @@ test("le panneau de gauche se masque, reste masqué au rechargement, et se rouvr
 });
 
 test("plein écran : le panneau s'efface, puis revient à la sortie", async ({ page }) => {
-  await open(page, "/?vue=eau");
+  await open(page, "/?vue=eau&echelle=points");
   await expectDrawn(page, ["eau-dots"]);
   const panneau = page.getByRole("region", { name: "Réglages de la carte" });
   await page.getByRole("button", { name: "Carte en plein écran" }).click();
@@ -34,7 +34,7 @@ test("plein écran : le panneau s'efface, puis revient à la sortie", async ({ p
 });
 
 test("un lieu choisi se désélectionne : repère, Échap, croix", async ({ page }) => {
-  const errors = await open(page, "/?vue=eau&lat=45.75&lon=4.85&lieu=Lyon");
+  const errors = await open(page, "/?vue=eau&echelle=points&lat=45.75&lon=4.85&lieu=Lyon");
   await expectDrawn(page, ["eau-dots"]);
   const repere = page.getByRole("button", { name: "Désélectionner ce point" });
   const fiche = page.getByRole("button", { name: "Fermer la fiche" });

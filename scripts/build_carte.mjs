@@ -6,6 +6,8 @@
 //   polluant à la fois : PFAS du robinet passe de 3,3 Mo à 0,6 Mo (850 → 210 Ko compressés).
 // - sols-carte.json : sites pollués sans le texte descriptif (colonne « extrait », 60 % du poids),
 //   et sols-extraits.json { code: extrait }, lu seulement au premier survol d'un site.
+// - robinet.json : une ligne par commune, pire valeur de chaque polluant du robinet côte à côte (rendu en
+//   gouttes d'eau, qui les montre ensemble) ; null : pas analysé.
 // - reseau.json : le réseau hydrographique détaillé (geo/reseau.json, HydroRIVERS) avec, pour chaque
 //   tronçon et chaque paramètre suivi en rivière, la moyenne de la station la plus proche le long du
 //   réseau (jusqu'à PORTEE_KM en amont ou en aval), rapportée au repère, et la distance à cette station.
@@ -57,6 +59,24 @@ export function splitSols(d) {
   const extraits = {};
   for (const r of rows) if (r[iEx]) extraits[r[0]] = r[iEx];
   return { carte: { ...meta, columns: columns.filter((_, i) => i !== iEx), rows: rows.map((r) => r.filter((_, i) => i !== iEx)) }, extraits };
+}
+
+/** Les polluants du robinet côte à côte ; le TFA vient du contrôle sanitaire complet (sise.json). */
+export function robinet(eau, sise) {
+  const lire = (d, cles) => {
+    const c = d.columns;
+    const [base, max, n] = [BASE.map((b) => c.indexOf(b)), cles.map((k) => c.indexOf(`${k}_max`)), cles.map((k) => c.indexOf(`${k}_n`))];
+    return d.rows.map((r) => [base.map((i, j) => (j > 1 ? round(r[i], 4) : r[i])), cles.map((_, j) => (r[n[j]] ? (r[max[j]] ?? 0) : null))]);
+  };
+  const lignes = new Map(lire(eau, ["no3", "pest", "pfas"]).map(([b, v]) => [b[0], [...b, ...v, null]]));
+  for (const [b, [tfa]] of sise ? lire(sise, ["tfa"]) : []) {
+    if (tfa === null) continue;
+    const l = lignes.get(b[0]);
+    if (l) l[7] = tfa;
+    else lignes.set(b[0], [...b, null, null, null, tfa]);
+  }
+  const rows = [...lignes.values()].filter((r) => typeof r[2] === "number" && typeof r[3] === "number" && r.slice(4).some((v) => v !== null));
+  return { updated: eau.updated, period: eau.period, source: eau.source, columns: [...BASE, "no3", "pest", "pfas", "tfa"], rows };
 }
 
 const RIV_KEYS = ["no3", "gly", "ampa"];
@@ -344,6 +364,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     sizes.push(["eau-tfa.json", write("eau-tfa.json", tfa)]);
   } catch (e) {
     console.warn(`sise.json ignoré : ${e.message}`);
+  }
+  try {
+    sizes.push(["robinet.json", write("robinet.json", robinet(read("eau.json"), existsSync(join(root, "sise.json")) ? read("sise.json") : null))]);
+  } catch (e) {
+    console.warn(`robinet.json ignoré : ${e.message}`);
   }
   try {
     const { carte, extraits } = splitSols(read("sols.json"));

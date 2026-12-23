@@ -85,7 +85,7 @@ test("profil en coupe : deux clics tracent une ligne et son profil s'affiche", a
 });
 
 test("légende en paliers nommés et compteur cumulé pendant la relecture des mois", async ({ page }) => {
-  const errors = await open(page, "/?vue=eau&p=pfas");
+  const errors = await open(page, "/?vue=eau&p=pfas&echelle=points");
   const c = page.getByRole("complementary", { name: "Ce que montre la carte" });
   await expect(c.locator(".pp-palier")).toHaveCount(4);
   await expect(c.locator(".pp-palier-mot").last()).toHaveText("au-dessus");

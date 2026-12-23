@@ -47,7 +47,7 @@ var q=new URLSearchParams(location.search),v=q.get("vue")||"air",p=q.get("p")||"
 var k=function(l,d){return l.indexOf(p)>=0?p:d};
 var f={
 air:["/api/air","/data/stations.json","/api/stations"],
-eau:["/data/carte/eau-"+k(["pfas","no3","pest"],"pfas")+".json"],
+eau:(function(){var e=q.get("echelle"),l=[];if(!e||e=="gouttes")l.push("/data/carte/robinet.json");if(k(["pfas","no3","pest","tfa"])||l.length<1)l.push("/data/carte/eau-"+k(["pfas","no3","pest","tfa"],"pfas")+".json");return l})(),
 rivieres:["/data/carte/rivieres-"+k(["no3","gly","ampa"],"no3")+".json","/data/rivieres_mois.json"],
 nappes:["/data/carte/nappes-"+k(["nno3","ades","npfas"],"nno3")+".json","/data/rivieres_mois.json"],
 industrie:["/data/industrie.json","/data/carte/sols-carte.json","/data/datacenters.json"],

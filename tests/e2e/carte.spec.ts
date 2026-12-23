@@ -4,7 +4,8 @@ import { expectDrawn, expectRendu, open } from "./helpers";
 // Chaque vue de la carte : l'onglet s'active, le bon fichier est chargé et la carte dessine des objets.
 const VUES = [
   { onglet: "Air", fichier: null, couches: ["stations"] },
-  { onglet: "Robinet", fichier: "/data/carte/eau-pfas.json", couches: ["eau-dots"] },
+  // les gouttes du robinet sont dessinées en direct (voir gouttes.spec.ts)
+  { onglet: "Robinet", fichier: "/data/carte/robinet.json", couches: [] },
   // par défaut, les rivières s'écoulent : les rubans (invisibles) portent les infobulles
   { onglet: "Rivières", fichier: "/data/carte/reseau.json", couches: ["reseau-hit"] },
   { onglet: "Nappes", fichier: "/data/carte/nappes-nno3.json", couches: ["riv-dots"] },
@@ -20,7 +21,7 @@ for (const v of VUES) {
     await expect(page.getByRole("tab", { name: v.onglet, exact: true })).toHaveAttribute("aria-selected", "true");
     await data;
     if ("rendu" in v) await expectRendu(page, v.rendu);
-    else await expectDrawn(page, [...v.couches]);
+    else if (v.couches.length) await expectDrawn(page, [...v.couches]);
     expect(errors).toEqual([]);
   });
 }
@@ -36,7 +37,7 @@ async function customState(page: import("@playwright/test").Page, id: string) {
 }
 
 test("rendus continus : champ du robinet et des nappes, rivières qui s'écoulent", async ({ page }) => {
-  const errors = await open(page, "/?vue=eau&p=no3");
+  const errors = await open(page, "/?vue=eau&p=no3&echelle=champ");
   await expect(page.getByRole("button", { name: "Champ", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await customState(page, "champ"))?.drawn, { timeout: 30_000 }).toBe(true);
   expect((await customState(page, "champ"))?.count).toBeGreaterThan(1000);
@@ -150,7 +151,7 @@ test("le lien partagé rouvre la bonne vue et le bon polluant", async ({ page })
 });
 
 test("changer de polluant du robinet charge son fichier", async ({ page }) => {
-  await open(page, "/?vue=eau&p=pfas");
+  await open(page, "/?vue=eau&p=pfas&echelle=points");
   await expectDrawn(page, ["eau-dots"]);
   const nitrates = page.waitForResponse((r) => r.url().endsWith("/data/carte/eau-no3.json") && r.ok());
   await page.getByRole("button", { name: "Nitrates", exact: true }).click();

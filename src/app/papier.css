@@ -374,6 +374,10 @@ html[data-theme="papier"] body {
       0 0 6px #f3efe6,
       0 0 12px rgba(243, 239, 230, 0.9);
   }
+  /* sur les gouttes serrées, le texte a besoin de papier dessous */
+  [data-gouttes] .pp-annot-txt {
+    background: rgba(246, 242, 234, 0.86);
+  }
   .pp-annot-nom {
     font-family: var(--font-geist-sans), system-ui, sans-serif;
     font-size: 12px;
