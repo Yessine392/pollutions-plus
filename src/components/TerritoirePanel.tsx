@@ -534,15 +534,26 @@ function BivLegend({ biv }: { biv: NonNullable<ReturnType<typeof bivariate>> }) 
  * avec le repère de l'OMS pour la source choisie. */
 function BruitLegende({ k }: { k: (typeof BRUIT_KEYS)[number] }) {
   const [items, setItems] = useState<{ label: string; src: string }[] | null>(null);
+  const [panne, setPanne] = useState(false);
   useEffect(() => {
     fetch("/api/bruit/legende")
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        // 502 : le serveur de l'Agence européenne, qui sert aussi les images de la carte, refuse ou ne répond pas
+        if (r.status === 502) setPanne(true);
+        return r.ok ? r.json() : null;
+      })
       .then((d) => setItems(Array.isArray(d) && d.length ? d : []))
       .catch(() => setItems([]));
   }, []);
   const oms = BRUIT_OMS[k];
   return (
     <div className="space-y-1.5" data-testid="bruit-legende">
+      {panne && (
+        <p role="status" className="rounded-xl bg-white/10 px-3 py-2 text-xs leading-relaxed text-white/80">
+          Cartes de bruit momentanément indisponibles : le serveur de l&apos;Agence européenne pour l&apos;environnement ne répond pas. Une carte sans
+          couleur ne veut pas dire qu&apos;il n&apos;y a pas de bruit.
+        </p>
+      )}
       <ul className="space-y-1">
         {(items && items.length ? items : BRUIT_BANDES.map((label) => ({ label, src: "" })))
           .slice()

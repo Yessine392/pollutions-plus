@@ -12,6 +12,7 @@ import io
 import json
 import math
 import re
+import statistics
 import unicodedata
 import urllib.request
 import zipfile
@@ -110,6 +111,47 @@ def coords(r):
         if in_france(lon, lat):
             return round(lon, 5), round(lat, 5)
     return None
+
+
+# Une déclaration 50 fois au-dessus de la médiane des autres années du même établissement est une erreur
+# d'unité ou de saisie (même règle que les courbes, build_tendances.py). Les gaz fluorés n'ont pas
+# d'historique ici : aucun site français n'en rejette mille tonnes par an.
+FACTEUR_ERREUR = 50
+PLAFOND_FLUORES = 1e6
+FLUORES = re.compile(r"PFC|HFC|SF6|NF3|trifluorure d'azote", re.I)
+
+
+def historiques(dossier=OUT.parent / "tendances" / "dep"):
+    """Rejets passés de chaque établissement : {id: {polluant: {année: kg}}}, d'après les courbes publiées."""
+    out = {}
+    for f in sorted(Path(dossier).glob("*.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        annees = d.get("annees", {}).get("industrie", [])
+        for sid, s in d.get("industrie", {}).items():
+            out[sid] = {k: {y: q for y, q in zip(annees, s[k]) if q} for k in KEYS if isinstance(s.get(k), list)}
+    return out
+
+
+def ecarter(cols, rows, annee, hist):
+    """Retire des lignes les déclarations manifestement fausses (mises à 0, comme une absence de
+    déclaration) et en rend la liste : {id: [[polluant, kg déclarés, médiane des autres années ou null]]}."""
+    out = {}
+    i_top = cols.index("top")
+    for r in rows:
+        for k in KEYS:
+            q = r[cols.index(k)]
+            autres = [v for y, v in hist.get(r[0], {}).get(k, {}).items() if y != annee and v > 0]
+            ref = statistics.median(autres) if len(autres) >= 3 else None
+            if q and ref and q > FACTEUR_ERREUR * ref and q > 1e6:
+                out.setdefault(r[0], []).append([k, q, round(ref)])
+                r[cols.index(k)] = 0
+        faux = [t for t in r[i_top] if FLUORES.search(t[1]) and t[2] > PLAFOND_FLUORES]
+        for t in faux:
+            out.setdefault(r[0], []).append([t[1], t[2], None])
+        r[i_top] = [t for t in r[i_top] if t not in faux]
+    for sid, l in out.items():
+        print("écarté :", sid, l)
+    return out
 
 
 def latest_zip():
@@ -221,6 +263,7 @@ def main():
             *(vals[k] for k in ("co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas")),
             len(a["air"]), len(a["eau"]), top,
         ])
+    ecartes = ecarter(cols, rows, ymax, historiques())
     rows.sort(key=lambda r: -(r[6] or 0))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({
@@ -228,6 +271,7 @@ def main():
         "annee": ymax,
         "unites": "kg/an",
         "columns": cols,
+        "ecartes": ecartes,
         "rows": rows,
     }, ensure_ascii=False, separators=(",", ":")))
     print(f"OK : {len(rows)} établissements avec rejets {ymax} -> {OUT} ({OUT.stat().st_size // 1024} Ko)")

@@ -90,6 +90,8 @@ export type Station = {
 };
 
 export type IndusData = {
+  /** Déclarations manifestement fausses, retirées des valeurs : [polluant, kg déclarés, médiane des autres années] */
+  ecartes?: Record<string, [string, number, number | null][]>;
   source: string;
   annee: number;
   columns: string[];
