@@ -118,6 +118,8 @@ SPECS: dict[str, dict] = {
         "max_age": MENSUEL,
     },
     "no2_sat": {"keys": ["source", "updated", "debut", "fin", "unite", "lats", "lons", "values"], "max_age": HEBDO},
+    # trois passages par jour, mais une journée n'est publiée qu'une fois presque toutes les régions présentes
+    "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2, "nouveau": True},
     "territoires": {"keys": ["dep"], "max_age": MENSUEL},
     "rivieres_mois": {"keys": ["months", "refs", "fr", "dep"], "max_age": MENSUEL},
     "rubans": {"keys": ["source", "fleuves", "troncons"], "max_age": MENSUEL},
@@ -519,6 +521,19 @@ def check_other(name: str, d: dict, b: Bilan):
                     break
             if years and sum(v is not None for v in zones.get("FR", [])) < min(4, len(years)):
                 b.err(f"{key} : série nationale trop courte")
+    elif name == "atmo":
+        n = len(d["cases"]) // 2
+        b.info["rows"] = n
+        if n < 4000:
+            b.err(f"{n} mailles seulement (la France en compte environ 4 600)")
+        if not d["jours"]:
+            b.err("aucune journée")
+        for j in d["jours"]:
+            m = j.get("mailles", "")
+            if len(m) != 5 * n or set(m) - set("0123456"):
+                b.err(f"{j.get('date')} : {len(m)} classes pour {n} mailles, ou classe inconnue")
+            if j.get("communes", 0) < 25000 or sum(j.get("classes", [])) != j.get("communes"):
+                b.err(f"{j.get('date')} : {j.get('communes')} communes, ou comptes incohérents")
     elif name == "parcs":
         b.info["rows"] = len(d.get("parcs", []))
         if len(d.get("parcs", [])) < 40:
