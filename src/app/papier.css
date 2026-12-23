@@ -408,6 +408,17 @@ main[data-theme="papier"]:has([data-profil]) .pp-cartouche :is(h2, p, div, span)
 .pp-part-reste {
   background: rgb(var(--accent) / 0.16);
 }
+/* une feuille sous les petites cartes : elles restent lisibles quand on s'approche du relief */
+.pp-vignettes {
+  padding: 8px 6px 6px;
+  border-radius: 18px;
+  background: rgb(8 13 22 / 0.78);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.28);
+}
+[data-theme="papier"] .pp-vignettes {
+  background: rgb(250 247 240 / 0.93);
+  box-shadow: 0 8px 28px rgb(70 50 40 / 0.14);
+}
 .pp-vignette {
   transition: background 0.2s;
 }
