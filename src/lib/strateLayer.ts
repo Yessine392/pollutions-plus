@@ -1,0 +1,340 @@
+// L'air en strates de papier découpé, calculé sur la carte graphique (WebGL2).
+//
+// Chaque niveau franchi ajoute une feuille ; une lumière rasante venue du nord-ouest projette l'ombre de
+// chaque feuille sur celles du dessous, et celle du pays sur la mer. Le champ lissé part dans une petite
+// texture ; chaque pixel de l'écran refait le découpage et l'ombre, donc les bords restent nets à tout zoom
+// et les heures s'enchaînent en direct. Sert au modèle de l'air et au satellite (Sentinel-5P).
+import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
+import { compileProgram, mercX, mercY } from "./flowLayer.ts";
+import { textureMasque, type MasqueFrance } from "./franceMask.ts";
+
+const NMAX = 18;
+
+const VS = `#version 300 es
+precision highp float;
+uniform mat4 u_matrix;
+uniform vec4 u_rect; // x0, y0, x1, y1 Mercator
+out vec2 v_m;
+void main() {
+  vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  v_m = mix(u_rect.xy, u_rect.zw, c);
+  gl_Position = u_matrix * vec4(v_m, 0.0, 1.0);
+}`;
+
+const FS = `#version 300 es
+precision highp float;
+in vec2 v_m;
+uniform highp sampler2D u_champ; // rouge : avant, vert : après
+uniform sampler2D u_mask;
+uniform vec4 u_rect;
+uniform vec4 u_maskRect;
+uniform float u_clip;
+uniform float u_mix;
+uniform float u_opacity;
+uniform float u_guide;
+uniform float u_px;     // un pixel d'écran, en Mercator
+uniform float u_feuille; // longueur de l'ombre d'une feuille, en Mercator
+uniform int u_n;
+uniform float u_niv[${NMAX}];
+uniform vec3 u_col[${NMAX + 1}];
+out vec4 o;
+const vec2 LUM = vec2(-0.78, -0.62); // vers la lumière (y va vers le sud)
+const float SOCLE = 1.5;             // épaisseur du pays sur la mer, en feuilles
+
+float champ(vec2 m) {
+  vec2 v = texture(u_champ, (m - u_rect.xy) / (u_rect.zw - u_rect.xy)).rg;
+  return mix(v.x, v.y, u_mix);
+}
+float pays(vec2 m) {
+  vec2 q = (m - u_maskRect.xy) / (u_maskRect.zw - u_maskRect.xy);
+  float d = all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0))) ? textureLod(u_mask, q, 0.0).r : 0.0;
+  return mix(1.0, d, u_clip);
+}
+float hauteur(vec2 m) {
+  float v = champ(m), h = SOCLE;
+  for (int i = 0; i < u_n; i++) h += step(u_niv[i], v);
+  return h * step(0.5, pays(m));
+}
+void main() {
+  float v = champ(v_m);
+  float p = pays(v_m);
+  float dedans = clamp((p - 0.5) / max(fwidth(p), 1e-4) + 0.5, 0.0, 1.0);
+  float pente = max(fwidth(v), 1e-5);
+  // couleur : une par feuille, bord lissé sur un pixel
+  vec3 rgb = u_col[0];
+  float franchis = 0.0;
+  for (int i = 0; i < u_n; i++) {
+    float t = clamp((v - u_niv[i]) / pente + 0.5, 0.0, 1.0);
+    rgb = mix(rgb, u_col[i + 1], t);
+    franchis += step(u_niv[i], v);
+  }
+  float h = (SOCLE + franchis) * step(0.5, p);
+
+  // ombre : on remonte vers la lumière ; une feuille plus haute que le rayon l'arrête
+  float ombre = 0.0;
+  const int PAS = 26;
+  float portee = u_feuille * 7.0;
+  for (int i = 1; i <= PAS; i++) {
+    float s = portee * pow(float(i) / float(PAS), 1.35);
+    float d = hauteur(v_m + LUM * s) - h - s / u_feuille;
+    ombre = max(ombre, smoothstep(-0.12, 0.55 + 0.12 * s / u_feuille, d));
+  }
+  // occlusion au pied des feuilles, arête éclairée côté lumière
+  float r = u_px * 3.0, occ = 0.0;
+  occ += min(1.5, max(0.0, hauteur(v_m + vec2(r, 0.0)) - h));
+  occ += min(1.5, max(0.0, hauteur(v_m - vec2(r, 0.0)) - h));
+  occ += min(1.5, max(0.0, hauteur(v_m + vec2(0.0, r)) - h));
+  occ += min(1.5, max(0.0, hauteur(v_m - vec2(0.0, r)) - h));
+  float arete = min(1.0, max(0.0, h - hauteur(v_m + LUM * u_px * 1.4)));
+
+  vec3 sombre = vec3(0.10, 0.06, 0.20);
+  rgb = mix(rgb, vec3(1.0), arete * 0.38);
+  rgb = mix(rgb, rgb * mix(vec3(0.50, 0.47, 0.58), vec3(1.0), 0.12), ombre * 0.78);
+  rgb *= 1.0 - 0.035 * occ;
+  if (u_guide > 0.0) {
+    float g = 1.0 - smoothstep(0.55, 1.35, abs(v - u_guide) / pente);
+    rgb = mix(rgb, vec3(0.13, 0.07, 0.25), g * 0.8 * smoothstep(0.0, 0.0005, pente / u_guide));
+  }
+  float aMer = min(0.34, ombre * 0.30 + occ * 0.03);
+  float a = mix(aMer, 1.0, dedans);
+  vec3 c = mix(sombre * aMer, rgb, dedans);
+  vec2 q = (v_m - u_rect.xy) / (u_rect.zw - u_rect.xy);
+  vec2 b = min(q, 1.0 - q);
+  float bord = mix(smoothstep(0.0, 0.08, min(b.x, b.y)), 1.0, u_clip);
+  o = vec4(c, a) * u_opacity * bord;
+}`;
+
+const UNIFORMES = ["u_matrix", "u_rect", "u_champ", "u_mask", "u_maskRect", "u_clip", "u_mix", "u_opacity", "u_guide", "u_px", "u_feuille", "u_n", "u_niv", "u_col"] as const;
+
+export type Champ = {
+  /** valeurs ligne à ligne, du nord au sud, à pas régulier en Mercator */
+  v: Float32Array;
+  nx: number;
+  ny: number;
+  /** ouest, sud, est, nord */
+  emprise: [number, number, number, number];
+};
+export type Strates = { niveaux: number[]; couleurs: [number, number, number][]; guide?: number };
+
+const poids = (s: number) => {
+  const s2 = s * s;
+  const s3 = s2 * s;
+  return [0.5 * (-s + 2 * s2 - s3), 0.5 * (2 - 5 * s2 + 3 * s3), 0.5 * (s + 4 * s2 - 3 * s3), 0.5 * (s3 - s2)];
+};
+
+/** Grille régulière en degrés → champ lisse (bicubique) à pas régulier en Mercator. */
+export function champDepuisGrille(val: ArrayLike<number>, lons: number[], lats: number[], nx: number): Champ {
+  const gx = lons.length;
+  const gy = lats.length;
+  const [o, e] = [lons[0], lons[gx - 1]];
+  const nord = Math.max(lats[0], lats[gy - 1]);
+  const sud = Math.min(lats[0], lats[gy - 1]);
+  const y0 = mercY(nord);
+  const y1 = mercY(sud);
+  const ny = Math.round((nx * (y1 - y0)) / (mercX(e) - mercX(o)));
+  const b = (x: number, n: number) => Math.max(0, Math.min(n - 1, x));
+  // séparable : chaque ligne de la grille en longitude, puis chaque colonne en latitude
+  const inter = new Float32Array(gy * nx);
+  for (let i = 0; i < nx; i++) {
+    const f = (i / (nx - 1)) * (gx - 1);
+    const k = Math.min(Math.floor(f), gx - 2);
+    const w = poids(f - k);
+    for (let j = 0; j < gy; j++) {
+      let s = 0;
+      for (let m = 0; m < 4; m++) s += w[m] * val[j * gx + b(k + m - 1, gx)];
+      inter[j * nx + i] = s;
+    }
+  }
+  const v = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) {
+    const y = y0 + ((y1 - y0) * j) / (ny - 1);
+    const lat = (Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) * 360) / Math.PI - 90;
+    const f = ((lat - lats[0]) / (lats[gy - 1] - lats[0])) * (gy - 1);
+    const k = Math.max(0, Math.min(Math.floor(f), gy - 2));
+    const w = poids(f - k);
+    const l = [0, 1, 2, 3].map((m) => b(k + m - 1, gy) * nx);
+    for (let i = 0; i < nx; i++) v[j * nx + i] = Math.max(0, w[0] * inter[l[0] + i] + w[1] * inter[l[1] + i] + w[2] * inter[l[2] + i] + w[3] * inter[l[3] + i]);
+  }
+  return { v, nx, ny, emprise: [o, sud, e, nord] };
+}
+
+/** Flou gaussien séparable (écart type en mailles) qui ignore les mailles sans mesure (négatives). */
+export function lisser(val: ArrayLike<number>, nx: number, ny: number, sigma: number): Float32Array {
+  const r = Math.ceil(sigma * 3);
+  const g = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)));
+  let v = new Float32Array(nx * ny);
+  let p = new Float32Array(nx * ny);
+  for (let i = 0; i < nx * ny; i++) if (val[i] >= 0) [v[i], p[i]] = [val[i], 1];
+  for (const [pas, n, autres, saut] of [
+    [1, nx, ny, nx],
+    [nx, ny, nx, 1],
+  ]) {
+    const v2 = new Float32Array(nx * ny);
+    const p2 = new Float32Array(nx * ny);
+    for (let a = 0; a < autres; a++)
+      for (let i = 0; i < n; i++) {
+        let sv = 0;
+        let sp = 0;
+        for (let k = Math.max(-r, -i); k <= Math.min(r, n - 1 - i); k++) {
+          const q = a * saut + (i + k) * pas;
+          sv += g[k + r] * v[q];
+          sp += g[k + r] * p[q];
+        }
+        v2[a * saut + i * pas] = sv;
+        p2[a * saut + i * pas] = sp;
+      }
+    v = v2;
+    p = p2;
+  }
+  for (let i = 0; i < nx * ny; i++) v[i] = p[i] > 1e-6 ? v[i] / p[i] : 0;
+  return v;
+}
+
+/** NO₂ du satellite : très lissé sur les fonds (bruit de mesure), à peine sur les villes. */
+export function champSatellite(val: ArrayLike<number>, lons: number[], lats: number[]): Champ {
+  const nx = lons.length;
+  const ny = lats.length;
+  const fin = lisser(val, nx, ny, 1);
+  const doux = lisser(val, nx, ny, 2.6);
+  for (let i = 0; i < fin.length; i++) {
+    const k = Math.max(0, Math.min(1, (doux[i] - 42) / 22));
+    fin[i] = fin[i] * k + doux[i] * (1 - k);
+  }
+  return champDepuisGrille(fin, lons, lats, 1024);
+}
+
+export class StrateLayer implements CustomLayerInterface {
+  readonly type = "custom" as const;
+  readonly renderingMode = "2d" as const;
+  readonly id: string;
+  private map: MLMap | null = null;
+  private prog: WebGLProgram | null = null;
+  private vao: WebGLVertexArrayObject | null = null;
+  private loc: Partial<Record<(typeof UNIFORMES)[number], WebGLUniformLocation | null>> = {};
+  private tex: WebGLTexture | null = null;
+  private masqueTex: WebGLTexture | null = null;
+  private masque: MasqueFrance | null = null;
+  private echec = false;
+  private champ: Champ | null = null;
+  private avant: Float32Array | null = null;
+  private strates: Strates | null = null;
+  private debut = 0;
+  private duree = 0;
+  private sale = false;
+  private opacite = 0;
+  private decoupe = true;
+
+  constructor(id: string) {
+    this.id = id;
+  }
+  onAdd(map: MLMap) {
+    this.map = map;
+  }
+  onRemove(_map: MLMap, gl: WebGL2RenderingContext) {
+    gl.deleteTexture(this.tex);
+    gl.deleteTexture(this.masqueTex);
+    gl.deleteVertexArray(this.vao);
+    gl.deleteProgram(this.prog);
+  }
+  setMasque(m: MasqueFrance | null) {
+    this.masque = m;
+    this.map?.triggerRepaint();
+  }
+  setRendu(opacite: number, decoupe: boolean) {
+    this.opacite = opacite;
+    this.decoupe = decoupe;
+    this.map?.triggerRepaint();
+  }
+  private part() {
+    return this.duree ? Math.min(1, (performance.now() - this.debut) / this.duree) : 1;
+  }
+  /** Nouveau champ ; `duree` > 0 : les feuilles glissent de l'ancien au nouveau (même polluant). */
+  setChamp(c: Champ, strates: Strates, duree = 0) {
+    const k = this.part();
+    const { avant, champ } = this;
+    const suite = duree > 0 && champ && avant && champ.v.length === c.v.length;
+    this.avant = suite ? champ.v.map((x, i) => avant[i] + (x - avant[i]) * k) : c.v;
+    this.champ = c;
+    this.strates = { ...strates, niveaux: strates.niveaux.slice(0, NMAX) };
+    this.duree = suite ? duree : 0;
+    this.debut = performance.now();
+    this.sale = true;
+    this.map?.triggerRepaint();
+  }
+
+  render(gl: WebGL2RenderingContext, args: CustomRenderMethodInput) {
+    const { champ, avant, strates, map } = this;
+    if (this.opacite <= 0 || this.echec || !champ || !avant || !strates || !map) return;
+    // sans la silhouette, le champ couvrirait un rectangle : on attend qu'elle soit lue
+    if (this.decoupe && !this.masque) return;
+    if (!this.prog) {
+      this.prog = compileProgram(gl, VS, FS);
+      if (!this.prog) {
+        this.echec = true;
+        return;
+      }
+      for (const u of UNIFORMES) this.loc[u] = gl.getUniformLocation(this.prog, u);
+      this.vao = gl.createVertexArray();
+      this.tex = gl.createTexture();
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    if (this.sale) {
+      this.sale = false;
+      const d = new Float32Array(champ.v.length * 2);
+      for (let i = 0; i < champ.v.length; i++) {
+        d[i * 2] = avant[i];
+        d[i * 2 + 1] = champ.v[i];
+      }
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      // demi-flottants : filtrables partout, contrairement aux flottants entiers
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, champ.nx, champ.ny, 0, gl.RG, gl.FLOAT, d);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    if (this.masque && !this.masqueTex) this.masqueTex = textureMasque(gl, this.masque);
+
+    const L = this.loc;
+    gl.useProgram(this.prog);
+    gl.bindVertexArray(this.vao);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.masqueTex);
+    const [o, s, e, n] = champ.emprise;
+    const z = map.getZoom();
+    const px = 1 / (512 * 2 ** z);
+    gl.uniform1i(L.u_champ!, 0);
+    gl.uniform1i(L.u_mask!, 1);
+    gl.uniformMatrix4fv(L.u_matrix!, false, new Float32Array(args.defaultProjectionData.mainMatrix as ArrayLike<number>));
+    gl.uniform4f(L.u_rect!, mercX(o), mercY(n), mercX(e), mercY(s));
+    gl.uniform4f(L.u_maskRect!, ...(this.masque?.rect ?? ([0, 0, 1, 1] as [number, number, number, number])));
+    gl.uniform1f(L.u_clip!, this.decoupe ? 1 : 0);
+    const k = this.part();
+    gl.uniform1f(L.u_mix!, k);
+    gl.uniform1f(L.u_opacity!, this.opacite);
+    gl.uniform1f(L.u_guide!, strates.guide ?? 0);
+    gl.uniform1f(L.u_px!, px);
+    // l'ombre s'allonge moins vite que la carte ne grossit : 5 px par feuille sur la France, 10 près d'une ville
+    gl.uniform1f(L.u_feuille!, px * 5 * 2 ** (0.3 * (z - 5.5)));
+    gl.uniform1i(L.u_n!, strates.niveaux.length);
+    const niv = new Float32Array(NMAX);
+    niv.set(strates.niveaux);
+    gl.uniform1fv(L.u_niv!, niv);
+    const col = new Float32Array((NMAX + 1) * 3);
+    strates.couleurs.slice(0, NMAX + 1).forEach((c, i) => col.set(c.map((x) => x / 255), i * 3));
+    gl.uniform3fv(L.u_col!, col);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
+    if (k < 1) map.triggerRepaint();
+  }
+}

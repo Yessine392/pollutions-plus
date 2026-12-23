@@ -52,6 +52,15 @@ test("fonds de carte : choix, habillage, mémoire", async ({ page }) => {
   // retour au fond sombre : plus de couche image
   await bouton.click();
   await page.getByRole("dialog", { name: "Fond de carte" }).getByRole("radio", { name: "Sombre", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => !!(window as unknown as { __carte: M }).__carte.getLayer("fond"))).toBe(false);
+  // le site passe en thème sombre (la page se recharge pour repeindre la carte)
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "sombre");
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const m = (window as unknown as { __carte?: M }).__carte;
+        return m?.getLayer("stations") ? !!m.getLayer("fond") : null;
+      }),
+    )
+    .toBe(false);
   expect(errors).toEqual([]);
 });

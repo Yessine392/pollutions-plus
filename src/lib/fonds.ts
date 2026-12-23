@@ -16,6 +16,7 @@ import { ESRI_TILES, IGN_ACTUELLE, IGN_HISTORIQUES, eoxAnnees, eoxTiles, ignTile
 export type Profil = "sombre" | "clair" | "image";
 
 export type FondId =
+  | "papier"
   | "sombre"
   | "clair"
   | "plan"
@@ -68,9 +69,17 @@ const PARIS = { lat: 48.853, lon: 2.35 };
 
 export const FONDS: Fond[] = [
   {
+    id: "papier",
+    label: "Papier",
+    info: "Le relief modelé en argile sur une feuille claire, la carte d'origine du site",
+    groupe: "Cartes",
+    profil: "clair",
+    vignette: { tiles: "/data/rendus/papier/{z}/{x}/{y}.webp", z: 6, ...LYON },
+  },
+  {
     id: "sombre",
     label: "Sombre",
-    info: "Fond vectoriel sombre : les données ressortent le mieux",
+    info: "Toute l'interface en sombre, données lumineuses",
     groupe: "Cartes",
     profil: "sombre",
     vignette: { tiles: PLAN_IGN, z: 8, ...LYON, filtre: "invert(1) hue-rotate(185deg) saturate(.35) brightness(.55) contrast(1.3)" },
@@ -262,8 +271,6 @@ export type Habillage = {
 
 export const HABILLAGE_DEFAUT: Habillage = { ombrage: false, courbes: false, hydro: false, limites: false, libelles: true, relief3d: false, france: true };
 
-export const DEM_TILES = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png";
-export const DEM_ATTR = "Relief : Mapzen Terrain Tiles (AWS Open Data, SRTM, IGN…)";
 export const COURBES_TILES = ignTiles("ELEVATION.CONTOUR.LINE", "png");
 export const HYDRO_TILES = ignTiles("HYDROGRAPHY.HYDROGRAPHY", "png");
 
@@ -304,6 +311,10 @@ export function paintFond(f: Fond, teinte: TeinteId, opacite: number): Record<st
 
 /* ── Préférences enregistrées ───────────────────────────────────────── */
 
+/** L'interface suit le fond : sombre sur les fonds nocturnes, papier partout ailleurs. */
+export type Theme = "papier" | "sombre";
+export const themeDuFond = (id: FondId): Theme => (id === "sombre" || id === "plan-nuit" || id === "nuit" ? "sombre" : "papier");
+
 export type FondState = {
   fond: FondId;
   epoque: string;
@@ -313,16 +324,20 @@ export type FondState = {
   hab: Habillage;
 };
 
-export const FOND_DEFAUT: FondState = { fond: "sombre", epoque: EPOQUE_DEFAUT, teinte: "normale", opacite: 1, hab: HABILLAGE_DEFAUT };
-const KEY = "pp-fond";
+export const FOND_DEFAUT: FondState = { fond: "papier", epoque: EPOQUE_DEFAUT, teinte: "normale", opacite: 1, hab: HABILLAGE_DEFAUT };
+// « pp-fond » gardait le fond sombre, alors seul fond d'origine : les autres réglages sont repris
+const KEY = "pp-fond-2";
+const ANCIENNE = "pp-fond";
 
 export function lireFond(): FondState {
   try {
-    const raw = localStorage.getItem(KEY);
+    const neuf = localStorage.getItem(KEY);
+    const raw = neuf ?? localStorage.getItem(ANCIENNE);
     if (!raw) return FOND_DEFAUT;
     const v = JSON.parse(raw) as Partial<FondState>;
+    if (!neuf && v.fond === "sombre") v.fond = "papier";
     return {
-      fond: v.fond && v.fond in FOND_PAR_ID ? v.fond : "sombre",
+      fond: v.fond && v.fond in FOND_PAR_ID ? v.fond : "papier",
       epoque: typeof v.epoque === "string" ? v.epoque : EPOQUE_DEFAUT,
       teinte: TEINTES.some((t) => t.id === v.teinte) ? (v.teinte as TeinteId) : "normale",
       opacite: typeof v.opacite === "number" ? Math.min(1, Math.max(0.3, v.opacite)) : 1,

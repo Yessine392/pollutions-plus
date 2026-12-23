@@ -26,13 +26,13 @@ export default function Cadran({ pos, graduations, haut, bas, taille = 84 }: Cad
   const n = graduations.length;
   return (
     <svg viewBox="0 0 100 100" width={taille} height={taille} className="pp-cadran shrink-0 overflow-visible" aria-hidden="true">
-      <circle cx={C} cy={C} r={R} fill="rgba(3,5,10,0.35)" stroke="rgba(255,255,255,0.14)" strokeWidth="1.4" />
+      <circle cx={C} cy={C} r={R} fill="color-mix(in srgb, var(--color-black) 35%, transparent)" stroke="color-mix(in srgb, var(--color-white) 14%, transparent)" strokeWidth="1.4" />
       {/* petites graduations régulières entre les libellés */}
       {Array.from({ length: n * 4 }, (_, i) => {
         const t = i / (n * 4);
         const [x1, y1] = pt(t, R + 2.2);
         const [x2, y2] = pt(t, R + (i % 4 === 0 ? 5.2 : 3.6));
-        return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(255,255,255,0.28)" strokeWidth={i % 4 === 0 ? 1 : 0.6} />;
+        return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="color-mix(in srgb, var(--color-white) 28%, transparent)" strokeWidth={i % 4 === 0 ? 1 : 0.6} />;
       })}
       {graduations.map((g, i) => {
         const [x, y] = pt(i / n, R + 11.5);

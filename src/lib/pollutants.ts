@@ -186,6 +186,19 @@ const WATER_CVD = ["#3b5068", "#56b4e9", "#f0e442", "#d55e00"];
 // Entre le bleu et l'ambre, mélangés tout droit, les couleurs passaient par un kaki terne : une étape claire
 const WATER_MILIEU: Record<Palette, string> = { std: "#86e0b4", cvd: "#b4d6a0" };
 let paletteActive: Palette = "std";
+/** Encres du thème papier : elles vont du clair (peu) au foncé (beaucoup), lisibles aussi avec un daltonisme. */
+const AIR_PAPIER: [number, number, number][] = [
+  [246, 240, 236],
+  [222, 194, 224],
+  [180, 131, 215],
+  [128, 80, 198],
+  [82, 50, 160],
+  [44, 28, 104],
+  [18, 13, 56],
+];
+const WATER_PAPIER = ["#93a5b1", "#3f94bd", "#ef983a", "#c3203a"];
+let papier = false;
+export const encrePapier = () => papier;
 export const PALETTE_KEY = "pp-palette";
 
 export function storedPalette(): Palette {
@@ -197,11 +210,12 @@ export function storedPalette(): Palette {
 }
 
 /** Remplace les couleurs en place : toutes les vues lisent AIR_COLORS et WATER_STEPS. */
-export function applyPalette(p: Palette) {
+export function applyPalette(p: Palette, surPapier = false) {
   paletteActive = p;
-  const a = p === "cvd" ? AIR_CVD : AIR_STD;
+  papier = surPapier;
+  const a = surPapier ? AIR_PAPIER : p === "cvd" ? AIR_CVD : AIR_STD;
   a.forEach((c, i) => (AIR_COLORS[i] = [...c] as [number, number, number]));
-  const w = p === "cvd" ? WATER_CVD : WATER_STD;
+  const w = p === "cvd" ? (surPapier ? ["#93a5b1", "#0072b2", "#d9a400", "#a63a00"] : WATER_CVD) : surPapier ? WATER_PAPIER : WATER_STD;
   WATER_STEPS.forEach((s, i) => (s.color = w[i]));
 }
 
@@ -212,6 +226,15 @@ export function hexRgb(h: string): [number, number, number] {
 
 /** Repères du dégradé de l'eau (ratio valeur / limite → couleur), selon la palette active. */
 export function waterRamp(): [number, [number, number, number]][] {
+  if (papier)
+    return [
+      [0, [221, 230, 228]],
+      [0.15, [164, 205, 217]],
+      [0.5, hexRgb(WATER_STEPS[1].color)],
+      [0.75, paletteActive === "cvd" ? [214, 205, 150] : [240, 205, 110]],
+      [1, hexRgb(WATER_STEPS[2].color)],
+      [1.6, hexRgb(WATER_STEPS[3].color)],
+    ];
   return [
     [0, [44, 62, 84]],
     [0.5, hexRgb(WATER_STEPS[1].color)],
@@ -223,6 +246,7 @@ export function waterRamp(): [number, [number, number, number]][] {
 
 /** Le même dégradé en CSS, pour les légendes. */
 export function waterGradientCss(): string {
+  if (papier) return `linear-gradient(90deg,${waterRamp().map(([t, c]) => `rgb(${c.join(",")}) ${Math.round((t / 1.6) * 100)}%`).join(",")})`;
   return `linear-gradient(90deg,#2c3e54,${WATER_STEPS[1].color} 31%,${WATER_MILIEU[paletteActive]} 47%,${WATER_STEPS[2].color} 62%,${WATER_STEPS[3].color})`;
 }
 

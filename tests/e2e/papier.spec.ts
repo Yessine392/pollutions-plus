@@ -1,0 +1,45 @@
+import { expect, test, type Page } from "@playwright/test";
+import { open } from "./helpers";
+
+// Thème papier : rendus posés sur les bonnes vues, effacés de près, et vue de nuit dans le noir.
+const visible = (page: Page, id: string) => page.evaluate((l) => (window.__carte?.getLayer(l) ? window.__carte.getLayoutProperty(l, "visibility") !== "none" : null), id);
+
+test("papier : les pesticides se dressent en colonnes, avec leur infobulle", async ({ page }) => {
+  const errors = await open(page, "/?vue=territoire&p=pesticides");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "papier");
+  await expect.poll(() => visible(page, "rendu-pesticides")).toBe(true);
+  expect(await visible(page, "rendu-nuit")).toBe(false);
+  await expect.poll(() => page.evaluate(() => window.__carte!.queryRenderedFeatures({ layers: ["rendu-hex"] }).length)).toBeGreaterThan(1000);
+  const p = await page.evaluate(() => window.__carte!.project([2.2, 47.9]));
+  await page.mouse.move(p.x, p.y);
+  await expect(page.locator(".pp-popup").getByText("kg/km²")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Des montagnes de pesticides" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("papier : la lumière la nuit se lit dans le noir, puis le clair revient", async ({ page }) => {
+  await open(page, "/?vue=territoire&p=lumiere");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "sombre");
+  await expect.poll(() => visible(page, "rendu-nuit")).toBe(true);
+  await page.getByRole("button", { name: "Radon", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "papier");
+  await expect.poll(() => visible(page, "rendu-nuit")).toBe(false);
+});
+
+test("industrie : les petites cartes changent de polluant", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "/?vue=industrie&p=so2");
+  const nox = page.locator(".pp-vignette", { hasText: "NOx" });
+  await nox.click();
+  await expect(nox).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".pp-cartouche h2")).toContainText("NOx");
+  await expect(page.locator(".pp-parts")).toContainText("du total");
+});
+
+for (const [vue, couche] of [["nitrates", "no3"], ["glyphosate", "gly"]])
+  test(`papier : faisceaux de fils pour ${vue}`, async ({ page }) => {
+    await open(page, `/?vue=rivieres&p=${couche}&echelle=rubans`);
+    await expect.poll(() => visible(page, `rendu-rivieres-${couche}`)).toBe(true);
+    const r = await page.request.get(`/data/rendus/rivieres-${couche}/6/32/22.webp`);
+    expect(r.headers()["content-type"]).toContain("image/webp");
+  });

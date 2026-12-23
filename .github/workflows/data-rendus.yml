@@ -1,0 +1,48 @@
+name: "Rendus de la carte (pesticides, rivières, nuit)"
+
+# Refait les images de scripts/rendus à partir des données à jour. Trimestriel : les données de fond
+# changent peu et chaque passage pèse environ 25 Mo dans l'historique du dépôt.
+on:
+  schedule:
+    - cron: "0 4 20 1,4,7,10 *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rendus-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rendus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      RENDUS_TMP: /tmp/rendus
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: sudo apt-get update && sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6
+      - run: pip install bpy skia-python numpy scipy shapely pyproj pillow
+      - working-directory: scripts/rendus
+        run: |
+          python preparer.py communes
+          python preparer.py relief
+          python rivieres.py
+          python pesticides.py
+          python nuit.py
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/rendus
+          git diff --cached --quiet && exit 0
+          git commit -m "Rendus de la carte : mise à jour $(date +%Y-%m-%d)"
+          for i in 1 2 3; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep 10
+          done
+          exit 1

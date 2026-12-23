@@ -297,13 +297,26 @@ export const CHLORD_CLASSES: { max: number; label: string; color: string }[] = [
   { max: Infinity, label: "plus de 10 µg/L (plus de 100 fois)", color: "#f43f5e" },
 ];
 export const chlordClass = (max: number, nq: number) => (nq === 0 || max <= 0 ? 0 : CHLORD_CLASSES.findIndex((c, i) => i > 0 && max <= c.max));
-export const ZV_COLOR = "#a3e635";
+export let ZV_COLOR = "#a3e635";
 export const ANTILLES: [number, number, number, number] = [-61.85, 14.38, -60.8, 16.52];
 
+/** Encres des aplats sur le fond papier, du clair au foncé ; à appeler avant le premier dessin de la carte. */
+export function encresTerritoire(papier: boolean) {
+  const poser = (cible: string[], c: string[]) => c.forEach((x, i) => (cible[i] = x));
+  poser(RAMP, papier ? ["#f4ebd3", "#f1cf8c", "#eda85a", "#dd5a41", "#a3265a", "#3d0b3c"] : RAMP_SOMBRE);
+  poser(ARTIF_RAMP, papier ? ["#e3e9d3", "#bcd09c", "#e4cd8c", "#dc9a5e", "#b4533f", "#5a2233"] : ARTIF_SOMBRE);
+  (papier ? BIV_PAPIER : BIV_SOMBRE).forEach((l, i) => poser(BIV_COLORS[i], l));
+  RADON_COLORS[1] = papier ? "rgba(120,110,90,0.10)" : "rgba(148,163,184,0.10)";
+  RADON_COLORS[2] = papier ? "#e3a94f" : "#c08a3e";
+  RADON_COLORS[3] = papier ? "#a8325c" : "#e8457a";
+  ZV_COLOR = papier ? "#5f8a1f" : "#a3e635";
+}
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
+const RAMP_SOMBRE = [...RAMP];
 // Artificialisation : du vert profond (sol vivant) au blanc béton
 export const ARTIF_RAMP = ["#0d3b2c", "#1c6b48", "#7f9f52", "#d6b46a", "#e9906a", "#f6efe6"];
+const ARTIF_SOMBRE = [...ARTIF_RAMP];
 export const RADON_COLORS: Record<1 | 2 | 3, string> = { 1: "rgba(148,163,184,0.10)", 2: "#c08a3e", 3: "#e8457a" };
 export const RADON_LABELS: Record<1 | 2 | 3, string> = { 1: "Faible", 2: "Faible, mais failles ou mines", 3: "Significatif" };
 export const BAIGNADE_Q: Record<number, { label: string; color: string }> = {
@@ -384,6 +397,12 @@ export const BIV_COLORS: string[][] = [
   ["#28344c", "#6a3a7c", "#c43f93"],
   ["#1d6c8a", "#6e6aa6", "#d66ab6"],
   ["#1fc3e6", "#86bdf0", "#ffd3f7"],
+];
+const BIV_SOMBRE = BIV_COLORS.map((l) => [...l]);
+const BIV_PAPIER = [
+  ["#ebe3d8", "#dba6bb", "#b23f78"],
+  ["#a7cbd4", "#9e93bb", "#86336f"],
+  ["#3594ae", "#4a63a0", "#3a1c5a"],
 ];
 const BIV_EAU: Record<BivKey, { col: string; limit: number; label: string; unit: string }> = {
   "x-pest": { col: "pest_max", limit: 0.5, label: "Pesticides au robinet", unit: "µg/L" },

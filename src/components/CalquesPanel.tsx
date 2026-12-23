@@ -70,7 +70,7 @@ export default function CalquesPanel({ principale, sel, actifs, onChange, keys, 
                 className="max-w-[9.5rem] rounded-lg bg-white/5 px-1.5 py-1 text-[11.5px] text-white/85 ring-1 ring-white/10 focus:outline-none focus:ring-white/40"
               >
                 {calqueOptions(c).map(([k, label]) => (
-                  <option key={k} value={k} className="bg-[#0b1020]">
+                  <option key={k} value={k} className="bg-[var(--pp-bg-2)]">
                     {label}
                   </option>
                 ))}

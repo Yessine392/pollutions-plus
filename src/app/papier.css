@@ -1,0 +1,442 @@
+/* ───────────────────────────────────────────────────────────────
+   Thème « papier » de la carte : feuille claire, encre brune, serif éditoriale.
+   Posé par App sur <html> et <main> (data-theme). Le blanc et le noir de Tailwind s'échangent :
+   text-white/70 devient de l'encre à 70 %, bg-white/5 une ombre légère, sans toucher aux composants.
+   data-theme="sombre" rétablit les valeurs d'origine (lumière la nuit, vue satellite d'un site).
+   ─────────────────────────────────────────────────────────────── */
+
+html[data-theme="papier"],
+main[data-theme="papier"],
+[data-theme="papier"] {
+  --color-white: #2a1a28;
+  --color-black: #fffdf8;
+  --color-slate-900: #fffdf8;
+  --color-slate-950: #fffdf8;
+  --color-teal-100: #14544d;
+  --color-teal-200: #14625a;
+  --color-teal-300: #0f6f66;
+  --color-cyan-300: #0b6a80;
+  --color-sky-300: #1f5f94;
+  --color-amber-100: #6d4300;
+  --color-amber-200: #7a4b00;
+  --color-amber-300: #96600a;
+  --color-orange-300: #b0530f;
+  --color-rose-200: #9c1f3f;
+  --color-rose-300: #b3264a;
+  --color-lime-300: #4f7315;
+  --color-emerald-300: #1b6b4a;
+  --color-violet-300: #6a44b8;
+
+  --pp-bg: #ece8df;
+  --pp-bg-2: #f6f2e9;
+  --pp-line: rgba(58, 36, 48, 0.13);
+  --pp-line-strong: rgba(58, 36, 48, 0.24);
+  --pp-text: #2a1a28;
+  --pp-muted: rgba(42, 26, 40, 0.66);
+  --pp-feuille: rgba(250, 247, 240, 0.94);
+
+  --pp-air: 92 56 176;
+  --pp-eau: 190 32 62;
+  --pp-rivieres: 31 88 164;
+  --pp-nappes: 72 74 168;
+  --pp-industrie: 134 46 146;
+  --pp-territoire: 172 40 82;
+  color-scheme: light;
+  color: var(--pp-text);
+}
+html[data-theme="sombre"],
+main[data-theme="sombre"],
+[data-theme="sombre"] {
+  --color-white: #fff;
+  --color-black: #000;
+  --color-slate-900: oklch(20.8% 0.042 265.755);
+  --color-slate-950: oklch(12.9% 0.042 264.695);
+  --color-teal-100: oklch(95.3% 0.051 180.801);
+  --color-teal-200: oklch(91% 0.096 180.426);
+  --color-teal-300: oklch(85.5% 0.138 181.071);
+  --color-cyan-300: oklch(86.5% 0.127 207.078);
+  --color-sky-300: oklch(82.8% 0.111 230.318);
+  --color-amber-100: oklch(96.2% 0.059 95.617);
+  --color-amber-200: oklch(92.4% 0.12 95.746);
+  --color-amber-300: oklch(87.9% 0.169 91.605);
+  --color-orange-300: oklch(83.7% 0.128 66.29);
+  --color-rose-200: oklch(89.2% 0.058 10.001);
+  --color-rose-300: oklch(81% 0.117 11.638);
+  --color-lime-300: oklch(89.7% 0.196 126.665);
+  --color-emerald-300: oklch(84.5% 0.143 164.978);
+  --color-violet-300: oklch(81.1% 0.111 293.571);
+  --pp-bg: #070a12;
+  --pp-bg-2: #0b1020;
+  --pp-line: rgba(255, 255, 255, 0.08);
+  --pp-line-strong: rgba(255, 255, 255, 0.16);
+  --pp-text: #eef2f8;
+  --pp-muted: rgba(226, 232, 245, 0.6);
+  --pp-air: 94 234 212;
+  --pp-eau: 251 113 133;
+  --pp-rivieres: 56 189 248;
+  --pp-nappes: 129 140 248;
+  --pp-industrie: 251 146 60;
+  color-scheme: dark;
+  color: var(--pp-text);
+}
+main[data-theme][data-mode="air"] {
+  --accent: var(--pp-air);
+}
+/* la lumière la nuit : l'or des lampes */
+[data-theme="sombre"][data-mode="territoire"][data-nuit] {
+  --accent: 248 196 92;
+}
+[data-theme="papier"][data-mode="territoire"],
+[data-theme="papier"] [data-calque="territoire"] {
+  --accent: var(--pp-territoire);
+}
+html[data-theme="papier"],
+html[data-theme="papier"] body {
+  background: var(--pp-bg);
+}
+
+[data-theme="papier"] {
+  /* surfaces : une feuille posée, ombre portée au sud-est comme sur la carte */
+  .glass {
+    background: var(--pp-feuille);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-color: rgba(58, 36, 48, 0.1);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 1px 2px rgba(60, 40, 50, 0.12),
+      10px 18px 44px -20px rgba(60, 40, 50, 0.45);
+  }
+  .pp-panel::before {
+    background: rgb(var(--accent) / 0.5);
+    height: 2px;
+    inset: 0 0 auto 0;
+  }
+  .pp-card {
+    background: rgba(90, 60, 70, 0.045);
+  }
+  .pp-eyebrow {
+    color: color-mix(in srgb, rgb(var(--accent)) 60%, #4a3a44);
+  }
+  .pp-kpi {
+    background: rgb(var(--accent) / 0.07);
+    box-shadow: none;
+    border-left: 3px solid rgb(var(--accent));
+    border-radius: 3px;
+  }
+  .pp-kpi > p:first-child {
+    text-shadow: none;
+  }
+
+  /* contrôles */
+  .pp-seg {
+    background: rgba(90, 60, 70, 0.06);
+  }
+  .pp-seg-btn {
+    color: rgba(42, 26, 40, 0.68);
+  }
+  .pp-seg-btn:hover,
+  .pp-chip:hover {
+    color: #2a1a28;
+  }
+  .pp-seg-btn[data-active="true"] {
+    color: #2a1a28;
+    background: #fffdf8;
+    box-shadow:
+      0 0 0 1px rgba(58, 36, 48, 0.1),
+      2px 4px 10px -4px rgba(60, 40, 50, 0.4);
+  }
+  .pp-mode-btn[data-active="true"] {
+    color: #fffdf8;
+    background: rgb(var(--accent));
+    box-shadow: 2px 6px 14px -6px rgb(var(--accent) / 0.8);
+  }
+  .pp-mode-btn[data-active="true"] .pp-mode-dot {
+    background: #fffdf8;
+    box-shadow: none;
+  }
+  .pp-chip {
+    color: rgba(42, 26, 40, 0.78);
+    background: rgba(255, 253, 248, 0.6);
+  }
+  .pp-chip:hover {
+    background: #fffdf8;
+  }
+  .pp-chip[data-active="true"] {
+    color: #fffdf8;
+    background: rgb(var(--accent));
+    box-shadow: none;
+  }
+  .pp-toggle:hover,
+  .pp-row:hover {
+    background-color: rgba(90, 60, 70, 0.07);
+  }
+  .pp-btn {
+    color: #fffdf8;
+    background: #2a1a28;
+    box-shadow: 2px 8px 20px -8px rgba(60, 40, 50, 0.7);
+  }
+  .pp-play {
+    color: #fffdf8;
+    box-shadow: 0 0 0 4px rgb(var(--accent) / 0.12);
+  }
+  .pp-logo-mark {
+    filter: none;
+  }
+  .pp-live-dot,
+  .pp-calque-chip[data-active="true"] .pp-calque-dot,
+  .pp-calque-row .pp-calque-dot {
+    box-shadow: none;
+  }
+  .pp-calque-chip[data-active="true"] .pp-calque-dot {
+    background: #fffdf8;
+  }
+  .pp-range {
+    background: linear-gradient(90deg, rgb(var(--accent) / 0.35), rgba(58, 36, 48, 0.16));
+  }
+  .pp-range::-webkit-slider-thumb {
+    background: #fffdf8;
+    box-shadow: 1px 2px 5px rgba(60, 40, 50, 0.4);
+  }
+
+  /* accueil */
+  .pp-intro {
+    background: linear-gradient(100deg, rgba(240, 236, 227, 0.97) 35%, rgba(240, 236, 227, 0.86));
+  }
+  .pp-aurora {
+    display: none;
+  }
+  .pp-entry {
+    background: rgba(255, 253, 248, 0.82);
+    box-shadow:
+      inset 0 3px 0 rgb(var(--c)),
+      0 0 0 1px rgba(58, 36, 48, 0.08),
+      6px 12px 28px -16px rgba(60, 40, 50, 0.5);
+    border-radius: 4px;
+  }
+
+  /* carte */
+  .pp-marker {
+    background: #2a1a28;
+    box-shadow:
+      0 0 0 4px #fffdf8,
+      0 0 0 6px rgb(var(--accent) / 0.8),
+      3px 6px 14px 3px rgba(60, 40, 50, 0.35);
+    animation: none;
+  }
+  .pp-popup .maplibregl-popup-content {
+    background: #fffdf8;
+    border-color: rgba(58, 36, 48, 0.1);
+    border-radius: 4px;
+    box-shadow:
+      inset 0 3px 0 rgb(var(--accent)),
+      8px 14px 32px -14px rgba(60, 40, 50, 0.55);
+  }
+  .pp-popup .maplibregl-popup-content strong,
+  .pp-popup .maplibregl-popup-content > div:first-child:not(:only-child),
+  .pp-popup .maplibregl-popup-content > strong:first-child:not(:only-child) {
+    color: #2a1a28;
+  }
+  .maplibregl-ctrl-group {
+    background: var(--pp-feuille) !important;
+    box-shadow: 4px 8px 20px -10px rgba(60, 40, 50, 0.6) !important;
+  }
+  .maplibregl-ctrl-group button .maplibregl-ctrl-icon,
+  .maplibregl-ctrl-attrib-button {
+    filter: opacity(0.75);
+  }
+  .maplibregl-ctrl-group button:hover {
+    background-color: rgba(90, 60, 70, 0.08) !important;
+  }
+  .maplibregl-ctrl-attrib {
+    background: rgba(250, 247, 240, 0.8) !important;
+    color: rgba(42, 26, 40, 0.7);
+  }
+  .maplibregl-ctrl-attrib a {
+    color: rgba(42, 26, 40, 0.8) !important;
+  }
+
+  /* cartouche : encre à même la feuille */
+  .pp-cartouche,
+  .pp-cartouche-num {
+    text-shadow:
+      0 0 6px rgba(240, 236, 227, 0.95),
+      0 0 14px rgba(240, 236, 227, 0.8);
+  }
+  .pp-cartouche::before {
+    background: radial-gradient(closest-side, rgba(238, 234, 225, 0.82), rgba(238, 234, 225, 0.5) 60%, transparent);
+  }
+  .pp-cartouche h2 {
+    font-weight: 500;
+  }
+  .pp-cartouche-num,
+  .pp-cartouche-eyebrow {
+    color: rgb(var(--accent));
+  }
+  .pp-cartouche-btn {
+    color: rgba(42, 26, 40, 0.85);
+    background: rgba(255, 253, 248, 0.85);
+    box-shadow: 0 0 0 1px rgba(58, 36, 48, 0.16);
+  }
+  .pp-cartouche-btn:hover {
+    color: #2a1a28;
+  }
+  .pp-cartouche-btn[data-active="true"] {
+    color: #fffdf8;
+    background: rgb(var(--accent));
+    box-shadow: none;
+  }
+  .pp-palier-seuil,
+  .pp-palier-mot {
+    color: rgba(42, 26, 40, 0.72);
+  }
+  .pp-palier-bloc {
+    height: 11px;
+    border-radius: 0;
+    opacity: 1;
+    box-shadow: inset 0 0 0 1px rgba(58, 36, 48, 0.08);
+  }
+  .pp-palier[data-actif] .pp-palier-bloc {
+    height: 14px;
+    box-shadow: 0 0 0 1.5px #2a1a28;
+  }
+  .pp-palier[data-actif] .pp-palier-mot {
+    color: #2a1a28;
+  }
+
+  /* frises, cadran, coupe */
+  .pp-frise,
+  .pp-coupe {
+    background: var(--pp-feuille);
+    box-shadow:
+      0 0 0 1px rgba(58, 36, 48, 0.08),
+      8px 16px 38px -20px rgba(60, 40, 50, 0.55);
+  }
+  .pp-coupe-crete,
+  .pp-cadran-arc,
+  .pp-cadran-pt {
+    filter: none;
+  }
+  .pp-coupe-trace {
+    background: none;
+  }
+  .pp-cadran > circle:first-of-type {
+    fill: rgba(90, 60, 70, 0.05);
+    stroke: rgba(58, 36, 48, 0.2);
+  }
+  .pp-cadran-pt {
+    fill: rgb(var(--accent));
+  }
+  .pp-cadran line {
+    stroke: rgba(58, 36, 48, 0.35);
+  }
+  .pp-cadran-grad,
+  .pp-cadran-bas {
+    fill: rgba(42, 26, 40, 0.7);
+  }
+  .pp-cadran-haut {
+    fill: #2a1a28;
+  }
+
+  /* annotations de presse : nom en sans, valeur en serif, trait d'encre */
+  .pp-annot-txt {
+    background: none;
+    backdrop-filter: none;
+    border-color: rgba(42, 26, 40, 0.75);
+    text-shadow:
+      0 0 3px #f3efe6,
+      0 0 6px #f3efe6,
+      0 0 12px rgba(243, 239, 230, 0.9);
+  }
+  .pp-annot-nom {
+    font-family: var(--font-geist-sans), system-ui, sans-serif;
+    font-size: 12px;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #2a1a28;
+  }
+  .pp-annot-val {
+    color: #2a1a28;
+    font-weight: 500;
+  }
+  .pp-annot-note {
+    color: rgba(42, 26, 40, 0.75);
+  }
+  .pp-annot-trait,
+  .pp-annot[data-pos*="b"] .pp-annot-trait {
+    background: rgba(42, 26, 40, 0.75);
+  }
+  .pp-annot-point {
+    background: #2a1a28;
+    box-shadow: 0 0 0 1.5px rgba(255, 253, 248, 0.9);
+  }
+  .pp-escale {
+    background: color-mix(in srgb, var(--c) 25%, #fffdf8);
+    color: #2a1a28;
+    box-shadow: 0 0 0 1.5px var(--c);
+  }
+}
+
+/* planchers de contraste des petits textes (voir globals.css), version encre */
+@layer utilities {
+  [data-theme="papier"] :is(.text-white\/30, .text-white\/35, .text-white\/40, .text-white\/45, .text-white\/50, .text-white\/55) {
+    color: rgb(42 26 40 / 0.68);
+  }
+  [data-theme="papier"] :is(.text-white\/60, .text-white\/65, .text-white\/70) {
+    color: rgb(42 26 40 / 0.78);
+  }
+  [data-theme="papier"] .placeholder-white\/40::placeholder {
+    color: rgb(42 26 40 / 0.6);
+  }
+}
+
+/* ── Cartouche, page de presse ── */
+main[data-theme="papier"]:has([data-profil]) .pp-cartouche {
+  text-shadow: 0 0 8px rgba(243, 239, 231, 0.95);
+}
+main[data-theme="papier"]:has([data-profil]) .pp-cartouche::before {
+  background: radial-gradient(closest-side, rgba(236, 232, 223, 0.92), rgba(236, 232, 223, 0.6) 62%, transparent);
+}
+main[data-theme="papier"]:has([data-profil]) .pp-cartouche :is(h2, p, div, span):not(.pp-cartouche-num, .pp-cartouche-eyebrow, .pp-palier-bloc) {
+  color: #2a1a28;
+}
+.pp-part {
+  background: rgb(var(--accent));
+  border-right: 1.5px solid var(--pp-bg);
+}
+.pp-part-reste {
+  background: rgb(var(--accent) / 0.16);
+}
+.pp-vignette {
+  transition: background 0.2s;
+}
+.pp-vignette:hover {
+  background: rgb(var(--accent) / 0.08);
+}
+.pp-vignette[aria-pressed="true"] {
+  background: rgb(var(--accent) / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent) / 0.45);
+}
+.pp-vignette-terre {
+  fill: rgba(148, 163, 184, 0.16);
+}
+.pp-vignette-site {
+  fill: rgb(var(--accent) / 0.5);
+  stroke: rgb(var(--accent));
+  stroke-width: 0.5;
+}
+[data-theme="papier"] .pp-vignette-terre {
+  fill: #ddd6ca;
+}
+/* il faut la place de l'Atlantique : grand écran seulement, ailleurs les pastilles du panneau suffisent */
+@media (max-width: 1379px), (max-height: 819px) {
+  .pp-vignettes {
+    display: none;
+  }
+}
+/* écran moyen : le titre mord sur la carte, on allège le voile */
+@media (max-width: 1279px) {
+  main[data-theme="papier"]:has([data-profil]) .pp-cartouche::before {
+    inset: -24px -30px -20px -40px;
+  }
+}

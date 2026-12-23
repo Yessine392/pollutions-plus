@@ -45,17 +45,20 @@ import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
 import { type Site, siteFromQuery, siteToQuery } from "@/lib/vueSite";
 import MapMenu from "./MapMenu";
-import { FOND_DEFAUT, ecrireFond, lireFond, type FondState } from "@/lib/fonds";
+import { FOND_DEFAUT, ecrireFond, lireFond, themeDuFond, type FondState, type Theme } from "@/lib/fonds";
 import { CARTE_KEY, suites } from "@/lib/parcours";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
-import { NEW_FILES, TERR, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { NEW_FILES, TERR, encresTerritoire, isAbsent, isLum, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
 import { coursParNom } from "@/lib/cours";
 import CalquesPanel from "./CalquesPanel";
 import Frise from "./carte/Frise";
+import VignettesIndustrie from "@/components/carte/VignettesIndustrie";
+import { moitie } from "@/lib/moitie";
+import { PEST_PAPIER, SAT_COULEURS, SAT_NIVEAUX } from "@/lib/papier";
 import Cartouche, { type CartoucheData } from "./carte/Cartouche";
 import { type Annot, type Candidat, court, extremes } from "@/lib/annotations";
 import { type LngLat, type Profil, dansLeCouloir, distKm, echantillons } from "@/lib/coupe";
@@ -369,21 +372,49 @@ export default function App() {
   // fond de carte, teinte et habillage : gardés d'une visite à l'autre (le relief 3D, lui, repart à plat)
   // (lu au premier rendu : seule la carte, rendue dans le navigateur, s'en sert)
   const [fond, setFondState] = useState<FondState>(() => (typeof window === "undefined" ? FOND_DEFAUT : lireFond()));
-  const setFond = useCallback((f: FondState) => {
-    setFondState(f);
-    ecrireFond(f);
-  }, []);
+  // le premier rendu (serveur) est en papier ; le fond enregistré décide avant l'affichage de la carte
+  const [theme, setTheme] = useState<Theme>("papier");
+  const setFond = useCallback(
+    (f: FondState) => {
+      ecrireFond(f);
+      // papier ↔ sombre : la carte construit ses couches et ses encres une fois, on recharge pour tout repeindre
+      if (themeDuFond(f.fond) !== theme) window.location.reload();
+      else setFondState(f);
+    },
+    [theme],
+  );
   // Palette adaptée au daltonisme : appliquée avant le chargement de la carte
   const [palette, setPaletteState] = useState<Palette>("std");
+  /** passe à 1 quand les encres du thème sont posées : les légendes déjà calculées se refont */
+  const [encres, setEncres] = useState(0);
   useLayoutEffect(() => {
     const p = storedPalette();
-    if (p !== "std") {
+    const t = themeDuFond(lireFond().fond);
+    applyPalette(p, t === "papier");
+    encresTerritoire(t === "papier");
+    // un seul rendu de plus, au montage, pour repeindre les légendes déjà affichées
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPaletteState(p);
+    setTheme(t);
+    setEncres(1);
+    return () => {
+      // les autres pages du site restent sombres
       applyPalette(p);
-      // un seul rendu de plus, au montage, pour repeindre les légendes déjà affichées
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPaletteState(p);
-    }
+      encresTerritoire(false);
+    };
   }, []);
+  // la lumière la nuit et la vue satellite d'un site se lisent dans le noir, même en thème papier
+  const nuit = mode === "territoire" && isLum(terrKey);
+  const themeVu: Theme = nuit || site ? "sombre" : theme;
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = themeVu;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    meta?.setAttribute("content", themeVu === "papier" ? "#ece8df" : "#070a12");
+    return () => {
+      delete document.documentElement.dataset.theme;
+      meta?.setAttribute("content", "#070a12");
+    };
+  }, [themeVu]);
   const setPalette = (p: Palette) => {
     try {
       localStorage.setItem(PALETTE_KEY, p);
@@ -665,7 +696,7 @@ export default function App() {
       v: r[i] as number,
     }));
     const top10 = list.slice(0, 10).reduce((s, r) => s + (r[i] as number), 0);
-    return { n: list.length, total, top, share10: total ? top10 / total : 0 };
+    return { n: list.length, total, top, share10: total ? top10 / total : 0, moitie: moitie(list.map((r) => r[i] as number)) };
   }, [indus, indusKey]);
   // un pollen hors saison : tout le champ est à zéro sur toute la période
   const pollenVide = useMemo(
@@ -769,14 +800,14 @@ export default function App() {
         short = fmtMass(v);
         text = v > 0 ? `${fmtMass(v)} de ${INDUS[indusKey].short} déclarés · ${z.ind.n} sites industriels suivis` : "aucun rejet déclaré";
       }
-      let color = !has ? "rgba(255,255,255,0.04)" : mode === "eau" || mode === "rivieres" ? rampWater(t) : ramp(t);
+      let color = !has ? (theme === "papier" ? "rgba(90,70,60,0.10)" : "rgba(255,255,255,0.04)") : mode === "eau" || mode === "rivieres" ? rampWater(t) : ramp(t);
       if (mode === "air" && has) {
         const [r, g, b] = airColor(airKey, v);
         color = `rgb(${r},${g},${b})`;
       }
       return { code, nom: z.nom, v, t: has ? t : 0, has, color, text, short, grid: z.grid };
     });
-  }, [scale, terr, mode, airGrid, airKey, timeIdx, waterKey, rivKey, indusKey, mois, moisIdx, moisOn]);
+  }, [scale, terr, mode, airGrid, airKey, timeIdx, waterKey, rivKey, indusKey, mois, moisIdx, moisOn, theme]);
   const terrVals = useMemo<TerrVals | null>(
     () => terrList && Object.fromEntries(terrList.map((z) => [z.code, { color: z.color, text: z.text, nom: z.nom, h: z.t }])),
     [terrList],
@@ -870,6 +901,8 @@ export default function App() {
         if ((r[iN] as number) > 0 && max > k.ref)
           cands.push({ lon: r[2] as number, lat: r[3] as number, v: max, nom: court(String(r[1])), valeur: `${fmt(max, isMg(rivKey) ? 0 : 2)} ${k.unit}`, note: `${fmt(max / k.ref, 1)} × le repère` });
       }
+    } else if (mode === "air" && showSat) {
+      for (const c of satTop) cands.push({ lon: c.lon, lat: c.lat, v: c.v, nom: c.nom, valeur: `${fmt(c.v, 0)} µmol/m²`, note: "moyenne de 30 jours" });
     } else if (mode === "air" && stations.length) {
       for (const st of stations) {
         const m = st.values[airKey];
@@ -877,7 +910,7 @@ export default function App() {
       }
     }
     return cands.length ? extremes(cands, 4) : null;
-  }, [place, anim, site, coupe, scale, mode, indus, indusKey, eau, waterKey, rivData, rivKey, stations, airKey]);
+  }, [place, anim, site, coupe, scale, mode, indus, indusKey, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop]);
 
   // Profil le long de la coupe : champ d'air échantillonné, ou mesures ponctuelles dans un couloir de 8 km
   const profil = useMemo<Profil | null>(() => {
@@ -922,7 +955,10 @@ export default function App() {
   }, [coupe?.trace]);
 
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
+  // les rendus (colonnes, nuit) ne sont dessinés que sur le fond papier
+  const surPapier = fond.fond === "papier";
   const cartouche = useMemo<CartoucheData>(() => {
+    void encres;
     const a = AIR[airKey];
     const w = EAU[waterKey];
     const nap = mode === "rivieres" && milieu === "nap";
@@ -949,7 +985,21 @@ export default function App() {
     let codage = "";
     let chiffre: CartoucheData["chiffre"] = null;
     let legende: CartoucheData["legende"] = null;
-    if (mode === "air") {
+    let parts: CartoucheData["parts"] = null;
+    if (mode === "air" && showSat && sat) {
+      // moyenne d'un mois vue de l'espace : ni l'heure, ni la prévision, ni les stations n'ont leur place ici
+      const jour = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+      titre = "Le NO₂ vu du ciel";
+      ligne = `Satellite Sentinel-5P · ${jour(sat.debut)} au ${jour(sat.fin)}`;
+      codage = `Chaque feuille empilée marque un niveau de plus de dioxyde d'azote dans la colonne d'air, en moyenne sur ${sat.jours} jours.${fin}`;
+      if (satTop[0])
+        chiffre = { valeur: fmt(satTop[0].v, 0), unite: `µmol/m² au-dessus de ${satTop[0].nom}`, contexte: "la grande ville la plus chargée sur la période." };
+      legende = {
+        stops: SAT_COULEURS,
+        gauche: String(SAT_NIVEAUX[0]),
+        droite: `${SAT_NIVEAUX[SAT_NIVEAUX.length - 1]} µmol/m²`,
+      };
+    } else if (mode === "air") {
       titre = a.label;
       ligne = airGrid ? `Modèle CAMS · ${formatHour(airGrid.times[timeIdx])}` : "Prévision du modèle européen CAMS";
       codage = aplat
@@ -1005,6 +1055,7 @@ export default function App() {
       };
     } else if (mode === "rivieres") {
       const r = RIVER[rivKey];
+      const infime = theme === "papier" ? "#1f4fa0" : "#2c3e54";
       titre = `${r.short} dans ${nap ? "les nappes" : "les rivières"}`;
       ligne = `${nap ? "Chaque captage" : "Chaque point de mesure"} · 24 derniers mois`;
       codage = aplat
@@ -1021,11 +1072,11 @@ export default function App() {
           contexte: `sur ${rivStats.tested.toLocaleString("fr-FR")} mesurés · repère : ${r.refLabel}.`,
         };
       legende = {
-        stops: ["#2c3e54", WATER_STEPS[1].color, WATER_STEPS[2].color, WATER_STEPS[3].color],
+        stops: [infime, WATER_STEPS[1].color, WATER_STEPS[2].color, WATER_STEPS[3].color],
         gauche: "faible",
         droite: "au-dessus du repère",
         paliers: [
-          { couleur: "#2c3e54", mot: "infime", seuil: "" },
+          { couleur: infime, mot: "infime", seuil: "" },
           { couleur: WATER_STEPS[1].color, mot: "modéré", seuil: "" },
           { couleur: WATER_STEPS[2].color, mot: "proche", seuil: "½" },
           { couleur: WATER_STEPS[3].color, mot: "au-dessus", seuil: "repère" },
@@ -1057,6 +1108,11 @@ export default function App() {
         ? `Chaque ${aplat} prend la couleur de la masse totale déclarée sur son sol.${hauteur}${fin}`
         : `Chaque point est un site ; sa taille suit la masse rejetée dans l'année.${fin}`;
       if (indusStats)
+        parts = {
+          valeurs: indusStats.moitie.parts,
+          texte: `${indusStats.moitie.parts.length > 1 ? `${indusStats.moitie.parts.length} sites rejettent` : "Un seul site rejette"} ${Math.round(indusStats.moitie.part * 100)} % du total.`,
+        };
+      if (indusStats)
         chiffre = {
           valeur: fmtMass(indusStats.total),
           unite: `de ${INDUS[indusKey].short} déclarés`,
@@ -1064,8 +1120,57 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : "Ce que le sol garde en mémoire";
+      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
+      const pest = terrData.pesticides;
+      const lum = terrData.lumiere;
+      if (terrKey === "pesticides" && pest && !isAbsent(pest)) {
+        titre = "Des montagnes de pesticides";
+        ligne = `Achats ${pest.annee} · kg par km²`;
+        if (surPapier) codage = `Chaque colonne couvre 45 km² ; sa hauteur et sa couleur suivent les kilos de pesticides achetés par km².${fin}`;
+        const rows = [...pest.rows].sort((p, q) => q[1] - p[1]);
+        const surface = rows.reduce((s, r) => s + r[5], 0);
+        const kg = pest.total?.[0] ?? rows.reduce((s, r) => s + r[2], 0);
+        let [km2, cumul] = [0, 0];
+        for (const r of rows) {
+          if (km2 > surface / 10) break;
+          km2 += r[5];
+          cumul += r[2];
+        }
+        chiffre = {
+          valeur: `${Math.round(kg / 1e6)} 000 t`,
+          unite: "de substances actives achetées",
+          contexte: `dont ${Math.round((cumul / kg) * 100)} % sur le dixième du territoire le plus chargé.`,
+        };
+        if (surPapier)
+          legende = {
+            stops: PEST_PAPIER.couleurs,
+            gauche: "",
+            droite: "",
+            paliers: PEST_PAPIER.couleurs.map((couleur, i) => ({ couleur, mot: "", seuil: i ? PEST_PAPIER.seuils[i].toLocaleString("fr-FR") : "" })),
+          };
+      } else if (terrKey === "lumiere" && lum && !isAbsent(lum)) {
+        const { pratiques } = lum.france;
+        const evol = lum.france.evol ?? 0;
+        titre = "La nuit revient";
+        ligne = `Lumière vers le ciel · ${lum.annees[0]}-${lum.annees[lum.annees.length - 1]}`;
+        if (surPapier) codage = `En or, la lumière qui reste ; en bleu, celle qui s'est éteinte depuis ${lum.annees[0]}.${fin}`;
+        chiffre = {
+          valeur: `${evol > 0 ? "+" : "−"}${Math.abs(evol)} %`,
+          unite: `de lumière depuis ${lum.annees[0]}`,
+          contexte: `${(pratiques.E ?? 0).toLocaleString("fr-FR")} communes éteignent leurs rues en cœur de nuit.`,
+        };
+        if (surPapier)
+          legende = {
+            stops: [],
+            gauche: "",
+            droite: "",
+            paliers: [
+              { couleur: "#F6C65C", mot: "allumé", seuil: "" },
+              { couleur: "#4C7BD9", mot: "éteint depuis", seuil: "" },
+            ],
+          };
+      }
     }
     return {
       surtitre,
@@ -1074,9 +1179,10 @@ export default function App() {
       codage,
       chiffre,
       legende,
+      parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, moisOn, mois, moisIdx]);
+  }, [mode, milieu, scale, relief, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surPapier, showSat, sat, satTop, moisOn, mois, moisIdx, encres, theme]);
 
   const onPick = useCallback((p: Place) => {
     setPlace(p);
@@ -1181,7 +1287,9 @@ export default function App() {
     <main
       id="contenu"
       data-mode={mode === "rivieres" && milieu === "nap" ? "nappes" : mode}
-      className="relative h-dvh w-full overflow-hidden bg-[#070a12] text-white"
+      data-theme={themeVu}
+      data-nuit={nuit || undefined}
+      className="relative h-dvh w-full overflow-hidden bg-[var(--pp-bg)] text-white"
     >
       <PollutionMap
         mode={mode}
@@ -1236,11 +1344,12 @@ export default function App() {
       {!place && !anim && !site && scale !== "tiles" && (
         <Cartouche
           data={cartouche}
-          frise={(mode === "air" && !!airGrid) || moisOn}
+          frise={(mode === "air" && !!airGrid && !showSat) || moisOn}
           relief={scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
           coupe={coupeOk ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
         />
       )}
+      {mode === "industrie" && scale === "points" && indus && !anim && !place && !site && !coupe && !moisOn && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
       {coupe?.trace && (
         <div
           className="pp-coupe-trace absolute inset-0 z-[2] cursor-crosshair"
@@ -1282,7 +1391,7 @@ export default function App() {
       )}
       {site && <SiteView key={`${site.lat},${site.lon}`} site={site} onClose={() => setSite(null)} />}
       {scale === "tiles" && terrList && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[#070a12]/85 p-3 pb-28 backdrop-blur-sm sm:pl-[400px] sm:pb-24">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[color-mix(in_srgb,var(--pp-bg)_85%,transparent)] p-3 pb-28 backdrop-blur-sm sm:pl-[400px] sm:pb-24">
           <div
             className="pointer-events-auto grid aspect-square max-h-full w-full max-w-[min(100%,820px)] gap-[3px] sm:gap-1.5"
             style={{ gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridTemplateRows: "repeat(12, minmax(0, 1fr))" }}
@@ -1300,7 +1409,7 @@ export default function App() {
                     style={{
                       gridColumn: z.grid![0] + 1,
                       gridRow: z.grid![1] + 1,
-                      background: z.has ? `color-mix(in srgb, ${z.color} 62%, #070a12)` : "rgba(255,255,255,0.04)",
+                      background: z.has ? `color-mix(in srgb, ${z.color} ${theme === "papier" ? 100 : 62}%, var(--pp-bg))` : "color-mix(in srgb, var(--color-white) 4%, transparent)",
                       boxShadow: z.has ? `0 0 14px -4px ${z.color}` : undefined,
                     }}
                   >
@@ -1308,7 +1417,7 @@ export default function App() {
                       <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-[55%] w-full">
                         <polyline
                           fill="none"
-                          stroke="rgba(255,255,255,0.85)"
+                          stroke="color-mix(in srgb, var(--color-white) 85%, transparent)"
                           strokeWidth="2.5"
                           vectorEffect="non-scaling-stroke"
                           points={serie.map((v, i) => `${(i / (serie.length - 1)) * 100},${38 - (v / tileMax) * 34}`).join(" ")}
@@ -1318,7 +1427,7 @@ export default function App() {
                           x2={(timeIdx / (serie.length - 1)) * 100}
                           y1="0"
                           y2="40"
-                          stroke="rgba(255,255,255,0.5)"
+                          stroke="color-mix(in srgb, var(--color-white) 50%, transparent)"
                           strokeWidth="1"
                           vectorEffect="non-scaling-stroke"
                         />
@@ -1350,12 +1459,12 @@ export default function App() {
               <h1>
                 <button onClick={() => setIntro(true)} className="flex items-center gap-2 text-2xl font-semibold tracking-tight" title="Accueil">
                   <LogoMark className="h-6 w-6" />
-                  <span className="pp-display text-[27px] leading-none">
+                  <span className="pp-display text-[24px] leading-none sm:text-[27px]">
                     Pollutions<span className="pp-accent-text">+</span>
                   </span>
                 </button>
               </h1>
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-1.5 sm:gap-2.5">
                 <MapMenu />
                 <button onClick={() => setAbout(true)} className="whitespace-nowrap py-1 text-xs text-white/65 hover:text-white" aria-haspopup="dialog">
                   Sources
@@ -2132,7 +2241,7 @@ export default function App() {
             aria-label={panelOpen ? "Replier le panneau" : "Déplier le panneau"}
             aria-expanded={panelOpen}
             aria-controls="pp-panel-details"
-            className="sticky bottom-0 -mx-4 -mt-2 flex h-7 shrink-0 touch-none items-center justify-center bg-gradient-to-t from-[#111622] to-transparent sm:hidden"
+            className="sticky bottom-0 -mx-4 -mt-2 flex h-7 shrink-0 touch-none items-center justify-center bg-gradient-to-t from-[var(--pp-bg-2)] to-transparent sm:hidden"
           >
             <span className="h-1 w-10 rounded-full bg-white/30" />
           </button>
@@ -2193,7 +2302,7 @@ export default function App() {
         </div>
       )}
 
-      {mode === "air" && airGrid && !anim && (
+      {mode === "air" && airGrid && !anim && !showSat && (
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
@@ -2230,7 +2339,7 @@ export default function App() {
       )}
 
       {about && (
-        <div className="pp-fade absolute inset-0 z-30 flex items-center justify-center bg-[#070a12]/70 p-4 backdrop-blur-sm" onClick={() => setAbout(false)}>
+        <div className="pp-fade absolute inset-0 z-30 flex items-center justify-center bg-[color-mix(in_srgb,var(--pp-bg)_70%,transparent)] p-4 backdrop-blur-sm" onClick={() => setAbout(false)}>
           <div
             ref={aboutRef}
             role="dialog"

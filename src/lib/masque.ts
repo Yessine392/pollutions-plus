@@ -62,14 +62,16 @@ export function poserMasque(map: MLMap, before: string | undefined) {
 }
 
 /** Montre ou cache le masque, accordé au fond (sombre, clair, image) et à la couleur de la vue. */
-export function syncMasque(map: MLMap, on: boolean, profil: Profil, accent: [number, number, number]) {
+export function syncMasque(map: MLMap, on: boolean, profil: Profil, accent: [number, number, number], papier = false) {
   if (!map.getSource("masque")) return;
   const ids = ["masque-voile", "masque-halo", "masque-trait"];
   for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
   if (!on) return;
-  map.setPaintProperty("masque-voile", "fill-color", VOILE[profil]);
+  map.setPaintProperty("masque-voile", "fill-color", papier ? "rgba(236,232,223,0.5)" : VOILE[profil]);
+  // les rendus portent déjà leur trait de côte : le liseré ne revient qu'en s'approchant
   map.setPaintProperty("masque-halo", "line-color", `rgb(${accent.join(",")})`);
-  map.setPaintProperty("masque-halo", "line-opacity", profil === "clair" ? 0.35 : 0.22);
+  map.setPaintProperty("masque-halo", "line-opacity", papier ? 0 : profil === "clair" ? 0.35 : 0.22);
+  map.setPaintProperty("masque-trait", "line-opacity", papier ? ["interpolate", ["linear"], ["zoom"], 7.4, 0, 8.6, 1] : 1);
   map.setPaintProperty("masque-trait", "line-color", profil === "clair" ? "rgba(30,41,59,0.45)" : "rgba(226,232,240,0.42)");
   void contourFrance().then((polys) => {
     if (!polys || !map.getSource("masque")) return;

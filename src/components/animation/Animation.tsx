@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { encrePapier } from "@/lib/pollutants";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent } from "maplibre-gl";
 import {
@@ -74,7 +75,7 @@ function ensureLayers(map: MLMap) {
       },
     });
   }
-  if (!map.getLayer("anim-dim")) map.addLayer({ id: "anim-dim", type: "fill", source: "anim-dim", paint: { "fill-color": "#060912", "fill-opacity": 0.74 } });
+  if (!map.getLayer("anim-dim")) map.addLayer({ id: "anim-dim", type: "fill", source: "anim-dim", paint: { "fill-color": encrePapier() ? "#ece8df" : "#060912", "fill-opacity": 0.74 } });
   if (!map.getSource("anim-dep")) map.addSource("anim-dep", { type: "geojson", data: "/data/geo/departements.geojson", promoteId: "code" });
   if (!map.getLayer("anim-dep-fill"))
     map.addLayer({
@@ -82,12 +83,12 @@ function ensureLayers(map: MLMap) {
       type: "fill",
       source: "anim-dep",
       paint: {
-        "fill-color": ["case", ["boolean", ["feature-state", "on"], false], expressionCouleur(), "rgba(255,255,255,0.035)"] as never,
+        "fill-color": ["case", ["boolean", ["feature-state", "on"], false], expressionCouleur(), encrePapier() ? "rgba(90,70,60,0.08)" : "rgba(255,255,255,0.035)"] as never,
         "fill-opacity": ["case", ["boolean", ["feature-state", "hors"], false], 0.25, ["boolean", ["feature-state", "hover"], false], 1, 0.9] as never,
       },
     });
   if (!map.getLayer("anim-dep-line"))
-    map.addLayer({ id: "anim-dep-line", type: "line", source: "anim-dep", paint: { "line-color": "rgba(6,9,18,0.85)", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.4, 8, 1.2] as never } });
+    map.addLayer({ id: "anim-dep-line", type: "line", source: "anim-dep", paint: { "line-color": encrePapier() ? "rgba(255,253,248,0.95)" : "rgba(6,9,18,0.85)", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.4, 8, 1.2] as never } });
   // Robinet par commune : les tuiles communales déjà servies à la carte, coloriées par état
   if (map.getSource("communes-fr") && !map.getLayer("anim-com-fill"))
     map.addLayer({
@@ -103,7 +104,7 @@ function ensureLayers(map: MLMap) {
           "rgba(0,0,0,0)",
         ] as never,
         "fill-opacity": ["case", ["boolean", ["feature-state", "aon"], false], 0.88, 0] as never,
-        "fill-outline-color": "rgba(6,9,18,0.5)",
+        "fill-outline-color": encrePapier() ? "rgba(255,253,248,0.5)" : "rgba(6,9,18,0.5)",
       },
     });
   if (!map.getLayer("anim-zone-line"))
@@ -112,7 +113,7 @@ function ensureLayers(map: MLMap) {
       type: "line",
       source: "anim-dep",
       filter: ["in", ["get", "code"], ["literal", []]],
-      paint: { "line-color": "rgba(255,255,255,0.85)", "line-width": 1.6 },
+      paint: { "line-color": encrePapier() ? "#2a1a28" : "rgba(255,255,255,0.85)", "line-width": 1.6 },
     });
   if (!map.getSource("anim-pts")) map.addSource("anim-pts", { type: "geojson", data: { type: "FeatureCollection", features: [] }, promoteId: "id" });
   if (!map.getLayer("anim-pts-c"))
@@ -189,7 +190,7 @@ function Sparkline({ annees, vals, de, a, y, accent }: { annees: number[]; vals:
   return (
     <svg width={W} height={H} aria-hidden="true" className="shrink-0 overflow-visible">
       <path d={segs.join("")} fill="none" stroke={accent} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" opacity={0.9} />
-      <line x1={sx(y)} x2={sx(y)} y1={0} y2={H} stroke="rgba(255,255,255,0.35)" strokeWidth={1} />
+      <line x1={sx(y)} x2={sx(y)} y1={0} y2={H} stroke="color-mix(in srgb, var(--color-white) 35%, transparent)" strokeWidth={1} />
       {vy != null && <circle cx={sx(y)} cy={sy(vy)} r={3} fill="#fff" stroke={accent} strokeWidth={1.5} />}
     </svg>
   );
@@ -681,7 +682,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
                 setPlaying(false);
                 setZone(e.target.value);
               }}
-              className="mt-1.5 w-full rounded-xl bg-white/5 px-3 py-2 text-sm ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-white/40 [&>*]:bg-[#0b1220]"
+              className="mt-1.5 w-full rounded-xl bg-white/5 px-3 py-2 text-sm ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-white/40 [&>*]:bg-[var(--pp-bg-2)]"
             >
               <option value="FR">France entière (par département)</option>
               <optgroup label="Une région (ses départements)">
@@ -833,7 +834,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
                       setPlaying(false);
                       setDe(+e.target.value);
                     }}
-                    className="w-full rounded-xl bg-white/5 px-3 py-2 ring-1 ring-white/10 [&>*]:bg-[#0b1220]"
+                    className="w-full rounded-xl bg-white/5 px-3 py-2 ring-1 ring-white/10 [&>*]:bg-[var(--pp-bg-2)]"
                   >
                     {annees.slice(0, -1).map((an) => (
                       <option key={an} value={an}>
@@ -853,7 +854,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
                       setPlaying(false);
                       setA(+e.target.value);
                     }}
-                    className="w-full rounded-xl bg-white/5 px-3 py-2 ring-1 ring-white/10 [&>*]:bg-[#0b1220]"
+                    className="w-full rounded-xl bg-white/5 px-3 py-2 ring-1 ring-white/10 [&>*]:bg-[var(--pp-bg-2)]"
                   >
                     {annees
                       .filter((an) => an > deEff)

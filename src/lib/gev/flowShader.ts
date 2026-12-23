@@ -73,6 +73,7 @@ uniform float u_fade;      // fondu selon le zoom (heightFade)
 uniform float u_glow;      // 0 : trait ; 1 : halo
 uniform float u_endsLen;   // GEV : 0.055 ; 0 : pas d'adoucissement aux extrémités
 uniform float u_tailLight; // Pollutions+ : la traînée éclaircit aussi la couleur (GEV : 0)
+uniform float u_trace;     // Pollutions+ : opacité de la trace (0 quand un rendu la dessine déjà)
 uniform float u_pulse;     // Pollutions+ : force de la pulsation, réduite de loin (0..1)
 out vec4 fragColor;
 void main() {
@@ -92,8 +93,9 @@ void main() {
   vec3 diffuse = mix(v_color.rgb, vec3(0.91, 0.99, 1.0), max(tip, tail * u_tailLight) * dim);
   float lod = u_cull > 0.0 && !chosen ? smoothstep(u_cull * 0.6, u_cull, v_baseWidth) : 1.0;
   if (lod <= 0.0) discard;
+  if (!chosen) ghost *= u_trace;
   float alpha = (ghost * (1.0 + 0.45 * (1.0 - u_pulse)) + (u_tail * tail + 0.16 * tip) * dim) * ends * edge * u_fade * lod;
-  if (u_glow > 0.5) { alpha *= 0.32; diffuse = mix(v_color.rgb, diffuse, 0.6); }
+  if (u_glow > 0.5) { alpha *= 0.32 * (chosen ? 1.0 : u_trace); diffuse = mix(v_color.rgb, diffuse, 0.6); }
   alpha = clamp(alpha, 0.0, 1.0);
   fragColor = vec4(diffuse * alpha, alpha);
 }`;

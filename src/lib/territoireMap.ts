@@ -2,6 +2,7 @@
 // (plus de 1 Mo) ne fasse pas partie du JavaScript chargé avant l'affichage de la page.
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
+import { encrePapier } from "./pollutants.ts";
 import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
@@ -43,7 +44,7 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
       "source-layer": "commune",
       layout: { visibility: "none" },
       minzoom: 9,
-      paint: { "line-color": "rgba(10,14,22,0.7)", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 11, 0.9] },
+      paint: { "line-color": encrePapier() ? "rgba(255,253,248,0.8)" : "rgba(10,14,22,0.7)", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 11, 0.9] },
     },
     beforeId,
   );
@@ -247,6 +248,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
     const p = f?.properties;
     const st = get();
     if (!f || !p || !st.active) return;
+    if (map.getLayer("rendu-hex") && map.queryRenderedFeatures(e.point, { layers: ["rendu-hex"] }).length) return void popup.remove();
     const code = p.code_insee ? String(p.code_insee) : comCode(Number(f.id));
     const nom = p.nom_officiel ? `<div style="font-weight:600">${esc(String(p.nom_officiel))}</div>` : "";
     if (isBiv(st.key)) {

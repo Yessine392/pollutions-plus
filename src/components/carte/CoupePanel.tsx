@@ -120,7 +120,7 @@ export default function CoupePanel({
             </linearGradient>
           </defs>
           {/* sol */}
-          <line x1={PAD.l} x2={W - PAD.r} y1={base} y2={base} stroke="rgba(255,255,255,0.25)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          <line x1={PAD.l} x2={W - PAD.r} y1={base} y2={base} stroke="color-mix(in srgb, var(--color-white) 25%, transparent)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           {aires.map((d, i) => (
             <path key={`a${i}`} d={d} fill={`url(#ca${gid})`} />
           ))}
@@ -135,9 +135,9 @@ export default function CoupePanel({
             ),
           )}
           {profil.seuil && (
-            <line x1={PAD.l} x2={W - PAD.r} y1={y(profil.seuil.v)} y2={y(profil.seuil.v)} stroke="rgba(255,255,255,0.55)" strokeDasharray="4 4" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(profil.seuil.v)} y2={y(profil.seuil.v)} stroke="color-mix(in srgb, var(--color-white) 55%, transparent)" strokeDasharray="4 4" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           )}
-          {lu && <line x1={x(lu.t)} x2={x(lu.t)} y1={PAD.t - 6} y2={base} stroke="rgba(255,255,255,0.8)" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
+          {lu && <line x1={x(lu.t)} x2={x(lu.t)} y1={PAD.t - 6} y2={base} stroke="color-mix(in srgb, var(--color-white) 80%, transparent)" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
         </svg>
         {/* textes en HTML (le SVG est étiré) */}
         {profil.seuil && (

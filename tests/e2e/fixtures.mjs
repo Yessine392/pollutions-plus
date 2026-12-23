@@ -57,7 +57,7 @@ export async function mockExternal(target, root = ".") {
   const air = gzipSync(JSON.stringify(airGrid()));
   const st = JSON.stringify(stationsLive(root));
   // Playwright essaie les routes de la plus récente à la plus ancienne : le blocage général d'abord
-  await target.route(/cartocdn\.com|openstreetmap\.(org|fr)|opentopomap\.org|data\.geopf\.fr\/(tms|wmts)|arcgisonline\.com|maps\.eox\.at|gibs\.earthdata\.nasa\.gov|brgm\.fr|elevation-tiles-prod|discomap\.eea\.europa\.eu/, (r) => r.abort());
+  await target.route(/cartocdn\.com|openstreetmap\.(org|fr)|opentopomap\.org|data\.geopf\.fr\/(tms|wmts)|arcgisonline\.com|maps\.eox\.at|gibs\.earthdata\.nasa\.gov|brgm\.fr|elevation-tiles-prod|tiles\.mapterhorn\.com|discomap\.eea\.europa\.eu/, (r) => r.abort());
   await target.route(/basemaps\.cartocdn\.com\/gl\/.*style\.json/, (r) => r.fulfill({ json: basemapStyle }));
   await target.route(/data\.geopf\.fr\/geocodage\/search/, (r) =>
     r.fulfill({
