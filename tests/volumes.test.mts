@@ -89,6 +89,11 @@ test("communes : la tuile répond pour la commune sous le point", () => {
   }
 });
 
+test("communes : une tuile coupée en route est refusée, sans boucle sans fin", () => {
+  const b = gunzipSync(readFileSync(new URL("../public/data/geo/communes/8/129/88.pbf", import.meta.url)));
+  assert.throws(() => lireTuile(b.subarray(0, b.length >> 1)), /incomplète/);
+});
+
 test("plateaux : les limites communes disparaissent, les trous restent", () => {
   const carre = (x: number, y: number) => [[[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y]]];
   assert.equal(reunir([carre(0, 0), carre(1, 0)]).length, 1);
