@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { apiError, apiJson, preflight } from "@/lib/api";
-import { INDUS, type IndusKey, RIVER, type RiverKey, WATER, waterKeys } from "@/lib/pollutants";
+import { INDUS, type IndusKey, RIVER, type RiverKey, WATER, type WaterKey } from "@/lib/pollutants";
 import { communesOfDep, territoire } from "@/lib/server-data";
 
 // Bilan d'un département ou d'une région : /api/v1/territoires/dep/38 · /api/v1/territoires/reg/84
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/territoir
       departements: deps,
       page: `https://pollutions-plus.vercel.app/territoire/${type}/${code.toUpperCase()}`,
       eau_du_robinet: Object.fromEntries(
-        waterKeys.map((k) => {
+        (Object.keys(WATER) as WaterKey[]).map((k) => {
           const [testees, depassent, max] = t.eau[k];
           return [k, { libelle: WATER[k].label, unite: WATER[k].unit, limite: WATER[k].limit, communes_testees: testees, communes_au_dessus: depassent, max }];
         }),

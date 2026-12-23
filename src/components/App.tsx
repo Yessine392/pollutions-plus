@@ -24,7 +24,7 @@ import {
   riverKeys,
   bassinStats,
   type RiverKey,
-  WATER,
+  EAU,
   WATER_STEPS,
   type WaterKey,
   type EauKey,
@@ -634,7 +634,7 @@ export default function App() {
     for (const r of eau.rows) {
       if (!r[iN]) continue;
       tested++;
-      if (((r[iMax] as number) ?? 0) > WATER[waterKey].limit) {
+      if (((r[iMax] as number) ?? 0) > EAU[waterKey].limit) {
         over++;
         worst.push(r);
       }
@@ -741,7 +741,7 @@ export default function App() {
           t = Math.sqrt(Math.min(1, v / 0.2));
           has = n >= 5; // trop peu de communes testées : pas de pourcentage, aplat grisé
           short = `${over} sur ${n}`;
-          text = `${over} commune${over > 1 ? "s" : ""} sur ${n} testées au-dessus ${waterDe(waterKey)} · maximum ${fmt(max, 2)} ${WATER[waterKey].unit}`;
+          text = `${over} commune${over > 1 ? "s" : ""} sur ${n} testées au-dessus ${waterDe(waterKey)} · maximum ${fmt(max, 2)} ${EAU[waterKey].unit}`;
         }
       } else if (mode === "rivieres" && moisOn && mois) {
         // un mois précis : moyenne des analyses du mois dans le département, rapportée au repère
@@ -854,7 +854,7 @@ export default function App() {
       }
     } else if (mode === "eau" && eau) {
       const c = eau.columns;
-      const w = WATER[waterKey];
+      const w = EAU[waterKey];
       const [iMax, iN] = [`${waterKey}_max`, `${waterKey}_n`].map((k) => c.indexOf(k));
       for (const r of eau.rows) {
         const max = (r[iMax] as number) || 0;
@@ -892,7 +892,7 @@ export default function App() {
     }
     if (mode === "eau" && eau) {
       const c = eau.columns;
-      const w = WATER[waterKey];
+      const w = EAU[waterKey];
       const [iMax, iN] = [`${waterKey}_max`, `${waterKey}_n`].map((k) => c.indexOf(k));
       const points = dansLeCouloir(a, b, eau.rows, (r) => ((r[iN] as number) > 0 ? { lon: r[2] as number, lat: r[3] as number, v: (r[iMax] as number) || 0, nom: String(r[1]) } : null));
       return { km, points, seuil: { v: w.limit, label: `${waterLimitLabel(waterKey)} ${fmt(w.limit, w.limit < 1 ? 2 : 1)} ${w.unit}` }, unite: w.unit, titre: `${w.label} au robinet, pire valeur par commune`, format: (v) => `${fmt(v, v < 1 ? 3 : 1)} ${w.unit}` };
@@ -925,7 +925,7 @@ export default function App() {
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
   const cartouche = useMemo<CartoucheData>(() => {
     const a = AIR[airKey];
-    const w = WATER[waterKey];
+    const w = EAU[waterKey];
     const nap = mode === "rivieres" && milieu === "nap";
     const VUE: Record<string, string> = { air: "Air", eau: "Eau du robinet", rivieres: "Rivières", nappes: "Nappes", industrie: "Industrie", territoire: "Territoire" };
     const ECH: Record<Scale, string> = {
@@ -1109,7 +1109,7 @@ export default function App() {
       if (p && p in RIVER && vue === "rivieres" && !RIVER[p as RiverKey].milieu) setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
-      if (p && p in WATER && vue === "eau") setWaterKey(p as EauKey);
+      if (p && p in EAU && vue === "eau") setWaterKey(p as EauKey);
       // couches superposées : c=eau:pfas,industrie:nox (le polluant de la vue principale l'emporte)
       const cs = calquesFromParam(q.get("c"));
       if (cs.length) {
@@ -1174,7 +1174,7 @@ export default function App() {
     } catch {}
   }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, calquesParam, anim]);
   const a = AIR[airKey];
-  const w = WATER[waterKey];
+  const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
   const pUrl = mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey;
 
@@ -1494,7 +1494,7 @@ export default function App() {
                 {mode === "industrie"
                   ? `Chaque hexagone additionne les rejets de ${INDUS[indusKey].short} déclarés par les sites qu'il contient.`
                   : mode === "eau"
-                    ? `Chaque hexagone fait la moyenne des pires valeurs de ses communes pour ${WATER[waterKey].short}. Contour rose : au moins une commune dépasse la limite. Contour seul : rien n'est mesuré.`
+                    ? `Chaque hexagone fait la moyenne des pires valeurs de ses communes pour ${EAU[waterKey].short}. Contour rose : au moins une commune dépasse la limite. Contour seul : rien n'est mesuré.`
                     : `Chaque hexagone fait la moyenne de ses stations pour ${RIVER[rivKey].short}. Contour rose : au moins une station a dépassé le repère.`}{" "}
                 La maille se resserre quand on zoome.
               </p>
@@ -1515,7 +1515,7 @@ export default function App() {
             <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
                 {mode === "eau"
-                  ? `Une nappe continue tirée des ${eau ? eau.rows.length.toLocaleString("fr-FR") : ""} communes analysées pour ${WATER[waterKey].short} : chaque commune pèse sur ses voisines dans un rayon de quelques kilomètres.`
+                  ? `Une nappe continue tirée des ${eau ? eau.rows.length.toLocaleString("fr-FR") : ""} communes analysées pour ${EAU[waterKey].short} : chaque commune pèse sur ses voisines dans un rayon de quelques kilomètres.`
                   : `Une nappe continue tirée des points de mesure des eaux souterraines pour ${RIVER[rivKey].short} : chaque point pèse sur ses voisins dans un rayon d'une dizaine de kilomètres.`}{" "}
                 La couleur est une estimation lissée, un peu plus sensible aux valeurs hautes ; le trait clair suit la limite. Là où rien n&apos;est
                 mesuré, la nappe s&apos;efface. Les dépassements gardent leur point lumineux, et les mesures exactes reviennent en zoomant.
@@ -1583,7 +1583,7 @@ export default function App() {
           {scale === "communes" && (
             <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
-                Chaque commune prend la couleur de sa pire analyse de {WATER[waterKey].short} sur 12 mois, rapportée à la limite. Aucune
+                Chaque commune prend la couleur de sa pire analyse de {EAU[waterKey].short} sur 12 mois, rapportée à la limite. Aucune
                 extrapolation : les communes sans analyse restent sombres.
               </p>
               <div className="mt-2">
@@ -1629,7 +1629,7 @@ export default function App() {
                 {mode === "air"
                   ? `Moyenne du modèle sur chaque ${scale === "dep" ? "département" : "région"}, à l'heure choisie.`
                   : mode === "eau"
-                    ? `Part des communes testées où ${WATER[waterKey].short} a dépassé la limite.`
+                    ? `Part des communes testées où ${EAU[waterKey].short} a dépassé la limite.`
                     : mode === "rivieres" && moisOn
                       ? `Moyenne des analyses de ${RIVER[rivKey].short} du mois choisi dans chaque département. En sombre : moins de trois analyses ce mois-là.`
                       : mode === "rivieres"
@@ -2058,7 +2058,7 @@ export default function App() {
               <div className="flex flex-wrap gap-1.5">
                 {eauKeys.map((k) => (
                   <Pill key={k} active={waterKey === k} onClick={() => setWaterKey(k)}>
-                    {WATER[k].short}
+                    {EAU[k].short}
                   </Pill>
                 ))}
               </div>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { GradeBadge } from "@/components/usages/ScoreCard";
 import { ATMO_NIVEAUX, POLLEN_SEUILS, frDate, niveauAtmo, niveauJour, type Alerte, type EauStat, type Jour } from "@/lib/alertes-core";
 import type { Grade } from "@/lib/indice-shared";
-import { WATER, waterKeys, fmt, waterColor } from "@/lib/pollutants";
+import { WATER, fmt, waterColor, type WaterKey } from "@/lib/pollutants";
 
 export type LieuEtat = {
   code: string;
@@ -104,7 +104,7 @@ export function AirJours({ jours, pollens }: { jours: Jour[]; pollens?: boolean 
 export function EauResume({ eau }: { eau: Record<string, EauStat> }) {
   return (
     <div className="grid grid-cols-3 gap-2">
-      {waterKeys.map((k) => {
+      {(Object.keys(WATER) as WaterKey[]).map((k) => {
         const s = eau[k];
         const ratio = s ? s.last / WATER[k].limit : null;
         return (

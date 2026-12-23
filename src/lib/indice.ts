@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
-import { RIVER, WATER, waterKeys, type WaterKey, satAt, type SatData } from "@/lib/pollutants";
+import { RIVER, WATER, type WaterKey, satAt, type SatData } from "@/lib/pollutants";
 
 type Table = { columns: string[]; rows: (string | number | null | unknown[])[][]; [k: string]: unknown };
 
@@ -139,7 +139,7 @@ async function build(): Promise<Built> {
     const lat = row[3] as number;
     // Eau du robinet
     let worst: { k: WaterKey; r: number; v: number } | null = null;
-    for (const k of waterKeys) {
+    for (const k of Object.keys(WATER) as WaterKey[]) {
       if (!row[col(`${k}_n`)]) continue;
       const v = (row[col(`${k}_max`)] as number) ?? 0;
       const r = v / WATER[k].limit;

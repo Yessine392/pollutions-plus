@@ -4,7 +4,7 @@ import { PLAST_CATS, PLAST_COLOR, PLAST_COURT, PLAST_FEU, PLAST_LABEL, type Plas
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { INDUS, RIVER, WATER, waterKeys, fmt, fmtMass } from "@/lib/pollutants";
+import { INDUS, RIVER, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
 import { communeContext, communeSummary, featuredCommunes } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 import { depOf, indiceCommune } from "@/lib/indice";
@@ -164,7 +164,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
       <section className="mb-10">
         <TitreCarte href={mapUrl("eau", "pfas")}>L&apos;eau du robinet</TitreCarte>
         <div className="grid gap-3 sm:grid-cols-3">
-          {waterKeys.map((k) => {
+          {(Object.keys(WATER) as WaterKey[]).map((k) => {
             const e = s.eau[k];
             const w = WATER[k];
             return (

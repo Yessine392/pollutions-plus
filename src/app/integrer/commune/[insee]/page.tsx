@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { AutoHeight } from "@/components/diffusion/AutoHeight";
 import { GradeBadge } from "@/components/usages/ScoreCard";
 import { DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
-import { WATER, waterKeys, fmt } from "@/lib/pollutants";
+import { WATER, type WaterKey, fmt } from "@/lib/pollutants";
 import { communeContext, communeSummary } from "@/lib/server-data";
 import { COMMUNE_SOURCES, SOURCES } from "@/lib/sources";
 
@@ -79,7 +79,7 @@ async function Card({ params, searchParams }: P) {
         <section aria-label="Eau du robinet">
           <h2 className="mb-2 text-xs font-medium uppercase tracking-[0.15em] text-white/50">Eau du robinet, pire analyse sur 12 mois</h2>
           <div className="grid grid-cols-3 gap-2">
-            {waterKeys.map((k) => {
+            {(Object.keys(WATER) as WaterKey[]).map((k) => {
               const e = s.eau[k];
               const over = !!e && e.max > WATER[k].limit;
               return (

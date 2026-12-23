@@ -6,7 +6,7 @@ import { GradeBadge, ScoreCard } from "@/components/usages/ScoreCard";
 import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
 import { indiceCommune } from "@/lib/indice";
-import { WATER, waterKeys, fmt } from "@/lib/pollutants";
+import { WATER, type WaterKey, fmt } from "@/lib/pollutants";
 import { communeSummary } from "@/lib/server-data";
 
 export const metadata: Metadata = {
@@ -20,7 +20,7 @@ type Data = { s: NonNullable<Awaited<ReturnType<typeof communeSummary>>>; x: Awa
 
 const ROWS: Row[] = [
   { label: "Indice Pollutions+", unit: "/100", get: (d) => d.x?.score ?? null, digits: 0, lowerIsBetter: false },
-  ...waterKeys.map(
+  ...(Object.keys(WATER) as WaterKey[]).map(
     (k): Row => ({ label: `${WATER[k].short} au robinet (pire, 12 mois)`, unit: WATER[k].unit, get: (d) => d.s.eau[k]?.max ?? null, digits: 3 }),
   ),
   { label: "Nitrates, rivière proche", unit: "mg/L", get: (d) => d.s.riviere?.no3 ?? null, digits: 0 },

@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { apiError, apiJson, isInsee, preflight } from "@/lib/api";
 import { DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
-import { RIVER, WATER, waterKeys } from "@/lib/pollutants";
+import { RIVER, WATER, type WaterKey } from "@/lib/pollutants";
 import { communeContext, communeSise, communeSummary } from "@/lib/server-data";
 import { COMMUNE_SOURCES } from "@/lib/sources";
 
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/communes/
   const [s, x, c, sise] = await Promise.all([communeSummary(insee), indiceCommune(insee), communeContext(insee), communeSise(insee)]);
   if (!s) return apiError(404, `Aucune commune ${insee} dans les données.`, "/api/v1/communes?q=nom");
   const eau = Object.fromEntries(
-    waterKeys.map((k) => {
+    (Object.keys(WATER) as WaterKey[]).map((k) => {
       const e = s.eau[k];
       const w = WATER[k];
       return [

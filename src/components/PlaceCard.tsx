@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSwipe } from "@/lib/useSwipe";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
-import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type EauKey, eauKeys, waterKeys, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
+import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, EAU, type EauKey, eauKeys, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 import { FollowButton } from "./lieux/FollowButton";
 import { AtmoIndice } from "./AtmoIndice";
@@ -30,7 +30,7 @@ async function fetchWater(commune: string): Promise<Record<EauKey, WaterStat | n
     eauKeys.map(async (k) => {
       const q = new URLSearchParams({
         code_commune: commune,
-        code_parametre: WATER[k].code,
+        code_parametre: EAU[k].code,
         date_min_prelevement: since,
         size: "200",
         sort: "desc",
@@ -306,7 +306,7 @@ export default function PlaceCard({
 
   const airAlerts = air.filter((a) => a.peak != null && a.peak > AIR[a.k].who).length;
   const waterAlerts = water
-    ? waterKeys.filter((k) => (water[k]?.max ?? 0) > WATER[k].limit).length
+    ? (Object.keys(WATER) as WaterKey[]).filter((k) => (water[k]?.max ?? 0) > WATER[k].limit).length
     : 0;
 
   // Une phrase pour tout dire, à la manière des cartouches éditoriaux
@@ -389,7 +389,7 @@ export default function PlaceCard({
                     ? null
                     : waterAlerts > 0
                       ? 2
-                      : waterKeys.some((k) => (water[k]?.max ?? 0) > WATER[k].limit * 0.5)
+                      : (Object.keys(WATER) as WaterKey[]).some((k) => (water[k]?.max ?? 0) > WATER[k].limit * 0.5)
                         ? 1
                         : 0
               }
@@ -464,7 +464,7 @@ export default function PlaceCard({
             <ul className="space-y-4">
               {eauKeys.map((k) => {
                 const s = water[k];
-                const w = WATER[k];
+                const w = EAU[k];
                 // TFA : peu de communes l'analysent encore, on ne montre la ligne que s'il y a une mesure
                 if (!s && w.repere) return null;
                 if (!s)

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
-import { WATER, waterKeys } from "@/lib/pollutants";
+import { WATER, type WaterKey } from "@/lib/pollutants";
 import { communeSummary } from "@/lib/server-data";
 
 // Export des données d'une ou plusieurs communes : /api/export/69123,75056?format=csv|json
@@ -54,7 +54,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/export/[code
       add("indice", "plus_expose_que", Math.round(x.rang * 100), "% des communes");
       for (const k of DOMAIN_KEYS) add("indice", `note_${k}`, x.notes[k]?.grade ?? "", "", `${DOMAINS[k].label} : ${x.notes[k]?.detail ?? "pas de mesure"}`);
     }
-    for (const k of waterKeys) {
+    for (const k of Object.keys(WATER) as WaterKey[]) {
       const e = s.eau[k];
       if (!e) continue;
       add("eau du robinet", `${k}_max_12_mois`, e.max, WATER[k].unit, `${e.n} analyses, limite ${WATER[k].limit}`);
