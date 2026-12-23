@@ -105,15 +105,28 @@ export type IndusData = {
 export type Mode = "air" | "eau" | "rivieres" | "industrie" | "territoire";
 const NO_CALQUES: Mode[] = [];
 /** La vue est-elle affichée, en principale ou en couche superposée ? */
-/** Passe les noms de villes du fond par-dessus une couche ; renvoie de quoi les remettre à leur place. */
+/** Passe les noms de villes du fond par-dessus une couche, et les renforce en foncé ; renvoie de quoi les remettre à leur place. */
 function monterVilles(map: MLMap, sur: string): () => void {
   const ordre = map.getLayersOrder();
   const noms = ordre.filter((id) => /place|city|town|village/i.test(id) && !/country|state|continent/i.test(id) && map.getLayer(id)?.type === "symbol");
   const suivant = new Map(noms.map((id) => [id, ordre[ordre.indexOf(id) + 1]]));
   const avant = ordre[ordre.indexOf(sur) + 1];
   for (const id of noms) map.moveLayer(id, avant);
-  // de la dernière à la première : la couche qui la suivait est déjà revenue
-  return () => [...noms].reverse().forEach((id) => map.getLayer(id) && map.moveLayer(id, map.getLayer(suivant.get(id) ?? "") ? suivant.get(id) : undefined));
+  // En foncé, le gris discret du fond se perd sur les jetons : texte blanc, halo plein
+  const encre = encrePapier() ? [] : ([["text-color", "#f6f8fc"], ["text-halo-color", "rgba(5,8,16,0.95)"], ["text-halo-width", 1.8]] as const);
+  const repris = noms.flatMap((id) =>
+    encre.map(([cle, valeur]) => {
+      const ancien = map.getPaintProperty(id, cle);
+      map.setPaintProperty(id, cle, valeur);
+      return { id, cle, valeur, ancien };
+    }),
+  );
+  return () => {
+    // un changement de fond a pu recolorer les noms entre-temps : ne rendre que ce qui est encore à nous
+    for (const { id, cle, valeur, ancien } of repris) if (map.getLayer(id) && map.getPaintProperty(id, cle) === valeur) map.setPaintProperty(id, cle, ancien);
+    // de la dernière à la première : la couche qui la suivait est déjà revenue
+    [...noms].reverse().forEach((id) => map.getLayer(id) && map.moveLayer(id, map.getLayer(suivant.get(id) ?? "") ? suivant.get(id) : undefined));
+  };
 }
 /** L'indice ATMO remplace le champ d'air sur la vue détaillée. */
 const atmoOn = (st: { mode: Mode; scale: Scale; atmo: unknown }) => st.mode === "air" && st.scale === "points" && !!st.atmo;

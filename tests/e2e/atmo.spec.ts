@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { basemapStyle } from "./fixtures.mjs";
 import { open } from "./helpers";
 
 // Une petite journée d'indice ATMO autour de Paris : le fichier du site change chaque jour
@@ -61,4 +62,17 @@ test("indice ATMO : sans fichier du jour, le site le dit et garde la carte des c
   await open(page, "/?vue=air&atmo=1");
   await expect(page.getByText("n'est pas encore disponible pour toute la France")).toBeVisible();
   expect(await dessine(page)).toBe(false);
+});
+
+test("indice ATMO, mode foncé : noms de villes blancs sur les jetons, gris d'origine ensuite", async ({ page }) => {
+  await page.route("**/data/atmo.json", (r) => r.fulfill({ json: atmo() }));
+  await page.addInitScript(() => localStorage.setItem("pp-theme", "sombre"));
+  const ville = { id: "place_city_r5", type: "symbol", source: "vide", layout: { "text-field": "Paris" }, paint: { "text-color": "#999" } };
+  await open(page, "/donnees"); // branche les services simulés ; la route suivante passe avant eux
+  await page.route(/basemaps\.cartocdn\.com\/gl\/.*style\.json/, (r) => r.fulfill({ json: { ...basemapStyle, glyphs: "https://basemaps.cartocdn.com/{fontstack}/{range}.pbf", layers: [...basemapStyle.layers, ville] } }));
+  await page.goto("/?vue=air&atmo=1");
+  const encre = () => page.evaluate(() => (window.__carte?.getLayer("place_city_r5") ? (window.__carte as unknown as { getPaintProperty(id: string, p: string): string }).getPaintProperty("place_city_r5", "text-color") : null));
+  await expect.poll(encre, { timeout: 30_000 }).toBe("#f6f8fc");
+  await page.getByRole("button", { name: "O₃", exact: true }).click();
+  await expect.poll(encre).toContain("203,213,225");
 });
