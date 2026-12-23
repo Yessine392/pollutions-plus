@@ -119,7 +119,7 @@ SPECS: dict[str, dict] = {
     },
     "no2_sat": {"keys": ["source", "updated", "debut", "fin", "unite", "lats", "lons", "values"], "max_age": HEBDO},
     # trois passages par jour, mais une journée n'est publiée qu'une fois presque toutes les régions présentes
-    "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2, "nouveau": True},
+    "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
     "territoires": {"keys": ["dep"], "max_age": MENSUEL},
     "rivieres_mois": {"keys": ["months", "refs", "fr", "dep"], "max_age": MENSUEL},
     "rubans": {"keys": ["source", "fleuves", "troncons"], "max_age": MENSUEL},
