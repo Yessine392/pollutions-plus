@@ -218,6 +218,7 @@ html[data-theme="papier"] body {
   /* carte */
   .pp-marker {
     background: #2a1a28;
+    color: #fffdf8;
     box-shadow:
       0 0 0 4px #fffdf8,
       0 0 0 6px rgb(var(--accent) / 0.8),

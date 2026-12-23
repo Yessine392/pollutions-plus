@@ -9,6 +9,8 @@ import { StrateLayer, champDepuisGrille, champSatellite, type Strates } from "@/
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import FondsPanel from "./FondsPanel";
+import { IconePleinEcran } from "./carte/PanneauBoutons";
+import { margeGauche } from "@/lib/panneau";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -139,15 +141,15 @@ const INDUS_STROKE: maplibregl.ExpressionSpecification = ["interpolate", ["linea
 const TERR_FILL_OPACITY: maplibregl.ExpressionSpecification = ["case", ["boolean", ["feature-state", "hover"], false], 0.92, 0.68];
 
 // Cadrage d'ouverture : la France entière dans l'espace libre, à droite du panneau et du cartouche, au-dessus
-// de la frise. Sur téléphone, décalée sous le bandeau.
-function cadrage(): Partial<maplibregl.MapOptions> {
+// de la frise. Sur téléphone, décalée sous le bandeau. Panneau masqué : la place est rendue à la carte.
+function cadrage(menuFerme = false): { center: [number, number]; zoom: number } | { bounds: [number, number, number, number]; fitBoundsOptions: maplibregl.FitBoundsOptions } {
   const w = window.innerWidth;
-  if (w < 640) return { center: [2.4, 47.9], zoom: 4.3 };
+  if (w < 640) return menuFerme ? { center: [2.4, 46.4], zoom: 4.5 } : { center: [2.4, 47.9], zoom: 4.3 };
   if (w < 900) return { center: [2.4, 46.6], zoom: 5.1 };
   const large = w >= 1280;
   return {
     bounds: [-5.2, 41.3, 9.6, 51.1],
-    fitBoundsOptions: { padding: { left: large ? 480 : 400, right: large ? 30 : 60, top: 40, bottom: Math.min(110, window.innerHeight * 0.13) } },
+    fitBoundsOptions: { padding: { left: (large ? 480 : 400) - (menuFerme ? 160 : 0), right: large ? 30 : 60, top: 40, bottom: Math.min(110, window.innerHeight * 0.13) } },
   };
 }
 
@@ -162,6 +164,12 @@ type Props = {
   eau: EauData | null;
   place: Place | null;
   onPick: (p: Place) => void;
+  /** Un second clic sur le point choisi, ou sur son repère, le désélectionne */
+  onUnpick: () => void;
+  /** Panneau de gauche masqué : la carte se recadre dans la place libérée */
+  menuFerme: boolean;
+  pleinEcran: boolean;
+  onPleinEcran: () => void;
   /** Clic sur un site (usine, sol pollué, SIS, data center) : ouvre la vue satellite */
   onSite?: (s: Site) => void;
   stations: Station[];
@@ -657,6 +665,10 @@ export default function PollutionMap({
   eau,
   place,
   onPick,
+  onUnpick,
+  menuFerme,
+  pleinEcran,
+  onPleinEcran,
   onSite,
   stations,
   indus,
@@ -703,6 +715,11 @@ export default function PollutionMap({
     el.className = "maplibregl-ctrl pp-fond-ctrl";
     return el;
   });
+  const [pleinHost] = useState(() => {
+    const el = document.createElement("div");
+    el.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    return el;
+  });
   const fondRef = useRef(fond);
   fondRef.current = fond;
   const parcsLoadedRef = useRef(false);
@@ -733,6 +750,17 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  const onUnpickRef = useRef(onUnpick);
+  onUnpickRef.current = onUnpick;
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  // Un clic choisit un lieu ; un second au même endroit (ou dans la même commune) le désélectionne
+  function choisir(p: Place, point: maplibregl.Point) {
+    const cur = placeRef.current;
+    const memePoint = !!cur && !!mapRef.current && mapRef.current.project([cur.lon, cur.lat]).dist(point) < 16;
+    if (memePoint || (cur?.citycode && cur.citycode === p.citycode)) onUnpickRef.current();
+    else onPickRef.current(p);
+  }
   const onSiteRef = useRef(onSite);
   onSiteRef.current = onSite;
   const onCoursRef = useRef(onCours);
@@ -784,6 +812,7 @@ export default function PollutionMap({
     if (plumeCanvasRef.current) plumeRef.current = new PlumeLayer(map, plumeCanvasRef.current, encrePapier());
     if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    map.addControl({ onAdd: () => pleinHost, onRemove: () => pleinHost.remove() }, "bottom-right");
     // Choix du fond : un contrôle de la carte (empilé au-dessus du zoom), rempli par React via un portail
     map.addControl({ onAdd: () => fondHost, onRemove: () => fondHost.remove() }, "bottom-right");
 
@@ -1141,7 +1170,8 @@ export default function PollutionMap({
         const f = e.features?.[0];
         if (!f) return;
         const code = comCode(f);
-        onPickRef.current({ label: String(f.properties?.nom_officiel ?? comRow(code)?.[1] ?? "Commune"), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: code });
+        e.preventDefault(); // la commune est choisie : le clic général ne la remplace pas par un simple point
+        choisir({ label: String(f.properties?.nom_officiel ?? comRow(code)?.[1] ?? "Commune"), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: code }, e.point);
       });
 
       // Vue Territoire : aplats par commune (pesticides, anciens sites industriels, radon) et points (baignade, SIS)
@@ -1437,7 +1467,7 @@ export default function PollutionMap({
           const b = new maplibregl.LngLatBounds();
           const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
           for (const poly of polys) for (const pt of poly[0]) b.extend(pt as [number, number]);
-          map.fitBounds(b, { padding: { top: 60, bottom: 110, left: window.innerWidth >= 640 ? 420 : 30, right: 40 }, duration: 900 });
+          map.fitBounds(b, { padding: { top: 60, bottom: 110, left: margeGauche(), right: 40 }, duration: 900 });
         });
       }
 
@@ -1928,11 +1958,11 @@ export default function PollutionMap({
         if (hit && vueOn(stateRef.current, "eau")) {
           const p = hit.properties as Record<string, string>;
           const [lon, lat] = (hit.geometry as GeoJSON.Point).coordinates;
-          onPickRef.current({ label: p.nom, lat, lon, citycode: p.code });
+          choisir({ label: p.nom, lat, lon, citycode: p.code }, e.point);
         } else if (tc?.properties?.nom_officiel) {
-          onPickRef.current({ label: String(tc.properties.nom_officiel), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: String(tc.properties.code_insee) });
-        } else {
-          onPickRef.current({ label: "Point sur la carte", lat: e.lngLat.lat, lon: e.lngLat.lng });
+          choisir({ label: String(tc.properties.nom_officiel), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: String(tc.properties.code_insee) }, e.point);
+        } else if (!e.defaultPrevented) {
+          choisir({ label: "Point sur la carte", lat: e.lngLat.lat, lon: e.lngLat.lng }, e.point);
         }
       });
 
@@ -2519,7 +2549,7 @@ export default function PollutionMap({
     const b = emprise(reseau, ids, decodeTrace);
     if (!b) return;
     const small = window.innerWidth < 640;
-    map.fitBounds(b, { padding: { top: 70, bottom: small ? 260 : 90, left: small ? 30 : 420, right: 50 }, maxZoom: 11, duration: 1100 });
+    map.fitBounds(b, { padding: { top: 70, bottom: small ? 260 : 90, left: margeGauche(), right: 50 }, maxZoom: 11, duration: 1100 });
   }, [reseau, coursSel]);
 
   // le tronçon visible le plus large sous le pointeur (les petits ruisseaux s'effacent quand on dézoome)
@@ -2806,15 +2836,49 @@ export default function PollutionMap({
   // Marqueur et vol vers le lieu choisi
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !place) return;
+    if (!map) return;
+    if (!place) {
+      markerRef.current?.remove();
+      return;
+    }
     if (!markerRef.current) {
-      const el = document.createElement("div");
+      const el = document.createElement("button");
+      el.type = "button";
       el.className = "pp-marker";
+      el.title = "Désélectionner ce point";
+      el.addEventListener("click", (e) => {
+        e.stopPropagation(); // sinon la carte choisirait aussitôt un nouveau point
+        onUnpickRef.current();
+        mapRef.current?.getCanvas().focus({ preventScroll: true });
+      });
       markerRef.current = new maplibregl.Marker({ element: el });
+      el.setAttribute("aria-label", "Désélectionner ce point"); // MapLibre pose son propre libellé
     }
     markerRef.current.setLngLat([place.lon, place.lat]).addTo(map);
     map.flyTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 9.5), speed: 1.4, curve: 1.6 });
   }, [place]);
+
+  // Panneau masqué ou plein écran : la France entière se recadre dans la place libre ; de près, ou
+  // outre-mer, la vue glisse seulement de la moitié du panneau pour garder son centre au milieu
+  const cadreRef = useRef({ menuFerme, pleinEcran });
+  useEffect(() => {
+    const avant = cadreRef.current;
+    const map = mapRef.current;
+    if (!map || (avant.menuFerme === menuFerme && avant.pleinEcran === pleinEcran)) return;
+    // en plein écran, la fenêtre change de taille un instant plus tard
+    const t = setTimeout(() => {
+      cadreRef.current = { menuFerme, pleinEcran };
+      const c = map.getCenter();
+      const nationale = !stateRef.current.coursSel && !placeRef.current && map.getZoom() < 6.5 && surSocle(c.lng, c.lat);
+      if (nationale) {
+        const vue = cadrage(menuFerme);
+        const bearing = map.getBearing();
+        if ("bounds" in vue) map.fitBounds(vue.bounds, { ...vue.fitBoundsOptions, bearing, duration: 600 });
+        else map.easeTo({ ...vue, bearing, duration: 600 });
+      } else if (avant.menuFerme !== menuFerme && window.innerWidth >= 640) map.panBy([menuFerme ? 190 : -190, 0], { duration: 400 });
+    }, avant.pleinEcran === pleinEcran ? 0 : 350);
+    return () => clearTimeout(t);
+  }, [menuFerme, pleinEcran]);
 
   // MapLibre impose position: relative sur son conteneur : on le place dans un parent absolu
   return (
@@ -2834,6 +2898,20 @@ export default function PollutionMap({
       <canvas ref={windCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
       <canvas ref={plumeCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
       <canvas ref={spikeCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
+      {createPortal(
+        <button
+          type="button"
+          onClick={onPleinEcran}
+          aria-pressed={pleinEcran}
+          aria-label={pleinEcran ? "Quitter le plein écran" : "Carte en plein écran"}
+          title={pleinEcran ? "Quitter le plein écran (Échap)" : "Carte en plein écran"}
+        >
+          <span className="maplibregl-ctrl-icon !flex items-center justify-center" aria-hidden="true">
+            <IconePleinEcran actif={pleinEcran} />
+          </span>
+        </button>,
+        pleinHost,
+      )}
       {onFond && createPortal(<FondsPanel value={fond} onChange={onFond} />, fondHost)}
     </div>
   );

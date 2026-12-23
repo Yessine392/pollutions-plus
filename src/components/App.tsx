@@ -49,6 +49,7 @@ import { FOND_DEFAUT, ecrireFond, lireFond, themeDuFond, type FondState, type Th
 import { CARTE_KEY, suites } from "@/lib/parcours";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
+import PanneauBoutons from "./carte/PanneauBoutons";
 import { NEW_FILES, TERR, encresTerritoire, isAbsent, isLum, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
@@ -280,9 +281,47 @@ function formatHour(iso: string) {
   return d.toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit" }).replace(":00", " h");
 }
 
+/** Panneau masqué : retenu le temps de l'onglet (changer de fond recharge la page) */
+const MENU_KEY = "pp-menu-ferme";
+
 export default function App() {
   const [mode, setMode] = useState<Mode>("air");
   const [panelOpen, setPanelOpen] = useState(true);
+  // Panneau de gauche masqué, et plein écran (qui le masque aussi, puis le remet comme avant)
+  const [menuFerme, setMenuFerme] = useState(false);
+  const [pleinEcran, setPleinEcran] = useState(false);
+  const avantPlein = useRef<boolean | null>(null); // état du panneau à l'entrée ; null hors plein écran
+  const basculerMenu = () => {
+    const ferme = !menuFerme;
+    setMenuFerme(ferme);
+    if (avantPlein.current !== null) return;
+    try {
+      if (ferme) sessionStorage.setItem(MENU_KEY, "1");
+      else sessionStorage.removeItem(MENU_KEY);
+    } catch {}
+  };
+  const quitterPlein = useCallback(() => {
+    if (avantPlein.current === null) return;
+    setMenuFerme(avantPlein.current);
+    avantPlein.current = null;
+    setPleinEcran(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }, []);
+  const basculerPlein = () => {
+    if (pleinEcran) return quitterPlein();
+    avantPlein.current = menuFerme;
+    setMenuFerme(true);
+    setPleinEcran(true);
+    // toute la page, pour que les volets et menus rendus dans <body> restent visibles ; sans l'API
+    // (iPhone) ou si elle est refusée, la carte occupe déjà toute la fenêtre
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  useEffect(() => {
+    // Échap et F11 sortent du plein écran sans passer par nos boutons
+    const change = () => !document.fullscreenElement && quitterPlein();
+    document.addEventListener("fullscreenchange", change);
+    return () => document.removeEventListener("fullscreenchange", change);
+  }, [quitterPlein]);
   const [indusKey, setIndusKey] = useState<IndusKey>("co2");
   const [indus, setIndus] = useState<IndusData | null>(null);
   const [rivKey, setRivKey] = useState<RiverKey>("no3");
@@ -450,6 +489,14 @@ export default function App() {
       back?.focus();
     };
   }, [about]);
+  // Échap désélectionne le cours d'eau choisi (la fiche d'un lieu a son propre Échap)
+  const coursChoisi = !!coursSel && !place && !site;
+  useEffect(() => {
+    if (!coursChoisi) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[aria-modal='true']") && setCoursSel(null);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [coursChoisi]);
   const panelSwipe = useSwipe({
     onUp: () => setPanelOpen(false),
     onDown: () => setPanelOpen(true),
@@ -1238,6 +1285,9 @@ export default function App() {
         setShowWind(false);
         setShowPlumes(false);
       }
+      try {
+        if (window.innerWidth >= 640 && sessionStorage.getItem(MENU_KEY)) setMenuFerme(true);
+      } catch {}
       // sur téléphone, la carte d'abord : le panneau s'ouvre avec « Détails »
       if (window.innerWidth < 640) setPanelOpen(false);
       if (Number.isFinite(lat) && Number.isFinite(lon))
@@ -1289,6 +1339,7 @@ export default function App() {
       data-mode={mode === "rivieres" && milieu === "nap" ? "nappes" : mode}
       data-theme={themeVu}
       data-nuit={nuit || undefined}
+      data-menu={menuFerme ? "ferme" : undefined}
       className="relative h-dvh w-full overflow-hidden bg-[var(--pp-bg)] text-white"
     >
       <PollutionMap
@@ -1300,6 +1351,10 @@ export default function App() {
         eau={eau}
         place={place}
         onPick={onPick}
+        onUnpick={() => setPlace(null)}
+        menuFerme={menuFerme}
+        pleinEcran={pleinEcran}
+        onPleinEcran={basculerPlein}
         onSite={setSite}
         stations={stations}
         indus={indus}
@@ -1325,7 +1380,7 @@ export default function App() {
         rubans={rubans}
         reseau={reseau}
         coursSel={scale === "rubans" && mode === "rivieres" ? coursSel : null}
-        onCours={(id) => setCoursSel(id === null ? null : (s) => ({ id, bassin: s?.bassin ?? false }))}
+        onCours={(id) => setCoursSel((s) => (id === null || s?.id === id ? null : { id, bassin: s?.bassin ?? false }))}
         parcs={parcs}
         showParcs={showParcs}
         sat={sat}
@@ -1370,7 +1425,7 @@ export default function App() {
         </div>
       )}
       {profil && !place && !anim && !site && (
-        <div className={`pointer-events-none absolute inset-x-0 z-[3] flex justify-center p-3 sm:pl-[400px] sm:pr-5 ${(mode === "air" && airGrid) || moisOn ? "bottom-[150px] sm:bottom-[132px]" : "bottom-0 sm:bottom-2"}`}>
+        <div className={`pointer-events-none absolute inset-x-0 z-[3] flex justify-center p-3 sm:pl-[var(--pp-gauche)] sm:pr-5 ${(mode === "air" && airGrid) || moisOn ? "bottom-[150px] sm:bottom-[132px]" : "bottom-0 sm:bottom-2"}`}>
           <CoupePanel
             profil={profil}
             onFermer={() => {
@@ -1391,7 +1446,7 @@ export default function App() {
       )}
       {site && <SiteView key={`${site.lat},${site.lon}`} site={site} onClose={() => setSite(null)} />}
       {scale === "tiles" && terrList && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[color-mix(in_srgb,var(--pp-bg)_85%,transparent)] p-3 pb-28 backdrop-blur-sm sm:pl-[400px] sm:pb-24">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[color-mix(in_srgb,var(--pp-bg)_85%,transparent)] p-3 pb-28 backdrop-blur-sm sm:pl-[var(--pp-gauche)] sm:pb-24">
           <div
             className="pointer-events-auto grid aspect-square max-h-full w-full max-w-[min(100%,820px)] gap-[3px] sm:gap-1.5"
             style={{ gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridTemplateRows: "repeat(12, minmax(0, 1fr))" }}
@@ -1451,7 +1506,7 @@ export default function App() {
         <section
           aria-label="Réglages de la carte"
           hidden={anim}
-          className={`glass pp-panel pp-rise pointer-events-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl p-4 max-sm:pb-0 sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5 ${panelSwipe.dragging ? "" : "transition-transform duration-200"}`}
+          className={`pp-volet glass pp-panel pp-rise pointer-events-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl p-4 max-sm:pb-0 sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5 ${panelSwipe.dragging ? "" : "transition-transform duration-200"}`}
           style={panelSwipe.dragging ? { transform: `translateY(${Math.max(-60, Math.min(30, panelSwipe.dy * 0.5))}px)` } : undefined}
         >
           <div>
@@ -2256,10 +2311,12 @@ export default function App() {
         )}
       </div>
 
+      <PanneauBoutons ferme={menuFerme} onBascule={basculerMenu} pleinEcran={pleinEcran} onPleinEcran={basculerPlein} />
+
       {/* Frise temporelle (air) */}
       {moisOn && mois && !anim && (
         <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[var(--pp-gauche)] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
           <Frise
             serie={moisSerie}
@@ -2304,7 +2361,7 @@ export default function App() {
 
       {mode === "air" && airGrid && !anim && !showSat && (
         <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[400px] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[var(--pp-gauche)] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
           <Frise
             serie={airSerie}
