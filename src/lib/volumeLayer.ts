@@ -1,0 +1,376 @@
+// Colonnes, blocs, perles et éprouvettes dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
+// vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom.
+import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
+import { compileProgram, mercX, mercY } from "./flowLayer.ts";
+
+export type Forme = "prisme" | "boule" | "tube";
+/** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après */
+export const FLOTTANTS = 14;
+export type Lot = {
+  forme: Forme;
+  /** faces d'un prisme (4 ou 6) */
+  faces?: 4 | 6;
+  donnees: Float64Array;
+  /** ce que l'on renvoie au survol, un par volume */
+  cles?: unknown[];
+  /** taille à l'écran à ce zoom : pixels par unité de rayon, puis de hauteur ; hauteur d'un étage (0 : lisse) */
+  echelle: (zoom: number) => { rayon: number; haut: number; etage?: number };
+};
+
+const VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec4 a_place;  // place depuis l'origine, écart en pixels
+layout(location=1) in vec4 a_forme;  // rayon, angle, hauteur avant, après
+layout(location=2) in vec3 a_c0;
+layout(location=3) in vec3 a_c1;
+uniform mat4 u_matrix;
+uniform vec2 u_ecran;
+uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube
+uniform float u_ombre;
+uniform int u_vise;
+out vec2 v_p;
+flat out vec3 v_teinte;
+flat out vec4 v_f;     // rayon, angle, hauteur, éclairci
+void main() {
+  float r = a_forme.x * u_ech.x;
+  float h = mix(a_forme.z, a_forme.w, u_ech.z) * u_ech.y;
+  v_teinte = mix(a_c0, a_c1, u_ech.z);
+  v_f = vec4(r, a_forme.y, h, gl_InstanceID == u_vise ? 1.0 : 0.0);
+  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  if (r < 0.3 || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+  gl_Position = u_matrix * vec4(a_place.xy, 0.0, 1.0);
+  vec2 bas = vec2(-r - 2.0), haut = vec2(r + 2.0);
+  if (u_forme == 1) {
+    // boule : h est l'altitude de son centre
+    if (u_ombre > 0.5) { bas = vec2(-r * 1.6); haut = vec2(r * 1.6 + h * 0.4); bas.y -= h * 0.4; }
+    else { bas.y += h * 0.51; haut.y += h * 0.51; }
+  } else if (u_ombre > 0.5) { haut.x += h * 0.6; bas.y -= h * 0.36; }
+  else haut.y += h;
+  v_p = mix(bas, haut, q);
+  gl_Position.xy += (v_p + a_place.zw * u_ech.x) * 2.0 / u_ecran * gl_Position.w;
+}`;
+
+const COMMUN = `#version 300 es
+precision highp float;
+in vec2 v_p;
+flat in vec3 v_teinte;
+flat in vec4 v_f;
+uniform float u_ombre;
+uniform float u_sombre;
+uniform float u_opacite;
+uniform float u_etage;
+out vec4 o;
+void ombre(float a) { a *= u_opacite; o = vec4(vec3(0.10, 0.07, 0.06) * (1.0 - u_sombre) * a, a); }
+float balaye(vec2 p, vec2 b) { return length(p - b * clamp(dot(p, b) / max(dot(b, b), 1e-4), 0.0, 1.0)); }
+`;
+
+const FS_PRISME = `${COMMUN}
+uniform int u_faces;
+void main() {
+  float r = v_f.x, h = v_f.z;
+  if (u_ombre > 0.5) {
+    ombre((1.0 - smoothstep(r * 0.6, r * 1.1, balaye(v_p, vec2(0.6, -0.36) * h))) * mix(0.22, 0.42, u_sombre));
+    return;
+  }
+  float pas = 6.2831853 / float(u_faces);
+  float d = r * cos(pas * 0.5);
+  // le volume vu de biais est la base balayée vers le haut : ses faces du sud gardent leur place, celles du
+  // nord montent avec le sommet, et deux verticales le ferment à l'est et à l'ouest
+  float dessus = -1e4, bord = -1e4, sol = -1e4, large = 0.0;
+  vec2 nd = vec2(0.0, 1.0), nm = vec2(0.0, -1.0);
+  vec2 t = v_p - vec2(0.0, h);
+  for (int i = 0; i < u_faces; i++) {
+    float a = v_f.y + pas * float(i);
+    vec2 n = vec2(cos(a), sin(a));
+    float e = dot(n, t) - d;
+    if (e > dessus) { dessus = e; nd = n; }
+    if (n.y < -0.02) {
+      bord = max(bord, dot(n, v_p) - d);
+      float y = (d - n.x * v_p.x) / n.y; // bas de cette face, à cette abscisse
+      if (y > sol) { sol = y; nm = n; }
+    } else if (n.y > 0.02) bord = max(bord, e);
+    large = max(large, abs(cos(a + pas * 0.5)) * r);
+  }
+  bord = max(bord, abs(v_p.x) - large);
+  float a = clamp(0.5 - bord, 0.0, 1.0);
+  if (a <= 0.0) discard;
+  float haut = clamp(0.5 - dessus, 0.0, 1.0);
+  float pied = max(0.0, v_p.y - sol);
+  const vec2 LUM = vec2(-0.86, 0.5);
+  // flanc : plus sombre à l'est, au pied, et à la jonction de deux blocs
+  float jour = 0.62 + 0.26 * dot(nm, LUM);
+  vec3 flanc = v_teinte * mix(jour, jour * 0.86, u_sombre) * mix(0.66, 1.0, smoothstep(0.0, r * 0.9 + 1.0, pied));
+  if (u_etage > 0.0) {
+    float j = mod(pied, u_etage);
+    float net = smoothstep(4.0, 9.0, u_etage);
+    flanc *= 1.0 - 0.34 * net * (1.0 - smoothstep(0.4, 1.6, min(j, u_etage - j)));
+    flanc *= 1.0 + 0.16 * net * smoothstep(u_etage * 0.55, u_etage, j);
+  }
+  // dessus : une arête chanfreinée, claire au nord-ouest, éteinte au sud-est
+  float arete = smoothstep(-0.13 * r - 1.6, -0.4, dessus);
+  vec3 c = v_teinte * (1.03 + 0.05 * dot(t / r, LUM));
+  float f = dot(nd, LUM);
+  c = mix(c, c + 0.34 * (1.0 - c), arete * max(f, 0.0));
+  c *= 1.0 - 0.20 * arete * max(-f, 0.0);
+  c = mix(flanc, c, haut);
+  c = mix(c, vec3(1.0), 0.22 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
+
+const FS_BOULE = `${COMMUN}
+void main() {
+  float r = v_f.x, z = v_f.z;
+  if (u_ombre > 0.5) {
+    // plus la boule est haute, plus son ombre s'éloigne et s'adoucit
+    float d = length((v_p - vec2(0.40, -0.26) * (z * 0.8 + r * 0.2)) * vec2(0.92, 1.1));
+    ombre((1.0 - smoothstep(r * 0.55, r * 1.25, d)) * mix(0.34, 0.6, u_sombre) * (1.0 - smoothstep(r * 1.5, r * 7.0, z)));
+    return;
+  }
+  vec2 q = (v_p - vec2(0.0, z * 0.51)) / r;
+  float l = length(q);
+  float a = clamp((1.0 - l) * r + 0.5, 0.0, 1.0);
+  if (a <= 0.0) discard;
+  vec3 n = vec3(q, sqrt(max(0.0, 1.0 - l * l)));
+  const vec3 LUM = normalize(vec3(-0.58, 0.55, 0.62));
+  float jour = max(0.0, dot(n, LUM));
+  float ciel = 0.5 + 0.5 * n.y;
+  vec3 c = v_teinte * (0.44 + 0.62 * jour + 0.10 * ciel);
+  // lumière rasante renvoyée par le sol, au bas de l'ombre
+  c += v_teinte * 0.14 * smoothstep(0.55, 1.0, l) * max(0.0, -dot(n.xy, LUM.xy));
+  float eclat = pow(max(0.0, dot(reflect(-LUM, n), vec3(0.0, 0.0, 1.0))), 38.0);
+  c = mix(c, vec3(1.0), 0.72 * eclat * smoothstep(3.0, 7.0, r));
+  c = mix(c, vec3(1.0), 0.20 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
+
+// Éprouvette : sa hauteur est le maximum autorisé, le liquide monte à la mesure (portée par l'angle)
+const FS_TUBE = `${COMMUN}
+const float K = 0.62; // aplatissement des cercles vus de biais
+float ell(vec2 p, float r) { return (length(vec2(p.x, p.y / K)) - r) * mix(1.0, K, smoothstep(0.0, r, abs(p.y))); }
+void main() {
+  float r = v_f.x, h = v_f.z, part = v_f.y;
+  if (u_ombre > 0.5) {
+    ombre((1.0 - smoothstep(r * 0.5, r * 1.15, balaye(v_p, vec2(0.6, -0.36) * h))) * mix(0.16, 0.34, u_sombre));
+    return;
+  }
+  vec2 p = v_p;
+  float corps = ell(vec2(p.x, p.y - clamp(p.y, 0.0, h)), r);
+  float verre = clamp(0.5 - corps, 0.0, 1.0);
+  if (verre <= 0.0) discard;
+  float x = clamp(p.x / r, -1.0, 1.0);
+  float bordV = smoothstep(0.62, 1.0, abs(x));
+  vec3 teinteV = mix(vec3(0.72, 0.82, 0.88), vec3(0.62, 0.74, 0.92), u_sombre);
+  float aV = verre * (0.16 + 0.34 * bordV);
+  vec3 c = teinteV * (1.0 - 0.35 * bordV * step(0.0, x));
+  // liquide
+  float rl = r * 0.86, niv = max(part * h, rl * 0.10);
+  float yl = clamp(p.y, 0.0, niv);
+  float liq = clamp(0.5 - ell(vec2(p.x, p.y - yl), rl), 0.0, 1.0);
+  float surf = clamp(0.5 - ell(vec2(p.x, p.y - niv), rl), 0.0, 1.0);
+  float xl = clamp(p.x / rl, -1.0, 1.0);
+  vec3 cl = v_teinte * (0.80 - 0.26 * xl - 0.20 * xl * xl) * mix(0.74, 1.0, smoothstep(-rl * K, rl * 1.2, p.y));
+  cl = mix(cl, v_teinte + 0.20 * (1.0 - v_teinte), surf);
+  c = mix(c, cl, liq);
+  float a = max(aV, liq * 0.97);
+  // reflet vertical du verre, puis l'anneau du haut
+  float reflet = (1.0 - smoothstep(0.05, 0.12, abs(x + 0.60))) * smoothstep(0.0, r, p.y) * (1.0 - smoothstep(h - r, h, p.y));
+  c = mix(c, vec3(1.0), 0.55 * reflet);
+  a = max(a, verre * reflet * 0.5);
+  float an = abs(ell(vec2(p.x, p.y - h), r * 0.93)) - max(1.0, r * 0.055);
+  float anneau = clamp(0.5 - an, 0.0, 1.0) * verre;
+  vec3 ca = mix(vec3(0.24, 0.30, 0.35), vec3(0.79, 0.84, 0.92), u_sombre) * (1.0 - 0.22 * x);
+  c = mix(c, ca, anneau);
+  a = max(a, anneau);
+  c = mix(c, vec3(1.0), 0.18 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
+
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE };
+const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces"] as const;
+type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
+type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
+
+export class VolumeLayer implements CustomLayerInterface {
+  readonly type = "custom" as const;
+  readonly renderingMode = "2d" as const;
+  readonly id: string;
+  /** volumes dessinés à la dernière image (tests, débogage) */
+  dessines = 0;
+  private map: MLMap | null = null;
+  private progs: Partial<Record<Forme, Prog>> = {};
+  private echec = false;
+  private lots: Charge[] = [];
+  private aJeter: Charge[] = [];
+  private origine: [number, number] = [0.5, 0.35];
+  private debut = 0;
+  private duree = 0;
+  private opacite: (zoom: number) => number = () => 1;
+  private vise: [number, number] = [-1, -1];
+  private readonly sombre: boolean;
+
+  constructor(id: string, sombre: boolean) {
+    this.id = id;
+    this.sombre = sombre;
+  }
+  onAdd(map: MLMap) {
+    this.map = map;
+  }
+  onRemove(_map: MLMap, gl: WebGL2RenderingContext) {
+    this.jeter(gl, [...this.lots, ...this.aJeter]);
+    for (const p of Object.values(this.progs)) gl.deleteProgram(p.p);
+  }
+  private jeter(gl: WebGL2RenderingContext, l: Charge[]) {
+    for (const c of l) {
+      gl.deleteBuffer(c.vbo);
+      gl.deleteVertexArray(c.vao);
+    }
+  }
+  get vide() {
+    return !this.lots.length;
+  }
+  /** Part écoulée de la transition en cours (1 : finie). */
+  avancee() {
+    if (!this.duree) return 1;
+    const t = Math.min(1, (performance.now() - this.debut) / this.duree);
+    return 1 - (1 - t) ** 3;
+  }
+  /** Remplace les volumes ; `duree` : temps du passage de « avant » à « après » ; sans valeur, celui en cours continue. */
+  setLots(lots: Lot[], opacite: (zoom: number) => number, duree?: number) {
+    this.aJeter.push(...this.lots);
+    this.lots = lots.map((l) => ({ ...l, n: l.donnees.length / FLOTTANTS, vao: null, vbo: null }));
+    this.opacite = opacite;
+    this.vise = [-1, -1];
+    if (duree !== undefined) {
+      this.duree = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : duree;
+      this.debut = performance.now();
+    }
+    this.map?.triggerRepaint();
+  }
+
+  /** Volume visible en ce point de l'écran (pixels) : le plus au sud passe devant. */
+  toucher(px: number, py: number): { cle: unknown; lot: number; i: number; pied: { x: number; y: number } } | null {
+    const { map } = this;
+    if (!map || this.opacite(map.getZoom()) < 0.5) return null;
+    const taille = 512 * 2 ** map.getZoom();
+    const c = map.getCenter();
+    const { clientWidth: w, clientHeight: h } = map.getCanvas();
+    const [cx, cy] = [mercX(c.lng), mercY(c.lat)];
+    const t = this.avancee();
+    for (let l = this.lots.length - 1; l >= 0; l--) {
+      const lot = this.lots[l];
+      const e = lot.echelle(map.getZoom());
+      const d = lot.donnees;
+      for (let i = lot.n - 1; i >= 0; i--) {
+        const o = i * FLOTTANTS;
+        const r = d[o + 4] * e.rayon;
+        const haut = (d[o + 6] + (d[o + 7] - d[o + 6]) * t) * e.haut;
+        const x = w / 2 + (d[o] - cx) * taille + d[o + 2] * e.rayon;
+        const y = h / 2 + (d[o + 1] - cy) * taille - d[o + 3] * e.rayon;
+        const dx = px - x;
+        if (Math.abs(dx) > r) continue;
+        const dy = y - py; // vers le haut
+        const pris = lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
+        if (pris) return { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
+      }
+    }
+    return null;
+  }
+  /** Éclaircit un volume, ou aucun. */
+  viser(v: { lot: number; i: number } | null) {
+    const n: [number, number] = v ? [v.lot, v.i] : [-1, -1];
+    if (n[0] === this.vise[0] && n[1] === this.vise[1]) return;
+    this.vise = n;
+    this.map?.triggerRepaint();
+  }
+
+  private programme(gl: WebGL2RenderingContext, f: Forme): Prog | null {
+    const deja = this.progs[f];
+    if (deja) return deja;
+    const p = compileProgram(gl, VS, SOURCES[f]);
+    if (!p) return null;
+    return (this.progs[f] = { p, loc: Object.fromEntries(UNIFORMES.map((u) => [u, gl.getUniformLocation(p, u)])) });
+  }
+  private televerser(gl: WebGL2RenderingContext, c: Charge) {
+    // places comptées depuis un point voisin : en simple précision, elles trembleraient de près
+    const f = new Float32Array(c.donnees);
+    const [ox, oy] = this.origine;
+    for (let o = 0; o < f.length; o += FLOTTANTS) {
+      f[o] = c.donnees[o] - ox;
+      f[o + 1] = c.donnees[o + 1] - oy;
+    }
+    c.vao ??= gl.createVertexArray();
+    c.vbo ??= gl.createBuffer();
+    gl.bindVertexArray(c.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, c.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, f, gl.STATIC_DRAW);
+    [4, 4, 3, 3].reduce((de, n, i) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, n, gl.FLOAT, false, FLOTTANTS * 4, de);
+      gl.vertexAttribDivisor(i, 1);
+      return de + n * 4;
+    }, 0);
+  }
+
+  render(gl: WebGL2RenderingContext, args: CustomRenderMethodInput) {
+    const { map } = this;
+    if (this.aJeter.length) this.jeter(gl, this.aJeter.splice(0));
+    this.dessines = 0;
+    if (!map || this.echec || !this.lots.length) return;
+    const z = map.getZoom();
+    const opacite = this.opacite(z);
+    if (opacite <= 0) return;
+    const c = map.getCenter();
+    const [cx, cy] = [mercX(c.lng), mercY(c.lat)];
+    if (Math.hypot(cx - this.origine[0], cy - this.origine[1]) * 512 * 2 ** z > 20000) {
+      this.origine = [cx, cy];
+      for (const l of this.lots) if (l.vbo) this.televerser(gl, l);
+    }
+    const [ox, oy] = this.origine;
+    const m = args.defaultProjectionData.mainMatrix as ArrayLike<number>;
+    const mat = new Float32Array(16);
+    for (let i = 0; i < 12; i++) mat[i] = m[i];
+    for (let i = 0; i < 4; i++) mat[12 + i] = m[i] * ox + m[4 + i] * oy + m[12 + i];
+    const { clientWidth: w, clientHeight: h } = map.getCanvas();
+    const t = this.avancee();
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.lots.forEach((l, k) => {
+      if (!l.n) return;
+      const prog = this.programme(gl, l.forme);
+      if (!prog) {
+        this.echec = true;
+        return;
+      }
+      if (!l.vbo) this.televerser(gl, l);
+      const { loc } = prog;
+      const e = l.echelle(z);
+      gl.useProgram(prog.p);
+      gl.bindVertexArray(l.vao);
+      gl.uniformMatrix4fv(loc.u_matrix, false, mat);
+      gl.uniform2f(loc.u_ecran, w, h);
+      gl.uniform3f(loc.u_ech, e.rayon, e.haut, t);
+      gl.uniform1i(loc.u_forme, l.forme === "prisme" ? 0 : l.forme === "boule" ? 1 : 2);
+      gl.uniform1i(loc.u_vise, this.vise[0] === k ? this.vise[1] : -1);
+      gl.uniform1f(loc.u_sombre, this.sombre ? 1 : 0);
+      gl.uniform1f(loc.u_opacite, opacite);
+      gl.uniform1f(loc.u_etage, e.etage ?? 0);
+      gl.uniform1i(loc.u_faces, l.faces ?? 6);
+      for (const ombre of [1, 0]) {
+        gl.uniform1f(loc.u_ombre, ombre);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, l.n);
+      }
+      this.dessines += l.n;
+    });
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.bindVertexArray(null);
+    if (t < 1) map.triggerRepaint();
+  }
+}

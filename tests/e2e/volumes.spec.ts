@@ -1,0 +1,72 @@
+import { expect, test, type Page } from "@playwright/test";
+import { open } from "./helpers";
+
+// De près, les cartes en volume restent en volume : dessin en direct, infobulle et clic compris.
+type Couche = { implementation?: { dessines: number; lots: { donnees: Float64Array }[] } };
+const dessines = (page: Page) => page.evaluate(() => (window.__carte?.getLayer("volumes-pres") as Couche | undefined)?.implementation?.dessines ?? 0);
+const aller = async (page: Page, center: [number, number], zoom: number) => {
+  await expect.poll(() => page.evaluate(() => !!window.__carte?.getLayer("volumes-pres")), { timeout: 30_000 }).toBe(true);
+  await page.evaluate(([c, z]) => window.__carte!.jumpTo({ center: c as [number, number], zoom: z as number }), [center, zoom]);
+};
+
+const VUES: { nom: string; url: string; centre: [number, number] }[] = [
+  { nom: "pesticides", url: "/?vue=territoire&p=pesticides", centre: [2.6, 48.6] },
+  { nom: "sols consommés", url: "/?vue=territoire&p=artif", centre: [1.44, 43.6] },
+  { nom: "baignade", url: "/?vue=territoire&p=baignade", centre: [-1.2, 44.5] },
+  { nom: "littoral", url: "/?vue=territoire&p=littoral", centre: [-1.2, 46] },
+  { nom: "nappes", url: "/?vue=nappes", centre: [2.6, 49.2] },
+];
+for (const { nom, url, centre } of VUES)
+  test(`${nom} : les volumes restent de la région à la commune`, async ({ page }) => {
+    const errors = await open(page, url);
+    for (const z of [8.6, 10, 12.5]) {
+      await aller(page, centre, nom === "littoral" || nom === "baignade" ? Math.min(z, 9.5) : z);
+      await expect.poll(() => dessines(page)).toBeGreaterThan(0);
+    }
+    expect(errors).toEqual([]);
+  });
+
+for (const [p, toit] of [["radon", "plateau-radon3-toit-fr"], ["nitrates", "plateau-zones-toit"]])
+  test(`${p} : le plateau garde sa falaise de près`, async ({ page }) => {
+    const errors = await open(page, `/?vue=territoire&p=${p}`);
+    await aller(page, [-2.9, 48], 8.7);
+    await expect.poll(() => page.evaluate((l) => (window.__carte!.getLayer(l) ? window.__carte!.queryRenderedFeatures({ layers: [l] }).length : 0), toit)).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
+test("pesticides : de près, la colonne survolée lit la commune à son pied", async ({ page }) => {
+  await open(page, "/?vue=territoire&p=pesticides");
+  await aller(page, [2.6, 48.6], 8.7);
+  await expect.poll(() => dessines(page)).toBeGreaterThan(50);
+  const c = await page.evaluate(() => window.__carte!.project([2.9, 48.5]));
+  await expect(async () => {
+    await page.mouse.move(c.x + 3, c.y);
+    await page.mouse.move(c.x, c.y);
+    await expect(page.locator(".pp-popup")).toContainText("kg/km²", { timeout: 800 });
+  }).toPass();
+  await expect(page.locator(".pp-popup")).toHaveCount(1);
+});
+
+test("littoral : de près, l'éprouvette entière répond, pas seulement son pied", async ({ page }) => {
+  await open(page, "/?vue=territoire&p=littoral");
+  await aller(page, [-1.14, 44.68], 9);
+  await expect.poll(() => dessines(page)).toBeGreaterThan(0);
+  const c = await page.evaluate(() => {
+    const m = window.__carte!;
+    const lot = (m.getLayer("volumes-pres") as unknown as Required<Couche>).implementation.lots[1].donnees;
+    let [ici, d] = [{ x: 0, y: 0 }, Infinity];
+    for (let o = 0; o < lot.length; o += 14) {
+      const lat = (Math.atan(Math.exp((0.5 - lot[o + 1]) * 2 * Math.PI)) * 360) / Math.PI - 90;
+      const p = m.project([lot[o] * 360 - 180, lat]);
+      const e = Math.hypot(p.x - 640, p.y - 400);
+      if (e < d) [ici, d] = [{ x: p.x, y: p.y }, e];
+    }
+    return ici;
+  });
+  await expect(async () => {
+    await page.mouse.move(c.x + 3, c.y - 60);
+    await page.mouse.move(c.x, c.y - 60);
+    await expect(page.locator(".pp-popup")).toContainText("ROCCH", { timeout: 800 });
+  }).toPass();
+  await expect(page.locator(".pp-popup")).toHaveCount(1);
+});

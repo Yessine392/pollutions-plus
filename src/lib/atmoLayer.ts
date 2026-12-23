@@ -2,7 +2,7 @@
 // à plat sur le sol ; les jetons montent vers le haut de l'écran, si bien que les piles se lisent en volume
 // sans incliner la carte. Du fond vers l'avant : épaisseur des plaques, plaques, ombres, jetons.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
-import { type AtmoPol, couleurClasse, indexMailles, type Maille, pile } from "./atmoCarte.ts";
+import { type AtmoPol, centreMaille, couleurClasse, indexMailles, type Maille, pile } from "./atmoCarte.ts";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 
 /** En fraction de la largeur d'une maille */
@@ -11,6 +11,7 @@ const ETAGE = 0.29;
 const ZOOM_PLEIN = 7.6; // au-delà, les piles grossissent bien moins vite que la carte : on lit le fond entre elles
 const GROSSIT = 1.25;
 const MONTE_MS = 800;
+const PARTAGE_PX = 64; // de près, une maille se partage en quatre dès que ses filles gardent cette largeur
 
 const VS_PLAQUE = `#version 300 es
 precision highp float;
@@ -35,12 +36,15 @@ flat in vec3 v_teinte;
 uniform float u_socle;
 uniform float u_opacite;
 uniform float u_sombre;
+uniform float u_deca; // décalage du socle, en rayons
 out vec4 o;
 float hexa(vec2 p) { p = abs(p); return max(p.x, p.x * 0.5 + p.y * 0.8660254) - 0.8660254 * 0.965; }
 void main() {
   float d = hexa(v_p);
   float px = max(fwidth(d), 1e-4);
   float a = clamp(0.5 - d / px, 0.0, 1.0) * u_opacite;
+  // l'épaisseur ne se voit que sous la plaque, jamais à travers elle quand elle devient transparente
+  if (u_socle > 0.5) a *= clamp(hexa(v_p - vec2(0.0, u_deca)) / px + 0.5, 0.0, 1.0);
   if (a <= 0.0) discard;
   vec3 c = v_teinte * mix(1.0, 0.8, u_sombre);
   // arête adoucie : claire au nord-ouest, sombre au sud-est
@@ -139,6 +143,9 @@ export class AtmoLayer implements CustomLayerInterface {
   private pas = 0;
   private trouver: ReturnType<typeof indexMailles> = () => null;
   private jetons = 0;
+  private plaques = 0;
+  private niveau = 0; // partages successifs des mailles
+  private zone: [number, number, number, number] | null = null; // emprise Mercator des mailles partagées
   private sale = false;
   private cap = 0; // orientation pour laquelle les piles sont rangées du fond vers l'avant
   private debut = 0;
@@ -185,7 +192,7 @@ export class AtmoLayer implements CustomLayerInterface {
       const p = compileProgram(gl, vs, fs);
       return p && { p, loc: Object.fromEntries(noms.map((n) => [n, gl.getUniformLocation(p, n)])) };
     };
-    this.plaque = faire(VS_PLAQUE, FS_PLAQUE, ["u_matrix", "u_ecran", "u_rayon", "u_bas", "u_socle", "u_opacite", "u_sombre"]);
+    this.plaque = faire(VS_PLAQUE, FS_PLAQUE, ["u_matrix", "u_ecran", "u_rayon", "u_bas", "u_socle", "u_opacite", "u_sombre", "u_deca"]);
     this.jeton = faire(VS_JETON, FS_JETON, ["u_matrix", "u_ecran", "u_taille", "u_monte", "u_recul", "u_ombre", "u_sombre"]);
     if (!this.plaque || !this.jeton) return false;
     this.vaos = [gl.createVertexArray(), gl.createVertexArray()];
@@ -205,11 +212,41 @@ export class AtmoLayer implements CustomLayerInterface {
     return true;
   }
 
+  /** Mailles à dessiner : celles du fichier, ou de près leurs filles, deux fois plus fines à chaque partage,
+   * dans la partie visible seulement. Une fille garde la valeur de sa mère : la donnée n'est pas plus fine. */
+  private aDessiner(): Maille[] {
+    if (!this.niveau || !this.zone) return this.mailles;
+    const pas = this.pas / 2 ** this.niveau;
+    const rang = (pas * Math.sqrt(3)) / 2;
+    const [x0, y0, x1, y1] = this.zone;
+    const out: Maille[] = [];
+    for (let j = Math.ceil(y0 / rang); j <= y1 / rang; j++)
+      for (let i = Math.floor(x0 / pas); i <= x1 / pas; i++) {
+        const [x, y] = centreMaille(i, j, pas);
+        const m = this.trouver(x, y);
+        // au bord du pays, le centre le plus proche peut être trop loin
+        if (m && Math.hypot(m.x - x, m.y - y) < this.pas * 0.578) out.push({ ...m, x, y });
+      }
+    return out;
+  }
+  /** Choisit le partage des mailles pour cette vue ; recharge si elle en sort. */
+  private ajuster(map: MLMap, z: number) {
+    const n = Math.max(0, Math.min(6, Math.floor(Math.log2((this.pas * 512 * 2 ** z) / PARTAGE_PX))));
+    const b = map.getBounds();
+    const v = [mercX(b.getWest()), mercY(b.getNorth()), mercX(b.getEast()), mercY(b.getSouth())] as const;
+    const e = this.zone;
+    if (n === this.niveau && (!n || (e && v[0] >= e[0] && v[1] >= e[1] && v[2] <= e[2] && v[3] <= e[3]))) return;
+    const [mx, my] = [(v[2] - v[0]) * 0.3, (v[3] - v[1]) * 0.3];
+    this.niveau = n;
+    this.zone = [v[0] - mx, v[1] - my, v[2] + mx, v[3] + my];
+    this.sale = true;
+  }
+
   private charger(gl: WebGL2RenderingContext) {
     // du fond vers l'avant de l'écran : une pile cache celles de derrière
     const a = (this.cap * Math.PI) / 180;
     const [ux, uy] = [-Math.sin(a), Math.cos(a)];
-    const m = [...this.mailles].sort((p, q) => p.x * ux + p.y * uy - (q.x * ux + q.y * uy));
+    const m = [...this.aDessiner()].sort((p, q) => p.x * ux + p.y * uy - (q.x * ux + q.y * uy));
     const t = this.teintes!;
     const plaques: number[] = [];
     const jetons: number[] = [];
@@ -218,6 +255,7 @@ export class AtmoLayer implements CustomLayerInterface {
       for (const j of pile(c)) jetons.push(c.x, c.y, j.z0, j.z1, ...rgb(j.pol === "chapeau" ? couleurClasse(j.classe) : t[j.pol]), (i * 0.618034) % 1);
     });
     this.jetons = jetons.length / 8;
+    this.plaques = m.length;
     [plaques, jetons].forEach((d, k) => {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.vbos[k]);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d), gl.STATIC_DRAW);
@@ -240,10 +278,12 @@ export class AtmoLayer implements CustomLayerInterface {
       this.cap = cap;
       this.sale = true;
     }
-    if (this.sale) this.charger(gl);
-
     const z = map.getZoom();
-    const large = this.pas * 512 * 2 ** Math.min(z, ZOOM_PLEIN) * GROSSIT ** Math.max(0, z - ZOOM_PLEIN);
+    this.ajuster(map, z);
+    if (this.sale) this.charger(gl);
+    const pasFin = this.pas / 2 ** this.niveau;
+
+    const large = Math.min(this.pas * 512 * 2 ** Math.min(z, ZOOM_PLEIN) * GROSSIT ** Math.max(0, z - ZOOM_PLEIN), pasFin * 512 * 2 ** z);
     const calme = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const monte = calme ? 1 : Math.min(1, (performance.now() - this.debut) / MONTE_MS);
     const { clientWidth: w, clientHeight: h } = map.getCanvas();
@@ -261,14 +301,15 @@ export class AtmoLayer implements CustomLayerInterface {
     gl.bindVertexArray(this.vaos[0]);
     gl.uniformMatrix4fv(P.loc.u_matrix, false, mat);
     gl.uniform2f(P.loc.u_ecran, w, h);
-    gl.uniform1f(P.loc.u_rayon, this.pas / Math.sqrt(3));
+    gl.uniform1f(P.loc.u_rayon, pasFin / Math.sqrt(3));
+    gl.uniform1f(P.loc.u_deca, (large * 0.13) / ((pasFin * 512 * 2 ** z) / Math.sqrt(3)));
     gl.uniform1f(P.loc.u_sombre, sombre);
     // de près, la plaque s'efface pour laisser lire les rues et les noms
-    gl.uniform1f(P.loc.u_opacite, 1 - 0.65 * Math.max(0, Math.min(1, (z - 8) / 2)));
-    for (const socle of z < 9 ? [1, 0] : [0]) {
+    gl.uniform1f(P.loc.u_opacite, 1 - 0.5 * Math.max(0, Math.min(1, (z - 8) / 2)));
+    for (const socle of [1, 0]) {
       gl.uniform1f(P.loc.u_socle, socle);
       gl.uniform1f(P.loc.u_bas, socle ? large * 0.13 : 0);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.mailles.length);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.plaques);
     }
 
     if (this.jetons) {

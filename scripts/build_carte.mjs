@@ -8,6 +8,9 @@
 //   et sols-extraits.json { code: extrait }, lu seulement au premier survol d'un site.
 // - robinet.json : une ligne par commune, pire valeur de chaque polluant du robinet côte à côte (rendu en
 //   gouttes d'eau, qui les montre ensemble) ; null : pas analysé.
+// - creux-<polluant>.json : la profondeur des nappes creusées (moyenne locale des points de mesure, même calcul que
+//   scripts/rendus/nappes.py) sur une grille de 3,3 km, dessinée en direct quand on approche.
+// - plateaux-radon.json : contour des ensembles de communes en potentiel radon 2 et 3, pour leur falaise vue de près.
 // - reseau.json : le réseau hydrographique détaillé (geo/reseau.json, HydroRIVERS) avec, pour chaque
 //   tronçon et chaque paramètre suivi en rivière, la moyenne de la station la plus proche le long du
 //   réseau (jusqu'à PORTEE_KM en amont ou en aval), rapportée au repère, et la distance à cette station.
@@ -346,6 +349,119 @@ export function reseauCarte(reseau, riv) {
   };
 }
 
+const PREMIER_PALIER = { nno3: 4, ades: 0.002, npfas: 0.002 }; // premier seuil de NAPPES_CREUX (src/lib/papier.ts)
+const LOIN_KM = 32; // au-delà, aucun point de mesure assez proche : surface intacte
+/**
+ * Champ des nappes : moyenne pondérée des 60 points les plus proches, en premiers paliers, à pas régulier en
+ * Mercator. Entiers sur 16 bits en base64 : 0 = pas de mesure proche, sinon 1 + valeur / max × 65534.
+ */
+export function champNappes(d, cle, premier, nx = 360) {
+  const [iLon, iLat, iMoy] = ["lon", "lat", `${cle}_moy`].map((k) => d.columns.indexOf(k));
+  const emprise = [-5.4, 41.2, 9.8, 51.3];
+  const mx = (l) => (l + 180) / 360;
+  const my = (l) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (l * Math.PI) / 360)) / (2 * Math.PI);
+  const [x0, y0, x1, y1] = [mx(emprise[0]), my(emprise[3]), mx(emprise[2]), my(emprise[1])];
+  const ny = Math.round((nx * (y1 - y0)) / (x1 - x0));
+  const CASE = 20; // km
+  // distances en km de la latitude moyenne, corrigées ensuite de l'échelle locale
+  const K = 40075.017 * Math.cos((46.5 * Math.PI) / 180);
+  const casier = new Map();
+  for (const r of d.rows) {
+    if (r[iMoy] == null || r[iLon] == null || r[iLon] < -6 || r[iLon] > 10 || r[iLat] < 41) continue;
+    const p = [mx(r[iLon]) * K, my(r[iLat]) * K, r[iMoy]];
+    const c = `${Math.floor(p[0] / CASE)},${Math.floor(p[1] / CASE)}`;
+    casier.has(c) ? casier.get(c).push(p) : casier.set(c, [p]);
+  }
+  const v = new Float64Array(nx * ny).fill(-1);
+  for (let j = 0; j < ny; j++) {
+    const y = y0 + ((y1 - y0) * j) / (ny - 1);
+    const e = Math.cos(Math.atan(Math.sinh((0.5 - y) * 2 * Math.PI))) / Math.cos((46.5 * Math.PI) / 180);
+    for (let i = 0; i < nx; i++) {
+      const [px, py] = [(x0 + ((x1 - x0) * i) / (nx - 1)) * K, y * K];
+      const [ci, cj] = [Math.floor(px / CASE), Math.floor(py / CASE)];
+      const l = [];
+      // on élargit la recherche tant que les 60 plus proches ne sont pas sûrs, sans dépasser 100 km (poids négligeable)
+      for (let a = 0; a <= 5; a++) {
+        for (let dj = -a; dj <= a; dj++)
+          for (let di = -a; di <= a; di += Math.abs(dj) === a ? 1 : 2 * a || 1)
+            for (const p of casier.get(`${ci + di},${cj + dj}`) ?? []) l.push([Math.hypot(p[0] - px, p[1] - py) * e, p[2]]);
+        if (l.length >= 60) {
+          l.sort((p, q) => p[0] - q[0]);
+          if (l[59][0] <= a * CASE * e) break;
+        }
+        if (a === 2 && !l.length) break;
+      }
+      if (!l.length) continue;
+      l.sort((p, q) => p[0] - q[0]);
+      const loin = l[0][0];
+      if (loin > LOIN_KM) continue;
+      const s = Math.max(7, Math.min(28, (l[12] ?? [28])[0]));
+      let [sv, sp] = [0, 1e-30];
+      for (const [dist, val] of l.slice(0, 60)) {
+        const w = Math.exp(-0.5 * (dist / s) ** 2);
+        sv += w * val;
+        sp += w;
+      }
+      v[j * nx + i] = (sv / sp / premier) * Math.max(0, Math.min(1, (LOIN_KM - loin) / 16 + 0.5));
+    }
+  }
+  const max = v.reduce((a, b) => Math.max(a, b), 1e-9);
+  const q = Uint16Array.from(v, (x) => (x < 0 ? 0 : 1 + Math.round((x / max) * 65534)));
+  return { nx, ny, emprise, max: round(max, 5), v: Buffer.from(q.buffer).toString("base64") };
+}
+
+/**
+ * Réunit des communes voisines : une limite partagée est parcourue deux fois, en sens opposés, et disparaît.
+ * Rend des polygones GeoJSON (un contour, puis ses trous).
+ */
+export function reunir(polygones) {
+  const cle = (p) => `${p[0]},${p[1]}`;
+  const aire = (r) => r.reduce((s, p, i) => s + (i ? r[i - 1][0] * p[1] - p[0] * r[i - 1][1] : 0), 0) / 2;
+  const suites = new Map(); // sommet → sommets suivants
+  for (const poly of polygones)
+    poly.forEach((anneau, k) => {
+      const sens = aire(anneau) > 0 === (k === 0) ? anneau : [...anneau].reverse(); // contour direct, trous inverses
+      for (let i = 1; i < sens.length; i++) {
+        const [a, b] = [cle(sens[i - 1]), cle(sens[i])];
+        if (a === b) continue;
+        const retour = suites.get(b);
+        const j = retour ? retour.findIndex((p) => cle(p) === a) : -1;
+        if (j >= 0) retour.splice(j, 1);
+        else if (suites.has(a)) suites.get(a).push(sens[i]);
+        else suites.set(a, [sens[i]]);
+      }
+    });
+  const contours = [];
+  const trous = [];
+  for (const [de, l] of suites)
+    while (l.length) {
+      const r = [de.split(",").map(Number)];
+      let ici = de;
+      for (;;) {
+        const n = suites.get(ici)?.pop();
+        if (!n) break;
+        r.push(n);
+        ici = cle(n);
+        if (ici === de) break;
+      }
+      if (ici !== de || r.length < 4) continue;
+      (aire(r) > 0 ? contours : trous).push(r);
+    }
+  const boite = (r) => r.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
+  const dedans = (r, [x, y]) => {
+    let d = false;
+    for (let i = 1; i < r.length; i++) if (r[i][1] > y !== r[i - 1][1] > y && x < ((r[i - 1][0] - r[i][0]) * (y - r[i][1])) / (r[i - 1][1] - r[i][1]) + r[i][0]) d = !d;
+    return d;
+  };
+  const out = contours.map((r) => ({ b: boite(r), a: aire(r), p: [r] })).sort((a, b) => a.a - b.a); // le plus petit qui contient le trou
+  for (const t of trous) {
+    const m = [(t[0][0] + t[1][0]) / 2, (t[0][1] + t[1][1]) / 2];
+    const b = boite(t);
+    out.find((o) => o.b[0] <= b[0] && o.b[1] <= b[1] && o.b[2] >= b[2] && o.b[3] >= b[3] && o.a > -aire(t) && dedans(o.p[0], m))?.p.push(t);
+  }
+  return out.map((o) => o.p);
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const sizes = [];
   for (const f of ["eau", "rivieres", "nappes"]) {
@@ -381,6 +497,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (existsSync(join(root, "geo", "reseau.json"))) sizes.push(["reseau.json", write("reseau.json", reseauCarte(read("geo/reseau.json"), read("rivieres.json")))]);
   } catch (e) {
     console.warn(`réseau hydrographique ignoré : ${e.message}`);
+  }
+  try {
+    const { v } = read("radon.json");
+    const communes = read("geo/communes.geojson").features;
+    const de = (min) => communes.filter((f) => f.geometry && v[f.properties.code_insee] >= min).flatMap((f) => (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates));
+    const features = [2, 3].flatMap((c) => reunir(de(c)).map((coordinates) => ({ type: "Feature", properties: { c }, geometry: { type: "Polygon", coordinates } })));
+    sizes.push(["plateaux-radon.json", write("plateaux-radon.json", { type: "FeatureCollection", features })]);
+  } catch (e) {
+    console.warn(`plateaux du radon ignorés : ${e.message}`);
+  }
+  try {
+    const nappes = read("nappes.json");
+    for (const [k, premier] of Object.entries(PREMIER_PALIER)) sizes.push([`creux-${k}.json`, write(`creux-${k}.json`, champNappes(nappes, k, premier))]);
+  } catch (e) {
+    console.warn(`nappes creusées ignorées : ${e.message}`);
   }
   console.log(sizes.map(([f, s]) => `${f} ${Math.round(s / 1024)} Ko`).join(" · "));
 }
