@@ -432,7 +432,6 @@ export default function PlaceCard({
             })}
           </ul>
           <p className="mt-2 text-[11px] text-white/40">Courbe d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Modèle CAMS Europe, maille ~10 km.</p>
-          {insee && <AtmoIndice insee={insee} compact />}
           {nearest && (
             <div className="mt-3 pp-card p-3 text-xs">
               <p className="text-white/80">
@@ -454,6 +453,7 @@ export default function PlaceCard({
               <p className="mt-2 text-[10px] text-white/40">Mesures horaires officielles, non encore validées (µg/m³).</p>
             </div>
           )}
+          {insee && <AtmoIndice insee={insee} compact />}
         </section>
 
         <section>
