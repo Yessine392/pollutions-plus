@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { tropVite } from "@/lib/debit";
 import { cacheLife } from "next/cache";
 import { apiError, apiJson, fold, preflight } from "@/lib/api";
 import { loadData, depOf } from "@/lib/indice";
@@ -15,6 +16,8 @@ async function index(): Promise<Row[]> {
 
 // Recherche de communes : /api/v1/communes?q=saint-etienne · ?dep=42 · ?limit=20
 export async function GET(req: NextRequest) {
+  const stop = tropVite(req);
+  if (stop) return stop;
   const sp = req.nextUrl.searchParams;
   const q = fold(sp.get("q") ?? "");
   const dep = (sp.get("dep") ?? "").toUpperCase();

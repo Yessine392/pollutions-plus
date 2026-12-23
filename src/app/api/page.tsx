@@ -130,7 +130,7 @@ export default function Page() {
             13055), comme dans le contrôle sanitaire de l&apos;eau.
           </p>
           <p>
-            <strong className="text-white">Limites.</strong> Pas de clé, mais merci de garder un rythme raisonnable et de mettre en cache de votre
+            <strong className="text-white">Limites.</strong> Pas de clé, 60 requêtes par minute au plus, et merci de mettre en cache de votre
             côté : les données ne changent qu&apos;une fois par mois. Pour tout télécharger d&apos;un coup, les fichiers bruts sont aussi dans{" "}
             <a href="https://github.com/yessine392/pollutions-plus/tree/main/public/data" className="underline decoration-white/30 hover:decoration-white">
               le dépôt public

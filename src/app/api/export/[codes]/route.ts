@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { tropVite } from "@/lib/debit";
 import { CONTEXTE_KEYS, DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
 import { WATER, type WaterKey } from "@/lib/pollutants";
 import { communeSummary } from "@/lib/server-data";
@@ -20,6 +21,8 @@ const cell = (v: unknown) => {
 };
 
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/export/[codes]">) {
+  const stop = tropVite(req);
+  if (stop) return stop;
   const { codes } = await ctx.params;
   const list = decodeURIComponent(codes)
     .split(",")

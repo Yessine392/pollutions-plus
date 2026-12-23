@@ -23,9 +23,30 @@ export default function Page() {
         <h1 className="mt-1 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">Sources et licences</h1>
         <p className="mt-4 max-w-2xl text-white/65">
           Pollutions+ n&apos;invente aucune donnée : tout vient de producteurs publics et d&apos;OpenStreetMap, sous des licences ouvertes.
-          Vous pouvez réutiliser nos cartes, nos chiffres et notre API, y compris dans un média ou un rapport, à condition de citer les
-          sources. Voici lesquelles et comment.
+          Vous pouvez reprendre nos chiffres, notre API et nos cartes à intégrer, y compris dans un média ou un rapport, à condition de
+          citer les sources. Voici lesquelles et comment. Le site lui-même, son code et ses visuels sont protégés.
         </p>
+
+        <section id="droits" className="mt-10 rounded-3xl bg-white/5 p-5 ring-1 ring-white/10">
+          <h2 className="text-xl font-semibold">Ce qui est protégé</h2>
+          <p className="mt-2 text-sm leading-relaxed text-white/65">
+            © Pollutions+, tous droits réservés : le design, les textes, le code, les rendus en volume des cartes et leurs animations. Les
+            copier, les republier ou en tirer un autre site demande un accord écrit. Restent libres les données publiques, chacune sous sa
+            licence indiquée plus bas, et le code repris d&apos;autres projets, sous la sienne.
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-white/65">
+            <strong className="text-white">Robots et IA.</strong> La fouille de textes et de données de ce site est réservée (article 4 de la
+            directive (UE) 2019/790, article L.122-5-3 du code de la propriété intellectuelle) : pas de collecte pour entraîner ou alimenter
+            un modèle d&apos;intelligence artificielle. Cette réserve ne porte pas sur l&apos;API publique.
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-white/65">
+            <strong className="text-white">Une carte dans un article ?</strong> Utilisez les{" "}
+            <Link href="/integrer" className="text-teal-300 hover:text-teal-200">
+              cartes et fiches à intégrer
+            </Link>
+            , faites pour cela.
+          </p>
+        </section>
 
         <section className="mt-10">
           <h2 className="mb-3 text-xl font-semibold">Comment citer</h2>
@@ -68,7 +89,7 @@ export default function Page() {
           </div>
           <p className="mt-4 text-sm leading-relaxed text-white/60">
             <strong className="text-white">Le cas de l&apos;ODbL.</strong> Les data centers et les parcs viennent d&apos;OpenStreetMap. La
-            licence ODbL est « à partage identique » : si vous extrayez ces données (par l&apos;API ou les fichiers) pour constituer et
+            licence ODbL est « à partage identique » : si vous extrayez ces données (par l&apos;API ou les exports) pour constituer et
             rediffuser votre propre base, celle-ci doit rester sous ODbL et citer OpenStreetMap. Une simple carte ou un chiffre cité dans un
             article (une « production ») peut être publié sous la licence de votre choix, avec la mention.
           </p>

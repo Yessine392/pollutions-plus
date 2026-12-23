@@ -1,10 +1,13 @@
 import type { NextRequest } from "next/server";
+import { tropVite } from "@/lib/debit";
 import { apiError, apiJson, preflight } from "@/lib/api";
 import { INDUS, type IndusKey, RIVER, type RiverKey, WATER, type WaterKey } from "@/lib/pollutants";
 import { communesOfDep, territoire } from "@/lib/server-data";
 
 // Bilan d'un département ou d'une région : /api/v1/territoires/dep/38 · /api/v1/territoires/reg/84
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/territoires/[type]/[code]">) {
+  const stop = tropVite(req);
+  if (stop) return stop;
   const { type, code } = await ctx.params;
   if (type !== "dep" && type !== "reg") return apiError(404, "Type de territoire : dep (département) ou reg (région).");
   const s = await territoire(type, code.toUpperCase());

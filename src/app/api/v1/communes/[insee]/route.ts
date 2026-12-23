@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { tropVite } from "@/lib/debit";
 import { apiError, apiJson, isInsee, preflight } from "@/lib/api";
 import { CONTEXTE_KEYS, CONTEXTES, DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
 import { RIVER, WATER, type WaterKey } from "@/lib/pollutants";
@@ -9,6 +10,8 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 // Fiche d'une commune : /api/v1/communes/69123
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/communes/[insee]">) {
+  const stop = tropVite(req);
+  if (stop) return stop;
   const insee = (await ctx.params).insee.toUpperCase();
   if (!isInsee(insee)) return apiError(400, "Code INSEE invalide (5 caractères, par exemple 69123 ou 2A004).");
   const [s, x, c, sise] = await Promise.all([communeSummary(insee), indiceCommune(insee), communeContext(insee), communeSise(insee)]);
