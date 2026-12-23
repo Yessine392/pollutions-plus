@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { encrePapier } from "@/lib/pollutants";
+import { margeGauche } from "@/lib/panneau";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent } from "maplibre-gl";
 import {
@@ -449,7 +450,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
         [b[0], b[1]],
         [b[2], b[3]],
       ],
-      { padding: { top: large ? 50 : 280, bottom: large ? 150 : 130, left: large ? 420 : 24, right: large ? 60 : 24 }, duration: 1100, maxZoom: 9.5 },
+      { padding: { top: large ? 50 : 280, bottom: large ? 150 : 130, left: margeGauche(24), right: large ? 60 : 24 }, duration: 1100, maxZoom: 9.5 },
     );
   }, [zone, geo, mapOk]);
 
@@ -655,7 +656,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
       {/* Panneau de réglages */}
       <section
         aria-label="Animer dans le temps"
-        className="glass pp-panel pp-rise pointer-events-auto absolute left-3 right-3 top-3 z-20 flex max-h-[46dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl p-4 sm:bottom-auto sm:left-5 sm:right-auto sm:top-5 sm:max-h-[calc(100dvh-10rem)] sm:w-[360px] sm:p-5"
+        className="pp-volet glass pp-panel pp-rise pointer-events-auto absolute left-3 right-3 top-3 z-20 flex max-h-[46dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl p-4 sm:bottom-auto sm:left-5 sm:right-auto sm:top-5 sm:max-h-[calc(100dvh-10rem)] sm:w-[360px] sm:p-5"
         data-mode={indFocus?.milieu === "robinet" ? "eau" : indFocus?.milieu === "nappes" ? "rivieres" : indFocus?.milieu}
       >
         <div className="flex items-start justify-between gap-3">
@@ -894,7 +895,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
 
       {/* Frise : lecture, année, curseur, légende */}
       {fr && bornes && (
-        <div className={`pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3 sm:p-5 sm:pl-[400px] ${mosaique ? "fixed z-50" : "z-20"}`}>
+        <div className={`pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3 sm:p-5 sm:pl-[var(--pp-gauche)] ${mosaique ? "fixed z-50" : "z-20"}`}>
           <div className="glass pp-rise pointer-events-auto w-full max-w-3xl rounded-2xl px-4 py-3">
             <div className="flex items-center gap-4">
               <button

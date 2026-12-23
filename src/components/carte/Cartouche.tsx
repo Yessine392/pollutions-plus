@@ -117,7 +117,7 @@ export default function Cartouche({
         </p>
       )}
     </div>
-    <aside aria-label="Ce que montre la carte" className="pp-cartouche pointer-events-none absolute left-[400px] top-[104px] z-[1] xl:top-5 hidden w-[220px] xl:w-[330px] 2xl:w-[440px] lg:block">
+    <aside aria-label="Ce que montre la carte" className="pp-cartouche pointer-events-none absolute left-[var(--pp-gauche)] top-[104px] z-[1] xl:top-[var(--pp-cartouche-haut)] hidden w-[220px] xl:w-[330px] 2xl:w-[440px] lg:block">
       <div key={data.titre + data.surtitre} className="pp-fade">
         <p className="pp-eyebrow pp-cartouche-eyebrow">{data.surtitre}</p>
         <h2 title={data.codage} className="pp-display mt-1.5 text-[23px] leading-[1.04] xl:text-[30px] 2xl:text-[40px] tracking-[-0.025em] text-white">{data.titre}</h2>
