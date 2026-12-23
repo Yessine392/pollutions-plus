@@ -76,6 +76,15 @@ export function mesureEau(d: Tableau, r: Ligne, k: string): Mesure | null {
   return n ? { max: Number(v("max") ?? 0), moy: v("moy") as number | null, n, nq: Number(v("nq") ?? 0), date: v("date") as string | null } : null;
 }
 
+/** Points d'eau publiés à la même position (la moitié des nappes, jusqu'à 29) : un seul reçoit le clic, le plus chargé d'abord. */
+export function memeEndroit(d: Tableau, i: number, k: string): { cle: string; nom: string; max: number | null }[] {
+  const [, , lon, lat] = d.rows[i];
+  return d.rows
+    .filter((r) => r[2] === lon && r[3] === lat)
+    .map((r) => ({ cle: String(r[0]), nom: String(r[1]), max: mesureEau(d, r, k)?.max ?? null }))
+    .sort((a, b) => (b.max ?? -1) - (a.max ?? -1));
+}
+
 export type Trouve = { nom: string; lon: number; lat: number; ligne: number };
 /** Le point de la carte que désigne une fiche, ou null s'il n'est pas (encore) dans les données chargées. */
 export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }): Trouve | null {

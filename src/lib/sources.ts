@@ -65,6 +65,7 @@ export type SourceId =
   | "sis"
   | "radon"
   | "baignade"
+  | "baignadeReleves"
   | "artif"
   | "ocsge"
   | "lumiere"
@@ -187,6 +188,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/qualite-des-sites-de-baignade-1",
     licence: "lo2",
     mention: "Ministère de la Santé, eaux de baignade",
+  },
+  baignadeReleves: {
+    titre: "Saison balnéaire : prélèvements, classements et interdictions de chaque site",
+    producteur: "Ministère de la Santé (ARS)",
+    url: "https://www.data.gouv.fr/datasets/donnees-de-rapportage-de-la-saison-balneaire-1",
+    licence: "lo2",
+    mention: "Ministère de la Santé, contrôle sanitaire des baignades",
   },
   artif: {
     titre: "Consommation d'espaces naturels, agricoles et forestiers",

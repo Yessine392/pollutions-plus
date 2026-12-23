@@ -6,6 +6,7 @@ import {
   type FichierBaignade,
   type Prelevement,
   type Releve,
+  memeEndroit,
   type SiteBaignade,
   type Tableau,
   type Trouve,
@@ -349,6 +350,7 @@ export default function ReleveCard({
   onClose,
   onPick,
   onSite,
+  onReleve,
 }: {
   releve: Releve;
   trouve: Trouve;
@@ -358,6 +360,8 @@ export default function ReleveCard({
   onClose: () => void;
   onPick: (p: Place) => void;
   onSite: (s: Site) => void;
+  /** ouvre la fiche d'un autre point publié au même endroit */
+  onReleve: (r: Releve) => void;
 }) {
   const { quoi, cle } = releve;
   const { nom, lon, lat, ligne } = trouve;
@@ -482,12 +486,34 @@ export default function ReleveCard({
     const tout = complet && complet !== "erreur" ? complet : null;
     const r = tout?.rows.find((l) => l[0] === cle);
     const nappe = quoi === "nappe";
+    const groupe = memeEndroit(eaux, ligne, rivKey);
+    const k = RIVER[rivKey];
     return (
       <Volet
         surtitre={nappe ? "Point d'eau souterraine" : "Station de rivière"}
         titre={nomPropre(nom)}
         onClose={onClose}
-        entete={boutons(ici)}
+        entete={
+          <>
+            {boutons(ici)}
+            {groupe.length > 1 && (
+              <label className="mt-3 block text-[11px] text-white/55">
+                {groupe.length} points publiés à cet endroit
+                <select
+                  value={cle}
+                  onChange={(e) => onReleve({ quoi, cle: e.target.value })}
+                  className="mt-1 block w-full truncate rounded-xl border border-white/15 bg-transparent px-3 py-2 text-xs text-white [&>option]:text-black"
+                >
+                  {groupe.map((g) => (
+                    <option key={g.cle} value={g.cle}>
+                      {g.cle} · {g.max == null ? "pas d'analyse" : g.max > 0 ? `${fmt(g.max, 3)} ${k.unit}` : "non quantifié"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </>
+        }
       >
         <Eaux d={r ? tout! : eaux} r={r ?? eaux.rows[ligne]} cles={riverKeys(nappe ? "nap" : "riv")} actif={rivKey} enCours={complet === null} />
         <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
@@ -495,7 +521,7 @@ export default function ReleveCard({
           <a className={lien} href={nappe ? "https://ades.eaufrance.fr/" : "https://naiades.eaufrance.fr/"} target="_blank" rel="noreferrer">
             {nappe ? "ADES" : "Naïades"}
           </a>{" "}
-          avec son code : <span className="pp-num select-all text-white/70">{cle}</span>.
+          avec son code : <span data-testid="code-point" className="pp-num select-all text-white/70">{cle}</span>.
         </p>
       </Volet>
     );

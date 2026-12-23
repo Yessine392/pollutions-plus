@@ -607,6 +607,13 @@ main[data-menu="ferme"] .pp-volet {
     bottom: 96px;
   }
 }
+/* ordinateur : une fiche ouverte occupe la droite, les boutons de la carte se rangent à côté au lieu de la couvrir */
+@media (min-width: 1024px) {
+  .pp-app[data-lieu] .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group,
+  .pp-app[data-lieu] .maplibregl-ctrl-bottom-right .maplibregl-ctrl:has(.pp-fond-btn) {
+    margin-right: 412px;
+  }
+}
 /* ordinateur : le panneau reste une carte posée à gauche */
 @media (min-width: 640px) {
   .pp-dock {
