@@ -183,6 +183,9 @@ const AIR_CVD: [number, number, number][] = [
 ];
 const WATER_STD = WATER_STEPS.map((s) => s.color);
 const WATER_CVD = ["#3b5068", "#56b4e9", "#f0e442", "#d55e00"];
+// Entre le bleu et l'ambre, mélangés tout droit, les couleurs passaient par un kaki terne : une étape claire
+const WATER_MILIEU: Record<Palette, string> = { std: "#86e0b4", cvd: "#b4d6a0" };
+let paletteActive: Palette = "std";
 export const PALETTE_KEY = "pp-palette";
 
 export function storedPalette(): Palette {
@@ -195,6 +198,7 @@ export function storedPalette(): Palette {
 
 /** Remplace les couleurs en place : toutes les vues lisent AIR_COLORS et WATER_STEPS. */
 export function applyPalette(p: Palette) {
+  paletteActive = p;
   const a = p === "cvd" ? AIR_CVD : AIR_STD;
   a.forEach((c, i) => (AIR_COLORS[i] = [...c] as [number, number, number]));
   const w = p === "cvd" ? WATER_CVD : WATER_STD;
@@ -211,6 +215,7 @@ export function waterRamp(): [number, [number, number, number]][] {
   return [
     [0, [44, 62, 84]],
     [0.5, hexRgb(WATER_STEPS[1].color)],
+    [0.75, hexRgb(WATER_MILIEU[paletteActive])],
     [1, hexRgb(WATER_STEPS[2].color)],
     [1.6, hexRgb(WATER_STEPS[3].color)],
   ];
@@ -218,7 +223,7 @@ export function waterRamp(): [number, [number, number, number]][] {
 
 /** Le même dégradé en CSS, pour les légendes. */
 export function waterGradientCss(): string {
-  return `linear-gradient(90deg,#2c3e54,${WATER_STEPS[1].color} 31%,${WATER_STEPS[2].color} 62%,${WATER_STEPS[3].color})`;
+  return `linear-gradient(90deg,#2c3e54,${WATER_STEPS[1].color} 31%,${WATER_MILIEU[paletteActive]} 47%,${WATER_STEPS[2].color} 62%,${WATER_STEPS[3].color})`;
 }
 
 export function waterColor(ratio: number | null): string {

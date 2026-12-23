@@ -35,13 +35,10 @@ def main():
     # les îlots minuscules alourdissent sans rien montrer à l'échelle du pays
     polys = [p for p in polys if p.area > 0.0004]
     # anneaux extérieurs dans le sens horaire : ils servent tels quels de trous dans le voile (dont le
-    # cadre tourne dans le sens direct), et le décalage positif de l'ombre tombe hors du pays
+    # cadre tourne dans le sens direct)
     polys = [orient(p, -1.0) for p in polys]
     geom = {"type": "MultiPolygon", "coordinates": [arrondi(mapping(p)["coordinates"]) for p in polys]}
-    # l'ombre portée suit un contour très lissé : décalée, une côte dentelée ferait des pointes
-    lisse = [orient(p.simplify(0.05, preserve_topology=True), -1.0) for p in polys]
-    ombre = [arrondi(list(mapping(p)["coordinates"][0])) for p in lisse if p.area > 0.01]
-    props = {"nom": "France", "ombre": ombre}
+    props = {"nom": "France"}
     OUT.write_text(json.dumps({"type": "Feature", "properties": props, "geometry": geom}, separators=(",", ":")))
     print(f"{OUT.relative_to(ROOT)} : {len(polys)} polygones, {OUT.stat().st_size // 1024} Ko")
 

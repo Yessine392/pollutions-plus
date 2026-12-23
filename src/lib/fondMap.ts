@@ -1,5 +1,6 @@
 import type { Map as MLMap, LayerSpecification } from "maplibre-gl";
 import { tuneBasemap } from "./basemap";
+import { EAU_SOUS_SOCLE, surSocle, syncSocle } from "./socle";
 import {
   COURBES_TILES,
   DEM_ATTR,
@@ -163,6 +164,8 @@ function retirer(map: MLMap, id: string) {
 export type FondContexte = {
   /** Vue Air : l'eau du fond masque le champ de pollution au large */
   masqueMer: boolean;
+  /** Centre de la carte : outre-mer, le socle en relief n'existe pas */
+  centre: { lng: number; lat: number };
 };
 
 export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
@@ -214,7 +217,8 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
     }
     if (!raster) {
       vis(map, id, true);
-      if (id === b.water) set(map, id, "fill-opacity", b.orig[id]?.["fill-opacity"] ?? 1);
+      // fond sombre : de loin, la mer du socle (fonds marins, filets d'eau) remplace l'aplat du fond vectoriel
+      if (t === "fill" && /^water/i.test(id)) set(map, id, "fill-opacity", pal === "sombre" && surSocle(ctx.centre.lng, ctx.centre.lat) ? EAU_SOUS_SOCLE : (b.orig[id]?.["fill-opacity"] ?? 1));
       continue;
     }
     if (id === b.water) {
@@ -232,6 +236,7 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
 
   // 4. Habillage
   const h = s.hab;
+  syncSocle(map, { image: raster, profil, ombrageManuel: h.ombrage, relief3d: h.relief3d });
   if (h.ombrage || h.relief3d) {
     if (!map.getSource("dem-ombrage"))
       map.addSource("dem-ombrage", { type: "raster-dem", tiles: [DEM_TILES], tileSize: 256, maxzoom: 14, encoding: "terrarium", attribution: DEM_ATTR });

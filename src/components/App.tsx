@@ -873,7 +873,7 @@ export default function App() {
     } else if (mode === "air" && stations.length) {
       for (const st of stations) {
         const m = st.values[airKey];
-        if (m && m[0] > 0) cands.push({ lon: st.lon, lat: st.lat, v: m[0], nom: court(st.commune || st.nom), valeur: `${fmt(m[0], 0)} µg/m³`, note: "mesure de la dernière heure, non validée" });
+        if (m && m[0] > 0) cands.push({ lon: st.lon, lat: st.lat, v: m[0], nom: court(st.commune || st.nom), valeur: `${fmt(m[0], 0)} µg/m³`, note: "dernière heure, non validée" });
       }
     }
     return cands.length ? extremes(cands, 4) : null;

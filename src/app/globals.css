@@ -815,8 +815,22 @@ body {
   position: absolute;
   inset: -60px -90px -50px -70px;
   z-index: -1;
-  background: radial-gradient(closest-side, rgba(4, 6, 12, 0.62), rgba(4, 6, 12, 0.3) 60%, transparent);
+  background: radial-gradient(closest-side, rgba(4, 6, 12, 0.74), rgba(4, 6, 12, 0.5) 62%, transparent);
   pointer-events: none;
+}
+/* fond clair : encre sombre sur voile clair, au lieu d'une tache noire sur la carte */
+main:has([data-profil="clair"]) .pp-cartouche {
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+}
+main:has([data-profil="clair"]) .pp-cartouche::before {
+  background: radial-gradient(closest-side, rgba(240, 243, 247, 0.9), rgba(240, 243, 247, 0.6) 62%, transparent);
+}
+main:has([data-profil="clair"]) .pp-cartouche :is(h2, p, div, span):not(.pp-cartouche-num, .pp-cartouche-eyebrow, .pp-palier-bloc) {
+  color: #26334a;
+}
+main:has([data-profil="clair"]) .pp-cartouche :is(.pp-cartouche-num, .pp-cartouche-eyebrow) {
+  color: color-mix(in srgb, rgb(var(--accent)) 45%, #14203a);
+  text-shadow: none;
 }
 .pp-cartouche h2 {
   text-wrap: balance;
@@ -907,9 +921,14 @@ body {
 /* ── Annotations posées sur la carte (façon mapped.earth) ─────── */
 .pp-annot {
   pointer-events: none;
-  transition: opacity 0.3s;
+  width: 0;
+  height: 0;
 }
 .pp-annot-corps {
+  position: absolute;
+  /* pied du trait (le point de 6 px) exactement sur la donnée */
+  left: -3px;
+  bottom: -3px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -917,8 +936,40 @@ body {
   animation: pp-annot-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   animation-delay: calc(var(--i, 0) * 120ms + 300ms);
 }
-.pp-annot-off {
-  opacity: 0 !important;
+/* côté libre choisi par placerAnnots : g = vers la gauche, b = vers le bas */
+.pp-annot[data-pos*="g"] .pp-annot-corps {
+  left: auto;
+  right: -3px;
+  align-items: flex-end;
+}
+.pp-annot[data-pos*="g"] .pp-annot-txt {
+  align-items: flex-end;
+  padding-inline: 14px 9px;
+  border-radius: 9px 0 0 9px;
+  border-left: 0;
+  border-right: 1px solid rgb(var(--accent) / 0.75);
+  margin: 0 2.5px 0 0;
+}
+.pp-annot[data-pos*="g"] .pp-annot-trait {
+  margin: 0 2.5px 0 0;
+}
+.pp-annot[data-pos*="b"] .pp-annot-corps {
+  bottom: auto;
+  top: -3px;
+  flex-direction: column-reverse;
+}
+.pp-annot[data-pos*="b"] .pp-annot-trait {
+  background: linear-gradient(rgb(var(--accent) / 0.25), rgb(var(--accent) / 0.75));
+}
+.pp-annot-txt,
+.pp-annot-trait,
+.pp-annot-point {
+  transition: opacity 0.3s;
+}
+/* pas de place : le point reste, le libellé attend un zoom plus favorable */
+.pp-annot[data-pos="point"] :is(.pp-annot-txt, .pp-annot-trait),
+.pp-annot[data-pos="off"] .pp-annot-corps > * {
+  opacity: 0;
 }
 .pp-annot-txt {
   display: flex;
@@ -927,8 +978,11 @@ body {
   border-left: 1px solid rgb(var(--accent) / 0.75);
   margin-left: 2.5px;
   padding-right: 14px;
-  /* voile sombre très doux derrière le texte, pour qu'il se lise même sur une nuée de points */
-  background: linear-gradient(90deg, rgba(3, 5, 10, 0.62), rgba(3, 5, 10, 0.35) 70%, transparent);
+  /* verre sombre : le libellé se lit sur un champ clair comme sur une nuée de points */
+  padding-block: 5px 6px;
+  border-radius: 0 9px 9px 0;
+  background: rgba(6, 10, 20, 0.66);
+  backdrop-filter: blur(5px);
   text-shadow:
     0 1px 2px rgba(3, 5, 10, 0.95),
     0 0 12px rgba(3, 5, 10, 0.9);
