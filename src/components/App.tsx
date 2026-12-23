@@ -1577,7 +1577,9 @@ export default function App() {
     return visible ? trouver(releve, { terr: terrData, eaux: rivData }) : null;
   }, [releve, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData]);
   const fiche = !!place || !!releveTrouve;
-  const repere = useMemo(() => (place ? { lat: place.lat, lon: place.lon } : releveTrouve ? { lat: releveTrouve.lat, lon: releveTrouve.lon } : null), [place, releveTrouve]);
+  // la fiche d'un point suit ses seules coordonnées : des données qui finissent de charger ne relancent pas le vol
+  const { lon: lonReleve, lat: latReleve } = releveTrouve ?? {};
+  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve]);
   const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
   const fermerReleve = useCallback(() => setReleve(null), [setReleve]);
   const onReleve = useCallback((r: Releve) => {
