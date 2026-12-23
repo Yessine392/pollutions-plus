@@ -6,3 +6,18 @@ export const panneauMasque = () => !!document.querySelector('main[data-menu="fer
 
 /** Marge gauche d'un cadrage de la carte : le panneau s'il est ouvert, sinon une simple respiration. */
 export const margeGauche = (telephone = 30, ouvert = 420) => (window.innerWidth < 640 ? telephone : panneauMasque() ? 60 : ouvert);
+
+/**
+ * Téléphone : place prise en haut par la barre de recherche et en bas par le volet des réglages (ouvert ou
+ * non) et la frise, plafonnée pour toujours laisser de quoi cadrer.
+ */
+export function margesTelephone(): { top: number; bottom: number } {
+  const h = window.innerHeight;
+  if (panneauMasque()) return { top: 60, bottom: 90 };
+  const haut = (sel: string) => {
+    const r = document.querySelector(sel)?.getBoundingClientRect();
+    return r && r.height ? h - r.top : 0;
+  };
+  const bas = Math.max(haut(".pp-dock"), haut(".pp-frise"), 150);
+  return { top: 72, bottom: Math.min(bas + 10, h * 0.7) };
+}
