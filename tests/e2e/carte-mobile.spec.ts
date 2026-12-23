@@ -56,3 +56,12 @@ test("téléphone couché : la carte s'ouvre sans le panneau", async ({ page }) 
   await expect(page.getByRole("region", { name: "Réglages de la carte" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Afficher le panneau" })).toBeVisible();
 });
+
+test("téléphone : la mention des sources ne passe pas sous « Outre-mer », puis se replie", async ({ page }) => {
+  await open(page, "/?vue=eau");
+  const mention = page.locator(".maplibregl-ctrl-attrib");
+  await expect(mention).toHaveClass(/maplibregl-compact-show/);
+  const bouton = (await page.getByRole("button", { name: "Outre-mer", exact: true }).boundingBox())!;
+  expect((await mention.boundingBox())!.x).toBeGreaterThanOrEqual(bouton.x + bouton.width);
+  await expect(mention).not.toHaveClass(/maplibregl-compact-show/, { timeout: 15_000 });
+});

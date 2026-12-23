@@ -641,7 +641,7 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
 
       {/* volet : bâtiment, au sol, caméras */}
       {volet && (
-        <aside className="glass pp-panel pp-slide-right flex w-full flex-col overflow-hidden max-sm:absolute! max-sm:inset-x-2 max-sm:bottom-[9.5rem] max-sm:z-20 max-sm:max-h-[42dvh] max-sm:w-auto! max-sm:rounded-3xl max-sm:[background:rgba(10,13,22,0.96)]! sm:w-[360px] sm:shrink-0 sm:border-l sm:border-white/10">
+        <aside className="glass pp-panel pp-slide-right flex w-full flex-col overflow-hidden max-sm:absolute! max-sm:inset-x-2 max-sm:bottom-[9.5rem] max-sm:z-20 max-sm:max-h-[34dvh] max-sm:w-auto! max-sm:rounded-3xl max-sm:[background:rgba(10,13,22,0.96)]! sm:w-[360px] sm:shrink-0 sm:border-l sm:border-white/10">
           <div className="pp-seg m-3 flex rounded-xl p-0.5 text-xs" role="tablist">
             {(
               [

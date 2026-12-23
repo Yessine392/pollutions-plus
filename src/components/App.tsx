@@ -1668,6 +1668,7 @@ export default function App() {
       data-anim={anim ? "" : undefined}
       data-frise={friseVue ? "" : undefined}
       data-lieu={place ? "" : undefined}
+      data-tuiles={scale === "tiles" ? "" : undefined}
       className="pp-app relative h-dvh w-full overflow-hidden bg-[var(--pp-bg)] text-white"
     >
       <PollutionMap
@@ -1781,7 +1782,7 @@ export default function App() {
       )}
       {site && <SiteView key={`${site.lat},${site.lon}`} site={site} onClose={() => setSite(null)} />}
       {scale === "tiles" && terrList && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[color-mix(in_srgb,var(--pp-bg)_85%,transparent)] p-3 backdrop-blur-sm max-sm:pb-[calc(var(--pp-bas)+0.5rem)] max-sm:pt-[72px] sm:pl-[var(--pp-gauche)] sm:pb-24">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[color-mix(in_srgb,var(--pp-bg)_85%,transparent)] p-3 backdrop-blur-sm max-sm:pb-[calc(var(--pp-bas)+3.25rem)] max-sm:pt-[72px] sm:pl-[var(--pp-gauche)] sm:pb-24">
           <div
             className="pointer-events-auto grid aspect-square max-h-full w-full max-w-[min(100%,820px)] gap-[3px] sm:gap-1.5"
             style={{ gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridTemplateRows: "repeat(12, minmax(0, 1fr))" }}
