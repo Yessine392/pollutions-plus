@@ -3,6 +3,7 @@
 // Les rendus (scripts/rendus, Blender et Skia) sont des tuiles d'images servies par le site :
 //   papier       le fond de toutes les vues : relief d'argile, terre crème, voisins en retrait ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
+//   billes       une bille par accident industriel, version claire et version foncée (billes-nuit) ;
 //   rivieres-*   faisceaux de fils, transparents, un jeu par polluant.
 // Ils portent la carte jusqu'à l'échelle d'une région, puis s'effacent devant les couches vectorielles,
 // précises à la commune. Les strates de l'air, elles, sont calculées en direct (strateLayer.ts).
@@ -10,8 +11,8 @@ import type { ExpressionSpecification, GeoJSONSource, Map as MLMap } from "mapli
 
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
-export type RenduId = "pesticides" | "nuit" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa";
-const RENDUS: RenduId[] = ["pesticides", "nuit", "rivieres-no3", "rivieres-gly", "rivieres-ampa"];
+export type RenduId = "pesticides" | "nuit" | "billes" | "billes-nuit" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa";
+const RENDUS: RenduId[] = ["pesticides", "nuit", "billes", "billes-nuit", "rivieres-no3", "rivieres-gly", "rivieres-ampa"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -31,6 +32,12 @@ export const RIVIERE_PAPIER: [number, [number, number, number]][] = [
 /** NO₂ satellite : treize niveaux (µmol/m²), resserrés sur les campagnes, espacés sur les villes */
 export const SAT_NIVEAUX = [22, 26, 30, 35, 41, 48, 56, 66, 80, 100, 130, 170, 215];
 export const SAT_COULEURS = ["#F6F0EC", "#F0E3E6", "#E9D3E2", "#DFBFE0", "#D2A8DE", "#C190DB", "#AB77D6", "#925FCE", "#784AC2", "#5E39B0", "#472B97", "#33207A", "#22175A", "#120D38"];
+
+/** Billes des accidents : gravité 0 à 4 et plus (mêmes teintes que scripts/rendus/billes.py) */
+export const BILLES = {
+  papier: ["#F7CB2D", "#F0861F", "#D92B26", "#8C1234", "#17131A"],
+  sombre: ["#E0A233", "#FB7A2C", "#F43F5E", "#E03AD0", "#FFF3DC"],
+};
 
 export const PEST_PAPIER = { seuils: [0, 40, 100, 200, 350, 600, 1000, 1800], couleurs: ["#F4EBD3", "#F2DCA6", "#EFBE6C", "#E98F4A", "#DD5A41", "#B92A4B", "#7A1650", "#3D0B3C"] };
 
@@ -84,6 +91,35 @@ export function poserRendus(map: MLMap, before: string | undefined) {
     { id: "rendu-hex-trait", type: "line", source: "rendu-hex", maxzoom: 7.9, filter: ["==", ["get", "i"], -1], layout: { visibility: "none", "line-join": "round" }, paint: { "line-color": "#2a1630", "line-width": 1.6 } },
     before,
   );
+}
+
+/** Place de chaque bille à l'écran (scripts/rendus/billes.py) : invisible, elle sert à l'infobulle et au clic. */
+export function poserBilles(map: MLMap) {
+  map.addSource("billes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  // rayon en km → pixels : l'échelle double à chaque zoom (latitude moyenne du pays)
+  const px = (z: number) => ["*", ["get", "rayon"], (512 * 2 ** z) / (40075 * Math.cos((46.5 * Math.PI) / 180))];
+  map.addLayer({
+    id: "billes",
+    type: "circle",
+    source: "billes",
+    maxzoom: ZOOM_RENDU,
+    layout: { visibility: "none", "circle-sort-key": ["get", "ordre"] },
+    paint: { "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 3, px(3), 9, px(9)] as unknown as ExpressionSpecification, "circle-color": "#000", "circle-opacity": 0 },
+  });
+}
+
+type Tableau = { columns: string[]; rows: (string | number | null)[][] };
+/** Chaque bille reprend la fiche de son accident ; le n° ARIA fait le lien. */
+export function billesGeoJSON(d: Tableau, accidents: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection {
+  const fiche = new Map(accidents.features.map((f) => [f.properties?.aria, f.properties]));
+  const [a, lon, lat, r, o] = ["aria", "lon", "lat", "rayon_km", "ordre"].map((c) => d.columns.indexOf(c));
+  return {
+    type: "FeatureCollection",
+    features: d.rows.flatMap((b) => {
+      const p = fiche.get(b[a]);
+      return p ? [{ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [b[lon] as number, b[lat] as number] }, properties: { ...p, rayon: b[r], ordre: b[o] } }] : [];
+    }),
+  };
 }
 
 let hexCharge = false;

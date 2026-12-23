@@ -4,7 +4,7 @@ import math
 import bpy
 import numpy as np
 
-from base import H, S, TMP, W, X0, X1, Y0, Y1
+from base import H, PAPIER, S, TMP, W, X0, X1, Y0, Y1
 
 
 def lin(h):
@@ -82,12 +82,12 @@ def maillage(v, f, m, couleur=None, lisse=False):
     bpy.context.collection.objects.link(o)
 
 
-def grille(Z, r, m):
+def grille(Z, r, m, couleur=None):
     h, w = Z.shape
     xx, yy = np.meshgrid(X0 + r * (np.arange(w) + 0.5), Y1 - r * (np.arange(h) + 0.5))
     i = np.arange(h * w, dtype="i4").reshape(h, w)
     f = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
-    maillage(np.stack([xx, yy, Z], -1).reshape(-1, 3), f, m, lisse=True)
+    maillage(np.stack([xx, yy, Z], -1).reshape(-1, 3), f, m, couleur, lisse=True)
 
 
 def rendre(inclinaison=0.0, morceaux=2, recouvre=24):
@@ -128,3 +128,53 @@ def rendre(inclinaison=0.0, morceaux=2, recouvre=24):
             im = np.asarray(Image.open(f).convert("RGB"))
             out[y0:y1, x0:x1] = im[y0 - gy0 : y1 - gy0, x0 - gx0 : x1 - gx0]
     return np.asarray(Image.fromarray(out).resize((W, H), Image.LANCZOS)) if Hc != H else out
+
+
+def sol(r=0.5, pays="#FAF7EF", hors="#E9E5DC", force=1.0):
+    """Le pays en relief d'argile claire, voisins aplatis, mer unie : le plancher des objets posés dessus.
+
+    Renvoie une fonction (x, y) → altitude de la scène, pour y poser les objets."""
+    from PIL import Image
+    from scipy.ndimage import gaussian_filter, map_coordinates
+
+    from preparer import altitude
+
+    f = TMP / f"alt{r}.npy"
+    if not f.exists():
+        np.save(f, altitude(r))
+    e = np.maximum(np.load(f), 0)
+    h, w = e.shape
+    m = np.asarray(Image.open(TMP / "masque.png").resize((w, h), Image.BOX)).astype("f4") / 255
+    z = e / 1000 * 9 * (1 + 0.9 * np.exp(-gaussian_filter(e, 6) / 350)) * (0.35 + 0.65 * m) * force + 1.2 * m
+    c = lin(hors) + (lin(pays) - lin(hors)) * m[..., None]
+    grille(z, r, matiere(attribut="Col", rugosite=1, brillant=0), c.reshape(-1, 3))
+    return lambda x, y: map_coordinates(z, [(Y1 - np.asarray(y)) / r - 0.5, (np.asarray(x) - X0) / r - 0.5], order=1, mode="nearest")
+
+
+def copies(v, f, x, y, z, ech, couleur, m, lisse=False):
+    """Une même forme (sommets v, faces f) répétée : position, échelle (n×3 ou n) et couleur par exemplaire."""
+    v, f, ech = np.asarray(v, "f4"), np.asarray(f, "i4"), np.asarray(ech, "f4")
+    if ech.ndim == 1:
+        ech = np.repeat(ech[:, None], 3, 1)
+    n = len(x)
+    V = v[None] * ech[:, None] + np.stack([x, y, z], -1)[:, None]
+    F = f[None] + (np.arange(n) * len(v))[:, None, None]
+    maillage(V.reshape(-1, 3), F.reshape(-1, f.shape[1]), m, np.repeat(couleur, len(v), 0), lisse)
+
+
+def boule(n=16, k=10):
+    """Sphère unité en quadrilatères."""
+    a, b = np.meshgrid(np.arange(n) * 2 * np.pi / n, np.linspace(0.02, np.pi - 0.02, k), indexing="ij")
+    v = np.stack([np.cos(a) * np.sin(b), np.sin(a) * np.sin(b), np.cos(b)], -1).reshape(-1, 3)
+    i = np.arange(n * k).reshape(n, k)
+    j = np.roll(i, -1, 0)
+    return v, np.stack([i[:, :-1], i[:, 1:], j[:, 1:], j[:, :-1]], -1).reshape(-1, 4)
+
+
+def finir(im, fond=PAPIER):
+    """Rendu brut → image prête à découper : la mer prend la couleur exacte du fond, les bords s'y fondent."""
+    from base import fondre, rgb
+
+    im = im.astype("f4") / 255
+    ref = np.median(im[: int(40 * S), : int(200 * S)].reshape(-1, 3), 0)
+    return (fondre(np.clip(im * rgb(fond) / ref, 0, 1), fond) * 255 + 0.5).astype("u1")
