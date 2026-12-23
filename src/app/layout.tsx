@@ -42,6 +42,7 @@ export const metadata: Metadata = {
     "données ouvertes",
   ],
   category: "environment",
+  other: { "tdm-reservation": "1", "tdm-policy": "https://pollutions-plus.vercel.app/licences", copyright: "© Pollutions+, tous droits réservés" },
   openGraph: { type: "website", locale: "fr_FR", siteName: "Pollutions+" },
   twitter: { card: "summary_large_image" },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },

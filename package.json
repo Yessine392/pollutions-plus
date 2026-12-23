@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "node scripts/build_carte.mjs && node scripts/build_champ_temps.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/build_carte.mjs && node scripts/build_champ_temps.mjs",
+    "prebuild": "node scripts/build_carte.mjs && node scripts/build_champ_temps.mjs && node scripts/signer_images.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

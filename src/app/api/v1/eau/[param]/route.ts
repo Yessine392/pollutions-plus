@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { tropVite } from "@/lib/debit";
 import { apiError, apiJson, preflight } from "@/lib/api";
 import { depOf, loadData } from "@/lib/indice";
 import { WATER, type WaterKey } from "@/lib/pollutants";
@@ -6,6 +7,8 @@ import { WATER, type WaterKey } from "@/lib/pollutants";
 // Eau du robinet de toutes les communes pour un paramètre : /api/v1/eau/pfas?dep=69&depasse=1
 // Format compact (colonnes + lignes) : 35 000 communes tiennent en quelques centaines de Ko compressés.
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/eau/[param]">) {
+  const stop = tropVite(req);
+  if (stop) return stop;
   const k = (await ctx.params).param as WaterKey;
   if (!(k in WATER)) return apiError(404, "Paramètre inconnu : pfas, no3 (nitrates) ou pest (pesticides).");
   const eau = await loadData("eau");

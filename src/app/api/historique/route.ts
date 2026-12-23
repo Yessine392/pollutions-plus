@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { tropVite } from "@/lib/debit";
 import { gridIndex, histCams, histIndex, histStation, histStations, histZone } from "@/lib/historique";
 
 // Archive jour par jour (branche `historique`).
@@ -11,6 +12,8 @@ const headers = { "Cache-Control": "public, s-maxage=3600, stale-while-revalidat
 const miss = (msg: string, status = 404) => Response.json({ error: msg }, { status, headers: { "Cache-Control": "public, s-maxage=300" } });
 
 export async function GET(req: NextRequest) {
+  const stop = tropVite(req);
+  if (stop) return stop;
   const sp = req.nextUrl.searchParams;
   const station = sp.get("station");
   const zone = sp.get("zone");
