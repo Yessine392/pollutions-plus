@@ -7,7 +7,7 @@ on:
     - cron: "0 3 8 * *" # le 8 de chaque mois
   workflow_dispatch:
   push:
-    branches: [main, "claude/**"]
+    branches: [main] # sur une autre branche : lancement à la main (minutes comptées, dépôt privé)
     paths: ["scripts/build_tendances.py", ".github/workflows/data-tendances.yml"]
 
 permissions:
