@@ -56,7 +56,7 @@ export default function VignettesIndustrie({ data, actif, onChoix }: { data: Ind
     });
   }, [data]);
   return (
-    <div className="pp-vignettes absolute left-[392px] top-[300px] z-[2] w-[236px]">
+    <div className="pp-vignettes absolute left-[calc(var(--pp-gauche)-8px)] top-[calc(var(--pp-cartouche-haut)+280px)] z-[2] w-[236px]">
       <p className="pp-eyebrow px-2 !text-[10px]">Combien de sites pour la moitié des rejets ?</p>
       <ul className="mt-1 grid grid-cols-2 gap-x-1">
         {cartes.map((c) => (

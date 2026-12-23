@@ -262,6 +262,7 @@ export default function PlaceCard({
         co2: (r[iCo2] as number) || 0,
         n: ((r[iNa] as number) || 0) + ((r[iNe] as number) || 0),
         top: (r[c.indexOf("top")] as [string, string, number][]) ?? [],
+        ecartes: indus.ecartes?.[r[c.indexOf("id")] as string] ?? [],
         lat: r[iLa] as number,
         lon: r[iLo] as number,
         d: distKm(place, { lat: r[iLa] as number, lon: r[iLo] as number }),
@@ -596,6 +597,12 @@ export default function PlaceCard({
                           {x.co2 > 0 && ` · CO₂ ${fmtMass(x.co2)}`}
                         </p>
                       )}
+                      {x.ecartes.map(([pol, q, ref]) => (
+                        <p key={pol} className="mt-0.5 text-[11px] leading-snug text-white/55">
+                          Déclaration écartée, sans doute une erreur d&apos;unité : {pol === "co2" ? "CO₂" : pol} {fmtMass(q)}
+                          {ref ? `, contre ${fmtMass(ref)} les autres années` : ""}.
+                        </p>
+                      ))}
                     </li>
                   ))}
                 </ul>
