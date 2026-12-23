@@ -86,6 +86,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "atmo",
+    titre: "Indice ATMO officiel",
+    quoi: "indice de chaque commune et classe de cinq polluants, résumés par mailles de 12 km",
+    source: "Atmo France et associations agréées de surveillance de la qualité de l'air",
+    url: "https://www.data.gouv.fr/datasets/indice-de-la-qualite-de-lair-quotidien-par-commune-indice-atmo",
+    licence: "ODbL",
+    rythme: "chaque jour",
+    maxDays: 2,
+  },
+  {
     file: "no2_sat",
     titre: "NO₂ vu du satellite",
     quoi: "colonne troposphérique moyenne sur 30 jours",
