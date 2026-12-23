@@ -207,6 +207,8 @@ export type FondContexte = {
   nuit: boolean;
   /** Une image ou des strates portent déjà leur modelé : pas d'ombrage par-dessus */
   sansOmbrage: boolean;
+  /** le relief fin de près, coupé seulement quand les données le recouvrent en entier */
+  sansOmbrageFin: boolean;
 };
 
 export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
@@ -281,7 +283,7 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
 
   // 4. Habillage
   const h = s.hab;
-  syncSocle(map, { image: raster, profil: papier ? "clair" : profil, muet: papier && ctx.sansOmbrage, papier, ombrageManuel: h.ombrage, relief3d: h.relief3d });
+  syncSocle(map, { image: raster, profil: papier ? "clair" : profil, muet: papier && ctx.sansOmbrage, muetFin: papier && ctx.sansOmbrageFin, papier, ombrageManuel: h.ombrage, relief3d: h.relief3d });
   if (h.ombrage || h.relief3d) {
     if (!map.getSource("dem-ombrage"))
       ajouterDem(map, "dem-ombrage");
