@@ -895,7 +895,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
 
       {/* Frise : lecture, année, curseur, légende */}
       {fr && bornes && (
-        <div className={`pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3 sm:p-5 sm:pl-[var(--pp-gauche)] ${mosaique ? "fixed z-50" : "z-20"}`}>
+        <div className={`pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3 sm:p-5 sm:pl-[var(--pp-gauche)] ${mosaique ? "fixed z-50" : "z-20 xl:pr-[190px]"}`}>
           <div className="glass pp-rise pointer-events-auto w-full max-w-3xl rounded-2xl px-4 py-3">
             <div className="flex items-center gap-4">
               <button
