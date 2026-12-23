@@ -7,6 +7,7 @@ import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterK
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 import { FollowButton } from "./lieux/FollowButton";
 import type { Site } from "@/lib/vueSite";
+import { expositionGuide, libelleDureeGuide } from "@/lib/guideOms";
 
 /** « 12 Rue X 69001 Lyon » → « Lyon » ; un nom de commune seul reste tel quel. */
 const nomCommune = (label: string) => label.match(/\b\d{5}\s+(.+)$/)?.[1] ?? label.split(",")[0];
@@ -211,14 +212,15 @@ export default function PlaceCard({
   }, [place]);
 
   const air = airKeys(false).map((k) => {
-    if (!airGrid) return { k, now: null, peak: null, series: [] as number[] };
+    if (!airGrid) return { k, now: null, peak: null, expo: null, series: [] as number[] };
     const now = sampleGrid(airGrid, k, nowIdx, place.lat, place.lon);
+    const raw = airGrid.times.map((_, t) => sampleGrid(airGrid, k, t, place.lat, place.lon));
     let peak = 0;
-    for (let t = nowIdx; t < Math.min(airGrid.times.length, nowIdx + 24); t++) {
-      peak = Math.max(peak, sampleGrid(airGrid, k, t, place.lat, place.lon) ?? 0);
-    }
-    const series = airGrid.times.map((_, t) => sampleGrid(airGrid, k, t, place.lat, place.lon) ?? 0);
-    return { k, now, peak, series };
+    for (let t = nowIdx; t < Math.min(raw.length, nowIdx + 24); t++) peak = Math.max(peak, raw[t] ?? 0);
+    // Le guide OMS porte sur une moyenne (24 h, ou 8 h glissantes pour l'ozone) : c'est elle qu'on compare,
+    // pas le pic horaire.
+    const expo = expositionGuide(raw, nowIdx, k);
+    return { k, now, peak, expo, series: raw.map((v) => v ?? 0) };
   });
   const nearest = stations
     .map((s) => ({ s, d: distKm(place, s) }))
@@ -283,7 +285,7 @@ export default function PlaceCard({
     .filter((x) => x.d < 10)
     .sort((a, b) => a.d - b.d);
 
-  const airAlerts = air.filter((a) => a.peak != null && a.peak > AIR[a.k].who).length;
+  const airAlerts = air.filter((a) => a.expo != null && a.expo > AIR[a.k].who).length;
   const waterAlerts = water
     ? (Object.keys(WATER) as WaterKey[]).filter((k) => (water[k]?.max ?? 0) > WATER[k].limit).length
     : 0;
@@ -294,8 +296,8 @@ export default function PlaceCard({
     if (airGrid)
       parts.push(
         airAlerts > 0
-          ? `${airAlerts} polluant${airAlerts > 1 ? "s" : ""} de l'air dépasse${airAlerts > 1 ? "nt" : ""} la valeur guide de l'OMS dans les 24 heures`
-          : "l'air reste sous les valeurs guides de l'OMS dans les 24 heures",
+          ? `${airAlerts} polluant${airAlerts > 1 ? "s" : ""} de l'air dépasse${airAlerts > 1 ? "nt" : ""} la valeur guide de l'OMS en moyenne sur les 24 prochaines heures`
+          : "l'air reste sous les valeurs guides de l'OMS en moyenne sur les 24 prochaines heures",
       );
     if (state === "ok" && water)
       parts.push(
@@ -357,7 +359,7 @@ export default function PlaceCard({
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Verdict
               label="Air"
-              level={!airGrid ? null : airAlerts >= 2 ? 2 : airAlerts === 1 || air.some((a) => (a.peak ?? 0) > AIR[a.k].who * 0.5) ? 1 : 0}
+              level={!airGrid ? null : airAlerts >= 2 ? 2 : airAlerts === 1 || air.some((a) => (a.expo ?? 0) > AIR[a.k].who * 0.5) ? 1 : 0}
             />
             <Verdict
               label="Eau"
@@ -391,14 +393,18 @@ export default function PlaceCard({
         <section>
           <Titre n="01" sur="Air">L&apos;air que vous respirez</Titre>
           <ul className="space-y-3">
-            {air.map(({ k, now, peak, series }) => {
-              const ratio = (peak ?? 0) / AIR[k].who;
+            {air.map(({ k, now, peak, expo, series }) => {
+              const ratio = (expo ?? 0) / AIR[k].who;
               return (
                 <li key={k}>
                   <div className="mb-1 flex items-baseline justify-between text-sm">
                     <span className="text-white/90">{AIR[k].short}</span>
                     <span className="tabular-nums text-white/70">
-                      {fmt(now, 0)} µg/m³ <span className="text-white/40">· pic 24 h {fmt(peak, 0)}</span>
+                      {fmt(now, 0)} µg/m³{" "}
+                      <span className="text-white/40" title={`${libelleDureeGuide(k)} : ${fmt(expo, 0)} µg/m³, repère OMS ${AIR[k].who}`}>
+                        · {libelleDureeGuide(k)} {fmt(expo, 0)}
+                        <span className={ratio > 1 ? "text-rose-300" : ""}>{ratio > 1 ? " ▲" : ""}</span> · pic {fmt(peak, 0)}
+                      </span>
                     </span>
                   </div>
                   {series.length > 1 ? (
@@ -410,7 +416,7 @@ export default function PlaceCard({
               );
             })}
           </ul>
-          <p className="mt-2 text-[11px] text-white/40">Courbe d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Modèle CAMS Europe, maille ~10 km.</p>
+          <p className="mt-2 text-[11px] text-white/40">Courbe horaire d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Ce repère porte sur une moyenne de 24 h (8 h pour l&apos;ozone) : un pic d&apos;une heure au-dessus ne suffit pas à le dépasser, c&apos;est la moyenne des 24 prochaines heures qui compte. Modèle CAMS Europe, maille ~10 km.</p>
           {nearest && (
             <div className="mt-3 pp-card p-3 text-xs">
               <p className="text-white/80">
@@ -419,17 +425,17 @@ export default function PlaceCard({
               </p>
               <div className="mt-2 grid grid-cols-4 gap-2">
                 {airKeys(false).map((k) => {
+                  // Mesure horaire non validée : on ne la compare pas à un guide défini sur 24 h (ou 8 h).
                   const m = nearest.s.values[k];
-                  const over = m && m[0] > AIR[k].who;
                   return (
                     <div key={k} className="rounded-xl bg-black/20 px-2 py-1.5 text-center">
                       <p className="text-[10px] text-white/45">{AIR[k].short}</p>
-                      <p className={`tabular-nums ${over ? "text-rose-300" : "text-white/90"}`}>{m ? fmt(m[0], 0) : "–"}</p>
+                      <p className="tabular-nums text-white/90">{m ? fmt(m[0], 0) : "–"}</p>
                     </div>
                   );
                 })}
               </div>
-              <p className="mt-2 text-[10px] text-white/40">Mesures horaires officielles, non encore validées (µg/m³).</p>
+              <p className="mt-2 text-[10px] text-white/40">Mesures de la dernière heure, officielles mais non encore validées (µg/m³). À lire comme un instantané : elles ne se comparent pas aux valeurs guides de l&apos;OMS, définies sur 24 h (8 h pour l&apos;ozone).</p>
             </div>
           )}
         </section>
