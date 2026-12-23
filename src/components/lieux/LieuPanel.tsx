@@ -72,7 +72,7 @@ export function AirJours({ jours, pollens }: { jours: Jour[]; pollens?: boolean 
           <div key={j.date} className="rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/10">
             <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">{jourCourt(j.date, i)}</p>
             <p className="mt-1.5 flex items-center gap-2 text-sm font-medium">
-              <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: lvl?.color ?? "rgba(255,255,255,.2)" }} aria-hidden />
+              <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: lvl?.color ?? "color-mix(in srgb, var(--color-white) 20%, transparent)" }} aria-hidden />
               {lvl?.label ?? "–"}
             </p>
             {nj && nj.niveau >= 2 && <p className="mt-0.5 text-[11px] text-white/50">à cause de {AIR_LABEL[nj.polluant]}</p>}

@@ -34,7 +34,7 @@ function Carte({ s, accent, nom, partielle, isFr }: { s: SerieZone; accent: stri
         series={[
           { label: nom, v: s.zone, color: accent },
           // un total (tonnes) ne se compare pas à celui de la France entière : seulement les moyennes et les parts
-          ...(isFr || ind.milieu === "industrie" ? [] : [{ label: "France", v: s.fr, color: "#ffffff", kind: "ref" as const }]),
+          ...(isFr || ind.milieu === "industrie" ? [] : [{ label: "France", v: s.fr, color: "var(--color-white)", kind: "ref" as const }]),
         ]}
       />
       {ind.note && <p className="mt-2 rounded-xl bg-amber-300/[0.07] px-3 py-2 text-[11px] leading-relaxed text-amber-100/75 ring-1 ring-amber-200/10">{ind.note}</p>}

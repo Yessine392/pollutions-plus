@@ -11,7 +11,7 @@ export const metadata: Metadata = { title, description, alternates: { canonical:
 
 export default function Page() {
   return (
-    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-8 text-white sm:px-10">
+    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-6xl pb-16">
         <SiteNav current="/visualisations" />
         <h1 className="pp-display text-[2.6rem] leading-[1.05] sm:text-5xl pp-display">Voir autrement</h1>
@@ -23,7 +23,7 @@ export default function Page() {
           {VIZ.map((v) => (
             <li key={v.href}>
               <Link href={v.href} className="group flex h-full flex-col overflow-hidden rounded-3xl bg-white/[0.03] ring-1 ring-white/10 transition hover:bg-white/[0.06] hover:ring-white/25">
-                <div className="bg-[#070b12] px-4 pt-4 transition group-hover:scale-[1.02]">
+                <div data-theme="sombre" className="bg-[#070b12] px-4 pt-4 transition group-hover:scale-[1.02]">
                   <Vignette id={v.id} />
                 </div>
                 <div className="flex flex-1 flex-col p-5">

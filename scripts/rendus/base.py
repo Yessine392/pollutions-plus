@@ -127,4 +127,4 @@ def tuiler(img, nom, zmax=8 if S > 4 else 7, zmin=3, qualite=82):
     print(f"{nom} : {total} tuiles, {poids / 1e6:.1f} Mo")
 
 
-FOND_TUILE = {"nuit": rgb(NUIT), "billes-nuit": rgb(NUIT)}
+FOND_TUILE = {"nuit": rgb(NUIT), "billes-sombre": rgb(NUIT)}

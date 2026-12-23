@@ -18,7 +18,7 @@ test("chaque bille retrouve la fiche de son accident", () => {
 });
 
 test("les billes existent en clair et en foncé", () => {
-  for (const d of ["billes", "billes-nuit"]) assert.ok(existsSync(new URL(`../public/data/rendus/${d}/5/16/11.webp`, import.meta.url)), d);
+  for (const d of ["billes", "billes-sombre"]) assert.ok(existsSync(new URL(`../public/data/rendus/${d}/5/16/11.webp`, import.meta.url)), d);
 });
 
 test("le panache suit le vent, interpolé entre les mailles", () => {

@@ -9,9 +9,11 @@ couches vectorielles prennent le relais. Côté navigateur : `src/lib/papier.ts`
 | `pesticides.py` | `pesticides/`, `pesticides.json` (silhouettes pour l'infobulle) | `pesticides.json` |
 | `artif.py` | `artif/`, `artif-sombre/` (fond foncé, transparent au bord), `artif.json` (silhouettes, hectares et commune pour le survol et le clic) | `artif-communes.json` |
 | `rivieres.py` | `rivieres-no3/`, `rivieres-gly/`, `rivieres-ampa/` | `carte/reseau.json`, `carte/rivieres-*.json` |
+| `pesticides.py sombre` | `pesticides-sombre/` | `pesticides.json` |
+| `rivieres.py sombre` | `rivieres-no3-sombre/`, etc. | comme en clair |
 | `papier.py` | `papier/`, le fond en relief de toutes les vues | relief seul |
 | `nuit.py` | `nuit/` | `lumiere.json` |
-| `billes.py` | `billes/`, `billes-nuit/`, `billes.json` (place de chaque bille, pour l'infobulle) | `accidents.json`, `seveso.json` |
+| `billes.py` | `billes/`, `billes-sombre/`, `billes.json` (place de chaque bille, pour l'infobulle) | `accidents.json`, `seveso.json` |
 
 `preparer.py communes` et `preparer.py relief` fabriquent les fichiers de travail (communes en grille,
 altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
@@ -20,8 +22,13 @@ altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
     export RENDUS_TMP=/tmp/rendus
     python preparer.py communes && python preparer.py relief
     python pesticides.py && python artif.py && python rivieres.py && python papier.py && python nuit.py && python billes.py
+    python pesticides.py sombre && python rivieres.py sombre
 
-Compter environ une heure et quart sur quatre cœurs, sans carte graphique.
+Le mode foncé montre les mêmes cartes en noir : ses tuiles vont dans `<nom>-sombre/`, transparentes, et se
+posent sur le relief foncé du site (`public/data/geo/socle.webp`). `nuit` n'a qu'un jeu, déjà noir. Les
+couleurs sont répétées dans `src/lib/papier.ts` (`PEST_SOMBRE`, `RIVIERE_SOMBRE`) pour les légendes.
+
+Compter une heure trois quarts sur quatre cœurs, sans carte graphique.
 
 Les colonnes de pesticides sont vues de biais mais gardent leur base à sa place exacte : elles penchent
 vers le nord de leur hauteur × tan 30°. La hauteur et la couleur suivent la même valeur.
@@ -35,4 +42,4 @@ L'arrondi à 10 hectares se reporte d'une case à sa voisine : une case de 3 hec
 le total du pays est juste. L'infobulle donne les hectares exacts de la case.
 
 Le workflow `data-rendus.yml` refait pesticides, sols consommés, rivières, nuit et billes chaque trimestre : les données changent
-peu, et chaque passage ajoute environ 25 Mo à l'historique du dépôt.
+peu, et chaque passage ajoute environ 60 Mo à l'historique du dépôt.

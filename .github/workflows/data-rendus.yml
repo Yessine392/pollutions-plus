@@ -32,7 +32,9 @@ jobs:
           python preparer.py communes
           python preparer.py relief
           python rivieres.py
+          python rivieres.py sombre
           python pesticides.py
+          python pesticides.py sombre
           python artif.py
           python nuit.py
           python billes.py

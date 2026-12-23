@@ -55,7 +55,7 @@ async function Contenu() {
         </h2>
         <p className="mb-5 max-w-2xl text-sm text-white/55">
           Un trait par jour : la moyenne des mesures horaires des stations officielles, colorée selon le repère journalier de l&apos;OMS. La ligne
-          blanche lisse sur 30 jours. Une journée n&apos;est comptée que si au moins 18 heures ont été mesurées.
+          continue lisse sur 30 jours. Une journée n&apos;est comptée que si au moins 18 heures ont été mesurées.
         </p>
         <Explorateur france={fr} stations={st?.stations ?? []} />
       </section>
@@ -98,7 +98,7 @@ async function Contenu() {
 
 export default function Page() {
   return (
-    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-8 text-white sm:px-10">
+    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-6xl pb-16">
         <SiteNav current="/historique" />
         <header className="mb-10 max-w-3xl">

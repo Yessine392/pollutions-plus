@@ -1,6 +1,6 @@
 """Accidents industriels liés aux sites Seveso : une bille par accident, empilées là où il a eu lieu.
 
-Deux rendus des mêmes billes, `billes` (clair) et `billes-nuit` (foncé), et `billes.json` : la place de
+Deux rendus des mêmes billes, `billes` (clair) et `billes-sombre` (foncé), et `billes.json` : la place de
 chaque bille à l'écran, pour l'infobulle. Usage : billes.py [clair|fonce] (les deux par défaut)."""
 import json
 import math
@@ -20,7 +20,7 @@ TONS = {
         billes=["#F7CB2D", "#F0861F", "#D92B26", "#8C1234", "#17131A"], sites=("#17505E", "#7FB0B6"), lueur=0,
     ),
     "fonce": dict(
-        nom="billes-nuit", fond=NUIT, pays="#26334F", hors="#0D1424", soleil=2.9, ciel=((0.55, 0.66, 1), 0.45),
+        nom="billes-sombre", fond=NUIT, pays="#26334F", hors="#0D1424", soleil=2.9, ciel=((0.55, 0.66, 1), 0.45),
         billes=["#E0A233", "#FB7A2C", "#F43F5E", "#E03AD0", "#FFF3DC"], sites=("#5FC7D6", "#2F6E7C"), lueur=0.06,
     ),
 }

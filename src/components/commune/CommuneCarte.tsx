@@ -9,7 +9,7 @@ import { EmbedMapLoader } from "@/components/diffusion/EmbedMapLoader";
  */
 export function CommuneCarte({ insee, lat, lon, nom, href }: { insee: string; lat: number; lon: number; nom: string; href: string }) {
   return (
-    <div className="relative h-64 overflow-hidden rounded-3xl ring-1 ring-white/10 sm:h-80">
+    <div data-theme="sombre" className="relative h-64 overflow-hidden rounded-3xl ring-1 ring-white/10 sm:h-80">
       <EmbedMapLoader theme="pfas" center={[lon, lat]} zoom={9.2} insee={insee} legende lien={href} apercu />
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
         <p className="rounded-full bg-[#070a12]/80 px-3 py-1 text-xs text-white/75 ring-1 ring-white/10 backdrop-blur">

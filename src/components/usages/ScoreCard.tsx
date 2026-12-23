@@ -17,10 +17,10 @@ export function GradeBadge({ grade, size = "md", provisoire = false }: { grade: 
     <span
       className={`inline-flex shrink-0 items-center justify-center font-bold text-slate-950 ${s}`}
       style={{
-        background: grade ? GRADE_COLORS[grade] : "rgba(255,255,255,.12)",
-        color: grade ? undefined : "rgba(255,255,255,.5)",
+        background: grade ? GRADE_COLORS[grade] : "color-mix(in srgb, var(--color-white) 12%, transparent)",
+        color: grade ? undefined : "color-mix(in srgb, var(--color-white) 50%, transparent)",
         // note provisoire : un domaine manque, la lettre ne peut que se dégrader
-        outline: provisoire ? "2px dashed rgba(255,255,255,.55)" : undefined,
+        outline: provisoire ? "2px dashed color-mix(in srgb, var(--color-white) 55%, transparent)" : undefined,
         outlineOffset: provisoire ? 3 : undefined,
       }}
       aria-label={grade ? `note ${grade}${provisoire ? ", provisoire" : ""}` : "pas de donnée"}

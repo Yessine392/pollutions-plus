@@ -203,7 +203,7 @@ export type FondContexte = {
   masqueMer: boolean;
   /** Centre de la carte : outre-mer, le socle en relief n'existe pas */
   centre: { lng: number; lat: number };
-  /** Thème papier, couches de la lumière la nuit : la feuille passe au noir */
+  /** Lumière la nuit : la feuille passe au noir */
   nuit: boolean;
   /** Une image ou des strates portent déjà leur modelé : pas d'ombrage par-dessus */
   sansOmbrage: boolean;
@@ -217,7 +217,7 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
   const f = FOND_PAR_ID[s.fond] ?? FOND_PAR_ID.papier;
   const raster = !!f.tiles;
   const papier = f.id === "papier";
-  const nuit = papier && ctx.nuit;
+  const nuit = ctx.nuit;
   const profil: Profil = nuit ? "sombre" : f.profil;
 
   // 1. Le fond vectoriel : palette sombre (d'origine, retouchée) ou claire
@@ -283,7 +283,7 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
 
   // 4. Habillage
   const h = s.hab;
-  syncSocle(map, { image: raster, profil: papier ? "clair" : profil, muet: papier && ctx.sansOmbrage, muetFin: papier && ctx.sansOmbrageFin, papier, ombrageManuel: h.ombrage, relief3d: h.relief3d });
+  syncSocle(map, { image: raster, profil: papier || nuit ? "clair" : profil, muet: ctx.sansOmbrage, muetFin: ctx.sansOmbrageFin, papier, ombrageManuel: h.ombrage, relief3d: h.relief3d });
   if (h.ombrage || h.relief3d) {
     if (!map.getSource("dem-ombrage"))
       ajouterDem(map, "dem-ombrage");

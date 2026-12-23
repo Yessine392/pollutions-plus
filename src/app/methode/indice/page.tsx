@@ -60,7 +60,7 @@ export default async function Page() {
   const s = await stats();
   const nAir = GRADES.reduce((a, g) => a + s.parDom.air[g], 0);
   return (
-    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-10 text-white sm:px-10">
+    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-10 text-white sm:px-10">
       <div className="mx-auto max-w-3xl pb-20">
         <SiteNav current="/methode/indice" />
         <p className="pp-eyebrow text-teal-300/80">Méthode · version {INDICE_VERSION}</p>

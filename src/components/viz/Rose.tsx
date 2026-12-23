@@ -38,7 +38,7 @@ export function Rose({ x }: { x: Indice }) {
           </filter>
         </defs>
         {GRADES.map((g, j) => (
-          <circle key={g} cx={C} cy={C} r={((j + 1) / 5) * R} fill="none" stroke="rgba(255,255,255,.07)" strokeDasharray={j === 4 ? undefined : "2 4"} />
+          <circle key={g} cx={C} cy={C} r={((j + 1) / 5) * R} fill="none" stroke="color-mix(in srgb, var(--color-white) 10%, transparent)" strokeDasharray={j === 4 ? undefined : "2 4"} />
         ))}
         {petales.map(({ key: k, label, note }, i) => {
           const lvl = note ? Math.max(0.6, Math.min(5, note.niveau + 0.6)) : 0;
@@ -53,9 +53,9 @@ export function Rose({ x }: { x: Indice }) {
                   <path d={petal(i, n, (lvl / 5) * R)} fill={GRADE_COLORS[note.grade]} fillOpacity={0.35} stroke={GRADE_COLORS[note.grade]} strokeWidth={1.5} />
                 </g>
               ) : (
-                <path d={petal(i, n, R * 0.2)} fill="none" stroke="rgba(255,255,255,.25)" strokeDasharray="3 3" />
+                <path d={petal(i, n, R * 0.2)} fill="none" stroke="color-mix(in srgb, var(--color-white) 30%, transparent)" strokeDasharray="3 3" />
               )}
-              <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize={11} fill="rgba(255,255,255,.65)">
+              <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize={11} fill="color-mix(in srgb, var(--color-white) 75%, transparent)">
                 {label}
               </text>
               {note && (

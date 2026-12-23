@@ -74,7 +74,7 @@ export default async function Page() {
   ];
 
   return (
-    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-6 text-white sm:px-10">
+    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-6 text-white sm:px-10">
       <div className="mx-auto max-w-5xl">
         <SiteNav current="/recits" />
         <header className="mb-10">
