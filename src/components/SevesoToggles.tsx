@@ -103,7 +103,7 @@ export default function SevesoToggles({ seveso, accidents, showSeveso, showAccid
           </span>
           <span className="flex-1 text-white/75">
             Billes : un accident, une bille, empilées là où ils se répètent.{" "}
-            <span className="text-white/45">Remplace les disques à l&apos;échelle du pays.</span>
+            <span className="text-white/45">Remplace les disques, à toutes les échelles.</span>
           </span>
           <span className="text-white/40">{billes ? "masquer" : "afficher"}</span>
         </button>

@@ -10,8 +10,8 @@
 //   billes       une bille par accident industriel, sur son propre sol, opaque en clair comme en foncé ;
 //   rivieres-*   faisceaux de fils, transparents, un jeu par polluant ;
 //   *-sombre     les mêmes, transparents et aux couleurs de la nuit, posés sur le socle foncé (socle.ts).
-// Ils portent la carte jusqu'à l'échelle d'une région, puis s'effacent devant les couches vectorielles,
-// précises à la commune. Les strates de l'air, elles, sont calculées en direct (strateLayer.ts).
+// Ils portent la carte jusqu'à l'échelle d'une région, puis s'effacent devant les mêmes volumes dessinés en
+// direct, qui s'adaptent à l'échelle : volumesPres.ts, plateaux.ts et, pour les nappes, strateLayer.ts. Les strates de l'air, elles, sont calculées en direct (strateLayer.ts).
 import { deplier, indexer, type Colonnes } from "./colonnes.ts";
 import { BAIGNADE_Q } from "./territoire.ts";
 import type { ExpressionSpecification, GeoJSONSource, Map as MLMap } from "maplibre-gl";
@@ -149,7 +149,7 @@ export function poserRendus(map: MLMap, before: string | undefined) {
 
 const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 /** Jusqu'ici on lit les colonnes ; au-delà, les communes */
-const ZOOM_COLONNES = 7.9;
+export const ZOOM_COLONNES = 7.9;
 
 type Volume = "pesticides" | "artif" | "baignade" | "littoral";
 const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral"];
@@ -245,7 +245,7 @@ export function poserBilles(map: MLMap) {
     id: "billes",
     type: "circle",
     source: "billes",
-    maxzoom: ZOOM_RENDU,
+    maxzoom: ZOOM_COLONNES, // au-delà, les tas dessinés en direct répondent eux-mêmes au survol
     layout: { visibility: "none", "circle-sort-key": ["get", "ordre"] },
     paint: { "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 3, px(3), 9, px(9)] as unknown as ExpressionSpecification, "circle-color": "#000", "circle-opacity": 0 },
   });

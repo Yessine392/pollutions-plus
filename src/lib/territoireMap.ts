@@ -233,9 +233,19 @@ function yearBars(years: string[], vals: (number | null)[], lim: number) {
 }
 
 type State = { active: boolean; key: TerrKey; data: TerrLayers };
+type Point = { x: number; y: number };
 
-/** Bulles au survol. `get` lit l'état courant (la carte garde ses écouteurs pour toute sa vie). */
-export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
+/** Commune à lire en ce point de l'écran : un volume penche vers le nord et cache le sol derrière lui, il
+ * vaut donc pour la commune où il est posé. `pied` : pied de la colonne sous le pointeur, s'il y en a une. */
+export function communeSous(map: maplibregl.Map, point: Point, pied: Point | null | undefined): maplibregl.MapGeoJSONFeature | undefined {
+  const l = ["tc-fill-fr", "tc-fill"].filter((x) => map.getLayer(x));
+  const p = pied ?? point;
+  return map.queryRenderedFeatures([p.x, p.y], { layers: l })[0];
+}
+
+/** Bulles au survol. `get` lit l'état courant (la carte garde ses écouteurs pour toute sa vie) ; `pied` donne
+ * le pied de la colonne dessinée sous un point de l'écran. */
+export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied: (p: Point) => Point | null) {
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
   let pestIdx: { src: PestData; idx: Map<string, PestData["rows"][number]> } | null = null;
   let bivCache: { src: TerrLayers; key: TerrKey; b: Biv | null } | null = null;
@@ -245,11 +255,12 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
   };
   const line = (s: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${s}</div>`;
   map.on("mousemove", ["tc-fill-fr", "tc-fill"], (e) => {
-    const f = e.features?.[0];
-    const p = f?.properties;
     const st = get();
-    if (!f || !p || !st.active) return;
+    if (!st.active) return;
     if (colonnesLisibles(map)) return void popup.remove();
+    const f = communeSous(map, e.point, pied(e.point)) ?? e.features?.[0];
+    const p = f?.properties;
+    if (!f || !p) return;
     const code = p.code_insee ? String(p.code_insee) : comCode(Number(f.id));
     const nom = p.nom_officiel ? `<div style="font-weight:600">${esc(String(p.nom_officiel))}</div>` : "";
     if (isBiv(st.key)) {
@@ -406,7 +417,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
 }
 
 /** Bulle d'un point ROCCH : métaux réglementés face au maximum autorisé, puis les autres familles mesurées. */
-function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
+export function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
   const [, nom, , , espece, date, mes] = r;
   const ratio = rocchRatio(d, mes);
   const c = rocchClass(ratio);
@@ -443,10 +454,19 @@ function pointsGeoJSON(d: PointsData | undefined, props: (r: (string | number)[]
   };
 }
 
+/** Sous les blocs de sols consommés, le terrain dit la part déjà artificialisée (teintes de scripts/rendus/artif.py). */
+function solDesVilles(d: TerrLayers) {
+  const byCode = communeValues("artif-ocs", d);
+  const colors = encrePapier()
+    ? ["#7C9068", "#93A67B", "#ADBB90", "#C4CDA8", "#D8D8C1", "#E6DFD0", "#DDD6CE"]
+    : ["#0D3B2C", "#12492F", "#1C5A3C", "#35674A", "#56705A", "#6B7568", "#777A74"];
+  return byCode && { breaks: [3, 6, 10, 18, 35, 70], colors, byCode };
+}
+
 const done = new WeakMap<maplibregl.Map, Set<object>>();
 
 /** Met la carte à jour pour l'état courant. Retourne les classes de l'aplat (pour la légende). */
-export function syncTerritoire(map: maplibregl.Map, st: State): void {
+export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean }): void {
   const fills = st.active && !POINT_KEYS.includes(st.key);
   for (const l of FILL_LAYERS) map.setLayoutProperty(l, "visibility", fills ? "visible" : "none");
   map.setLayoutProperty("baignade", "visibility", st.active && st.key === "baignade" ? "visible" : "none");
@@ -502,7 +522,7 @@ export function syncTerritoire(map: maplibregl.Map, st: State): void {
       if (b) [byId, byCode] = bivExprs(b);
     } else {
       const vals = communeValues(st.key, st.data);
-      if (vals) [byId, byCode] = fillExprs(st.key, classify(st.key, vals));
+      if (vals) [byId, byCode] = fillExprs(st.key, st.sol ? (solDesVilles(st.data) ?? classify(st.key, vals)) : classify(st.key, vals));
     }
     map.setPaintProperty("tc-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
     map.setPaintProperty("tc-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);

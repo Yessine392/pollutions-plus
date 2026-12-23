@@ -56,6 +56,8 @@ export function accidentsGeoJSON(d: Table, now = Date.now()): GeoJSON.FeatureCol
       geometry: { type: "Point", coordinates: [lon + (rad * Math.cos(a)) / Math.cos((lat * Math.PI) / 180), lat + rad * Math.sin(a)] },
       properties: {
         aria: r[i.aria],
+        lon,
+        lat,
         date,
         age: date ? (now - Date.parse(date)) / 3.156e10 : 50,
         commune: r[i.commune],

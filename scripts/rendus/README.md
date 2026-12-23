@@ -1,8 +1,11 @@
 # Rendus de la carte
 
 Images calculées d'avance (Blender Cycles et Skia), découpées en tuiles WebP dans `public/data/rendus/` :
-le site les affiche de la France entière jusqu'à l'échelle d'une région (zoom 8 environ), puis les
-couches vectorielles prennent le relais. Côté navigateur : `src/lib/papier.ts`.
+le site les affiche de la France entière jusqu'à l'échelle d'une région (zoom 8 environ), puis les mêmes volumes,
+dessinés en direct, prennent le relais et s'adaptent à l'échelle. Côté navigateur : `src/lib/papier.ts` pour les
+images ; de près, `volumesPres.ts` (colonnes, blocs, perles, éprouvettes, billes), `plateaux.ts` (radon, zones
+nitrates) et `strateLayer.ts` (nappes). Changer une grille, une hauteur ou une couleur ici demande de la changer
+aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 
 | Script | Produit | Entrées dans `public/data` |
 | --- | --- | --- |

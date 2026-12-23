@@ -1389,7 +1389,7 @@ export default function App() {
         const pal = theme === "papier" ? PEST_PAPIER : PEST_SOMBRE;
         titre = "Des montagnes de pesticides";
         ligne = `Achats ${pest.annee} · kg par km²`;
-        if (surFondDuSite) codage = `Chaque colonne couvre 45 km² ; sa hauteur et sa couleur suivent les kilos de pesticides achetés par km².${fin}`;
+        if (surFondDuSite) codage = `Chaque colonne couvre 45 km² ; sa hauteur et sa couleur suivent les kilos de pesticides achetés par km². En approchant, elle se partage en colonnes plus fines, à la valeur de leur commune.${fin}`;
         const rows = [...pest.rows].sort((p, q) => q[1] - p[1]);
         const surface = rows.reduce((s, r) => s + r[5], 0);
         const kg = pest.total?.[0] ?? rows.reduce((s, r) => s + r[2], 0);
@@ -1419,7 +1419,7 @@ export default function App() {
         titre = "Des villes posées sur les champs";
         ligne = `Sols consommés ${d0}-${d1 - 1} · % du sol`;
         if (surFondDuSite) {
-          codage = `Chaque bloc représente 10 hectares de champs, de prairies ou de forêts consommés depuis ${d0}, empilés par carré de 5 km. Leur couleur dit la part du sol consommée à 15 km à la ronde, celle du terrain la part déjà artificialisée.${fin}`;
+          codage = `Chaque bloc représente 10 hectares de champs, de prairies ou de forêts consommés depuis ${d0}, empilés par carré de 5 km. Leur couleur dit la part du sol consommée à 15 km à la ronde, celle du terrain la part déjà artificialisée. En approchant, carrés et blocs se partagent en quatre et prennent la valeur de leur commune.${fin}`;
           const couleurs = theme === "papier" ? ARTIF_BLOCS.papier : ARTIF_BLOCS.sombre;
           legende = {
             stops: couleurs,
@@ -2114,7 +2114,7 @@ export default function App() {
                 <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: NAPPES_CREUX.perle }} />
                 <span>
                   Point dont le maximum dépasse le repère ({fmt(RIVER[rivKey].ref, 2)} {RIVER[rivKey].unit}). Paliers en {RIVER[rivKey].unit}. En zoomant, chaque point
-                  de mesure apparaît, coloré par son maximum.
+                  de mesure apparaît en petite perle, colorée par son maximum.
                 </span>
               </p>
             </div>

@@ -40,7 +40,7 @@ uniform float u_niv[${NMAX}];
 uniform vec3 u_col[${NMAX + 1}];
 out vec4 o;
 const vec2 LUM = vec2(-0.78, -0.62); // vers la lumière (y va vers le sud)
-const float SOCLE = 1.5;             // épaisseur du pays sur la mer, en feuilles
+uniform vec2 u_socle; // hauteur du pays sur la mer, en feuilles, et sens des niveaux (-1 : terrasses creusées)
 
 float champ(vec2 m) {
   vec2 v = texture(u_champ, (m - u_rect.xy) / (u_rect.zw - u_rect.xy)).rg;
@@ -52,8 +52,8 @@ float pays(vec2 m) {
   return mix(1.0, d, u_clip);
 }
 float hauteur(vec2 m) {
-  float v = champ(m), h = SOCLE;
-  for (int i = 0; i < u_n; i++) h += step(u_niv[i], v);
+  float v = champ(m), h = u_socle.x;
+  for (int i = 0; i < u_n; i++) h += u_socle.y * step(u_niv[i], v);
   return h * step(0.5, pays(m));
 }
 void main() {
@@ -69,7 +69,7 @@ void main() {
     rgb = mix(rgb, u_col[i + 1], t);
     franchis += step(u_niv[i], v);
   }
-  float h = (SOCLE + franchis) * step(0.5, p);
+  float h = (u_socle.x + u_socle.y * franchis) * step(0.5, p);
 
   // ombre : on remonte vers la lumière ; une feuille plus haute que le rayon l'arrête
   float ombre = 0.0;
@@ -105,7 +105,7 @@ void main() {
   o = vec4(c, a) * u_opacity * bord;
 }`;
 
-const UNIFORMES = ["u_matrix", "u_rect", "u_champ", "u_mask", "u_maskRect", "u_clip", "u_mix", "u_opacity", "u_guide", "u_nuit", "u_px", "u_feuille", "u_n", "u_niv", "u_col"] as const;
+const UNIFORMES = ["u_matrix", "u_rect", "u_champ", "u_mask", "u_maskRect", "u_clip", "u_mix", "u_opacity", "u_guide", "u_nuit", "u_px", "u_feuille", "u_socle", "u_n", "u_niv", "u_col"] as const;
 
 export type Champ = {
   /** valeurs ligne à ligne, du nord au sud, à pas régulier en Mercator */
@@ -115,7 +115,46 @@ export type Champ = {
   /** ouest, sud, est, nord */
   emprise: [number, number, number, number];
 };
-export type Strates = { niveaux: number[]; couleurs: [number, number, number][]; guide?: number };
+/** Grille `k` fois plus fine, en courbe (bicubique) : de près, une interpolation droite casserait les terrasses. */
+export function affiner(val: Float32Array, nx: number, ny: number, k: number): Pick<Champ, "v" | "nx" | "ny"> {
+  const w = Array.from({ length: k }, (_, i) => poids(i / k));
+  const [mx, my] = [(nx - 1) * k + 1, (ny - 1) * k + 1];
+  const passe = (lire: (i: number) => number, n: number, m: number, ecrire: (i: number, v: number) => void) => {
+    for (let i = 0; i < m; i++) {
+      const c = Math.floor(i / k);
+      const p = w[i % k];
+      let s = 0;
+      for (let q = 0; q < 4; q++) s += p[q] * lire(Math.max(0, Math.min(n - 1, c + q - 1)));
+      ecrire(i, s);
+    }
+  };
+  const inter = new Float32Array(ny * mx);
+  for (let j = 0; j < ny; j++) passe((i) => val[j * nx + i], nx, mx, (i, v) => (inter[j * mx + i] = v));
+  const v = new Float32Array(my * mx);
+  for (let i = 0; i < mx; i++) passe((j) => inter[j * mx + i], ny, my, (j, x) => (v[j * mx + i] = x));
+  return { v, nx: mx, ny: my };
+}
+/** Profondeur des nappes creusées, en premiers paliers (scripts/build_carte.mjs) ; -1 : aucune mesure proche. */
+export async function champCreux(cle: string): Promise<Champ | null> {
+  try {
+    const r = await fetch(`/data/carte/creux-${cle}.json`);
+    if (!r.ok) return null;
+    const d = (await r.json()) as { nx: number; ny: number; emprise: Champ["emprise"]; max: number; v: string };
+    const b = Uint8Array.from(atob(d.v), (c) => c.charCodeAt(0));
+    const q = new Uint16Array(b.buffer);
+    const v = Float32Array.from(q, (x) => (x ? ((x - 1) / 65534) * d.max : -1));
+    return { ...affiner(v, d.nx, d.ny, 3), emprise: d.emprise };
+  } catch {
+    return null;
+  }
+}
+export type Strates = {
+  niveaux: number[];
+  couleurs: [number, number, number][];
+  guide?: number;
+  /** chaque niveau creuse une terrasse au lieu d'ajouter une feuille */
+  creux?: boolean;
+};
 
 const poids = (s: number) => {
   const s2 = s * s;
@@ -223,6 +262,8 @@ export class StrateLayer implements CustomLayerInterface {
   private duree = 0;
   private sale = false;
   private opacite = 0;
+  /** part de l'opacité selon le zoom */
+  fondu: (zoom: number) => number = () => 1;
   private decoupe = true;
 
   private nuit: boolean;
@@ -269,6 +310,8 @@ export class StrateLayer implements CustomLayerInterface {
   render(gl: WebGL2RenderingContext, args: CustomRenderMethodInput) {
     const { champ, avant, strates, map } = this;
     if (this.opacite <= 0 || this.echec || !champ || !avant || !strates || !map) return;
+    const opacite = this.opacite * this.fondu(map.getZoom());
+    if (opacite <= 0) return;
     // sans la silhouette, le champ couvrirait un rectangle : on attend qu'elle soit lue
     if (this.decoupe && !this.masque) return;
     if (!this.prog) {
@@ -319,7 +362,9 @@ export class StrateLayer implements CustomLayerInterface {
     gl.uniform1f(L.u_clip!, this.decoupe ? 1 : 0);
     const k = this.part();
     gl.uniform1f(L.u_mix!, k);
-    gl.uniform1f(L.u_opacity!, this.opacite);
+    gl.uniform1f(L.u_opacity!, opacite);
+    if (strates.creux) gl.uniform2f(L.u_socle!, strates.niveaux.length + 1.5, -1);
+    else gl.uniform2f(L.u_socle!, 1.5, 1);
     gl.uniform1f(L.u_guide!, strates.guide ?? 0);
     gl.uniform1f(L.u_nuit!, this.nuit ? 1 : 0);
     gl.uniform1f(L.u_px!, px);
