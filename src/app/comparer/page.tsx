@@ -6,7 +6,7 @@ import { GradeBadge, ScoreCard } from "@/components/usages/ScoreCard";
 import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
 import { indiceCommune } from "@/lib/indice";
-import { WATER, waterKeys, type WaterKey, fmt } from "@/lib/pollutants";
+import { WATER, waterKeys, fmt } from "@/lib/pollutants";
 import { communeSummary } from "@/lib/server-data";
 
 export const metadata: Metadata = {

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { AutoHeight } from "@/components/diffusion/AutoHeight";
 import { GradeBadge } from "@/components/usages/ScoreCard";
 import { DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
-import { WATER, waterKeys, type WaterKey, fmt } from "@/lib/pollutants";
+import { WATER, waterKeys, fmt } from "@/lib/pollutants";
 import { communeContext, communeSummary } from "@/lib/server-data";
 import { COMMUNE_SOURCES, SOURCES } from "@/lib/sources";
 

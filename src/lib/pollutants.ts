@@ -150,6 +150,10 @@ export const WATER: Record<
 };
 /** Paramètres de l'eau qui ont une limite de qualité réglementaire (le TFA n'a qu'un repère). */
 export const waterLimitLabel = (k: EauKey) => (WATER[k].repere ? "repère" : "limite");
+/** « la limite » ou « le repère », « de la limite » ou « du repère », « à la limite » ou « au repère ». */
+export const waterLa = (k: EauKey) => (WATER[k].repere ? "le repère" : "la limite");
+export const waterDe = (k: EauKey) => (WATER[k].repere ? "du repère" : "de la limite");
+export const waterAu = (k: EauKey) => (WATER[k].repere ? "au repère" : "à la limite");
 
 // Couleurs de l'eau selon le ratio valeur / limite
 export const WATER_STEPS = [

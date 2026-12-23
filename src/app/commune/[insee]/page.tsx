@@ -4,7 +4,7 @@ import { PLAST_CATS, PLAST_COLOR, PLAST_COURT, PLAST_FEU, PLAST_LABEL, type Plas
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { INDUS, RIVER, WATER, waterKeys, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
+import { INDUS, RIVER, WATER, waterKeys, fmt, fmtMass } from "@/lib/pollutants";
 import { communeContext, communeSummary, featuredCommunes } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 import { depOf, indiceCommune } from "@/lib/indice";

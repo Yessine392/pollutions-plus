@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { apiError, apiJson, isInsee, preflight } from "@/lib/api";
 import { DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
-import { RIVER, WATER, waterKeys, type WaterKey } from "@/lib/pollutants";
+import { RIVER, WATER, waterKeys } from "@/lib/pollutants";
 import { communeContext, communeSise, communeSummary } from "@/lib/server-data";
 import { COMMUNE_SOURCES } from "@/lib/sources";
 

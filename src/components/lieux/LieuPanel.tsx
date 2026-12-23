@@ -4,7 +4,7 @@ import Link from "next/link";
 import { GradeBadge } from "@/components/usages/ScoreCard";
 import { ATMO_NIVEAUX, POLLEN_SEUILS, frDate, niveauAtmo, niveauJour, type Alerte, type EauStat, type Jour } from "@/lib/alertes-core";
 import type { Grade } from "@/lib/indice-shared";
-import { WATER, waterKeys, fmt, waterColor, type WaterKey } from "@/lib/pollutants";
+import { WATER, waterKeys, fmt, waterColor } from "@/lib/pollutants";
 
 export type LieuEtat = {
   code: string;

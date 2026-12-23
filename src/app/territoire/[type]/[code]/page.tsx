@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { INDUS, type IndusKey, RIVER, riverKeys, WATER, waterKeys, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
+import { INDUS, type IndusKey, RIVER, riverKeys, WATER, waterKeys, fmt, fmtMass } from "@/lib/pollutants";
 import { allTerritoires, communesOfDep, territoire } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 import { ZoneTendances } from "@/components/tendances/ZoneTendances";

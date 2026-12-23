@@ -2,7 +2,8 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | ArtifKey | LumKey | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | ArtifKey | LumKey | BruitKey | BivKey;
+export type BruitKey = "bruit" | "bruit-rail" | "bruit-air" | "bruit-ind";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
 export type BivKey = "x-pest" | "x-no3" | "x-pfas";
@@ -49,6 +50,40 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Insecticide des bananeraies de Guadeloupe et de Martinique, autorisé jusqu'en 1993. Il imprègne encore les sols pour des siècles et ruisselle vers les rivières et les nappes. Plus de 90 % des Antillais en ont dans le sang. Points : maximum mesuré dans chaque rivière et chaque captage d'eau souterraine.",
     files: ["chlordecone"],
+  },
+  littoral: {
+    label: "Coquillages du littoral",
+    short: "Littoral",
+    blurb:
+      "Moules et huîtres filtrent l'eau de mer et concentrent ce qu'elle charrie. L'Ifremer y mesure chaque année plomb, mercure, cadmium, PCB, HAP, dioxines et, depuis 2023, des PFAS, sur environ 200 points de la côte. Couleur : la pire teneur en métal rapportée au maximum autorisé pour la vente.",
+    files: ["rocch"],
+  },
+  bruit: {
+    label: "Bruit des routes",
+    short: "Routes",
+    blurb:
+      "Niveau de bruit moyen sur 24 heures (Lden, soirée et nuit pondérées) le long des grands axes routiers et dans les grandes agglomérations, calculé pour les cartes de bruit stratégiques que la France remet à l'Union européenne. Au-delà de 53 dB, l'OMS considère que le bruit routier nuit à la santé : sommeil, stress, maladies cardiovasculaires.",
+    files: [],
+  },
+  "bruit-rail": {
+    label: "Bruit des trains",
+    short: "Trains",
+    blurb:
+      "Bruit moyen sur 24 heures (Lden) le long des voies ferrées les plus fréquentées et dans les grandes agglomérations. L'OMS recommande de rester sous 54 dB pour le bruit ferroviaire.",
+    files: [],
+  },
+  "bruit-air": {
+    label: "Bruit des avions",
+    short: "Avions",
+    blurb:
+      "Bruit moyen sur 24 heures (Lden) autour des grands aéroports. Le bruit aérien est le plus mal supporté : l'OMS recommande de rester sous 45 dB.",
+    files: [],
+  },
+  "bruit-ind": {
+    label: "Bruit des industries",
+    short: "Industrie",
+    blurb: "Bruit moyen sur 24 heures (Lden) autour des grandes installations industrielles et portuaires des agglomérations de plus de 100 000 habitants.",
+    files: [],
   },
   artif: {
     label: "Sols consommés depuis 2011",
@@ -121,11 +156,58 @@ export const ARTIF_KEYS: ArtifKey[] = ["artif", "artif-ocs", "artif-imp"];
 export const isArtif = (k: TerrKey): k is ArtifKey => k.startsWith("artif");
 export const LUM_KEYS: LumKey[] = ["lumiere", "lumiere-evol", "lumiere-ext"];
 export const isLum = (k: TerrKey): k is LumKey => k.startsWith("lumiere");
+export const BRUIT_KEYS: BruitKey[] = ["bruit", "bruit-rail", "bruit-air", "bruit-ind"];
+export const isBruit = (k: TerrKey): k is BruitKey => k.startsWith("bruit");
+/** Couches raster de l'Agence européenne pour l'environnement (cartes de bruit stratégiques rapportées
+ * par les États, quatrième échéance, pixel de 10 m). Valeurs 1 à 5 : 55-60, 60-65, 65-70, 70-75, plus
+ * de 75 dB. Tuiles demandées directement au serveur ArcGIS de l'AEE (exportImage), sans copie. */
+export const BRUIT_SERVICE: Record<BruitKey, string> = {
+  bruit: "NoiseContours_road_lden",
+  "bruit-rail": "NoiseContours_rail_lden",
+  "bruit-air": "NoiseContours_air_lden",
+  "bruit-ind": "NoiseContours_ind_lden",
+};
+export const bruitTiles = (k: BruitKey) =>
+  `https://noise.discomap.eea.europa.eu/arcgis/rest/services/noiseStoryMap/${BRUIT_SERVICE[k]}/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image`;
+export const BRUIT_BANDES = ["55 à 60 dB", "60 à 65 dB", "65 à 70 dB", "70 à 75 dB", "plus de 75 dB"];
+/** Repères de l'OMS (lignes directrices 2018, Lden) par source de bruit. */
+export const BRUIT_OMS: Record<BruitKey, number | null> = { bruit: 53, "bruit-rail": 54, "bruit-air": 45, "bruit-ind": null };
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere";
+/** Contaminants des coquillages (scripts/build_rocch.py) : par point, la dernière mesure de chaque
+ * paramètre [valeur, unité, sous la limite de quantification (1), date, libellé]. */
+export type RocchMesure = [number, string, 0 | 1, string, string];
+export type RocchData = {
+  source: string;
+  url: string;
+  updated: string;
+  annees: number[];
+  seuils: Record<string, { libelle: string; max: number; unite: string }>;
+  columns: string[];
+  rows: [string, string, number, number, string, string, Record<string, RocchMesure>][];
+};
+const humide = (u: string) => /p\.?\s?h\.?|humide/i.test(u);
+/** Pire rapport teneur / maximum autorisé parmi les métaux réglementés (poids humide), ou null. */
+export function rocchRatio(d: RocchData, mes: Record<string, RocchMesure>): number | null {
+  let r: number | null = null;
+  for (const [p, s] of Object.entries(d.seuils)) {
+    const m = mes[p];
+    if (m && !m[2] && humide(m[1])) r = Math.max(r ?? 0, m[0] / s.max);
+  }
+  return r;
+}
+export const ROCCH_CLASSES: { max: number; label: string; color: string }[] = [
+  { max: 0.25, label: "moins du quart du maximum autorisé", color: "#38bdf8" },
+  { max: 0.5, label: "du quart à la moitié", color: "#34d399" },
+  { max: 1, label: "de la moitié au maximum", color: "#fbbf24" },
+  { max: Infinity, label: "au-dessus du maximum autorisé", color: "#f43f5e" },
+];
+export const ROCCH_NC = "#64748b";
+export const rocchClass = (r: number | null) => (r == null ? -1 : ROCCH_CLASSES.findIndex((c) => r <= c.max));
+
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
-export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere"];
+export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch"];
 export type Absent = { absent: true };
 export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent === true;
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
@@ -203,6 +285,7 @@ export type TerrLayers = Partial<{
   chlordecone: ChlordData | Absent;
   artif: ArtifData | Absent;
   lumiere: LumData | Absent;
+  rocch: RocchData | Absent;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -422,6 +505,8 @@ export const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", 
 export function legend(key: TerrKey, c: Classes | null): { color: string; label: string }[] {
   if (key === "chlordecone") return [...CHLORD_CLASSES].reverse().map((k) => ({ color: k.color, label: k.label }));
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
+  if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "métaux non comparables (poids sec ou non quantifiés)" }];
+  if (isBruit(key)) return [];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));
   if (key === "lumiere-ext") return PRATIQUE.map((p) => ({ color: p.color, label: p.label }));

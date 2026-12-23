@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
-import { WATER, waterKeys, type WaterKey } from "@/lib/pollutants";
+import { WATER, waterKeys } from "@/lib/pollutants";
 import { communeSummary } from "@/lib/server-data";
 
 // Export des données d'une ou plusieurs communes : /api/export/69123,75056?format=csv|json

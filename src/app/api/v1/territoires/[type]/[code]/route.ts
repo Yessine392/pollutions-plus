@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { apiError, apiJson, preflight } from "@/lib/api";
-import { INDUS, type IndusKey, RIVER, type RiverKey, WATER, waterKeys, type WaterKey } from "@/lib/pollutants";
+import { INDUS, type IndusKey, RIVER, type RiverKey, WATER, waterKeys } from "@/lib/pollutants";
 import { communesOfDep, territoire } from "@/lib/server-data";
 
 // Bilan d'un département ou d'une région : /api/v1/territoires/dep/38 · /api/v1/territoires/reg/84

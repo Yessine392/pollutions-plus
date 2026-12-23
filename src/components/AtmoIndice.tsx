@@ -16,18 +16,19 @@ const jourCourt = (d: string, i: number, today: string) => {
 };
 
 export function AtmoIndice({ insee, compact = false }: { insee: string; compact?: boolean }) {
-  const [jours, setJours] = useState<AtmoJour[] | null>(null);
+  // réponse gardée avec sa commune : changer de lieu n'affiche jamais l'indice du précédent
+  const [res, setRes] = useState<{ insee: string; jours: AtmoJour[] } | null>(null);
   useEffect(() => {
     let alive = true;
-    setJours(null);
     fetch(`/api/atmo/${insee}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { jours: AtmoJour[] } | null) => alive && setJours(d?.jours ?? []))
-      .catch(() => alive && setJours([]));
+      .then((d: { jours: AtmoJour[] } | null) => alive && setRes({ insee, jours: d?.jours ?? [] }))
+      .catch(() => alive && setRes({ insee, jours: [] }));
     return () => {
       alive = false;
     };
   }, [insee]);
+  const jours = res?.insee === insee ? res.jours : null;
 
   const today = iso(new Date());
   const vis = (jours ?? []).filter((j) => j.date >= today).slice(0, 2);
