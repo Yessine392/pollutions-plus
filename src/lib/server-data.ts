@@ -321,3 +321,42 @@ export async function eauUpdated(): Promise<string | null> {
   const eau = await load("eau");
   return (eau?.updated as string | undefined) ?? null;
 }
+
+/** Contrôle sanitaire complet d'une commune (sise.json, scripts/build_sise.py) : conformité des
+ * prélèvements sur 12 mois, paramètres en dépassement et TFA. null tant que la collecte n'a pas tourné. */
+export type CommuneSise = {
+  n: number;
+  ncBact: number;
+  ncPc: number;
+  derniere: string | null;
+  derniereNc: string | null;
+  tfa: { max: number; last: number; date: string; n: number } | null;
+  tfaRepere: number;
+  paramsNc: [string, number][];
+  period: { from: string; to: string };
+  updated: string;
+  url: string;
+};
+
+export async function communeSise(insee: string): Promise<CommuneSise | null> {
+  const d = await load("sise");
+  if (!d) return null;
+  const c = d.columns;
+  const row = d.rows.find((r) => r[0] === insee);
+  if (!row) return null;
+  const at = (k: string) => row[c.indexOf(k)];
+  const tfaN = (at("tfa_n") as number) || 0;
+  return {
+    n: (at("n") as number) || 0,
+    ncBact: (at("nc_bact") as number) || 0,
+    ncPc: (at("nc_pc") as number) || 0,
+    derniere: (at("derniere") as string | null) ?? null,
+    derniereNc: (at("derniere_nc") as string | null) ?? null,
+    tfa: tfaN ? { max: at("tfa_max") as number, last: at("tfa_last") as number, date: at("tfa_date") as string, n: tfaN } : null,
+    tfaRepere: (d.tfa_repere as number) ?? 2.2,
+    paramsNc: ((at("params_nc") as [string, number][] | null) ?? []).slice(0, 3),
+    period: d.period as { from: string; to: string },
+    updated: d.updated as string,
+    url: (d.url as string) ?? "",
+  };
+}

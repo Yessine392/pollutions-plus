@@ -1,13 +1,13 @@
 import type { NextRequest } from "next/server";
 import { apiError, apiJson, preflight } from "@/lib/api";
 import { depOf, loadData } from "@/lib/indice";
-import { WATER, type WaterKey } from "@/lib/pollutants";
+import { WATER, waterKeys, type WaterKey } from "@/lib/pollutants";
 
 // Eau du robinet de toutes les communes pour un paramètre : /api/v1/eau/pfas?dep=69&depasse=1
 // Format compact (colonnes + lignes) : 35 000 communes tiennent en quelques centaines de Ko compressés.
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/eau/[param]">) {
   const k = (await ctx.params).param as WaterKey;
-  if (!(k in WATER)) return apiError(404, "Paramètre inconnu : pfas, no3 (nitrates) ou pest (pesticides).");
+  if (!waterKeys.includes(k)) return apiError(404, "Paramètre inconnu : pfas, no3 (nitrates) ou pest (pesticides). Le TFA est dans /api/v1/communes/{insee} (controle_sanitaire).");
   const eau = await loadData("eau");
   if (!eau) return apiError(503, "Données de l'eau indisponibles pour le moment.");
   const sp = req.nextUrl.searchParams;

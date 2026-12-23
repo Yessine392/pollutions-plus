@@ -40,6 +40,7 @@ import {
   type RiverKey,
   WATER,
   type WaterKey,
+  type EauKey,
   WATER_STEPS,
   waterRamp,
   hexRgb,
@@ -133,7 +134,7 @@ type Props = {
   airKey: AirKey;
   airGrid: AirGrid | null;
   timeIdx: number;
-  waterKey: WaterKey;
+  waterKey: EauKey;
   eau: EauData | null;
   place: Place | null;
   onPick: (p: Place) => void;
@@ -328,7 +329,7 @@ function renderFrame(g: AirGrid, key: AirKey, t: number, canvas: HTMLCanvasEleme
   return canvas.toDataURL("image/png");
 }
 
-function toGeoJSON(eau: EauData, key: WaterKey): GeoJSON.FeatureCollection {
+function toGeoJSON(eau: EauData, key: EauKey): GeoJSON.FeatureCollection {
   const c = eau.columns;
   const iMax = c.indexOf(`${key}_max`);
   const iLast = c.indexOf(`${key}_last`);
@@ -433,7 +434,7 @@ type HexState = {
   scale: Scale;
   mode: Mode;
   eau: EauData | null;
-  waterKey: WaterKey;
+  waterKey: EauKey;
   riv: EauData | null;
   rivKey: RiverKey;
   indus: IndusData | null;
@@ -920,7 +921,7 @@ export default function PollutionMap({
         if (pc) {
           const s = (n: number) => (n > 1 ? "s" : "");
           if (st.mode === "eau") {
-            const [n, over, max] = pc.eau[st.waterKey];
+            const [n, over, max] = (pc.eau as Partial<Record<EauKey, [number, number, number]>>)[st.waterKey] ?? [0, 0, 0];
             line = n
               ? `${WATER[st.waterKey].short} : ${over} commune${s(over)} sur ${n} au-dessus de la limite, pire valeur ${fmt(max, 3)} ${WATER[st.waterKey].unit}`
               : "aucune commune analysée pour ce paramètre";
@@ -2257,7 +2258,7 @@ export default function PollutionMap({
     const c = d.columns;
     const iMax = c.indexOf(`${key}_max`);
     const iN = c.indexOf(`${key}_n`);
-    const ref = st.mode === "eau" ? WATER[key as WaterKey].limit : RIVER[key as RiverKey].ref;
+    const ref = st.mode === "eau" ? WATER[key as EauKey].limit : RIVER[key as RiverKey].ref;
     const pts: [number, number, number][] = [];
     for (const r of d.rows) if (r[iN]) pts.push([r[2] as number, r[3] as number, ((r[iMax] as number) ?? 0) / ref]);
     f.setData(pts, fieldScale(), nap ? 9 : 5);

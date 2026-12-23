@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
 import { apiError, apiJson, isInsee, preflight } from "@/lib/api";
 import { DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
-import { RIVER, WATER, type WaterKey } from "@/lib/pollutants";
-import { communeContext, communeSummary } from "@/lib/server-data";
+import { RIVER, WATER, waterKeys, type WaterKey } from "@/lib/pollutants";
+import { communeContext, communeSise, communeSummary } from "@/lib/server-data";
 import { COMMUNE_SOURCES } from "@/lib/sources";
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -11,10 +11,10 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/communes/[insee]">) {
   const insee = (await ctx.params).insee.toUpperCase();
   if (!isInsee(insee)) return apiError(400, "Code INSEE invalide (5 caractères, par exemple 69123 ou 2A004).");
-  const [s, x, c] = await Promise.all([communeSummary(insee), indiceCommune(insee), communeContext(insee)]);
+  const [s, x, c, sise] = await Promise.all([communeSummary(insee), indiceCommune(insee), communeContext(insee), communeSise(insee)]);
   if (!s) return apiError(404, `Aucune commune ${insee} dans les données.`, "/api/v1/communes?q=nom");
   const eau = Object.fromEntries(
-    (Object.keys(WATER) as WaterKey[]).map((k) => {
+    waterKeys.map((k) => {
       const e = s.eau[k];
       const w = WATER[k];
       return [
@@ -57,6 +57,19 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/communes/
           }
         : null,
       eau_du_robinet: eau,
+      controle_sanitaire: sise
+        ? {
+            periode: sise.period,
+            prelevements: sise.n,
+            non_conformes_bacteriologie: sise.ncBact,
+            non_conformes_physico_chimie: sise.ncPc,
+            derniere_non_conformite: sise.derniereNc,
+            parametres_en_depassement: sise.paramsNc.map(([libelle, n]) => ({ libelle, depassements: n })),
+            tfa: sise.tfa
+              ? { libelle: "Acide trifluoroacétique (TFA)", unite: "µg/L", repere_indicatif: sise.tfaRepere, max_12_mois: sise.tfa.max, derniere_valeur: sise.tfa.last, derniere_date: sise.tfa.date, analyses: sise.tfa.n }
+              : null,
+          }
+        : null,
       riviere_proche: s.riviere
         ? {
             station: s.riviere.nom,

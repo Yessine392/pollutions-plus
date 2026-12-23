@@ -4,7 +4,7 @@ import { PLAST_CATS, PLAST_COLOR, PLAST_COURT, PLAST_FEU, PLAST_LABEL, type Plas
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { INDUS, RIVER, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
+import { INDUS, RIVER, WATER, waterKeys, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
 import { communeContext, communeSummary, featuredCommunes } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 import { depOf, indiceCommune } from "@/lib/indice";
@@ -17,6 +17,8 @@ import { SiteNav } from "@/components/usages/SiteNav";
 import { SolSection } from "@/components/commune/SolSection";
 import { communeExtra } from "@/lib/commune-extra";
 import { ArtifSection } from "@/components/commune/ArtifSection";
+import { SiseSection } from "@/components/commune/SiseSection";
+import { AtmoIndice } from "@/components/AtmoIndice";
 import { communeArtif } from "@/lib/commune-artif";
 import { CommuneTendancesSection } from "@/components/tendances/CommuneTendances";
 import { CommuneAlertes } from "@/components/lieux/CommuneAlertes";
@@ -123,6 +125,9 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         >
           Comparer avec une autre commune
         </Link>
+        <div className="max-w-md">
+          <AtmoIndice insee={s.code} />
+        </div>
       </header>
 
       <section className="mb-10" aria-label={`${s.nom} sur la carte`}>
@@ -159,7 +164,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
       <section className="mb-10">
         <TitreCarte href={mapUrl("eau", "pfas")}>L&apos;eau du robinet</TitreCarte>
         <div className="grid gap-3 sm:grid-cols-3">
-          {(Object.keys(WATER) as WaterKey[]).map((k) => {
+          {waterKeys.map((k) => {
             const e = s.eau[k];
             const w = WATER[k];
             return (
@@ -178,6 +183,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           })}
         </div>
         <p className="mt-2 text-xs text-white/40">Contrôle sanitaire des ARS (Hub&apos;Eau). Limite PFAS : somme de 20 PFAS, 0,1 µg/L.</p>
+        <SiseSection insee={s.code} />
       </section>
 
       {s.riviere && (

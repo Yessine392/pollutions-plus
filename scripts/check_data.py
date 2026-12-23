@@ -192,6 +192,28 @@ SPECS: dict[str, dict] = {
         "min_rows": 3000,
         "max_age": MENSUEL,
     },
+    # Contrôle sanitaire complet (scripts/build_sise.py) : conformité par commune et TFA
+    "sise": {
+        "nouveau": True,
+        "keys": ["source", "updated", "period", "tfa_repere", "columns", "france", "rows"],
+        "columns": ["code", "nom", "lon", "lat", "n", "nc_bact", "nc_pc", "derniere", "derniere_nc", "tfa_max", "tfa_last", "tfa_date", "tfa_n", "params_nc"],
+        "min_rows": 20000,
+        # TFA : 13 µg/L mesurés à Moussac (Gard) en 2025 ; exceptionnel au-delà de 30
+        "values": {"tfa_max": (10000, 30), "tfa_last": (10000, 30)},
+        "dates": ["derniere", "tfa_date"],
+        "date_max_age": 450,
+        "max_age": MENSUEL,
+    },
+    # Contaminants des coquillages (scripts/build_rocch.py) : Ifremer, un fichier par année
+    "rocch": {
+        "nouveau": True,
+        "keys": ["source", "updated", "annees", "seuils", "columns", "rows"],
+        "columns": ["code", "nom", "lon", "lat", "espece", "date", "mesures"],
+        "min_rows": 50,
+        "dates": ["date"],
+        "date_max_age": 1100,
+        "max_age": MENSUEL,
+    },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"nouveau": True, "keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »

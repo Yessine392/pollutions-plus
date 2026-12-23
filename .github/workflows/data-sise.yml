@@ -1,0 +1,34 @@
+name: "Données (eau du robinet : contrôle sanitaire complet SISE-Eaux, conformité et TFA)"
+
+on:
+  schedule:
+    - cron: "40 4 12 * *" # le 12 de chaque mois (fichier de l'année en cours remplacé chaque mois, à m+1)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_sise.py", ".github/workflows/data-sise.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # deux ZIP de ~250 Mo (année en cours et précédente), lus en flux : rien n'est écrit si une table manque
+      - run: python scripts/build_sise.py
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: python scripts/check_data.py --fix --only sise
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/sise.json
+          git diff --cached --quiet || git commit -m "Données SISE-Eaux : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push

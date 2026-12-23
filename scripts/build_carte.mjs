@@ -335,6 +335,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       console.warn(`${f}.json ignoré : ${e.message}`);
     }
   }
+  // TFA du robinet : tiré du contrôle sanitaire complet (sise.json, scripts/build_sise.py). Tant que la
+  // première collecte n'a pas tourné, un fichier vide marqué « absent » évite une erreur de chargement.
+  try {
+    const d = existsSync(join(root, "sise.json")) ? splitByKey(read("sise.json")).tfa : null;
+    const tfa = d ?? { absent: true, source: "", columns: [...BASE, "tfa_max", "tfa_n"], rows: [] };
+    delete tfa.france;
+    sizes.push(["eau-tfa.json", write("eau-tfa.json", tfa)]);
+  } catch (e) {
+    console.warn(`sise.json ignoré : ${e.message}`);
+  }
   try {
     const { carte, extraits } = splitSols(read("sols.json"));
     sizes.push(["sols-carte.json", write("sols-carte.json", carte)]);

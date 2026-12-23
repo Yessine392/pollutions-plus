@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { INDUS, type IndusKey, RIVER, riverKeys, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
+import { INDUS, type IndusKey, RIVER, riverKeys, WATER, waterKeys, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
 import { allTerritoires, communesOfDep, territoire } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 import { ZoneTendances } from "@/components/tendances/ZoneTendances";
@@ -96,7 +96,7 @@ async function Content({ params }: { params: P["params"] }) {
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">L&apos;eau du robinet</h2>
         <div className="grid gap-3 sm:grid-cols-3">
-          {(Object.keys(WATER) as WaterKey[]).map((k) => {
+          {waterKeys.map((k) => {
             const [n, over, max] = t.eau[k];
             return (
               <Tile
