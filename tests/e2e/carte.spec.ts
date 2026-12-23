@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectDrawn, open } from "./helpers";
+import { expectDrawn, expectRendu, open } from "./helpers";
 
 // Chaque vue de la carte : l'onglet s'active, le bon fichier est chargé et la carte dessine des objets.
 const VUES = [
@@ -9,7 +9,7 @@ const VUES = [
   { onglet: "Rivières", fichier: "/data/carte/reseau.json", couches: ["reseau-hit"] },
   { onglet: "Nappes", fichier: "/data/carte/nappes-nno3.json", couches: ["riv-dots"] },
   { onglet: "Industrie", fichier: "/data/industrie.json", couches: ["industrie"] },
-  { onglet: "Territoire", fichier: "/data/pesticides.json", couches: ["tc-fill-fr"] },
+  { onglet: "Territoire", fichier: "/data/pesticides.json", rendu: "pesticides" },
 ] as const;
 
 for (const v of VUES) {
@@ -19,7 +19,8 @@ for (const v of VUES) {
     await page.getByRole("tab", { name: v.onglet, exact: true }).click();
     await expect(page.getByRole("tab", { name: v.onglet, exact: true })).toHaveAttribute("aria-selected", "true");
     await data;
-    await expectDrawn(page, [...v.couches]);
+    if ("rendu" in v) await expectRendu(page, v.rendu);
+    else await expectDrawn(page, [...v.couches]);
     expect(errors).toEqual([]);
   });
 }
@@ -85,7 +86,7 @@ test("Rivières : choisir un cours d'eau par son nom ou sur la carte", async ({ 
 
 test("Territoire : chaque couche s'affiche", async ({ page }) => {
   const errors = await open(page, "/?vue=territoire&p=pesticides");
-  await expectDrawn(page, ["tc-fill-fr"]);
+  await expectRendu(page, "pesticides");
   for (const [bouton, couches] of [
     ["Friches", ["sis"]],
     ["Radon", ["tc-fill-fr"]],
@@ -105,7 +106,8 @@ test("Territoire : l'artificialisation et ses trois mesures", async ({ page, req
   const collecte = (await request.get("/data/artif.json")).ok();
   for (const bouton of ["Consommés", "Artificialisé", "Imperméable"]) {
     await seg.getByRole("button", { name: bouton, exact: true }).click();
-    if (collecte) await expectDrawn(page, ["tc-fill-fr"]);
+    if (collecte && bouton === "Consommés") await expectRendu(page, "artif");
+    else if (collecte) await expectDrawn(page, ["tc-fill-fr"]);
     else await expect(page.getByText(/Nouvelle couche/)).toBeVisible();
   }
   expect(errors).toEqual([]);

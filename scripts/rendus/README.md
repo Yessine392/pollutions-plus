@@ -7,6 +7,7 @@ couches vectorielles prennent le relais. Côté navigateur : `src/lib/papier.ts`
 | Script | Produit | Entrées dans `public/data` |
 | --- | --- | --- |
 | `pesticides.py` | `pesticides/`, `pesticides.json` (silhouettes pour l'infobulle) | `pesticides.json` |
+| `artif.py` | `artif/`, `artif-sombre/` (fond foncé, transparent au bord), `artif.json` (silhouettes, hectares et commune pour le survol et le clic) | `artif-communes.json` |
 | `rivieres.py` | `rivieres-no3/`, `rivieres-gly/`, `rivieres-ampa/` | `carte/reseau.json`, `carte/rivieres-*.json` |
 | `papier.py` | `papier/`, le fond en relief de toutes les vues | relief seul |
 | `nuit.py` | `nuit/` | `lumiere.json` |
@@ -18,9 +19,9 @@ altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
     pip install bpy skia-python numpy scipy shapely pyproj pillow     # Python 3.13
     export RENDUS_TMP=/tmp/rendus
     python preparer.py communes && python preparer.py relief
-    python pesticides.py && python rivieres.py && python papier.py && python nuit.py && python billes.py
+    python pesticides.py && python artif.py && python rivieres.py && python papier.py && python nuit.py && python billes.py
 
-Compter une bonne heure sur quatre cœurs, sans carte graphique.
+Compter environ une heure et quart sur quatre cœurs, sans carte graphique.
 
 Les colonnes de pesticides sont vues de biais mais gardent leur base à sa place exacte : elles penchent
 vers le nord de leur hauteur × tan 30°. La hauteur et la couleur suivent la même valeur.
@@ -28,5 +29,10 @@ vers le nord de leur hauteur × tan 30°. La hauteur et la couleur suivent la m�
 Les billes suivent la même règle (27°). Une bille par accident, posée au plus bas près de son lieu, les plus
 graves en dernier ; un gros tas déborde donc jusqu'à une cinquantaine de kilomètres.
 
-Le workflow `data-rendus.yml` refait pesticides, rivières, nuit et billes chaque trimestre : les données changent
+Les piles de sols consommés suivent la même règle : un bloc vaut 10 hectares, la hauteur est donc proportionnelle
+aux hectares de la case de 5 km. Elle est volontairement étirée (6 km par bloc) pour séparer les villes.
+L'arrondi à 10 hectares se reporte d'une case à sa voisine : une case de 3 hectares peut n'avoir aucun bloc, mais
+le total du pays est juste. L'infobulle donne les hectares exacts de la case.
+
+Le workflow `data-rendus.yml` refait pesticides, sols consommés, rivières, nuit et billes chaque trimestre : les données changent
 peu, et chaque passage ajoute environ 25 Mo à l'historique du dépôt.
