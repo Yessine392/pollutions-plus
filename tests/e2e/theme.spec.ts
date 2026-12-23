@@ -37,3 +37,19 @@ test("mode foncé : le satellite garde son image", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "sombre");
   await expect.poll(() => page.evaluate(() => !!window.__carte?.getLayer("fond"))).toBe(true);
 });
+
+// Le foncé ne revient pas aux anciennes cartes : mêmes représentations, jeu de tuiles noir.
+for (const [url, couche, tuiles] of [
+  ["/?vue=territoire&p=pesticides", "rendu-pesticides", "pesticides-sombre"],
+  ["/?vue=rivieres&p=no3", "rendu-rivieres-no3", "rivieres-no3-sombre"],
+  ["/?vue=territoire&p=lumiere", "rendu-nuit", "nuit"],
+])
+  test(`mode foncé : ${couche} en version noire`, async ({ page }) => {
+    const lues: string[] = [];
+    page.on("response", (r) => r.ok() && r.url().includes("/data/rendus/") && lues.push(r.url()));
+    await page.addInitScript(() => localStorage.setItem("pp-theme", "sombre"));
+    const errors = await open(page, url);
+    await expect.poll(() => page.evaluate((id) => window.__carte?.getLayer(id) && window.__carte.getLayoutProperty(id, "visibility"), couche)).toBe("visible");
+    await expect.poll(() => lues.some((u) => u.includes(`/data/rendus/${tuiles}/`))).toBe(true);
+    expect(errors).toEqual([]);
+  });

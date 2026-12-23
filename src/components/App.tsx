@@ -62,7 +62,7 @@ import CalquesPanel from "./CalquesPanel";
 import Frise from "./carte/Frise";
 import VignettesIndustrie from "@/components/carte/VignettesIndustrie";
 import { moitie } from "@/lib/moitie";
-import { PEST_PAPIER, SAT_COULEURS, SAT_NIVEAUX } from "@/lib/papier";
+import { PEST_PAPIER, PEST_SOMBRE, RIVIERE_SOMBRE, SAT_NIVEAUX, couleursSat } from "@/lib/papier";
 import Cartouche, { type CartoucheData } from "./carte/Cartouche";
 import { type Annot, type Candidat, court, extremes } from "@/lib/annotations";
 import { type LngLat, type Profil, dansLeCouloir, distKm, echantillons } from "@/lib/coupe";
@@ -1009,8 +1009,8 @@ export default function App() {
   }, [coupe?.trace]);
 
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
-  // les rendus (colonnes, nuit) ne sont dessinés que sur le fond papier
-  const surPapier = fond.fond === "papier";
+  // les rendus (colonnes, nuit) ne sont dessinés que sur les deux fonds du site
+  const surFondDuSite = fond.fond === "papier" || fond.fond === "sombre";
   const cartouche = useMemo<CartoucheData>(() => {
     void encres;
     const a = AIR[airKey];
@@ -1049,7 +1049,7 @@ export default function App() {
       if (satTop[0])
         chiffre = { valeur: fmt(satTop[0].v, 0), unite: `µmol/m² au-dessus de ${satTop[0].nom}`, contexte: "la grande ville la plus chargée sur la période." };
       legende = {
-        stops: SAT_COULEURS,
+        stops: couleursSat(),
         gauche: String(SAT_NIVEAUX[0]),
         droite: `${SAT_NIVEAUX[SAT_NIVEAUX.length - 1]} µmol/m²`,
       };
@@ -1109,7 +1109,7 @@ export default function App() {
       };
     } else if (mode === "rivieres") {
       const r = RIVER[rivKey];
-      const infime = theme === "papier" ? "#1f4fa0" : "#2c3e54";
+      const infime = theme === "papier" ? "#1f4fa0" : `rgb(${RIVIERE_SOMBRE[0][1].join(",")})`;
       titre = `${r.short} dans ${nap ? "les nappes" : "les rivières"}`;
       ligne = `${nap ? "Chaque captage" : "Chaque point de mesure"} · 24 derniers mois`;
       codage = aplat
@@ -1179,9 +1179,10 @@ export default function App() {
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
       if (terrKey === "pesticides" && pest && !isAbsent(pest)) {
+        const pal = theme === "papier" ? PEST_PAPIER : PEST_SOMBRE;
         titre = "Des montagnes de pesticides";
         ligne = `Achats ${pest.annee} · kg par km²`;
-        if (surPapier) codage = `Chaque colonne couvre 45 km² ; sa hauteur et sa couleur suivent les kilos de pesticides achetés par km².${fin}`;
+        if (surFondDuSite) codage = `Chaque colonne couvre 45 km² ; sa hauteur et sa couleur suivent les kilos de pesticides achetés par km².${fin}`;
         const rows = [...pest.rows].sort((p, q) => q[1] - p[1]);
         const surface = rows.reduce((s, r) => s + r[5], 0);
         const kg = pest.total?.[0] ?? rows.reduce((s, r) => s + r[2], 0);
@@ -1196,25 +1197,25 @@ export default function App() {
           unite: "de substances actives achetées",
           contexte: `dont ${Math.round((cumul / kg) * 100)} % sur le dixième du territoire le plus chargé.`,
         };
-        if (surPapier)
+        if (surFondDuSite)
           legende = {
-            stops: PEST_PAPIER.couleurs,
+            stops: pal.couleurs,
             gauche: "",
             droite: "",
-            paliers: PEST_PAPIER.couleurs.map((couleur, i) => ({ couleur, mot: "", seuil: i ? PEST_PAPIER.seuils[i].toLocaleString("fr-FR") : "" })),
+            paliers: pal.couleurs.map((couleur, i) => ({ couleur, mot: "", seuil: i ? pal.seuils[i].toLocaleString("fr-FR") : "" })),
           };
       } else if (terrKey === "lumiere" && lum && !isAbsent(lum)) {
         const { pratiques } = lum.france;
         const evol = lum.france.evol ?? 0;
         titre = "La nuit revient";
         ligne = `Lumière vers le ciel · ${lum.annees[0]}-${lum.annees[lum.annees.length - 1]}`;
-        if (surPapier) codage = `En or, la lumière qui reste ; en bleu, celle qui s'est éteinte depuis ${lum.annees[0]}.${fin}`;
+        if (surFondDuSite) codage = `En or, la lumière qui reste ; en bleu, celle qui s'est éteinte depuis ${lum.annees[0]}.${fin}`;
         chiffre = {
           valeur: `${evol > 0 ? "+" : "−"}${Math.abs(evol)} %`,
           unite: `de lumière depuis ${lum.annees[0]}`,
           contexte: `${(pratiques.E ?? 0).toLocaleString("fr-FR")} communes éteignent leurs rues en cœur de nuit.`,
         };
-        if (surPapier)
+        if (surFondDuSite)
           legende = {
             stops: [],
             gauche: "",
@@ -1236,7 +1237,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surPapier, showSat, sat, satTop, moisOn, mois, moisIdx, encres, theme]);
+  }, [mode, milieu, scale, relief, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, showSat, sat, satTop, moisOn, mois, moisIdx, encres, theme]);
 
   const onPick = useCallback((p: Place) => {
     setPlace(p);

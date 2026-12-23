@@ -14,12 +14,14 @@ PAS = 0.8  # km entre deux points d'un fil
 ECART = 0.74  # km entre deux fils
 # rapport au repère → couleur : mêmes valeurs que EAU_PAPIER dans src/lib/papier.ts
 RAMPE = [(0, "#1F4FA0"), (0.1, "#2C7FC4"), (0.2, "#4FB0CF"), (0.32, "#9CCFB4"), (0.44, "#F0CB5C"), (0.6, "#F0983A"), (0.8, "#DF4B2E"), (1, "#C3203A"), (1.5, "#7E0F3A")]
-RX = np.array([a for a, _ in RAMPE])
-RC = np.array([rgb(c) * 255 for _, c in RAMPE])
+# mode foncé : le dégradé lumineux d'origine ; mêmes valeurs que RIVIERE_SOMBRE dans src/lib/papier.ts
+RAMPE_SOMBRE = [(0, "#2F5F9E"), (0.1, "#2E8FD6"), (0.2, "#38BDF8"), (0.32, "#7FE3E0"), (0.44, "#D8EE9A"), (0.6, "#FBBF24"), (0.8, "#FB7A3C"), (1, "#F43F5E"), (1.5, "#FF5FA2")]
 
 
-def couleur(v):
-    return np.stack([np.interp(v, RX, RC[:, k]) for k in range(3)], -1)
+def couleur(v, rampe=RAMPE):
+    x = [a for a, _ in rampe]
+    c = np.array([rgb(h) * 255 for _, h in rampe])
+    return np.stack([np.interp(v, x, c[:, k]) for k in range(3)], -1)
 
 
 class Reseau:
@@ -91,7 +93,7 @@ class Reseau:
         return t, np.interp(t, s, P[:, 0]), np.interp(t, s, P[:, 1]), np.interp(t, s, q), val, s[min(propre, len(s) - 1)] if len(c) < len(e) else s[-1]
 
 
-def dessiner(R, cle):
+def dessiner(R, cle, sombre=False):
     v0 = R.valeurs(cle)
     sf = skia.Surface(W, H)
     cv = sf.getCanvas()
@@ -130,7 +132,7 @@ def dessiner(R, cle):
         nx, ny = -ty / L, tx / L
         N = int((w / ouvre).max() / ECART)
         fin = np.clip((t[-1] - t) / (8 + w[-1] * 3), 0, 1) ** 0.7 if mer else np.clip((t[-1] - t) / 26, 0, 1) if propre < t[-1] - 1 else np.clip((t[-1] - t) / 2 + 0.6, 0, 1)
-        base = couleur(v) if connu else np.full((len(t), 3), 150.0)
+        base = couleur(v, RAMPE_SOMBRE if sombre else RAMPE) if connu else np.full((len(t), 3), 105.0 if sombre else 150.0)
         for k in sorted(range(-N, N + 1), key=lambda k: -abs(k)):
             o = abs(k) * ECART
             g = np.clip((w / ouvre - o) / (0.30 * o + 0.25), 0, 1) if k else np.ones_like(w)
@@ -159,13 +161,14 @@ def dessiner(R, cle):
     # ombre portée, dans la même image : une seule couche à charger
     a = im[..., 3] / 255
     d = round(0.8 * S)
-    o = 0.26 * np.roll(flou(a, 0.75 * S), (d, d), (0, 1))
+    o = (0.5 if sombre else 0.26) * np.roll(flou(a, 0.75 * S), (d, d), (0, 1))
     A = a + o * (1 - a)
-    rgbf = (im[..., :3] * a[..., None] + np.array([40, 34, 44], "f4") * (o * (1 - a))[..., None]) / np.maximum(A, 1e-4)[..., None]
+    rgbf = (im[..., :3] * a[..., None] + np.array([4, 6, 14] if sombre else [40, 34, 44], "f4") * (o * (1 - a))[..., None]) / np.maximum(A, 1e-4)[..., None]
     return np.concatenate([np.clip(rgbf, 0, 255), A[..., None] * 255], -1).astype("u1")
 
 
 if __name__ == "__main__":
     R = Reseau()
-    for cle in sys.argv[1:] or ["no3", "gly", "ampa"]:
-        tuiler(dessiner(R, cle), f"rivieres-{cle}")
+    sombre = "sombre" in sys.argv[1:]
+    for cle in [a for a in sys.argv[1:] if a != "sombre"] or ["no3", "gly", "ampa"]:
+        tuiler(dessiner(R, cle, sombre), f"rivieres-{cle}{'-sombre' if sombre else ''}")
