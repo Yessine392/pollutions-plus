@@ -9,13 +9,16 @@ type Props = {
   accidents: Table | Absent | null;
   showSeveso: boolean;
   showAccidents: boolean;
+  /** Accidents en billes empilées (null : l'échelle choisie ne s'y prête pas) */
+  billes: boolean | null;
+  onBilles: () => void;
   onSeveso: () => void;
   onAccidents: () => void;
 };
 
 const fr = (n: number) => n.toLocaleString("fr-FR");
 
-export default function SevesoToggles({ seveso, accidents, showSeveso, showAccidents, onSeveso, onAccidents }: Props) {
+export default function SevesoToggles({ seveso, accidents, showSeveso, showAccidents, billes, onBilles, onSeveso, onAccidents }: Props) {
   if (!seveso && !accidents) return null;
   if ((seveso && "absent" in seveso) || (accidents && "absent" in accidents))
     return (
@@ -82,6 +85,27 @@ export default function SevesoToggles({ seveso, accidents, showSeveso, showAccid
               <span>très grave</span>
             </span>
           )}
+        </button>
+      )}
+      {ac && billes !== null && (
+        <button
+          onClick={onBilles}
+          aria-pressed={billes}
+          data-testid="billes-toggle"
+          className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-xs ring-1 transition ${
+            billes ? "bg-amber-500/10 ring-amber-300/30" : "bg-white/5 ring-white/10"
+          }`}
+        >
+          <span aria-hidden="true" className="relative h-4 w-4 shrink-0" style={{ opacity: billes ? 1 : 0.55 }}>
+            {[["0", "8px", "#F7CB2D"], ["8px", "8px", "#F0861F"], ["4px", "1px", "#D92B26"]].map(([left, top, c]) => (
+              <span key={c} className="absolute h-2 w-2 rounded-full" style={{ left, top, background: `radial-gradient(circle at 35% 30%, #fff9, #fff0 45%), ${c}` }} />
+            ))}
+          </span>
+          <span className="flex-1 text-white/75">
+            Billes : un accident, une bille, empilées là où ils se répètent.{" "}
+            <span className="text-white/45">Remplace les disques à l&apos;échelle du pays.</span>
+          </span>
+          <span className="text-white/40">{billes ? "masquer" : "afficher"}</span>
         </button>
       )}
       {ac && showAccidents && (

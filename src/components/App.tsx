@@ -67,11 +67,12 @@ import CalquesPanel from "./CalquesPanel";
 import Frise from "./carte/Frise";
 import VignettesIndustrie from "@/components/carte/VignettesIndustrie";
 import { moitie } from "@/lib/moitie";
-import { ARTIF_BLOCS, PEST_PAPIER, PEST_SOMBRE, RIVIERE_SOMBRE, SAT_NIVEAUX, couleursSat } from "@/lib/papier";
+import { ARTIF_BLOCS, BILLES, PEST_PAPIER, PEST_SOMBRE, RIVIERE_SOMBRE, SAT_NIVEAUX, couleursSat } from "@/lib/papier";
 import Cartouche, { type CartoucheData } from "./carte/Cartouche";
 import { type Annot, type Candidat, court, extremes } from "@/lib/annotations";
 import { type LngLat, type Profil, dansLeCouloir, distKm, echantillons } from "@/lib/coupe";
 import CoupePanel from "./carte/CoupePanel";
+import { resumeAccidents } from "@/lib/seveso";
 import SevesoToggles from "./SevesoToggles";
 import PlastiqueToggles from "./PlastiqueToggles";
 import { PLAST_CATS, type PlastCat, type PlastiqueData } from "@/lib/plastique";
@@ -397,6 +398,7 @@ export default function App() {
   const [showSeveso, setShowSeveso] = useState(true);
   const [accidents, setAccidents] = useState<EauData | { absent: true } | null>(null);
   const [showAccidents, setShowAccidents] = useState(true);
+  const [billesSel, setBillesSel] = useState(false);
   // Plastique : sites du plastique (Géorisques) et accidents qui citent un plastique (ARIA), masqués au départ
   const [plastique, setPlastique] = useState<PlastiqueData | { absent: true } | null>(null);
   const [showPlast, setShowPlast] = useState(false);
@@ -1009,10 +1011,13 @@ export default function App() {
     });
   }, [indus]);
 
+  // Billes : un accident, une bille (rendu en option de la vue Industrie, métropole seulement)
+  const lesAccidents = accidents && "rows" in accidents ? accidents : null;
+  const billes = billesSel && mode === "industrie" && scale === "points" && !calques.length && !anim && !fond.hab.relief3d && !!lesAccidents;
   // Annotations sur la carte (façon mapped.earth) : les quatre valeurs les plus fortes de la vue,
   // nommées à leur place. Seulement sur les rendus à l'échelle du point (pas les aplats).
   const annots = useMemo<Annot[] | null>(() => {
-    if (place || anim || site || coupe) return null;
+    if (place || anim || site || coupe || billes) return null;
     const ponctuel = scale === "points" || scale === "gouttes" || scale === "champ" || scale === "rubans";
     if (!ponctuel) return null;
     const cands: Candidat[] = [];
@@ -1057,7 +1062,7 @@ export default function App() {
       }
     }
     return cands.length ? extremes(cands, 4) : null;
-  }, [place, anim, site, coupe, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu]);
+  }, [place, anim, site, coupe, billes, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu]);
 
   // Profil le long de la coupe : champ d'air échantillonné, ou mesures ponctuelles dans un couloir de 8 km
   const profil = useMemo<Profil | null>(() => {
@@ -1098,7 +1103,7 @@ export default function App() {
     }
     return null;
   }, [coupe, mode, airGrid, airKey, timeIdx, ensemble, robinet, eau, waterKey, rivData, rivKey, indus, indusKey]);
-  const coupeOk = mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie";
+  const coupeOk = !billes && (mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie");
   // Hors des vues qui savent faire une coupe, on la referme (ajustement pendant le rendu).
   if ((!coupeOk || atmoVu) && coupe) setCoupe(null);
   useEffect(() => {
@@ -1293,6 +1298,23 @@ export default function App() {
           contexte: `sur ${an.toLocaleString("fr-FR")} analyses depuis ${moisLabel(mois.months[0])} · ${ce > 0 ? `+${ce.toLocaleString("fr-FR")}` : "aucun"} en ${moisLabel(mois.months[i0])}.`,
         };
       }
+    } else if (mode === "industrie" && billes && lesAccidents) {
+      const iLat = lesAccidents.columns.indexOf("lat");
+      const r = resumeAccidents({ columns: lesAccidents.columns, rows: lesAccidents.rows.filter((a) => (a[iLat] as number) > 41) });
+      titre = "Un accident, une bille";
+      ligne = `Sites Seveso · accidents depuis ${r.premier}`;
+      codage = `Chaque bille est un accident, empilée au plus près du lieu ; sa couleur et sa taille disent la gravité. Les jetons bleus sont les sites Seveso.${fin}`;
+      chiffre = {
+        valeur: r.n.toLocaleString("fr-FR"),
+        unite: "accidents en métropole",
+        contexte: `dont ${r.graves.toLocaleString("fr-FR")} aux conséquences graves. Les années récentes sont bien mieux recensées.`,
+      };
+      legende = {
+        stops: [],
+        gauche: "",
+        droite: "",
+        paliers: BILLES[theme === "papier" ? "papier" : "sombre"].map((couleur, i) => ({ couleur, mot: ["sans suite", "limité", "sérieux", "grave", "très grave"][i], seuil: "" })),
+      };
     } else if (mode === "industrie") {
       titre = `Rejets de ${INDUS[indusKey].short} de l'industrie`;
       ligne = "Registre national IREP · chaque site déclaré";
@@ -1399,7 +1421,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
 
   const onPick = useCallback((p: Place) => {
     setPlace(p);
@@ -1549,13 +1571,14 @@ export default function App() {
         showSeveso={showSeveso}
         accidents={accidents && "rows" in accidents ? accidents : null}
         showAccidents={showAccidents}
+        billes={billes}
         plastique={plastique && "rows" in plastique ? plastique : null}
         showPlast={showPlast}
         showPlastAcc={showPlastAcc}
         plastCats={plastCats}
         showWind={showWind}
-        showPlumes={showPlumes && !showSpikes}
-        showSpikes={showSpikes}
+        showPlumes={showPlumes && !showSpikes && !billes}
+        showSpikes={showSpikes && !billes}
         scale={scale}
         rubans={rubans}
         reseau={reseau}
@@ -1586,7 +1609,7 @@ export default function App() {
           coupe={coupeOk && !atmoVu ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
         />
       )}
-      {mode === "industrie" && scale === "points" && indus && !anim && !place && !site && !coupe && !moisOn && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
+      {mode === "industrie" && scale === "points" && indus && !anim && !place && !site && !coupe && !moisOn && !billes && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
       {coupe?.trace && (
         <div
           className="pp-coupe-trace absolute inset-0 z-[2] cursor-crosshair"
@@ -2371,6 +2394,12 @@ export default function App() {
                 accidents={accidents}
                 showSeveso={showSeveso}
                 showAccidents={showAccidents}
+                billes={scale === "points" ? billesSel : null}
+                onBilles={() => {
+                  // les billes sont dessinées à plat : elles ne se drapent pas sur un terrain en 3D
+                  if (!billesSel && fond.hab.relief3d) setFond({ ...fond, hab: { ...fond.hab, relief3d: false } });
+                  setBillesSel((v) => !v);
+                }}
                 onSeveso={() => setShowSeveso((v) => !v)}
                 onAccidents={() => setShowAccidents((v) => !v)}
               />

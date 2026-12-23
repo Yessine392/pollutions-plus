@@ -13,6 +13,7 @@ couches vectorielles prennent le relais. Côté navigateur : `src/lib/papier.ts`
 | `rivieres.py sombre` | `rivieres-no3-sombre/`, etc. | comme en clair |
 | `papier.py` | `papier/`, le fond en relief de toutes les vues | relief seul |
 | `nuit.py` | `nuit/` | `lumiere.json` |
+| `billes.py` | `billes/`, `billes-sombre/`, `billes.json` (place de chaque bille, pour l'infobulle) | `accidents.json`, `seveso.json` |
 
 `preparer.py communes` et `preparer.py relief` fabriquent les fichiers de travail (communes en grille,
 altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
@@ -20,22 +21,25 @@ altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
     pip install bpy skia-python numpy scipy shapely pyproj pillow     # Python 3.13
     export RENDUS_TMP=/tmp/rendus
     python preparer.py communes && python preparer.py relief
-    python pesticides.py && python artif.py && python rivieres.py && python papier.py && python nuit.py
+    python pesticides.py && python artif.py && python rivieres.py && python papier.py && python nuit.py && python billes.py
     python pesticides.py sombre && python rivieres.py sombre
 
 Le mode foncé montre les mêmes cartes en noir : ses tuiles vont dans `<nom>-sombre/`, transparentes, et se
 posent sur le relief foncé du site (`public/data/geo/socle.webp`). `nuit` n'a qu'un jeu, déjà noir. Les
 couleurs sont répétées dans `src/lib/papier.ts` (`PEST_SOMBRE`, `RIVIERE_SOMBRE`) pour les légendes.
 
-Compter une heure et demie sur quatre cœurs, sans carte graphique.
+Compter une heure trois quarts sur quatre cœurs, sans carte graphique.
 
 Les colonnes de pesticides sont vues de biais mais gardent leur base à sa place exacte : elles penchent
 vers le nord de leur hauteur × tan 30°. La hauteur et la couleur suivent la même valeur.
+
+Les billes suivent la même règle (27°). Une bille par accident, posée au plus bas près de son lieu, les plus
+graves en dernier ; un gros tas déborde donc jusqu'à une cinquantaine de kilomètres.
 
 Les piles de sols consommés suivent la même règle : un bloc vaut 10 hectares, la hauteur est donc proportionnelle
 aux hectares de la case de 5 km. Elle est volontairement étirée (6 km par bloc) pour séparer les villes.
 L'arrondi à 10 hectares se reporte d'une case à sa voisine : une case de 3 hectares peut n'avoir aucun bloc, mais
 le total du pays est juste. L'infobulle donne les hectares exacts de la case.
 
-Le workflow `data-rendus.yml` refait pesticides, sols consommés, rivières et nuit chaque trimestre : les données changent
+Le workflow `data-rendus.yml` refait pesticides, sols consommés, rivières, nuit et billes chaque trimestre : les données changent
 peu, et chaque passage ajoute environ 60 Mo à l'historique du dépôt.

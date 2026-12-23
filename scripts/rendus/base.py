@@ -58,7 +58,7 @@ def fondre(img, couleur):
     return img * e + rgb(couleur) * (1 - e)
 
 
-def tuiler(img, nom, zmax=8, zmin=3, qualite=82):
+def tuiler(img, nom, zmax=8 if S > 4 else 7, zmin=3, qualite=82):
     """Image du cadre Lambert 93 (uint8, RGB ou RGBA) → tuiles Web Mercator 512 px en WebP."""
     import shutil
 
@@ -127,4 +127,4 @@ def tuiler(img, nom, zmax=8, zmin=3, qualite=82):
     print(f"{nom} : {total} tuiles, {poids / 1e6:.1f} Mo")
 
 
-FOND_TUILE = {"nuit": rgb(NUIT)}
+FOND_TUILE = {"nuit": rgb(NUIT), "billes-sombre": rgb(NUIT)}

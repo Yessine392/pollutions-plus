@@ -56,3 +56,29 @@ test("vue Industrie : avant la première collecte, la couche Seveso est annoncé
   await expect(page.getByText(/Sites et accidents Seveso : nouvelle couche/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+for (const theme of ["papier", "sombre"])
+  test(`vue Industrie, fond ${theme} : la fumée souffle, les billes s'ajoutent et se retirent`, async ({ page }) => {
+    await page.addInitScript((f) => {
+      localStorage.setItem("pp-theme", f);
+      localStorage.setItem("pp-fond-2", JSON.stringify({ fond: f }));
+    }, theme);
+    const errors = await open(page, "/?vue=industrie&p=so2", { air: true });
+    const fumee = page.getByTestId("panaches");
+    await expect(fumee).toHaveCSS("opacity", "1");
+    const visible = (l: string) => page.evaluate((id) => window.__carte?.getLayoutProperty(id, "visibility"), l);
+
+    const bouton = page.getByTestId("billes-toggle");
+    await bouton.click();
+    await expect.poll(() => visible("rendu-billes")).toBe("visible");
+    await expectDrawn(page, ["billes"]);
+    await expect(page.getByRole("heading", { name: "Un accident, une bille" })).toBeVisible();
+    await expect(fumee).toHaveCSS("opacity", "0");
+    expect(await page.evaluate(() => window.__carte!.queryRenderedFeatures({ layers: ["industrie"] }).length)).toBe(0);
+
+    await bouton.click();
+    await expect.poll(() => visible("rendu-billes")).toBe("none");
+    await expectDrawn(page, ["industrie"]);
+    await expect(fumee).toHaveCSS("opacity", "1");
+    expect(errors).toEqual([]);
+  });
