@@ -7,12 +7,14 @@ Sorties dans public/data/ :
                   par commune, via le WFS Géorisques (couche ms:SSP_ETS_GE_POINT)
 - sis.json        secteurs d'information sur les sols (SIS), points, WFS Géorisques
 - baignade.json   classement sanitaire des sites de baignade (ministère de la Santé), data.gouv.fr
+- baignade/       prélèvements, classements et interdictions des dernières saisons, site par site, un fichier
+                  par département : la carte ne le charge qu'au clic sur une eau de baignade
 - pesticides.json achats de substances pesticides par code postal de l'acheteur (BNV-D, OFB),
                   dernière année publiée, rapportés à la surface des communes du code postal
 
 Chaque couche est construite indépendamment : si une source ne répond pas, les autres
 fichiers sont quand même écrits et l'ancien fichier de la source en panne est conservé.
-Usage : python scripts/build_territoire.py [radon casias sis baignade pesticides]
+Usage : python scripts/build_territoire.py [radon casias sis baignade releves pesticides]
 """
 import csv
 import gzip
@@ -23,6 +25,7 @@ import re
 import sys
 import time
 import traceback
+import unicodedata
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -294,6 +297,138 @@ def build_baignade():
     })
 
 
+# Rapportage européen de la saison balnéaire : un jeu de quatre fichiers par saison, publié l'été suivant
+RAPPORTAGE = "donnees-de-rapportage-de-la-saison-balneaire-1"
+SAISONS = 4
+STATUTS = {"pre-saison": 1, "pendant une pollution": 2, "fin de pollution": 3}  # 0 : prélèvement ordinaire
+
+
+def plat(t):
+    """Sans accents, en minuscules, soulignés et espaces confondus : les titres changent d'une année à l'autre."""
+    t = unicodedata.normalize("NFD", t or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[\s_]+", " ", t).strip()
+
+
+def jour(t):
+    m = re.match(r"(\d{2})/(\d{2})/(\d{4})", (t or "").strip())
+    return f"{m[3]}-{m[2]}-{m[1]}" if m else None
+
+
+def lignes(url):
+    """Lignes d'un fichier du rapportage, avec des noms de colonnes sans accents."""
+    lu = csv.reader(io.StringIO(text_of(fetch(url))), delimiter=";")
+    tete = [plat(h) for h in next(lu)]
+    for r in lu:
+        yield dict(zip(tete, r))
+
+
+def champ(r, *debuts):
+    """Première colonne dont le nom commence par l'un des débuts donnés."""
+    for d in debuts:
+        for k, v in r.items():
+            if k.startswith(d):
+                return (v or "").strip()
+    return ""
+
+
+def cle_site(insee, nom):
+    return f"{insee}|{plat(nom)}"
+
+
+def fichiers_rapportage(ressources):
+    """{saison: {"sites" | "carac" | "saison" | "resultats": url}} pour les fichiers CSV du jeu."""
+    par = {}
+    for r in ressources:
+        t = plat(r.get("title"))
+        an = re.search(r"20\d\d", t)
+        genre = next((g for g, mot in (("resultats", "resultat"), ("carac", "caracteristique"), ("saison", "informations sur la saison"), ("sites", "liste des sites")) if mot in t.replace("-", " ")), None)
+        if an and genre and (r.get("format") or "").lower() == "csv":
+            par.setdefault(int(an[0]), {}).setdefault(genre, r["url"])
+    return par
+
+
+def build_releves():
+    carte = json.loads((ROOT / "baignade.json").read_text())
+    c = {k: i for i, k in enumerate(carte["columns"])}
+    par = fichiers_rapportage(json.loads(fetch(f"{DGF}/{RAPPORTAGE}/"))["resources"])
+    saisons = sorted(a for a, f in par.items() if {"resultats", "carac"} <= f.keys())[-SAISONS:]
+    if not saisons:
+        raise RuntimeError("relevés de baignade : aucune saison complète")
+    print("relevés de baignade : saisons", saisons)
+
+    # code européen du site → notre site, par commune et nom, sinon par la position (à une centaine de mètres)
+    noms = {cle_site(r[c["insee"]], r[c["nom"]]): r for r in carte["rows"]}
+    lieux = {(r[c["insee"]], round(r[c["lon"]], 3), round(r[c["lat"]], 3)): r for r in carte["rows"]}
+    code_de = {}
+    for an in sorted(par, reverse=True):
+        if "sites" not in par[an]:
+            continue
+        for r in lignes(par[an]["sites"]):
+            code = champ(r, "code unique")
+            insee = champ(r, "code insee").zfill(5)
+            site = noms.get(cle_site(insee, champ(r, "nom du site")))
+            if not site:
+                try:
+                    lon, lat = (float(champ(r, k).replace(",", ".")) for k in ("longitude", "latitude"))
+                except ValueError:
+                    continue
+                site = lieux.get((insee, round(lon, 3), round(lat, 3)))
+            if code and site:
+                code_de.setdefault(code, cle_site(site[c["insee"]], site[c["nom"]]))
+
+    sites = {}
+    for an in saisons:
+        for r in lignes(par[an]["carac"]):
+            cle = code_de.get(champ(r, "code unique"))
+            if not cle:
+                continue
+            s = sites.setdefault(cle, {"id": None, "q": {}, "p": [], "e": []})
+            q = champ(r, "classement")
+            s["q"][str(an)] = 5 - int(q) if q in ("1", "2", "3", "4") else 0  # même échelle que baignade.json
+            m = re.search(r"idSite=(\d+)&codeDept=(\w+)", champ(r, "lien url"), re.I)
+            if m:
+                s["id"] = m[2] + m[1]
+        lus = 0
+        for r in lignes(par[an]["resultats"]):
+            cle, d = code_de.get(champ(r, "code unique")), jour(champ(r, "date d"))
+            statut = plat(champ(r, "statut du prelevement"))
+            if not cle or not d or "manquant" in statut:
+                continue
+            try:
+                germes = [int(float(champ(r, k).replace(",", "."))) for k in ('resultat "ent', 'resultat "esch')]
+            except ValueError:
+                continue
+            # négatif : sous la limite de détection (la colonne n'existe que depuis la saison 2025)
+            germes = [-v if "detection" in plat(champ(r, k)) else v for v, k in zip(germes, ("statut du resultat ei", "statut du resultat ec"))]
+            sites.setdefault(cle, {"id": None, "q": {}, "p": [], "e": []})["p"].append([d, *germes, next((n for mot, n in STATUTS.items() if mot in statut), 0)])
+            lus += 1
+        print(f"  {an} : {lus} prélèvements rattachés")
+    derniere = saisons[-1]
+    if "saison" in par[derniere]:
+        for r in lignes(par[derniere]["saison"]):
+            cle, t = code_de.get(champ(r, "code unique")), champ(r, "type d'evenement")
+            a, b = jour(champ(r, "date de debut")), jour(champ(r, "date de fin"))
+            if cle in sites and a and "interdiction" in plat(t):
+                sites[cle]["e"].append([t, a, b])
+
+    if len(sites) < 0.8 * len(carte["rows"]):
+        raise RuntimeError(f"relevés de baignade : {len(sites)} sites rattachés sur {len(carte['rows'])}")
+    dossier = ROOT / "baignade"
+    dossier.mkdir(exist_ok=True)
+    par_dep = {}
+    for cle, s in sites.items():
+        s["p"].sort()
+        s["e"].sort(key=lambda e: e[1])
+        par_dep.setdefault(cle[:3] if cle.startswith("97") else cle[:2], {})[cle] = s
+    for vieux in dossier.glob("*.json"):
+        if vieux.stem not in par_dep:
+            vieux.unlink()
+    for dep, l in sorted(par_dep.items()):
+        (dossier / f"{dep}.json").write_text(json.dumps({"updated": TODAY, "saisons": saisons, "sites": dict(sorted(l.items()))}, ensure_ascii=False, separators=(",", ":")))
+    poids = sum(f.stat().st_size for f in dossier.glob("*.json"))
+    print(f"OK : baignade/ {len(sites)} sites sur {len(carte['rows'])}, {len(par_dep)} départements, {poids // 1024} Ko")
+
+
 def build_pesticides(areas):
     # dernière année des achats par code postal et par substance
     d = json.loads(fetch(f"{DGF}/achats-de-pesticides-par-code-postal-1/"))
@@ -381,12 +516,13 @@ def build_pesticides(areas):
 
 
 def main():
-    want = set(sys.argv[1:]) or {"radon", "casias", "sis", "baignade", "pesticides"}
+    want = set(sys.argv[1:]) or {"radon", "casias", "sis", "baignade", "releves", "pesticides"}
     areas = commune_areas() if want & {"casias", "pesticides"} else {}
     failed = []
     for name, fn in [
         ("radon", build_radon),
         ("baignade", build_baignade),
+        ("releves", build_releves),
         ("sis", build_sis),
         ("pesticides", lambda: build_pesticides(areas)),
         ("casias", lambda: build_casias(areas)),
