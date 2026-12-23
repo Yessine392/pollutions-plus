@@ -35,6 +35,15 @@ class TestRocch(unittest.TestCase):
         self.assertIsNone(br.ratio_max(rows["003-P-002"][6]))
         self.assertIn("PFOS", rows["003-P-002"][6])
 
+    def test_entete_2025(self):
+        # en-tête réel du fichier 2025 (sans libellé de paramètre, coordonnées x/y)
+        head = "Lieu de surveillance : Mnémonique;Lieu de surveillance : Libellé;Passage : Date;Echantillon : Libellé du taxon support;Résultat : Code paramètre;Résultat : Valeur de la mesure;Résultat : Libellé précision;Résultat : Symbole unité de mesure associé au quintuplet;Résultat : Incertitude;Résultat : Symbole de l'unité incertitude;Résultat : Libellé méthode;Résultat : Service analyste : Code;Résultat : Libellé unité de mesure associé au quintuplet;Coordonnées passage : x;Coordonnées passage : y\n"
+        txt = head + "001-P-001;Pointe;17/02/2025;Magallana gigas;CD;1,30;;mg.kg-1, p.h.;10;%;ICP-MS;LAB;milligramme par kilo;-1,20;46,05\n"
+        rows = br.build([txt])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0][2], rows[0][3]), (-1.2, 46.05))
+        self.assertEqual(rows[0][6]["CD"][:3], [1.3, "mg.kg-1, p.h.", 0])
+
     def test_colonne_manquante(self):
         with self.assertRaisesRegex(RuntimeError, "introuvable"):
             list(br.parse("a;b;c\n1;2;3\n"))

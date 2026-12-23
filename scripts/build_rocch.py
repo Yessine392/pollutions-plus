@@ -8,7 +8,12 @@ sur ~200 points du littoral (métropole et outre-mer) pour le classement sanitai
 conchylicoles. Plomb, mercure, cadmium (métaux réglementés), HAP, PCB, dioxines et, depuis 2023,
 PFAS réglementés.
 
-Colonnes (notice du jeu, export Quadrige) : « Lieu : Mnémonique », « Lieu : Libellé »,
+Colonnes vues dans le fichier 2025 (collecte du 2026-12-23) : « Lieu de surveillance : Mnémonique »,
+« Lieu de surveillance : Libellé », « Passage : Date », « Echantillon : Libellé du taxon support »,
+« Résultat : Code paramètre », « Résultat : Valeur de la mesure », « Résultat : Libellé précision »,
+« Résultat : Symbole unité de mesure associé au quintuplet », « Résultat : Incertitude », « Résultat :
+Symbole de l'unité incertitude », …, « Coordonnées passage : x », « Coordonnées passage : y ».
+Colonnes de la notice (export Quadrige plus ancien) : « Lieu : Mnémonique », « Lieu : Libellé »,
 « Passage : Latitude (Centroïde) », « Passage : Longitude (Centroïde) », « Passage : Date »
 (jj/mm/aaaa), « Echantillon : Taxon support : Libellé », « Résultat : Paramètre : Code »,
 « Résultat : Paramètre : Libellé », « Résultat : Valeur quantitative », « Résultat : Précision :
@@ -50,8 +55,8 @@ csv.field_size_limit(1 << 24)
 WANT = {
     "lieu": [("lieu", "mnemonique")],
     "nom": [("lieu", "libelle")],
-    "lat": [("latitude",)],
-    "lon": [("longitude",)],
+    "lat": [("latitude",), ("coordonnees", "y")],
+    "lon": [("longitude",), ("coordonnees", "x")],
     "date": [("passage", "date"), ("date",)],
     "taxon": [("taxon", "libelle"), ("taxon",)],
     "param": [("parametre", "code")],
@@ -75,7 +80,12 @@ def columns(header):
         idx = None
         for words in alts:
             # la colonne date du passage ne doit pas attraper « Date d'extraction de la donnée »
-            cands = [i for i, x in enumerate(h) if all(w in x for w in words) and "extraction" not in x and (key != "val" or "incertitude" not in x)]
+            # mots d'une lettre (x, y) : comparés mot à mot ; l'incertitude a sa propre valeur et sa propre unité
+            cands = [
+                i
+                for i, x in enumerate(h)
+                if all((w in x.split()) if len(w) == 1 else (w in x) for w in words) and "extraction" not in x and (key not in ("val", "unite") or "incertitude" not in x)
+            ]
             if cands:
                 idx = cands[0]
                 break
@@ -151,7 +161,8 @@ def build(textes):
                 s["mes"][m["param"]] = [round(m["val"], 4), m["unite"], 1 if m["lt"] else 0, m["date"], m["plib"]]
     rows = []
     for code, s in sorted(st.items()):
-        if s["lat"] is None or s["lon"] is None:
+        # coordonnées en degrés (WGS84) : une valeur projetée (Lambert…) serait hors de ces bornes
+        if s["lat"] is None or s["lon"] is None or not (-90 <= s["lat"] <= 90 and -180 <= s["lon"] <= 180):
             continue
         # « mesures » : code → [valeur, unité, < limite de quantification, date, libellé]
         rows.append([code, s["nom"], round(s["lon"], 5), round(s["lat"], 5), s["taxon"], s["date"], s["mes"]])
