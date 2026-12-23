@@ -155,7 +155,7 @@ const CITIES: [string, number, number][] = [
   ["Perpignan", 42.689, 2.895], ["Rouen", 49.443, 1.1],
 ];
 
-export function Search({ onPick, id = "pp-search", autoFocus = false }: { onPick: (p: Place) => void; id?: string; autoFocus?: boolean }) {
+export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "Votre adresse, votre commune…" }: { onPick: (p: Place) => void; id?: string; autoFocus?: boolean; invite?: string }) {
   const [locating, setLocating] = useState(false);
   const locate = () => {
     if (!navigator.geolocation) return;
@@ -249,7 +249,7 @@ export function Search({ onPick, id = "pp-search", autoFocus = false }: { onPick
             setActive(-1);
           }
         }}
-        placeholder="Votre adresse, votre commune…"
+        placeholder={invite}
         className="w-full appearance-none rounded-2xl border border-white/10 bg-white/5 py-3 pl-4 pr-12 text-base text-white placeholder-white/55 outline-none sm:text-sm [&::-webkit-search-cancel-button]:hidden transition focus:border-[rgb(var(--accent)/0.6)] focus:bg-white/10 focus:shadow-[0_0_0_4px_rgb(var(--accent)/0.12)]"
       />
       {open && (
@@ -344,9 +344,22 @@ function EauEnsemble({ b, onPick }: { b: Bilan | null; onPick: (p: Place) => voi
   );
 }
 
+// Pictogrammes des vues (barre du bas sur téléphone)
+const VUE_ICONE = {
+  air: "M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5",
+  eau: "M12 3c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.2 12 3Z",
+  rivieres: "M3 7c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 13c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 19c3 0 3-2 6-2s3 2 6 2 3-2 6-2",
+  nappes: "M3 5h18M3 10c3 0 3 2 6 2s3-2 6-2 3 2 6 2M12 15v5M9 18l3 3 3-3",
+  industrie: "M3 21V11l6 4V11l6 4V7l6-3v17H3Z",
+  territoire: "M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5L9 4ZM9 4v13.5M15 6.5V20",
+} as const;
+
 export default function App() {
   const [mode, setMode] = useState<Mode>("air");
-  const [panelOpen, setPanelOpen] = useState(true);
+  // Téléphone : la carte d'abord, les réglages tiennent dans un volet du bas replié. Sans effet sur ordinateur.
+  const [panelOpen, setPanelOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
   // Panneau de gauche masqué, et plein écran (qui le masque aussi, puis le remet comme avant)
   const [menuFerme, setMenuFerme] = useState(false);
   const [pleinEcran, setPleinEcran] = useState(false);
@@ -580,10 +593,20 @@ export default function App() {
     return () => window.removeEventListener("keydown", k);
   }, [coursChoisi]);
   const panelSwipe = useSwipe({
-    onUp: () => setPanelOpen(false),
-    onDown: () => setPanelOpen(true),
+    onUp: () => setPanelOpen(true),
+    onDown: () => setPanelOpen(false),
     onTap: () => setPanelOpen((o) => !o),
   });
+  // Téléphone : ce qui flotte au-dessus du volet du bas (frise, boutons de la carte) suit sa hauteur repliée
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      if (el.offsetHeight) mainRef.current?.style.setProperty("--pp-dock", `calc(${el.offsetHeight}px + env(safe-area-inset-bottom))`);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // L'adresse n'est réécrite qu'après la lecture du lien partagé (sinon, en double montage, elle serait perdue)
   const urlReady = useRef(false);
   const [intro, setIntro] = useState(false);
@@ -1583,10 +1606,9 @@ export default function App() {
         setShowPlumes(false);
       }
       try {
-        if (window.innerWidth >= 640 && sessionStorage.getItem(MENU_KEY)) setMenuFerme(true);
+        // téléphone couché : le panneau prendrait presque toute la hauteur et la moitié de la largeur
+        if (window.innerWidth >= 640 && (sessionStorage.getItem(MENU_KEY) || window.innerHeight < 480)) setMenuFerme(true);
       } catch {}
-      // sur téléphone, la carte d'abord : le panneau s'ouvre avec « Détails »
-      if (window.innerWidth < 640) setPanelOpen(false);
       if (Number.isFinite(lat) && Number.isFinite(lon))
         setPlace({ label: q.get("lieu") ?? "Lieu partagé", lat, lon, citycode: q.get("insee") ?? undefined });
       const sq = siteFromQuery(q);
@@ -1632,9 +1654,12 @@ export default function App() {
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
   const pUrl = mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey;
 
+  const friseVue = !anim && !place && (moisOn ? !!mois : mode === "air" && !!airGrid && !showSat && !atmoVu);
+
   return (
     <main
       id="contenu"
+      ref={mainRef}
       data-mode={mode === "rivieres" && milieu === "nap" ? "nappes" : mode}
       // avant la lecture du choix, <html> porte déjà le bon thème (script de l'en-tête)
       data-theme={encres ? themeVu : undefined}
@@ -1642,7 +1667,10 @@ export default function App() {
       data-creux={scale === "creux" || undefined}
       data-menu={menuFerme ? "ferme" : undefined}
       data-atmo={atmoVu ? "" : undefined}
-      className="relative h-dvh w-full overflow-hidden bg-[var(--pp-bg)] text-white"
+      data-anim={anim ? "" : undefined}
+      data-frise={friseVue ? "" : undefined}
+      data-lieu={place ? "" : undefined}
+      className="pp-app relative h-dvh w-full overflow-hidden bg-[var(--pp-bg)] text-white"
     >
       <PollutionMap
         mode={mode}
@@ -1707,6 +1735,7 @@ export default function App() {
       {!place && !anim && !site && scale !== "tiles" && (
         <Cartouche
           data={cartouche}
+          panneauFerme={menuFerme}
           frise={(mode === "air" && !!airGrid && !showSat && !atmoVu) || moisOn}
           relief={scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
           coupe={coupeOk && !atmoVu ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
@@ -1733,7 +1762,7 @@ export default function App() {
         </div>
       )}
       {profil && !place && !anim && !site && (
-        <div className={`pointer-events-none absolute inset-x-0 z-[3] flex justify-center p-3 sm:pl-[var(--pp-gauche)] sm:pr-5 ${(mode === "air" && airGrid) || moisOn ? "bottom-[150px] sm:bottom-[132px]" : "bottom-0 sm:bottom-2"}`}>
+        <div className={`pointer-events-none absolute inset-x-0 z-[3] flex justify-center p-3 sm:pl-[var(--pp-gauche)] sm:pr-5 max-sm:bottom-[var(--pp-bas)] ${(mode === "air" && airGrid) || moisOn ? "sm:bottom-[132px]" : "sm:bottom-2"}`}>
           <CoupePanel
             profil={profil}
             onFermer={() => {
@@ -1754,7 +1783,7 @@ export default function App() {
       )}
       {site && <SiteView key={`${site.lat},${site.lon}`} site={site} onClose={() => setSite(null)} />}
       {scale === "tiles" && terrList && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[color-mix(in_srgb,var(--pp-bg)_85%,transparent)] p-3 pb-28 backdrop-blur-sm sm:pl-[var(--pp-gauche)] sm:pb-24">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[color-mix(in_srgb,var(--pp-bg)_85%,transparent)] p-3 backdrop-blur-sm max-sm:pb-[calc(var(--pp-bas)+0.5rem)] max-sm:pt-[72px] sm:pl-[var(--pp-gauche)] sm:pb-24">
           <div
             className="pointer-events-auto grid aspect-square max-h-full w-full max-w-[min(100%,820px)] gap-[3px] sm:gap-1.5"
             style={{ gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridTemplateRows: "repeat(12, minmax(0, 1fr))" }}
@@ -1809,15 +1838,27 @@ export default function App() {
         </div>
       )}
 
-      {/* Panneau principal */}
+      {/* Téléphone : une seule barre en haut (accueil, recherche, menu) */}
+      <div hidden={anim} className="pp-volet pp-barre pointer-events-none absolute inset-x-0 top-0 z-[23] flex items-center gap-2 px-2.5 sm:hidden">
+        <button onClick={() => setIntro(true)} aria-label="Pollutions+, accueil" className="glass pointer-events-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full">
+          <LogoMark className="h-7 w-7" />
+        </button>
+        <div className="pp-barre-champ glass pointer-events-auto min-w-0 flex-1 !rounded-full">
+          <Search id="pp-search-tel" onPick={onPick} invite="Adresse, commune…" />
+        </div>
+        <MapMenu rond />
+      </div>
+
+      {/* Panneau principal : à gauche sur ordinateur, volet du bas sur téléphone */}
       <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-3 sm:flex-row sm:p-5">
         <section
           aria-label="Réglages de la carte"
           hidden={anim}
-          className={`pp-volet glass pp-panel pp-rise pointer-events-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl p-4 max-sm:pb-0 sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5 ${panelSwipe.dragging ? "" : "transition-transform duration-200"}`}
-          style={panelSwipe.dragging ? { transform: `translateY(${Math.max(-60, Math.min(30, panelSwipe.dy * 0.5))}px)` } : undefined}
+          data-ouvert={panelOpen}
+          className={`pp-volet pp-dock glass pp-panel pp-rise pointer-events-auto flex w-full shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain sm:rounded-3xl ${place ? "max-sm:hidden" : ""} sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5 ${panelSwipe.dragging ? "" : "transition-transform duration-200"}`}
+          style={panelSwipe.dragging ? { transform: `translateY(${panelOpen ? Math.max(0, panelSwipe.dy) : Math.max(-24, Math.min(12, panelSwipe.dy * 0.4))}px)` } : undefined}
         >
-          <div>
+          <div className="max-sm:hidden">
             <div className="flex items-center justify-between">
               <h1>
                 <button onClick={() => setIntro(true)} className="flex items-center gap-2 text-2xl font-semibold tracking-tight" title="Accueil">
@@ -1830,17 +1871,9 @@ export default function App() {
               <div className="flex items-center gap-1.5 sm:gap-2.5">
                 <ThemeToggle />
                 <MapMenu />
-                <button
-                  onClick={() => setPanelOpen((o) => !o)}
-                  className="rounded-full bg-white/10 px-3 py-1.5 text-xs text-white/80 sm:hidden"
-                  aria-expanded={panelOpen}
-                  aria-controls="pp-panel-details"
-                >
-                  {panelOpen ? "Réduire" : "Détails"}
-                </button>
               </div>
             </div>
-            <p className={`mt-2 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/65 ${panelOpen ? "" : "hidden sm:block"}`}>
+            <p className="mt-2 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/65">
               Ce que vous respirez. Ce que vous buvez. Les données publiques existent : on vous les montre, sans filtre.{" "}
               <button onClick={() => setAbout(true)} className="font-sans text-xs not-italic text-white/65 underline decoration-white/30 underline-offset-4 hover:text-white" aria-haspopup="dialog">
                 Sources
@@ -1848,14 +1881,16 @@ export default function App() {
             </p>
           </div>
 
-          <Search onPick={onPick} />
+          <div className="max-sm:hidden">
+            <Search onPick={onPick} />
+          </div>
 
           <button
             onClick={() => {
               setPlace(null);
               setAnim(true);
             }}
-            className="group -mt-1 flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2.5 text-left ring-1 ring-white/10 transition hover:bg-white/[0.08]"
+            className="group -mt-1 hidden items-center gap-3 rounded-2xl sm:flex bg-white/[0.04] px-3 py-2.5 text-left ring-1 ring-white/10 transition hover:bg-white/[0.08]"
           >
             <span className="pp-play flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs transition group-hover:scale-105" aria-hidden="true">
               ▶
@@ -1866,7 +1901,75 @@ export default function App() {
             </span>
           </button>
 
-          <div className="pp-seg grid grid-cols-3 gap-1 p-1 sm:grid-cols-6" role="tablist" aria-label="Vue">
+          <div ref={dockRef} className="pp-dock-tete">
+          {/* Téléphone : ce que montre la carte, sa légende, et l'accès aux réglages */}
+          <div className="flex items-center gap-2 sm:hidden">
+            <button
+              type="button"
+              {...panelSwipe.handlers}
+              onClick={(e) => e.detail === 0 && setPanelOpen((o) => !o)}
+              aria-label={panelOpen ? "Replier les réglages" : "Déplier les réglages"}
+              aria-expanded={panelOpen}
+              aria-controls="pp-panel-details"
+              className="min-w-0 flex-1 touch-none pb-1.5 pt-5 text-left"
+            >
+              <span aria-hidden="true" className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/30" />
+              <span className="pp-display block truncate text-[17px] leading-tight text-white">{cartouche.titre}</span>
+              <span className="mt-0.5 block h-4 truncate text-[12px] leading-4 text-white/65">
+                {cartouche.chiffre && (
+                  <>
+                    <strong className="pp-accent-text font-semibold tabular-nums">{cartouche.chiffre.compteur != null ? cartouche.chiffre.compteur.toLocaleString("fr-FR") : cartouche.chiffre.valeur}</strong> {cartouche.chiffre.unite}
+                  </>
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPlace(null);
+                setAnim(true);
+              }}
+              aria-label="Animer dans le temps"
+              className="mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/90 ring-1 ring-white/10"
+            >
+              {/* une horloge qui remonte : distincte du bouton lecture de la frise */}
+              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5M12 8v4.2l2.8 1.8" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanelOpen((o) => !o)}
+              aria-expanded={panelOpen}
+              aria-controls="pp-panel-details"
+              className="mt-2 flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3.5 text-[13px] font-medium text-white/90 ring-1 ring-white/10"
+            >
+              {panelOpen ? (
+                "Fermer"
+              ) : (
+                <>
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <path d="M4 8h9M19 8h1M4 16h1M11 16h9" />
+                    <circle cx="16" cy="8" r="2.6" />
+                    <circle cx="8" cy="16" r="2.6" />
+                  </svg>
+                  Réglages
+                </>
+              )}
+            </button>
+          </div>
+          {cartouche.legende && (
+            <div className="mb-1 flex items-center gap-2 text-[10px] text-white/60 sm:hidden">
+              <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.[0].mot ?? cartouche.legende.gauche}</span>
+              <span className="flex h-1.5 flex-1 gap-px overflow-hidden rounded-full" style={cartouche.legende.paliers ? undefined : { background: `linear-gradient(90deg, ${cartouche.legende.stops.join(",")})` }}>
+                {cartouche.legende.paliers?.map((p) => (
+                  <span key={p.mot} className="flex-1" style={{ background: p.couleur }} />
+                ))}
+              </span>
+              <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.at(-1)?.mot ?? cartouche.legende.droite}</span>
+            </div>
+          )}
+          <div className="pp-seg pp-vues grid grid-cols-6 gap-1 p-1" role="tablist" aria-label="Vue">
             {(["air", "eau", "rivieres", "nappes", "industrie", "territoire"] as const).map((m) => {
               const active = m === "nappes" ? mode === "rivieres" && milieu === "nap" : m === "rivieres" ? mode === m && milieu === "riv" : mode === m;
               return (
@@ -1893,11 +1996,15 @@ export default function App() {
                   data-active={active}
                   className="pp-seg-btn pp-mode-btn rounded-xl pb-2 pt-2.5 text-[12px] font-medium"
                 >
-                  <span className="pp-mode-dot" />
+                  <span className="pp-mode-dot max-sm:!hidden" />
+                  <svg viewBox="0 0 24 24" className="mx-auto mb-0.5 h-[21px] w-[21px] sm:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={VUE_ICONE[m]} />
+                  </svg>
                   {m === "air" ? "Air" : m === "eau" ? "Robinet" : m === "rivieres" ? "Rivières" : m === "nappes" ? "Nappes" : m === "territoire" ? "Territoire" : "Industrie"}
                 </button>
               );
             })}
+          </div>
           </div>
 
           <CalquesPanel
@@ -1917,7 +2024,7 @@ export default function App() {
             open={panelOpen}
           />
 
-          <nav className={`-mt-1 ${panelOpen ? "" : "hidden sm:block"}`} aria-label="Aller plus loin">
+          <nav className={`-mt-1 max-sm:order-3 ${panelOpen ? "" : "hidden sm:block"}`} aria-label="Aller plus loin">
             <p className="pp-eyebrow">Aller plus loin</p>
             <ul className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
               {suites(vueUrl, pUrl).map((l) => (
@@ -1930,6 +2037,8 @@ export default function App() {
             </ul>
           </nav>
           <div id="pp-panel-details" className={panelOpen ? "contents" : "hidden sm:contents"}>
+          {/* Téléphone : le polluant d'abord, l'échelle et son mode d'emploi ensuite */}
+          <div className="flex flex-col gap-4 empty:hidden max-sm:order-1 sm:contents">
           <div className={`flex items-center gap-2 text-[11px] ${mode === "territoire" ? "hidden" : ""}`}>
             <span className="pp-eyebrow">Échelle</span>
             <div className="pp-seg flex flex-1 flex-wrap gap-1 rounded-xl p-0.5">
@@ -2168,6 +2277,7 @@ export default function App() {
               )}
             </div>
           )}
+          </div>
           {mode === "territoire" ? (
             <TerritoirePanel terrKey={terrKey} setTerrKey={setTerrKey} data={terrData} onPick={onPick} />
           ) : mode === "air" ? (
@@ -2671,22 +2781,19 @@ export default function App() {
           )}
           <a
             href="/territoires"
-            className="flex items-center justify-between rounded-2xl bg-white/5 px-4 py-3 text-sm text-white/80 ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
+            className="flex max-sm:order-3 items-center justify-between rounded-2xl bg-white/5 px-4 py-3 text-sm text-white/80 ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white"
           >
             <span>Régions, départements, communes : toutes les fiches</span>
             <span aria-hidden="true">→</span>
           </a>
           </div>
-          {/* Poignée (téléphone) : glisser vers le haut pour replier, vers le bas pour déplier */}
           <button
             type="button"
-            {...panelSwipe.handlers}
-            aria-label={panelOpen ? "Replier le panneau" : "Déplier le panneau"}
-            aria-expanded={panelOpen}
-            aria-controls="pp-panel-details"
-            className="sticky bottom-0 -mx-4 -mt-2 flex h-7 shrink-0 touch-none items-center justify-center bg-gradient-to-t from-[var(--pp-bg-2)] to-transparent sm:hidden"
+            onClick={() => setAbout(true)}
+            aria-haspopup="dialog"
+            className={`order-4 items-center justify-between rounded-2xl bg-white/5 px-4 py-3 text-left text-sm text-white/80 ring-1 ring-white/10 sm:hidden ${panelOpen ? "flex" : "hidden"}`}
           >
-            <span className="h-1 w-10 rounded-full bg-white/30" />
+            Sources, méthode et affichage <span aria-hidden="true">→</span>
           </button>
         </section>
 
@@ -2704,7 +2811,7 @@ export default function App() {
       {/* Frise temporelle (air) */}
       {moisOn && mois && !anim && (
         <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[var(--pp-gauche)] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
           <Frise
             serie={moisSerie}
@@ -2749,7 +2856,7 @@ export default function App() {
 
       {mode === "air" && airGrid && !anim && !showSat && !atmoVu && (
         <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[var(--pp-gauche)] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
           <Frise
             serie={airSerie}

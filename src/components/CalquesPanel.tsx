@@ -19,7 +19,7 @@ export default function CalquesPanel({ principale, sel, actifs, onChange, keys, 
   const eaux = principale === "rivieres" || principale === "nappes";
   const proposes = CALQUES.filter((c) => c !== principale && !(eaux && (c === "rivieres" || c === "nappes")));
   return (
-    <section className={`pp-calques -mt-1 ${open ? "" : "hidden sm:block"}`} aria-labelledby="pp-calques-titre">
+    <section className={`pp-calques -mt-1 max-sm:order-2 ${open ? "" : "hidden sm:block"}`} aria-labelledby="pp-calques-titre">
       <div className="flex items-baseline justify-between gap-2">
         <p id="pp-calques-titre" className="pp-eyebrow">
           Superposer

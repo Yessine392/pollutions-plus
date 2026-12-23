@@ -335,7 +335,7 @@ export default function PlaceCard({
   return (
     <aside
       aria-labelledby="pp-place-title"
-      className={`glass pp-panel pp-slide-right pointer-events-auto flex w-full flex-col overflow-hidden rounded-3xl max-sm:[background:rgba(10,13,22,0.97)]! max-sm:fixed! max-sm:inset-x-2 max-sm:bottom-2 max-sm:z-20 max-sm:w-auto sm:max-h-full sm:w-[380px] ${
+      className={`glass pp-panel pp-slide-right pointer-events-auto flex w-full flex-col overflow-hidden rounded-3xl max-sm:[background:var(--pp-bg-2)]! max-sm:fixed! max-sm:inset-x-2 max-sm:bottom-2 max-sm:z-20 max-sm:w-auto sm:max-h-full sm:w-[380px] ${
         full ? "max-sm:h-[calc(100dvh-1rem)]" : "max-sm:max-h-[52dvh]"
       } ${swipe.dragging ? "" : "transition-[height,max-height,transform] duration-300"}`}
       style={swipe.dragging ? { transform: `translateY(${Math.max(full ? 0 : -40, swipe.dy)}px)` } : undefined}

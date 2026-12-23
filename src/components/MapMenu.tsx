@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import ThemeToggle from "@/components/theme/ThemeToggle";
 import { SECTIONS } from "@/lib/parcours";
 
 /**
@@ -9,7 +10,7 @@ import { SECTIONS } from "@/lib/parcours";
  * un volet par-dessus, refermé par Échap, un clic à côté ou le bouton. Rendu dans <body> : le panneau
  * de la carte est transformé (animation, flou), ce qui piégerait un élément « fixed ».
  */
-export default function MapMenu() {
+export default function MapMenu({ rond = false }: { /** Bouton rond de la barre du haut (téléphone) */ rond?: boolean }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -34,12 +35,17 @@ export default function MapMenu() {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1.5 text-xs text-white/85 ring-1 ring-white/10 hover:bg-white/15"
+        aria-label={rond ? "Menu" : undefined}
+        className={
+          rond
+            ? "glass pointer-events-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white/90"
+            : "flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1.5 text-xs text-white/85 ring-1 ring-white/10 hover:bg-white/15"
+        }
       >
-        <svg viewBox="0 0 24 24" className="hidden h-3.5 w-3.5 sm:block" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className={rond ? "h-5 w-5" : "h-3.5 w-3.5"} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
           <path d="M4 7h16M4 12h16M4 17h10" />
         </svg>
-        Menu
+        {!rond && "Menu"}
       </button>
       {open &&
         createPortal(
@@ -54,6 +60,7 @@ export default function MapMenu() {
           >
             <div className="flex items-center justify-between">
               <p className="text-lg font-semibold tracking-tight">Tout Pollutions+</p>
+              <ThemeToggle className="ml-auto mr-2 sm:hidden" />
               <button onClick={() => setOpen(false)} className="-m-1 rounded-full p-2.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Fermer le menu">
                 <span aria-hidden="true">✕</span>
               </button>
