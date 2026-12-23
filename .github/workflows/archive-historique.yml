@@ -3,7 +3,8 @@ name: "Archive historique (au jour le jour)"
 # Garde chaque jour ce que les sources ouvertes ne conservent pas, ou pas longtemps :
 # moyennes journalières des stations d'air (LCSQA), air modélisé CAMS sur la grille de la carte,
 # et une copie par mois des fichiers publiés par le site. Tout va sur la branche `historique`
-# (jamais déployée), que le site lit via raw.githubusercontent.com (page /historique).
+# (jamais déployée) ; les séries de l'air et l'inventaire sont recopiés dans archive/ sur main, que le site lit
+# sur son propre disque (page /historique) : le dépôt peut être privé.
 on:
   schedule:
     - cron: "40 5 * * *" # chaque matin, une fois le fichier LCSQA de la veille complet
@@ -34,8 +35,8 @@ jobs:
           python-version: "3.12"
       - name: Branche historique
         run: |
-          git config --global user.name "pollutions-plus-bot"
-          git config --global user.email "actions@users.noreply.github.com"
+          git config --global user.name "Yessine392"
+          git config --global user.email "77491353+Yessine392@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin historique >/dev/null; then
             git fetch --depth=1 origin historique
             git worktree add build/historique FETCH_HEAD
@@ -58,4 +59,19 @@ jobs:
           if git diff --cached --quiet; then echo "Rien de nouveau."; exit 0; fi
           git commit -q -m "Archive du $(date +%Y-%m-%d)"
           for i in 1 2 3 4; do git push origin historique && exit 0; sleep $((i * 10)); done
+          exit 1
+      - name: Copie lue par le site
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p archive
+          rsync -a --delete --exclude etat.json build/historique/air archive/
+          cp build/historique/index.json archive/index.json
+          git add archive
+          if git diff --cached --quiet; then echo "Rien de nouveau."; exit 0; fi
+          git commit -q -m "Archive du $(date +%Y-%m-%d)"
+          for i in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin main && git push origin HEAD:main && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep $((i * 5))
+          done
           exit 1

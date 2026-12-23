@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { SiteNav } from "@/components/usages/SiteNav";
 import { Explorateur } from "@/components/historique/Explorateur";
-import { HIST_BASE, histIndex, histStations, histZone } from "@/lib/historique";
+import { histIndex, histStations, histZone } from "@/lib/historique";
 
 const title = "Historique jour par jour : la pollution de l'air archivée sur un an et plus · Pollutions+";
 const description =
@@ -14,7 +14,6 @@ const jour = (s: string) =>
   s.length === 7
     ? new Date(`${s}-15T12:00:00`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" })
     : new Date(`${s.slice(0, 10)}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-const RAW_TREE = "https://github.com/yessine392/pollutions-plus/tree/historique";
 
 async function Contenu() {
   const [idx, st, fr] = await Promise.all([histIndex(), histStations(), histZone("FR")]);
@@ -67,8 +66,8 @@ async function Contenu() {
           </h2>
           <p className="mb-5 max-w-2xl text-sm text-white/55">
             Une copie de chaque fichier publié par le site, prise chaque mois : l&apos;état de l&apos;eau du robinet, des rivières, des sites
-            industriels ou des sols pollués tel qu&apos;il était connu à ce moment-là, même si la source le modifie ou le retire ensuite. Fichiers
-            JSON compressés (gzip), aux licences de leurs sources.
+            industriels ou des sols pollués tel qu&apos;il était connu à ce moment-là, même si la source le modifie ou le retire ensuite. Voici les
+            copies conservées.
           </p>
           <div className="space-y-3">
             {Object.entries(snap.mois)
@@ -80,10 +79,8 @@ async function Contenu() {
                   </summary>
                   <ul className="mt-3 flex flex-wrap gap-2">
                     {files.map((f) => (
-                      <li key={f}>
-                        <a href={`${HIST_BASE}instantanes/${m}/${f}.json.gz`} className="pp-chip inline-block rounded-full px-3 py-1 text-xs" download>
-                          {f}
-                        </a>
+                      <li key={f} className="pp-chip rounded-full px-3 py-1 text-xs">
+                        {f}
                       </li>
                     ))}
                   </ul>
@@ -114,11 +111,7 @@ export default function Page() {
             <Link href="/tendances" className="text-teal-300 hover:text-teal-200">
               les tendances
             </Link>
-            . Toute l&apos;archive est libre et téléchargeable sur{" "}
-            <a href={RAW_TREE} className="text-teal-300 hover:text-teal-200">
-              GitHub
-            </a>{" "}
-            ou par <code className="text-white/70">/api/historique</code>.
+            . Les séries de l&apos;air se lisent aussi par <code className="text-white/70">/api/historique</code>.
           </p>
         </header>
         <Suspense fallback={<p className="text-white/50">Chargement de l&apos;archive…</p>}>

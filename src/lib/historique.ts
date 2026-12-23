@@ -1,10 +1,10 @@
 // Archive au jour le jour (branche `historique` du dépôt, écrite par scripts/archive_historique.py).
-// Le site la lit sur raw.githubusercontent.com : aucune base à configurer, et tout reste téléchargeable.
+// Le site lit la copie déposée chaque matin dans archive/ : aucune base ni jeton, même avec un dépôt privé.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { cacheLife } from "next/cache";
 import { GRID, LATS, LONS } from "@/lib/grid";
 import { HIST_POLS, type HistPol, type Serie } from "@/lib/historique-shared";
-
-export const HIST_BASE = process.env.HISTORIQUE_BASE ?? "https://raw.githubusercontent.com/yessine392/pollutions-plus/historique/";
 
 export type HistJeu = {
   id: string;
@@ -26,9 +26,7 @@ export type HistStationFile = { code: string } & Partial<Record<HistPol, Serie>>
 
 async function raw<T>(path: string): Promise<T | null> {
   try {
-    const res = await fetch(`${HIST_BASE}${path}`, { cache: "no-store" });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
+    return JSON.parse(await readFile(join(process.cwd(), "archive", path), "utf8")) as T;
   } catch {
     return null;
   }

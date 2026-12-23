@@ -395,16 +395,7 @@ export default async function Page() {
         </p>
         <p>
           Chaque jour, une veille automatique vérifie que les collectes mensuelles ont bien tourné et que les flux en direct répondent. En
-          cas de problème, un signalement est ouvert sur{" "}
-          <a
-            href="https://github.com/yessine392/pollutions-plus/issues"
-            target="_blank"
-            rel="noreferrer"
-            className="underline decoration-white/30 hover:decoration-white"
-          >
-            le dépôt public du projet
-          </a>
-          .
+          cas de problème, un signalement est ouvert et suivi jusqu&apos;au retour à la normale.
         </p>
       </section>
 
