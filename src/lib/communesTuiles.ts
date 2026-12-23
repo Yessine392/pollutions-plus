@@ -14,6 +14,8 @@ export function lireTuile(b: Uint8Array): TuileCommunes {
   const varint = () => {
     let [v, m] = [0, 1];
     for (;;) {
+      // tuile coupée en route : sans cet arrêt, la lecture tournerait sans fin et figerait la page
+      if (p >= b.length) throw new Error("tuile incomplète");
       const o = b[p++];
       v += (o & 127) * m;
       if (o < 128) return v;
