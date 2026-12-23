@@ -502,6 +502,38 @@ body {
 
 /* ── Carte ───────────────────────────────────────────────────── */
 
+/* Panneau de gauche : tout ce qui se cale à sa droite suit --pp-gauche */
+main {
+  --pp-gauche: 400px;
+  --pp-cartouche-haut: 1.25rem;
+}
+main[data-menu="ferme"] {
+  --pp-gauche: 28px;
+  --pp-cartouche-haut: 5.25rem;
+}
+main[data-menu="ferme"] .pp-volet {
+  display: none;
+}
+.pp-languette {
+  height: 64px;
+  width: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0 12px 12px 0;
+  border: 1px solid var(--pp-line);
+  border-left: 0;
+  background: var(--pp-bg-2);
+  color: color-mix(in srgb, var(--color-white) 72%, transparent);
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+.pp-languette:hover {
+  color: #fff;
+  background: rgb(var(--accent) / 0.9);
+}
+
+/* repère du lieu choisi : c'est aussi le bouton qui le désélectionne */
 .pp-marker {
   width: 18px;
   height: 18px;
@@ -509,6 +541,21 @@ body {
   background: #fff;
   box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.18), 0 0 30px 6px rgb(var(--accent) / 0.6);
   animation: pp-pulse 2s ease-in-out infinite;
+}
+button.pp-marker {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: #0b0f17;
+  cursor: pointer;
+}
+button.pp-marker::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(12% 0, 50% 38%, 88% 0, 100% 12%, 62% 50%, 100% 88%, 88% 100%, 50% 62%, 12% 100%, 0 88%, 38% 50%, 0 12%);
 }
 @keyframes pp-pulse {
   50% {

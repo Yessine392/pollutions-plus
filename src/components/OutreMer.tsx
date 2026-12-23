@@ -5,6 +5,7 @@
 // « Métropole » pour revenir. Les données de ces territoires sont sur la même carte : il suffit d'y aller.
 import { useEffect, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
+import { margeGauche } from "@/lib/panneau";
 
 type Terr = { code: string; nom: string; bbox: [number, number, number, number]; d: string };
 
@@ -60,7 +61,7 @@ export default function OutreMer({ hidden = false }: { hidden?: boolean }) {
     if (!map) return;
     const wide = window.innerWidth >= 640;
     map.fitBounds(t.bbox, {
-      padding: wide ? { top: 70, bottom: 90, left: 430, right: 120 } : { top: 140, bottom: 220, left: 20, right: 70 },
+      padding: wide ? { top: 70, bottom: 90, left: margeGauche(20, 430), right: 120 } : { top: 140, bottom: 220, left: 20, right: 70 },
       maxZoom: 10.5,
       duration: 1600,
       essential: true,
@@ -72,7 +73,7 @@ export default function OutreMer({ hidden = false }: { hidden?: boolean }) {
   return (
     <nav
       aria-label="Outre-mer"
-      className="pointer-events-none absolute bottom-[8.5rem] right-2 z-10 flex flex-col-reverse items-end gap-1.5 sm:bottom-auto sm:right-4 sm:top-4 sm:flex-col"
+      className="pointer-events-none absolute bottom-[13.75rem] right-2 z-10 flex flex-col-reverse items-end gap-1.5 sm:bottom-auto sm:right-4 sm:top-4 sm:flex-col"
     >
       <button
         type="button"
