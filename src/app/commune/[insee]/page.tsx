@@ -10,7 +10,8 @@ import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 import { depOf, indiceCommune } from "@/lib/indice";
 import { frise } from "@/lib/usages";
 import { Frise } from "@/components/usages/Frise";
-import { ScoreCard } from "@/components/usages/ScoreCard";
+import { Verdict, QueFaire } from "@/components/commune/Verdict";
+import { queFaire } from "@/lib/que-faire";
 import { Rose } from "@/components/viz/Rose";
 import { ShareBar } from "@/components/usages/ShareBar";
 import { SiteNav } from "@/components/usages/SiteNav";
@@ -24,10 +25,12 @@ import { CommuneCarte } from "@/components/commune/CommuneCarte";
 import { HistoriqueCommune } from "@/components/historique/HistoriqueCommune";
 
 /** Titre de section avec, à droite, le passage vers la même donnée sur la carte. */
-function TitreCarte({ children, href }: { children: React.ReactNode; href: string }) {
+function TitreCarte({ children, href, id }: { children: React.ReactNode; href: string; id?: string }) {
   return (
     <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h2 className="text-xl font-semibold">{children}</h2>
+      <h2 id={id} className="scroll-mt-6 text-xl font-semibold">
+        {children}
+      </h2>
       <Link href={href} className="text-sm text-teal-300 hover:text-teal-200">
         Voir sur la carte <span aria-hidden="true">→</span>
       </Link>
@@ -87,6 +90,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
     communeExtra(insee, { lon: s.lon, lat: s.lat }),
     communeArtif(insee),
   ]);
+  const qf = queFaire({ nom: s.nom, s, extra, dep: ctx.dep, reg: ctx.reg });
   const mapUrl = (vue: string, p: string) =>
     `/?vue=${vue}&p=${p}&lat=${s.lat.toFixed(5)}&lon=${s.lon.toFixed(5)}&lieu=${encodeURIComponent(s.nom)}&insee=${s.code}`;
 
@@ -108,8 +112,8 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         <Breadcrumbs items={crumbs} />
         <h1 className="mt-4 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">Pollution à {s.nom}</h1>
         <p className="mt-3 max-w-2xl text-white/60">
-          L&apos;eau du robinet, les rivières, les industriels et les sols pollués autour de {s.nom}, d&apos;après les données publiques
-          officielles. Code INSEE {s.code}.
+          Ce qu&apos;il faut retenir, ce que vous pouvez faire, puis le détail : eau du robinet, rivières, industriels et sols pollués
+          autour de {s.nom}, d&apos;après les données publiques officielles. Code INSEE {s.code}.
         </p>
         <Link
           href={mapUrl("air", "nitrogen_dioxide")}
@@ -125,19 +129,9 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         </Link>
       </header>
 
-      <section className="mb-10" aria-label={`${s.nom} sur la carte`}>
-        <CommuneCarte insee={s.code} lat={s.lat} lon={s.lon} nom={s.nom} href={mapUrl("eau", "pfas")} />
-      </section>
+      <Verdict nom={s.nom} phrase={qf.phrase} ton={qf.ton} constats={qf.constats} x={x} />
 
-      {x && (
-        <section className="mb-10">
-          <h2 className="mb-4 text-xl font-semibold">{s.nom} en un coup d&apos;œil</h2>
-          <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-            <ScoreCard x={x} />
-            <Rose x={x} />
-          </div>
-        </section>
-      )}
+      <QueFaire blocs={qf.blocs} contacts={qf.contacts} />
 
       <CommuneAlertes code={s.code} nom={s.nom} />
 
@@ -156,8 +150,32 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         />
       </section>
 
+      <div className="mb-8 mt-14 border-t border-white/10 pt-8">
+        <p className="pp-tile-label text-white/45">Le détail</p>
+        <p className="mt-1 text-sm text-white/55">Toutes les mesures derrière le verdict, domaine par domaine, avec leur source.</p>
+      </div>
+
+      <section className="mb-10" aria-label={`${s.nom} sur la carte`}>
+        <CommuneCarte insee={s.code} lat={s.lat} lon={s.lon} nom={s.nom} href={mapUrl("eau", "pfas")} />
+      </section>
+
+      {x && (
+        <section className="mb-10">
+          <h2 className="mb-1 text-xl font-semibold">Les cinq domaines de l&apos;indice</h2>
+          <p className="mb-4 text-sm text-white/55">
+            Plus un pétale est long, plus la commune est exposée dans ce domaine.{" "}
+            <Link href="/ma-commune#methode" className="text-teal-300 hover:text-teal-200">
+              Comment l&apos;indice est calculé
+            </Link>
+          </p>
+          <div className="max-w-sm">
+            <Rose x={x} />
+          </div>
+        </section>
+      )}
+
       <section className="mb-10">
-        <TitreCarte href={mapUrl("eau", "pfas")}>L&apos;eau du robinet</TitreCarte>
+        <TitreCarte id="eau" href={mapUrl("eau", "pfas")}>L&apos;eau du robinet</TitreCarte>
         <div className="grid gap-3 sm:grid-cols-3">
           {(Object.keys(WATER) as WaterKey[]).map((k) => {
             const e = s.eau[k];
@@ -182,7 +200,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
 
       {s.riviere && (
         <section className="mb-10">
-          <TitreCarte href={mapUrl("rivieres", "no3")}>La rivière la plus proche</TitreCarte>
+          <TitreCarte id="riviere" href={mapUrl("rivieres", "no3")}>La rivière la plus proche</TitreCarte>
           <p className="mb-3 text-white/70">
             {s.riviere.nom} <span className="text-white/40">· {fmt(s.riviere.d, 1)} km</span>
           </p>
@@ -236,7 +254,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
       )}
 
       <section className="mb-10">
-        <TitreCarte href={mapUrl("industrie", "co2")}>Les industriels à moins de 10 km</TitreCarte>
+        <TitreCarte id="industrie" href={mapUrl("industrie", "co2")}>Les industriels à moins de 10 km</TitreCarte>
         {s.industrie.length === 0 ? (
           <p className="text-white/55">Aucun site déclarant des rejets.</p>
         ) : (
@@ -272,7 +290,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
 
       {(s.seveso.length > 0 || s.accidentsN > 0) && (
         <section className="mb-10" data-testid="commune-seveso">
-          <TitreCarte href={mapUrl("industrie", "co2")}>Les sites Seveso à moins de 10 km</TitreCarte>
+          <TitreCarte id="seveso" href={mapUrl("industrie", "co2")}>Les sites Seveso à moins de 10 km</TitreCarte>
           {s.seveso.length === 0 ? (
             <p className="text-white/55">Aucun établissement Seveso.</p>
           ) : (
@@ -387,7 +405,9 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
       )}
 
       <section className="mb-10">
-        <h2 className="mb-4 text-xl font-semibold">Les sols pollués à moins de 3 km</h2>
+        <h2 id="sols" className="mb-4 scroll-mt-6 text-xl font-semibold">
+          Les sols pollués à moins de 3 km
+        </h2>
         {s.sols.length === 0 ? (
           <p className="text-white/55">Aucun site recensé par l&apos;État.</p>
         ) : (
