@@ -32,6 +32,7 @@ uniform float u_clip;
 uniform float u_mix;
 uniform float u_opacity;
 uniform float u_guide;
+uniform float u_nuit;   // 1 : feuilles sombres, arêtes et repère clairs
 uniform float u_px;     // un pixel d'écran, en Mercator
 uniform float u_feuille; // longueur de l'ombre d'une feuille, en Mercator
 uniform int u_n;
@@ -88,12 +89,12 @@ void main() {
   float arete = min(1.0, max(0.0, h - hauteur(v_m + LUM * u_px * 1.4)));
 
   vec3 sombre = vec3(0.10, 0.06, 0.20);
-  rgb = mix(rgb, vec3(1.0), arete * 0.38);
+  rgb = mix(rgb, vec3(1.0), arete * mix(0.38, 0.24, u_nuit));
   rgb = mix(rgb, rgb * mix(vec3(0.50, 0.47, 0.58), vec3(1.0), 0.12), ombre * 0.78);
   rgb *= 1.0 - 0.035 * occ;
   if (u_guide > 0.0) {
     float g = 1.0 - smoothstep(0.55, 1.35, abs(v - u_guide) / pente);
-    rgb = mix(rgb, vec3(0.13, 0.07, 0.25), g * 0.8 * smoothstep(0.0, 0.0005, pente / u_guide));
+    rgb = mix(rgb, mix(vec3(0.13, 0.07, 0.25), vec3(1.0), u_nuit), g * 0.8 * smoothstep(0.0, 0.0005, pente / u_guide));
   }
   float aMer = min(0.34, ombre * 0.30 + occ * 0.03);
   float a = mix(aMer, 1.0, dedans);
@@ -104,7 +105,7 @@ void main() {
   o = vec4(c, a) * u_opacity * bord;
 }`;
 
-const UNIFORMES = ["u_matrix", "u_rect", "u_champ", "u_mask", "u_maskRect", "u_clip", "u_mix", "u_opacity", "u_guide", "u_px", "u_feuille", "u_n", "u_niv", "u_col"] as const;
+const UNIFORMES = ["u_matrix", "u_rect", "u_champ", "u_mask", "u_maskRect", "u_clip", "u_mix", "u_opacity", "u_guide", "u_nuit", "u_px", "u_feuille", "u_n", "u_niv", "u_col"] as const;
 
 export type Champ = {
   /** valeurs ligne à ligne, du nord au sud, à pas régulier en Mercator */
@@ -224,8 +225,11 @@ export class StrateLayer implements CustomLayerInterface {
   private opacite = 0;
   private decoupe = true;
 
-  constructor(id: string) {
+  private nuit: boolean;
+
+  constructor(id: string, nuit = false) {
     this.id = id;
+    this.nuit = nuit;
   }
   onAdd(map: MLMap) {
     this.map = map;
@@ -317,6 +321,7 @@ export class StrateLayer implements CustomLayerInterface {
     gl.uniform1f(L.u_mix!, k);
     gl.uniform1f(L.u_opacity!, this.opacite);
     gl.uniform1f(L.u_guide!, strates.guide ?? 0);
+    gl.uniform1f(L.u_nuit!, this.nuit ? 1 : 0);
     gl.uniform1f(L.u_px!, px);
     // l'ombre s'allonge moins vite que la carte ne grossit : 5 px par feuille sur la France, 10 près d'une ville
     gl.uniform1f(L.u_feuille!, px * 5 * 2 ** (0.3 * (z - 5.5)));

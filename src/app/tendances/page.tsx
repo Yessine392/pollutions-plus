@@ -81,7 +81,7 @@ export default async function Page() {
   const tuiles = (fr?.series ?? []).filter((s) => ["robinet_no3", "riv_no3", "nap_no3", "riv_gly_part", "air_no2", "air_pm25", "ind_co2", "ind_so2"].includes(s.key));
 
   return (
-    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-8 text-white sm:px-10">
+    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-6xl pb-16">
         <SiteNav current="/tendances" />
         <header className="mb-10 max-w-3xl">

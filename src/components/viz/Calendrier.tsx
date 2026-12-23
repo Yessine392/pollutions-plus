@@ -46,7 +46,7 @@ export default function Calendrier({ shapes, months, dep, depReg, regNom, w, h }
             0 <span className="h-2 w-28 rounded-full" style={{ background: rivGradientCss }} /> {RIV[key].max} {RIV[key].unit}
           </span>
         </div>
-        <div className="overflow-x-auto rounded-3xl bg-[#070b12] p-4 ring-1 ring-white/10" onMouseLeave={() => setCur((c) => ({ ...c, code: null }))}>
+        <div data-theme="sombre" className="overflow-x-auto rounded-3xl bg-[#070b12] p-4 ring-1 ring-white/10" onMouseLeave={() => setCur((c) => ({ ...c, code: null }))}>
           <table className="border-separate border-spacing-[2px] text-[10px]">
             <thead>
               <tr>
@@ -97,7 +97,7 @@ export default function Calendrier({ shapes, months, dep, depReg, regNom, w, h }
         </div>
       </div>
       <aside className="space-y-3 lg:sticky lg:top-6 lg:self-start">
-        <div className="rounded-3xl bg-[#070b12] p-3 ring-1 ring-white/10">
+        <div data-theme="sombre" className="rounded-3xl bg-[#070b12] p-3 ring-1 ring-white/10">
           <svg viewBox={`0 0 ${w} ${h}`} className="block h-auto w-full" role="img" aria-label={`${RIV[key].label}, ${moisLabel(months[cur.m], true)}, par département`}>
             {shapes.map((s) => (
               <path

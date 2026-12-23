@@ -186,8 +186,8 @@ export function JourParJour({ series, jours = 366, compare, refLabel = "médiane
         >
           <defs>
             <linearGradient id={`g${id}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#fff" stopOpacity="1" />
-              <stop offset="1" stopColor="#fff" stopOpacity="0.35" />
+              <stop offset="0" stopColor="var(--color-white)" stopOpacity="1" />
+              <stop offset="1" stopColor="var(--color-white)" stopOpacity="0.35" />
             </linearGradient>
             <filter id={`f${id}`} x="-50%" y="-50%" width="200%" height="200%">
               <feGaussianBlur stdDeviation="2.4" />
@@ -195,16 +195,16 @@ export function JourParJour({ series, jours = 366, compare, refLabel = "médiane
           </defs>
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,0.07)" />
-              <text x={P.l - 6} y={y(t) + 3.5} textAnchor="end" className="pp-num" fontSize="10" fill="rgba(255,255,255,0.4)">
+              <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="color-mix(in srgb, var(--color-white) 7%, transparent)" />
+              <text x={P.l - 6} y={y(t) + 3.5} textAnchor="end" className="pp-num" fontSize="10" fill="color-mix(in srgb, var(--color-white) 40%, transparent)">
                 {nf.format(t)}
               </text>
             </g>
           ))}
           {mois.map(({ i, m, an }) => (
             <g key={i}>
-              <line x1={x(i)} x2={x(i)} y1={P.t} y2={H - P.b} stroke="rgba(255,255,255,0.05)" />
-              <text x={x(i) + 3} y={H - 7} fontSize="10" fill="rgba(255,255,255,0.4)">
+              <line x1={x(i)} x2={x(i)} y1={P.t} y2={H - P.b} stroke="color-mix(in srgb, var(--color-white) 5%, transparent)" />
+              <text x={x(i) + 3} y={H - 7} fontSize="10" fill="color-mix(in srgb, var(--color-white) 40%, transparent)">
                 {m === 0 ? an : MOIS[m]}
               </text>
             </g>
@@ -230,13 +230,13 @@ export function JourParJour({ series, jours = 366, compare, refLabel = "médiane
               ),
             )}
           </g>
-          <line x1={P.l} x2={W - P.r} y1={y(L.oms)} y2={y(L.oms)} stroke="rgba(255,255,255,0.55)" strokeDasharray="3 4" />
-          <text x={W - P.r - 2} y={y(L.oms) - 5} textAnchor="end" fontSize="10" fill="rgba(255,255,255,0.85)" stroke="#0b0f19" strokeWidth="3" paintOrder="stroke">
+          <line x1={P.l} x2={W - P.r} y1={y(L.oms)} y2={y(L.oms)} stroke="color-mix(in srgb, var(--color-white) 55%, transparent)" strokeDasharray="3 4" />
+          <text x={W - P.r - 2} y={y(L.oms) - 5} textAnchor="end" fontSize="10" fill="color-mix(in srgb, var(--color-white) 85%, transparent)" stroke="var(--pp-bg)" strokeWidth="3" paintOrder="stroke">
             repère OMS {L.oms}
           </text>
-          {refV && <path d={path(rolling(refV, 30))} fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.4" strokeDasharray="5 4" />}
+          {refV && <path d={path(rolling(refV, 30))} fill="none" stroke="color-mix(in srgb, var(--color-white) 45%, transparent)" strokeWidth="1.4" strokeDasharray="5 4" />}
           <path d={path(moy)} fill="none" stroke={`url(#g${id})`} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-          {h != null && <line x1={x(h) + bw / 2} x2={x(h) + bw / 2} y1={P.t} y2={H - P.b} stroke="rgba(255,255,255,0.5)" />}
+          {h != null && <line x1={x(h) + bw / 2} x2={x(h) + bw / 2} y1={P.t} y2={H - P.b} stroke="color-mix(in srgb, var(--color-white) 50%, transparent)" />}
         </svg>
         {h != null && (
           <div
@@ -273,7 +273,7 @@ export function JourParJour({ series, jours = 366, compare, refLabel = "médiane
       <div className="mt-5 overflow-x-auto">
         <svg width={semaines * (cell + 2) + 26} height={7 * (cell + 2) + 2} aria-hidden="true">
           {["L", "", "M", "", "V", "", "D"].map((t, i) => (
-            <text key={i} x={0} y={i * (cell + 2) + cell - 1} fontSize="9" fill="rgba(255,255,255,0.35)">
+            <text key={i} x={0} y={i * (cell + 2) + cell - 1} fontSize="9" fill="color-mix(in srgb, var(--color-white) 35%, transparent)">
               {t}
             </text>
           ))}
@@ -289,8 +289,8 @@ export function JourParJour({ series, jours = 366, compare, refLabel = "médiane
                 width={cell}
                 height={cell}
                 rx={Math.min(3, cell / 3)}
-                fill={v == null ? "rgba(255,255,255,0.05)" : couleur(v / L.oms, h === i ? 1 : 0.85)}
-                stroke={h === i ? "#fff" : "none"}
+                fill={v == null ? "color-mix(in srgb, var(--color-white) 5%, transparent)" : couleur(v / L.oms, h === i ? 1 : 0.85)}
+                stroke={h === i ? "var(--color-white)" : "none"}
                 onPointerEnter={() => setHover(i)}
                 onPointerLeave={() => setHover(null)}
               />

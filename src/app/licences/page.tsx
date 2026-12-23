@@ -16,7 +16,7 @@ const ORDRE: LicenceId[] = ["lo2", "odbl", "copernicus", "cc-by-4", "hydrosheds"
 export default function Page() {
   const ids = Object.keys(SOURCES) as SourceId[];
   return (
-    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-10 text-white sm:px-10">
+    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-10 text-white sm:px-10">
       <div className="mx-auto max-w-3xl">
         <SiteNav current="/licences" />
         <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Réutilisation</p>

@@ -45,7 +45,7 @@ test("sols consommés : les piles se survolent et se cliquent, en clair comme en
   await expect(bulle).toHaveCount(0);
   await page.evaluate(() => localStorage.setItem("pp-fond-2", JSON.stringify({ ...JSON.parse(localStorage.getItem("pp-fond-2") ?? "{}"), fond: "sombre" })));
   await page.goto("/?vue=territoire&p=artif");
-  await expect.poll(() => visible(page, "rendu-artif-sombre")).toBe(true);
+  await expect.poll(() => visible(page, "rendu-artif")).toBe(true);
   expect(errors).toEqual([]);
 });
 

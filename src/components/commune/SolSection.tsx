@@ -29,14 +29,14 @@ function Bars({ annees, vals, lim }: { annees: string[]; vals: (number | null)[]
     <svg viewBox={`0 0 ${annees.length * W} ${H + 12}`} className="h-[52px]" style={{ width: annees.length * W }} aria-hidden="true">
       {vals.map((v, i) =>
         v == null ? (
-          <rect key={i} x={i * W + 3} y={H - 1} width={W - 6} height={1} fill="rgba(255,255,255,.2)" />
+          <rect key={i} x={i * W + 3} y={H - 1} width={W - 6} height={1} fill="color-mix(in srgb, var(--color-white) 20%, transparent)" />
         ) : (
           <rect key={i} x={i * W + 3} y={Math.min(y(v), H - 1.5)} width={W - 6} height={Math.max(1.5, H - y(v))} rx={1.5} fill={v > lim ? "#f97316" : v > 0 ? "#38bdf8" : "#64748b"} />
         ),
       )}
-      <line x1={0} x2={annees.length * W} y1={y(lim)} y2={y(lim)} stroke="rgba(255,255,255,.5)" strokeDasharray="2 2" />
+      <line x1={0} x2={annees.length * W} y1={y(lim)} y2={y(lim)} stroke="color-mix(in srgb, var(--color-white) 50%, transparent)" strokeDasharray="2 2" />
       {annees.map((a, i) => (
-        <text key={a} x={i * W + W / 2} y={H + 10} fontSize={7.5} textAnchor="middle" fill="rgba(255,255,255,.45)">
+        <text key={a} x={i * W + W / 2} y={H + 10} fontSize={7.5} textAnchor="middle" fill="color-mix(in srgb, var(--color-white) 45%, transparent)">
           {a.slice(2)}
         </text>
       ))}
