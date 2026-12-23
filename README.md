@@ -2,8 +2,8 @@
 
 Cette branche ne contient que des données, écrites chaque matin par le workflow
 `archive-historique.yml` (script `scripts/archive_historique.py` sur `main`). Elle n'est jamais déployée.
-Le site la lit via `https://raw.githubusercontent.com/yessine392/pollutions-plus/historique/…`
-et la présente sur la page `/historique`.
+Le workflow en recopie `air/` et `index.json` dans `archive/` sur `main` : c'est cette copie que le site lit
+et présente sur la page `/historique`.
 
 | Chemin | Contenu |
 | --- | --- |
