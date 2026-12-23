@@ -1,0 +1,20 @@
+/* Une seule couleur de série par thème, contrôlée pour le contraste sur chaque fond */
+.racine {
+  --serie: #5c38b0;
+}
+[data-theme="sombre"] .racine {
+  --serie: #00a888;
+}
+.barre {
+  fill: var(--serie);
+  transition: fill-opacity 0.15s;
+}
+.liste {
+  background: color-mix(in srgb, var(--serie) 18%, transparent);
+}
+.tuile[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--serie);
+}
+.case {
+  background: color-mix(in srgb, var(--serie) var(--p), transparent);
+}

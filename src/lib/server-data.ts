@@ -360,3 +360,12 @@ export async function communeSise(insee: string): Promise<CommuneSise | null> {
     url: (d.url as string) ?? "",
   };
 }
+
+/** Nom des communes demandées, par code INSEE. */
+export async function nomsCommunes(codes: string[]): Promise<Record<string, string>> {
+  "use cache";
+  cacheLife("days");
+  const voulus = new Set(codes);
+  const eau = await load("eau");
+  return Object.fromEntries((eau?.rows ?? []).filter((r) => voulus.has(r[0] as string)).map((r) => [r[0], r[1]]));
+}

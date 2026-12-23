@@ -1,15 +1,18 @@
 import { connection } from "next/server";
 import { estRobot, lireEvenement } from "@/lib/obs-core";
-import { bilan, compterVue, enregistrerErreur, obsActive } from "@/lib/obs";
+import { bilan, enregistrerErreur, obsActive } from "@/lib/obs";
+import { estConnecte } from "@/lib/suivi";
+import { completerVisite, compterVue } from "@/lib/visites";
 
 // Observabilité minimale (voir src/lib/obs.ts et src/instrumentation-client.ts).
-// POST : une page vue ou une erreur envoyée par le navigateur (navigator.sendBeacon), sans identifiant.
+// POST : page vue, carte regardée, temps passé ou erreur, envoyés par le navigateur (navigator.sendBeacon).
 // GET : bilan des derniers jours, réservé à la veille (Authorization: Bearer CRON_SECRET).
 const noStore = { "Cache-Control": "no-store" };
 
-// Garde-fou simple par instance : au plus 30 erreurs par minute enregistrées, le reste est ignoré
+// Garde-fou simple par instance : au plus 30 erreurs et 600 mesures par minute, le reste est ignoré
 let fenetre = 0;
 let nErreurs = 0;
+let nMesures = 0;
 
 export async function POST(req: Request) {
   await connection();
@@ -21,13 +24,18 @@ export async function POST(req: Request) {
     ev = null;
   }
   if (!ev) return new Response(null, { status: 204 });
+  // seulement les pages du site elles-mêmes, pas un script posé ailleurs
+  const origine = req.headers.get("sec-fetch-site");
+  if (origine && origine !== "same-origin") return new Response(null, { status: 204, headers: noStore });
+  const m = Math.floor(Date.now() / 60_000);
+  if (m !== fenetre) [fenetre, nErreurs, nMesures] = [m, 0, 0];
   try {
-    if (ev.t === "vue") {
-      if (!estRobot(req.headers.get("user-agent"))) await compterVue(ev);
-    } else {
-      const m = Math.floor(Date.now() / 60_000);
-      if (m !== fenetre) [fenetre, nErreurs] = [m, 0];
+    if (ev.t === "err") {
       if (++nErreurs <= 30) await enregistrerErreur(ev);
+    } else if (!estRobot(req.headers.get("user-agent")) && !(await estConnecte()) && ++nMesures <= 600) {
+      // les visites faites depuis un appareil connecté au tableau de bord ne sont pas comptées
+      if (ev.t === "vue") await compterVue(ev, req.headers);
+      else await completerVisite(ev, req.headers);
     }
   } catch (e) {
     console.error("obs POST", e);

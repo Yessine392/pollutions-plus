@@ -1,8 +1,14 @@
 // Observabilité minimale, partie pure (testée par npm test) : nettoyage des pages vues et des erreurs
-// avant tout enregistrement. Principe : aucun identifiant. Ni cookie, ni stockage local, ni adresse IP,
-// ni empreinte du navigateur ; seulement des compteurs par jour et par page, et des erreurs regroupées.
+// avant tout enregistrement. Ni cookie, ni stockage local, ni adresse IP gardée : des compteurs par jour,
+// des visites sans nom (src/lib/visites.ts) et des erreurs regroupées.
 
-export type Vue = { t: "vue"; page: string; ref: string; ecran: "mobile" | "ordinateur" };
+export type Ecran = "mobile" | "tablette" | "ordinateur";
+/** src : nom de campagne (utm_source) quand le lien en porte un. */
+export type Vue = { t: "vue"; page: string; ref: string; src: string; ecran: Ecran };
+/** Une carte regardée : la vue (air, eau…) et la couche (pfas, no2…). */
+export type CarteVue = { t: "carte"; vue: string; couche: string };
+/** Secondes passées, onglet visible, depuis le dernier envoi. */
+export type Fin = { t: "fin"; s: number };
 export type Erreur = { t: "err"; page: string; message: string; source: string; origine: "client" | "serveur" };
 
 const MAX_PAGE = 120;
@@ -86,13 +92,83 @@ export function cleErreur(e: Pick<Erreur, "message" | "source" | "origine">): st
 export const estRobot = (ua: string | null) =>
   !ua || /bot|crawl|spider|slurp|preview|headless|lighthouse|pingdom|uptime|curl|wget|python|node-fetch|go-http/i.test(ua);
 
+const ECRANS: Ecran[] = ["mobile", "tablette", "ordinateur"];
+export const VUES_CARTE = ["air", "eau", "rivieres", "nappes", "industrie", "territoire"] as const;
+
+/** Nom de campagne d'un lien partagé (utm_source), réduit à des caractères simples. */
+export const campagne = (x: unknown): string =>
+  typeof x === "string"
+    ? x
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 40)
+    : "";
+
+/** Famille du navigateur et du système : jamais la version ni l'agent utilisateur complet. */
+export function lireAppareil(ua: string | null): { navigateur: string; systeme: string } {
+  const u = ua ?? "";
+  const navigateur = /Edg(e|A|iOS)?\//.test(u)
+    ? "Edge"
+    : /OPR\/|Opera/.test(u)
+      ? "Opera"
+      : /SamsungBrowser/.test(u)
+        ? "Samsung Internet"
+        : /FBAN|FBAV|Instagram|LinkedInApp|TikTok|musical_ly/.test(u)
+          ? "Navigateur d'une application"
+          : /Firefox\/|FxiOS/.test(u)
+            ? "Firefox"
+            : /Chrome\/|CriOS/.test(u)
+              ? "Chrome"
+              : /Safari\//.test(u)
+                ? "Safari"
+                : "Autre";
+  const systeme = /iPhone|iPad|iPod/.test(u)
+    ? "iOS"
+    : /Android/.test(u)
+      ? "Android"
+      : /Windows/.test(u)
+        ? "Windows"
+        : /Mac OS X|Macintosh/.test(u)
+          ? "macOS"
+          : /CrOS/.test(u)
+            ? "ChromeOS"
+            : /Linux/.test(u)
+              ? "Linux"
+              : "Autre";
+  return { navigateur, systeme };
+}
+
+const codeLieu = (x: string | null) => (x && /^[A-Z0-9]{2,3}$/.test(x) ? x : "");
+/** Pays et, en France, région : déduits par Vercel de la connexion, jamais la ville. */
+export function lireLieu(h: Headers): { pays: string; region: string } {
+  const pays = codeLieu(h.get("x-vercel-ip-country"));
+  return { pays, region: pays === "FR" ? codeLieu(h.get("x-vercel-ip-country-region")) : "" };
+}
+
+/** Jour à Paris, AAAA-MM-JJ : les journées du tableau de bord sont celles de la France, pas celles du serveur. */
+export const jourParis = (d = new Date()) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+
 /** Valide un message envoyé par le navigateur. */
-export function lireEvenement(x: unknown): Vue | Erreur | null {
+export function lireEvenement(x: unknown): Vue | CarteVue | Fin | Erreur | null {
   if (!x || typeof x !== "object") return null;
   const o = x as Record<string, unknown>;
   const page = normaliserPage(o.page);
   if (!page) return null;
-  if (o.t === "vue") return { t: "vue", page, ref: domaineReferent(o.ref), ecran: o.ecran === "mobile" ? "mobile" : "ordinateur" };
+  if (o.t !== "err" && /^\/suivi(\/|$)/.test(page)) return null; // le tableau de bord privé ne se compte pas
+  if (o.t === "vue") {
+    const ecran = ECRANS.find((e) => e === o.ecran) ?? "ordinateur";
+    return { t: "vue", page, ref: domaineReferent(o.ref), src: campagne(o.src), ecran };
+  }
+  if (o.t === "carte") {
+    const vue = VUES_CARTE.find((v) => v === o.vue);
+    if (!vue || typeof o.couche !== "string" || !/^[a-z0-9_-]{1,24}$/i.test(o.couche)) return null;
+    return { t: "carte", vue, couche: o.couche };
+  }
+  if (o.t === "fin") {
+    const s = Math.round(Number(o.s));
+    return s > 0 ? { t: "fin", s: Math.min(s, 1800) } : null; // onglet oublié ouvert : une demi-heure au plus
+  }
   if (o.t === "err") {
     const message = nettoyerMessage(o.message);
     const source = nettoyerSource(o.source);
