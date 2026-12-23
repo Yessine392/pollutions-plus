@@ -1,22 +1,24 @@
 // Observabilité minimale, côté serveur : compteurs de pages vues et erreurs regroupées, rangés dans
 // Postgres (Neon) quand DATABASE_URL est définie, sinon seulement écrits dans les journaux Vercel.
-// Rien d'identifiant n'est gardé : ni adresse IP, ni cookie, ni agent utilisateur, ni adresse complète.
+// Ni adresse IP, ni cookie, ni agent utilisateur, ni adresse complète ne sont gardés.
+// Les visites elles-mêmes sont comptées par src/lib/visites.ts.
 import { neon } from "@neondatabase/serverless";
-import { cleErreur, nettoyerMessage, type Erreur, type Vue } from "@/lib/obs-core";
+import { cleErreur, jourParis, nettoyerMessage, type Erreur } from "@/lib/obs-core";
 
-type Sql = ReturnType<typeof neon>;
+export type Sql = ReturnType<typeof neon>;
 let ready: Promise<void> | null = null;
-const CONSERVATION_JOURS = 400;
+export const CONSERVATION_JOURS = 400;
 
-function sql(): Sql | null {
+export function sql(): Sql | null {
   const db = process.env.DATABASE_URL;
   return db ? neon(db) : null;
 }
 
 /** Tables créées au premier usage : aucune migration à lancer à la main. */
-async function schema(q: Sql) {
-  ready ??= Promise.all([
-    q`CREATE TABLE IF NOT EXISTS obs_vues (
+export async function schema(q: Sql) {
+  const creer = () =>
+    q.transaction([
+      q`CREATE TABLE IF NOT EXISTS obs_vues (
         jour date NOT NULL,
         page text NOT NULL,
         ref text NOT NULL DEFAULT '',
@@ -24,7 +26,7 @@ async function schema(q: Sql) {
         n integer NOT NULL DEFAULT 0,
         PRIMARY KEY (jour, page, ref, ecran)
       )`,
-    q`CREATE TABLE IF NOT EXISTS obs_erreurs (
+      q`CREATE TABLE IF NOT EXISTS obs_erreurs (
         jour date NOT NULL,
         cle text NOT NULL,
         origine text NOT NULL,
@@ -35,26 +37,48 @@ async function schema(q: Sql) {
         dernier timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY (jour, cle)
       )`,
-  ]).then(
-    () => undefined,
-    (e) => {
-      ready = null;
-      throw e;
-    },
-  );
+      q`CREATE TABLE IF NOT EXISTS obs_visites (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        jour date NOT NULL,
+        visiteur text NOT NULL,
+        debut timestamptz NOT NULL DEFAULT now(),
+        fin timestamptz NOT NULL DEFAULT now(),
+        secondes integer NOT NULL DEFAULT 0,
+        pages integer NOT NULL DEFAULT 1,
+        cartes integer NOT NULL DEFAULT 0,
+        entree text NOT NULL,
+        source text NOT NULL DEFAULT '',
+        pays text NOT NULL DEFAULT '',
+        region text NOT NULL DEFAULT '',
+        ecran text NOT NULL DEFAULT '',
+        navigateur text NOT NULL DEFAULT '',
+        systeme text NOT NULL DEFAULT ''
+      )`,
+      q`CREATE INDEX IF NOT EXISTS obs_visites_jour ON obs_visites (jour, visiteur)`,
+      q`CREATE TABLE IF NOT EXISTS obs_cartes (
+        jour date NOT NULL,
+        vue text NOT NULL,
+        couche text NOT NULL,
+        n integer NOT NULL DEFAULT 0,
+        PRIMARY KEY (jour, vue, couche)
+      )`,
+      q`CREATE TABLE IF NOT EXISTS obs_sel (jour date PRIMARY KEY, sel text NOT NULL)`,
+      q`CREATE TABLE IF NOT EXISTS obs_essais (cle text NOT NULL, quand timestamptz NOT NULL DEFAULT now())`,
+    ]);
+  // deux instances qui créent les tables au même instant peuvent se gêner : un second essai suffit
+  ready ??= creer()
+    .catch(creer)
+    .then(
+      () => undefined,
+      (e) => {
+        ready = null;
+        throw e;
+      },
+    );
   return ready;
 }
 
 export const obsActive = () => !!process.env.DATABASE_URL;
-
-export async function compterVue(v: Vue) {
-  const q = sql();
-  if (!q) return;
-  await schema(q);
-  await q`
-    INSERT INTO obs_vues (jour, page, ref, ecran, n) VALUES (current_date, ${v.page}, ${v.ref}, ${v.ecran}, 1)
-    ON CONFLICT (jour, page, ref, ecran) DO UPDATE SET n = obs_vues.n + 1`;
-}
 
 export async function enregistrerErreur(e: Erreur) {
   // Toujours dans les journaux Vercel, même sans base
@@ -64,7 +88,7 @@ export async function enregistrerErreur(e: Erreur) {
   await schema(q);
   await q`
     INSERT INTO obs_erreurs (jour, cle, origine, message, source, page, n)
-    VALUES (current_date, ${cleErreur(e)}, ${e.origine}, ${e.message}, ${e.source}, ${e.page}, 1)
+    VALUES (${jourParis()}::date, ${cleErreur(e)}, ${e.origine}, ${e.message}, ${e.source}, ${e.page}, 1)
     ON CONFLICT (jour, cle) DO UPDATE SET n = obs_erreurs.n + 1, dernier = now(), page = EXCLUDED.page`;
 }
 
@@ -93,16 +117,17 @@ export async function bilan(jours: number): Promise<Bilan> {
   const q = sql();
   if (!q) return vide;
   await schema(q);
-  await q`DELETE FROM obs_vues WHERE jour < current_date - ${CONSERVATION_JOURS}::int`;
-  await q`DELETE FROM obs_erreurs WHERE jour < current_date - ${CONSERVATION_JOURS}::int`;
   const depuis = jours - 1;
+  const jour = jourParis();
+  await q`DELETE FROM obs_vues WHERE jour < ${jour}::date - ${CONSERVATION_JOURS}::int`;
+  await q`DELETE FROM obs_erreurs WHERE jour < ${jour}::date - ${CONSERVATION_JOURS}::int`;
   const [parJour, pages, refs, ecrans, errs, recentes] = (await Promise.all([
-    q`SELECT to_char(jour, 'YYYY-MM-DD') AS jour, sum(n)::int AS n FROM obs_vues WHERE jour >= current_date - ${depuis}::int GROUP BY jour ORDER BY jour`,
-    q`SELECT page, sum(n)::int AS n FROM obs_vues WHERE jour >= current_date - ${depuis}::int GROUP BY page ORDER BY n DESC LIMIT 30`,
-    q`SELECT ref, sum(n)::int AS n FROM obs_vues WHERE jour >= current_date - ${depuis}::int AND ref <> '' GROUP BY ref ORDER BY n DESC LIMIT 20`,
-    q`SELECT ecran, sum(n)::int AS n FROM obs_vues WHERE jour >= current_date - ${depuis}::int GROUP BY ecran`,
+    q`SELECT to_char(jour, 'YYYY-MM-DD') AS jour, sum(n)::int AS n FROM obs_vues WHERE jour >= ${jour}::date - ${depuis}::int GROUP BY jour ORDER BY jour`,
+    q`SELECT page, sum(n)::int AS n FROM obs_vues WHERE jour >= ${jour}::date - ${depuis}::int GROUP BY page ORDER BY n DESC LIMIT 30`,
+    q`SELECT ref, sum(n)::int AS n FROM obs_vues WHERE jour >= ${jour}::date - ${depuis}::int AND ref <> '' GROUP BY ref ORDER BY n DESC LIMIT 20`,
+    q`SELECT ecran, sum(n)::int AS n FROM obs_vues WHERE jour >= ${jour}::date - ${depuis}::int GROUP BY ecran`,
     q`SELECT origine, message, source, max(page) AS page, sum(n)::int AS n, max(dernier) AS dernier
-        FROM obs_erreurs WHERE jour >= current_date - ${depuis}::int GROUP BY cle, origine, message, source ORDER BY n DESC LIMIT 30`,
+        FROM obs_erreurs WHERE jour >= ${jour}::date - ${depuis}::int GROUP BY cle, origine, message, source ORDER BY n DESC LIMIT 30`,
     q`SELECT coalesce(sum(n), 0)::int AS n FROM obs_erreurs WHERE dernier > now() - interval '24 hours'`,
   ])) as Record<string, unknown>[][];
   const total = parJour.reduce((s, r) => s + Number(r.n), 0);

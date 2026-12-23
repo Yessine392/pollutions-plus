@@ -40,3 +40,11 @@ test("fiche commune : le verdict et « Que faire ? » avant le détail", async (
   expect(yVerdict).toBeLessThan(yEau);
   expect(errors).toEqual([]);
 });
+
+test("suivi des visites : fermé sans mot de passe réglé, et hors des moteurs de recherche", async ({ page }) => {
+  const errors = await open(page, "/suivi?jours=7");
+  await expect(page.getByText("n'est pas encore activé")).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await expect(page.getByText("Pages les plus vues")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
