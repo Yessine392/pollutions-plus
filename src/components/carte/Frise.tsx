@@ -52,16 +52,9 @@ export default function Frise({
   const aire = n ? `M0,${H} L${ligne.replace(/ /g, " L")} L${W},${H} Z` : "";
   const pos = n > 1 ? idx / (n - 1) : 0;
   return (
-    <div className="pp-frise pp-rise pointer-events-auto flex w-full max-w-3xl flex-wrap items-end gap-x-4 gap-y-1 rounded-[22px] px-4 pb-3 pt-3 sm:flex-nowrap sm:gap-5 sm:px-5">
-      <div className="flex w-full items-baseline justify-between gap-3 sm:hidden">
-        <p className="pp-display text-[19px] leading-none text-white">{date}</p>
-        <div className="pp-mono text-right text-[10px] uppercase tracking-[0.12em] text-white/50">
-          {etat}
-          {action}
-        </div>
-      </div>
+    <div className="pp-frise pp-rise pointer-events-auto flex w-full max-w-3xl items-center gap-3 rounded-[20px] px-3 py-2 lg:items-end lg:gap-5 lg:rounded-[22px] lg:px-5 lg:py-3">
       {cadran ? (
-        <div className="hidden w-[150px] shrink-0 items-center gap-2 sm:flex">
+        <div className="hidden w-[150px] shrink-0 items-center gap-2 lg:flex">
           <Cadran {...cadran} taille={78} />
           <div className="min-w-0">
             {etat && <div className="pp-mono text-[10px] uppercase leading-snug tracking-[0.14em] text-white/55">{etat}</div>}
@@ -69,7 +62,7 @@ export default function Frise({
           </div>
         </div>
       ) : (
-        <div className="hidden w-44 shrink-0 pb-1 sm:block">
+        <div className="hidden w-44 shrink-0 pb-1 lg:block">
           <p className="pp-display text-[23px] leading-[1.05] text-white">{date}</p>
           {etat && <div className="pp-mono mt-1.5 text-[10px] uppercase tracking-[0.14em] text-white/50">{etat}</div>}
           {action}
@@ -77,15 +70,20 @@ export default function Frise({
       )}
       <button
         onClick={onPlay}
-        className="pp-play mb-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm transition hover:scale-105"
+        className="pp-play flex lg:mb-3 h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm transition hover:scale-105"
         aria-label={playing ? "Pause" : "Lecture"}
       >
         <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
       </button>
       <div className="min-w-0 flex-1">
-        <div className="relative h-[60px]">
+        {/* Téléphone : la date sur une ligne, au-dessus de la courbe */}
+        <div className="flex h-5 items-center justify-between gap-2 lg:hidden">
+          <p className="pp-display truncate text-[15px] leading-none text-white">{date}</p>
+          <div className="flex shrink-0 items-center gap-2 text-[11px] text-white/60 [&_button]:!mt-0 [&_button]:!text-[11px]">{action ?? etat}</div>
+        </div>
+        <div className="relative h-[34px] lg:h-[60px]">
           <p
-            className="pp-mono pointer-events-none absolute -top-1 hidden whitespace-nowrap text-[10.5px] text-white/80 sm:block"
+            className="pp-mono pointer-events-none absolute -top-1 hidden whitespace-nowrap text-[10.5px] text-white/80 lg:block"
             style={{ left: `${pos * 100}%`, transform: `translate(${pos > 0.7 ? "-100%" : pos < 0.3 ? "0" : "-50%"}, -100%)` }}
           >
             {valeur}
@@ -123,9 +121,9 @@ export default function Frise({
             className="pp-frise-range absolute inset-0 h-full w-full cursor-ew-resize"
           />
         </div>
-        <div className="pp-mono relative mt-1 h-3 text-[9.5px] uppercase tracking-[0.12em] text-white/40">
+        <div className="pp-mono relative mt-1 hidden h-3 text-[9.5px] lg:block uppercase tracking-[0.12em] text-white/40">
           {reperes.map(([p, t], i) => (
-            <span key={t + p} className={`absolute whitespace-nowrap ${i > 0 && i < reperes.length - 1 ? "hidden sm:block" : ""}`} style={{ left: `${p * 100}%`, transform: p > 0.9 ? "translateX(-100%)" : p < 0.1 ? "none" : "translateX(-50%)" }}>
+            <span key={t + p} className={`absolute whitespace-nowrap ${i > 0 && i < reperes.length - 1 ? "hidden lg:block" : ""}`} style={{ left: `${p * 100}%`, transform: p > 0.9 ? "translateX(-100%)" : p < 0.1 ? "none" : "translateX(-50%)" }}>
               {t}
             </span>
           ))}

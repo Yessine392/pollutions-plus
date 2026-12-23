@@ -20,7 +20,7 @@ export function SiteNav({ current }: { current?: string }) {
       <Link href="/" className="pp-display mr-1 text-[1.4rem] leading-none text-white">
         Pollutions<span className="text-teal-300">+</span>
       </Link>
-      <RetourCarte className="max-sm:order-last max-sm:w-full max-sm:justify-center" />
+      <RetourCarte className="max-sm:order-last max-sm:mt-1.5 max-sm:w-full max-sm:justify-center max-sm:py-2.5" />
       <ul className="hidden flex-wrap items-center gap-x-4 gap-y-2 lg:flex">
         {VISIBLES.map((href) => {
           const l = TOUS.find((x) => x.href === href)!;
@@ -47,7 +47,7 @@ export function SiteNav({ current }: { current?: string }) {
               <span className="hidden lg:inline">Tout le site</span>
             </span>
           </summary>
-          <div className="glass pp-fade absolute right-0 top-full z-40 mt-2 grid w-[min(calc(100vw-2.5rem),40rem)] gap-x-6 gap-y-5 rounded-3xl p-5 sm:grid-cols-2">
+          <div className="glass pp-fade absolute! bg-[var(--pp-bg-2)]! right-0 top-full z-40 mt-2 grid w-[min(calc(100vw-2.5rem),40rem)] gap-x-6 gap-y-5 rounded-3xl p-5 sm:grid-cols-2">
             {SECTIONS.map((s) => (
               <div key={s.titre}>
                 <p className="pp-eyebrow">{s.titre}</p>
