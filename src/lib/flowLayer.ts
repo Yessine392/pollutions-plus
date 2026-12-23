@@ -51,6 +51,8 @@ export type FlowStyle = {
   minWidth: number;
   /** niveau de détail : largeur de base en dessous de laquelle un tracé est masqué, par zoom */
   cullByZoom?: [number, number][];
+  /** force de la pulsation par zoom (absent : pleine à tout zoom) */
+  pulseByZoom?: [number, number][];
   /** part de blanc apportée par la traînée (0 dans GEV) */
   tailLight: number;
 };
@@ -72,6 +74,11 @@ export const RIVER_STYLE: FlowStyle = {
     [13, 3],
   ],
   minWidth: 0.6,
+  pulseByZoom: [
+    [5, 0.28],
+    [6.5, 0.6],
+    [7.5, 1],
+  ],
   // France entière : les rivières d'au moins ~15 m³/s ; région : ~2 m³/s ; département : tout
   cullByZoom: [
     [4.5, 2.6],
@@ -124,6 +131,7 @@ const UNIFORMS = [
   "u_glow",
   "u_endsLen",
   "u_tailLight",
+  "u_pulse",
 ] as const;
 
 export const mercX = (lon: number) => (lon + 180) / 360;
@@ -431,6 +439,7 @@ export class FlowLayer implements CustomLayerInterface {
     gl.uniform1f(L.u_fade!, fade);
     gl.uniform1f(L.u_endsLen!, s.endsLen);
     gl.uniform1f(L.u_tailLight!, s.tailLight);
+    gl.uniform1f(L.u_pulse!, s.pulseByZoom ? byZoom(s.pulseByZoom, z) : 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (s.glow) {

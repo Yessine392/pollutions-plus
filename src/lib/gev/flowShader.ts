@@ -73,12 +73,14 @@ uniform float u_fade;      // fondu selon le zoom (heightFade)
 uniform float u_glow;      // 0 : trait ; 1 : halo
 uniform float u_endsLen;   // GEV : 0.055 ; 0 : pas d'adoucissement aux extrémités
 uniform float u_tailLight; // Pollutions+ : la traînée éclaircit aussi la couleur (GEV : 0)
+uniform float u_pulse;     // Pollutions+ : force de la pulsation, réduite de loin (0..1)
 out vec4 fragColor;
 void main() {
   float offset = fract((v_phase + 1.0) * 0.61803398875);
   float behind = fract(u_time * u_tipSpeed + offset - v_along);
-  float tail = 1.0 - smoothstep(0.0, u_tailLen, behind);
-  float tip = 1.0 - smoothstep(0.0, u_tipLen, behind);
+  // Pollutions+ : à l'échelle du pays, une pulsation ne fait que quelques pixels et hachait les fleuves en perles
+  float tail = (1.0 - smoothstep(0.0, u_tailLen, behind)) * u_pulse;
+  float tip = (1.0 - smoothstep(0.0, u_tipLen, behind)) * u_pulse;
   float ends = u_endsLen > 0.0 ? smoothstep(0.0, u_endsLen, v_frac) * (1.0 - smoothstep(1.0 - u_endsLen, 1.0, v_frac)) : 1.0;
   // bord : GEV adoucit en coordonnée de texture ; ici, couverture d'un pixel au bord du trait
   float d = abs(v_side) * (v_half + 1.0);
@@ -90,7 +92,7 @@ void main() {
   vec3 diffuse = mix(v_color.rgb, vec3(0.91, 0.99, 1.0), max(tip, tail * u_tailLight) * dim);
   float lod = u_cull > 0.0 && !chosen ? smoothstep(u_cull * 0.6, u_cull, v_baseWidth) : 1.0;
   if (lod <= 0.0) discard;
-  float alpha = (ghost + (u_tail * tail + 0.16 * tip) * dim) * ends * edge * u_fade * lod;
+  float alpha = (ghost * (1.0 + 0.45 * (1.0 - u_pulse)) + (u_tail * tail + 0.16 * tip) * dim) * ends * edge * u_fade * lod;
   if (u_glow > 0.5) { alpha *= 0.32; diffuse = mix(v_color.rgb, diffuse, 0.6); }
   alpha = clamp(alpha, 0.0, 1.0);
   fragColor = vec4(diffuse * alpha, alpha);

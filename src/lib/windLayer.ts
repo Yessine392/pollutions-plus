@@ -43,6 +43,8 @@ export class WindLayer {
   private yLut: Float32Array | null = null;
   private yLut0 = 0;
   private yLut1 = 1;
+  // présence du pays autour d'un point : au large, le vent se fait discret pour laisser lire la France
+  private pays: ((x: number, y: number) => number) | null = null;
   // densité adaptative : baisse si une image prend trop de temps (téléphones modestes)
   private density = 1;
   private cost = 0;
@@ -103,6 +105,10 @@ export class WindLayer {
     }
     this.wind = w;
     this.t = t;
+  }
+
+  setPays(f: ((x: number, y: number) => number) | null) {
+    this.pays = f;
   }
 
   setActive(on: boolean) {
@@ -203,6 +209,12 @@ export class WindLayer {
     }
     this.n = target; // si la densité baisse, les particules en trop sont simplement abandonnées
 
+    // emprise complète des données : les traînées s'éteignent en approchant de ses bords
+    const ex0 = (wind.lons[0] + 180) / 360;
+    const ex1 = (wind.lons[wind.lons.length - 1] + 180) / 360;
+    const ey0 = mercY(wind.lats[wind.lats.length - 1]);
+    const ey1 = mercY(wind.lats[0]);
+    const marge = (ex1 - ex0) * 0.12;
     const k = 0.2 / world; // déplacement Mercator par image pour 1 m/s
     const uv = new Float32Array(2);
     const d = this.data;
@@ -220,7 +232,9 @@ export class WindLayer {
       this.py[i] = ny;
       const sp = Math.sqrt(uv[0] * uv[0] + uv[1] * uv[1]);
       const fade = Math.min(1, this.age[i] / 12, (this.life[i] - this.age[i]) / 12);
-      const a = (0.16 + Math.min(0.5, sp / 18)) * fade;
+      const bord = Math.max(0, Math.min(1, Math.min(x - ex0, ex1 - x, y - ey0, ey1 - y) / marge));
+      const lieu = this.pays ? 0.22 + 0.78 * Math.min(1, this.pays(x, y) * 1.6) : 1;
+      const a = (0.16 + Math.min(0.5, sp / 18)) * fade * bord * lieu;
       d[o++] = (x - x0) * world;
       d[o++] = (y - y0) * world;
       d[o++] = a;

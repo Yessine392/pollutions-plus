@@ -14,6 +14,7 @@
 // pas sur tout un département.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
+import { textureMasque, type MasqueFrance } from "./franceMask.ts";
 import { colorTable, tableTop, type OpacityRule } from "./gev/fieldColor.ts";
 
 const SPLAT_VS = `#version 300 es
@@ -42,7 +43,8 @@ out vec4 o;
 void main() {
   float r2 = dot(v_c, v_c);
   if (r2 > 1.0) discard;
-  float w = exp(-4.5 * r2) * (1.0 + v_v / u_top * 2.0);
+  // ramené à zéro au bord : coupé net à 3 σ, chaque noyau laissait un arc de cercle dans les lignes de niveau
+  float w = (exp(-4.5 * r2) - 0.011109) / 0.988891 * (1.0 + v_v / u_top * 2.0);
   o = vec4(w * v_v, w, 0.0, 0.0);
 }`;
 
@@ -65,6 +67,9 @@ uniform float u_opacity;
 uniform float u_conf;
 uniform vec4 u_levels;   // lignes de niveau discrètes
 uniform float u_limit;   // ligne marquée (limite réglementaire)
+uniform sampler2D u_mask; // silhouette de la France
+uniform vec4 u_maskPos;   // écran (0..1) → silhouette (0..1) : échelle puis décalage
+uniform float u_clip;
 out vec4 o;
 float valueAt(vec2 uv) {
   vec4 a = texture(u_acc, uv);
@@ -77,8 +82,14 @@ float iso(float v, float level, float width) {
 void main() {
   vec4 a = texture(u_acc, v_uv);
   float conf = 1.0 - exp(-a.g * u_conf);
+  // la nappe s'arrête net au contour du pays : aucune mesure ne vient d'au-delà
+  vec2 m = v_uv * u_maskPos.xy + u_maskPos.zw;
+  bool emprise = all(greaterThan(m, vec2(0.0))) && all(lessThan(m, vec2(1.0)));
+  conf *= mix(1.0, emprise ? texture(u_mask, m).r : 1.0, u_clip);
   if (conf < 0.02) discard;
-  float v = a.r / max(a.g, 1e-6);
+  // moyenne de quatre lectures décalées : gomme le grain des demi-flottants, visible en crénelage sur les lignes
+  vec2 e = u_texel * 1.25;
+  float v = 0.25 * (valueAt(v_uv + e) + valueAt(v_uv - e) + valueAt(v_uv + vec2(e.x, -e.y)) + valueAt(v_uv + vec2(-e.x, e.y)));
   vec4 c = texture(u_lut, vec2(clamp(v / u_top, 0.0, 1.0), 0.5));
   // relief : la valeur comme une altitude, éclairée du nord-ouest
   float vx = valueAt(v_uv + vec2(u_texel.x, 0.0)) - valueAt(v_uv - vec2(u_texel.x, 0.0));
@@ -119,6 +130,10 @@ export class FieldLayer implements CustomLayerInterface {
   private fbo: WebGLFramebuffer | null = null;
   private acc: WebGLTexture | null = null;
   private lut: WebGLTexture | null = null;
+  private masque: MasqueFrance | null = null;
+  private masqueTex: WebGLTexture | null = null;
+  private matrice: Float32Array | null = null;
+  private decoupe = true;
   private size = [0, 0];
   private count = 0;
   private pending: Float32Array | null = null;
@@ -155,7 +170,7 @@ export class FieldLayer implements CustomLayerInterface {
   }
 
   onRemove(_map: MLMap, gl: WebGL2RenderingContext) {
-    for (const t of [this.acc, this.lut]) gl.deleteTexture(t);
+    for (const t of [this.acc, this.lut, this.masqueTex]) gl.deleteTexture(t);
     gl.deleteFramebuffer(this.fbo);
     gl.deleteBuffer(this.vbo);
     gl.deleteVertexArray(this.vao);
@@ -174,6 +189,13 @@ export class FieldLayer implements CustomLayerInterface {
     this.map?.triggerRepaint();
   }
 
+  /** Silhouette du pays ; `decoupe` faux : la nappe déborde (France non détachée, carte inclinée). */
+  setMasque(m: MasqueFrance | null, decoupe: boolean) {
+    this.masque = m;
+    this.decoupe = decoupe;
+    this.map?.triggerRepaint();
+  }
+
   setVisible(on: boolean) {
     this.visible = on;
     this.map?.triggerRepaint();
@@ -186,7 +208,7 @@ export class FieldLayer implements CustomLayerInterface {
     this.shade = compileProgram(gl, SHADE_VS, SHADE_FS);
     if (!this.splat || !this.shade) return false;
     for (const n of ["u_matrix", "u_radius", "u_top"]) this.su[n] = gl.getUniformLocation(this.splat, n);
-    for (const n of ["u_acc", "u_lut", "u_texel", "u_top", "u_opacity", "u_conf", "u_levels", "u_limit"]) this.hu[n] = gl.getUniformLocation(this.shade, n);
+    for (const n of ["u_acc", "u_lut", "u_texel", "u_top", "u_opacity", "u_conf", "u_levels", "u_limit", "u_mask", "u_maskPos", "u_clip"]) this.hu[n] = gl.getUniformLocation(this.shade, n);
     this.vbo = gl.createBuffer();
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
@@ -270,6 +292,7 @@ export class FieldLayer implements CustomLayerInterface {
     const key = `${this.version}|${this.size[0]}x${this.size[1]}|${Array.prototype.join.call(matrix, ",")}`;
     if (this.drawn && key === this.lastKey) return;
     this.lastKey = key;
+    this.matrice = matrix;
     const map = this.map;
     const z = map.getZoom();
     const lat = map.getCenter().lat;
@@ -308,6 +331,15 @@ export class FieldLayer implements CustomLayerInterface {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.lut);
     const u = (n: string) => this.hu[n];
+    if (this.masque && !this.masqueTex) {
+      gl.activeTexture(gl.TEXTURE2);
+      this.masqueTex = textureMasque(gl, this.masque);
+    }
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.masqueTex);
+    gl.uniform1i(u("u_mask"), 2);
+    gl.uniform4f(u("u_maskPos"), ...(this.masque && this.matrice ? positionMasque(this.matrice, this.masque.rect) : ([1, 1, 0, 0] as [number, number, number, number])));
+    gl.uniform1f(u("u_clip"), this.decoupe && this.masqueTex && !this.map?.getPitch() && !this.map?.getBearing() ? 1 : 0);
     gl.uniform1i(u("u_acc"), 0);
     gl.uniform1i(u("u_lut"), 1);
     gl.uniform2f(u("u_texel"), 1 / this.size[0], 1 / this.size[1]);
@@ -323,4 +355,22 @@ export class FieldLayer implements CustomLayerInterface {
     gl.bindVertexArray(null);
     gl.activeTexture(gl.TEXTURE0);
   }
+}
+
+/**
+ * Passage de l'écran (0..1, origine en bas à gauche) à la silhouette (0..1, origine au nord-ouest), pour une
+ * carte à plat : la matrice n'y est qu'une échelle et un décalage. Fait ici en double précision plutôt que
+ * dans le nuanceur, où les coordonnées Mercator manqueraient de chiffres de près.
+ */
+export function positionMasque(m: ArrayLike<number>, rect: [number, number, number, number]): [number, number, number, number] {
+  const w = m[15];
+  const vers = (axe: 0 | 1, lo: number, hi: number): [number, number] => {
+    // u = ((échelle × x + décalage) / w + 1) / 2, inversé, puis ramené au rectangle
+    const k = (axe ? m[5] : m[0]) / w / 2;
+    const c = (axe ? m[13] : m[12]) / w / 2 + 0.5;
+    return [1 / k / (hi - lo), (-c / k - lo) / (hi - lo)];
+  };
+  const [sx, dx] = vers(0, rect[0], rect[2]);
+  const [sy, dy] = vers(1, rect[1], rect[3]);
+  return [sx, sy, dx, dy];
 }

@@ -19,7 +19,7 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
       "source-layer": "commune",
       layout: { visibility: "none" },
       maxzoom: 9,
-      paint: { "fill-color": "rgba(255,255,255,0.03)", "fill-opacity": 0.85, "fill-antialias": false },
+      paint: { "fill-color": "rgba(255,255,255,0.03)", "fill-opacity": 0.85 },
     },
     beforeId,
   );

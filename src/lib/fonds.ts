@@ -10,7 +10,7 @@
 // 2026-12-19 depuis un navigateur). Les tuiles raster de CARTO demandent désormais une clé : le fond
 // « Clair » est donc le style vectoriel sombre recoloré, pas Positron.
 
-import { ESRI_TILES, IGN_ACTUELLE, IGN_HISTORIQUES, eoxAnnees, eoxTiles, ignTiles, tileOf, tileUrl, type Epoque } from "./imagerie";
+import { ESRI_TILES, IGN_ACTUELLE, IGN_HISTORIQUES, eoxAnnees, eoxTiles, ignTiles, tileOf, tileUrl, type Epoque } from "./imagerie.ts";
 
 /** Couleur dominante du fond, pour adapter libellés et contrastes */
 export type Profil = "sombre" | "clair" | "image";

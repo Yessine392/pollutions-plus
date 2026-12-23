@@ -1,7 +1,7 @@
 // Sources des données et licences : une seule liste, lue par l'API, les cartes intégrables, la page /licences et les exports.
 // Chaque réponse de l'API et chaque intégration rappelle les sources qu'elle utilise et leurs conditions de réutilisation.
 
-export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi";
+export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "terrain";
 
 export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations: string }> = {
   lo2: {
@@ -30,6 +30,12 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
     url: "https://www.hydrosheds.org/products/hydrorivers",
     obligations:
       "Usage libre, commercial ou non, à condition de citer : Lehner, B., Grill G. (2013). Global river hydrography and network routing. Hydrological Processes, 27(15): 2171–2186.",
+  },
+  terrain: {
+    nom: "Mentions des Terrain Tiles",
+    url: "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
+    obligations:
+      "Usage libre en citant les producteurs : EU-DEM (données et informations Copernicus financées par l'Union européenne), ETOPO1 (NOAA), SRTM et GMTED2010 (USGS), Environment Agency 2015, offene Daten Österreichs, Kartverket.",
   },
   barpi: {
     nom: "Conditions de réutilisation de la base ARIA (BARPI)",
@@ -71,7 +77,8 @@ export type SourceId =
   | "atmo"
   | "contours"
   | "reseau"
-  | "fond";
+  | "fond"
+  | "relief";
 
 export type Source = { titre: string; producteur: string; url: string; licence: LicenceId; mention: string };
 
@@ -264,6 +271,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.hydrosheds.org/products/hydrorivers",
     licence: "hydrosheds",
     mention: "HydroRIVERS (Lehner & Grill 2013)",
+  },
+  relief: {
+    titre: "Relief et fonds marins",
+    producteur: "Mapzen Terrain Tiles (AWS Open Data)",
+    url: "https://registry.opendata.aws/terrain-tiles/",
+    licence: "terrain",
+    mention: "Relief : Terrain Tiles (Copernicus EU-DEM, NOAA ETOPO1, USGS SRTM)",
   },
   fond: {
     titre: "Fond de carte",
