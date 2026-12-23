@@ -15,11 +15,11 @@ FICHIERS = {
     "s2026": "Saison balnéaire;Code unique d'identification du site de baignade;Précédent code unique d'identification du site de baignade;Nom du site de baignade;Code INSEE de la commune;Nom de la commune;Type d'eau;Longitude (ETRS 89);Latitude (ETRS 89)\n"
     "2026;FRA1;;PLAGE  D'ÉTÉ;01010;ANGLEFORT;D;5,81196;45,90462\n"
     "2026;FRA2;;AUTRE NOM;01010;ANGLEFORT;D;5.9;45.8\n",
-    "c2024": f"{CODE};Identifiant du regroupement;Classement;Lien URL vers le profil de baignade\n2024;R;001;FRA1;;4;http://baignades.sante.gouv.fr/baignades/profil.do?idSite=000850&codeDept=001\n",
+    "c2024": f"{CODE};Identifiant du regroupement;Classement;Lien URL vers le profil de baignade\n2024;R;001;FRA1;;Insuffisant;http://baignades.sante.gouv.fr/baignades/profil.do?idSite=000850&codeDept=001\n2024;R;001;FRA2;;Bon;\n",
     "r2024": f'{CODE};Date de prélèvement;"Résultat ""entérocoques intestinaux""";"Résultat ""Escherichia coli""";Statut du prélèvement;;;\n'
     "2024;R;001;FRA1;18/06/2024;15;1900;Prélèvement réalisé pendant une pollution à court terme;;;\n"
     "2024;R;001;FRA1;01/07/2024;0;0;Prélèvement manquant;;;\n",
-    "c2025": f"{CODE};Identifiant du regroupement;Classement;Lien URL vers le profil de baignade\n2025;R;001;FRA1;;1;http://baignades.sante.gouv.fr/baignades/profil.do?idSite=000850&codeDept=001\n2025;R;001;FRA2;;0;\n",
+    "c2025": f"{CODE};Identifiant du regroupement;Classement;Lien URL vers le profil de baignade\n2025;R;001;FRA1;;1;http://baignades.sante.gouv.fr/baignades/profil.do?idSite=000850&codeDept=001\n2025;R;001;FRA2;;3;\n",
     "r2025": f'{CODE};Date du prélèvement;"Résultat ""entérocoques intestinaux""";"Résultat ""Escherichia coli""";Statut du résultat EI;Statut du résultat EC;Statut du prélèvement;Remarques\n'
     "2025;R;001;FRA1;11/07/2025;15;46;Limite de détection;Valeur confirmée;;\n"
     "2025;R;001;FRA1;12/06/2025;15;15;Valeur confirmée;Limite de détection;Prélèvement de pré-saison;\n"
@@ -57,7 +57,10 @@ class RelevesBaignade(unittest.TestCase):
         self.assertEqual(s["p"], [["2024-06-18", 15, 1900, 2], ["2025-06-12", 15, -15, 1], ["2025-07-11", -15, 46, 0]])
         self.assertEqual(s["e"], [["Interdiction sanitaire", "2025-07-14", "2025-07-15"]])
         # nom différent : rattaché par la position
-        self.assertEqual(d["sites"]["01010|etang"]["q"], {"2025": 0})
+        self.assertEqual(d["sites"]["01010|etang"]["q"], {"2024": 3, "2025": 2})
+
+    def test_classement(self):
+        self.assertEqual([ter.classement(t) for t in ("1", "4", "Excellent", "Insuffisant", "Insuffisamment de prélèvements", "0", "")], [4, 1, 4, 1, 0, 0, 0])
 
 
 if __name__ == "__main__":

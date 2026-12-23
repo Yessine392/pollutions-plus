@@ -1568,7 +1568,7 @@ export default function App() {
     setPlace(p);
     // sur mobile, on replie le panneau pour laisser la place à la fiche
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, []);
+  }, [setPlace]);
 
   // Lien partageable : ?lat=…&lon=…&lieu=…&vue=eau&p=pfas
   useEffect(() => {

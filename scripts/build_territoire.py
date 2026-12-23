@@ -331,6 +331,15 @@ def champ(r, *debuts):
     return ""
 
 
+def classement(t):
+    """4 excellent à 1 insuffisant, comme dans baignade.json ; le ministère écrit le mot jusqu'en 2023, puis 1 à 4."""
+    t = plat(t)
+    if t in ("1", "2", "3", "4"):
+        return 5 - int(t)
+    # « insuffisamment de prélèvements » n'est pas un classement
+    return next((q for mot, q in (("excellent", 4), ("bon", 3), ("suffisant", 2), ("insuffisant", 1)) if t.startswith(mot)), 0)
+
+
 def cle_site(insee, nom):
     return f"{insee}|{plat(nom)}"
 
@@ -383,11 +392,13 @@ def build_releves():
             if not cle:
                 continue
             s = sites.setdefault(cle, {"id": None, "q": {}, "p": [], "e": []})
-            q = champ(r, "classement")
-            s["q"][str(an)] = 5 - int(q) if q in ("1", "2", "3", "4") else 0  # même échelle que baignade.json
+            s["q"][str(an)] = classement(champ(r, "classement"))
             m = re.search(r"idSite=(\d+)&codeDept=(\w+)", champ(r, "lien url"), re.I)
             if m:
                 s["id"] = m[2] + m[1]
+        classes = sum(1 for s in sites.values() if s["q"].get(str(an)))
+        if classes < 0.8 * len(carte["rows"]):
+            raise RuntimeError(f"relevés de baignade : {classes} sites classés en {an}, le codage du classement a dû changer")
         lus = 0
         for r in lignes(par[an]["resultats"]):
             cle, d = code_de.get(champ(r, "code unique")), jour(champ(r, "date d"))
