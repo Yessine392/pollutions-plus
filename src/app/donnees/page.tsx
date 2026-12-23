@@ -58,7 +58,7 @@ const JEUX: Jeu[] = [
   {
     file: "industrie",
     titre: "Rejets industriels",
-    quoi: "émissions annuelles déclarées dans l'air et l'eau",
+    quoi: "émissions annuelles déclarées dans l'air et l'eau ; une déclaration 50 fois au-dessus des autres années du même site est écartée",
     source: "Registre des émissions polluantes (IREP, Géorisques)",
     url: "https://www.georisques.gouv.fr/donnees/bases-de-donnees/installations-industrielles-rejetant-des-polluants",
     licence: "Licence Ouverte 2.0",

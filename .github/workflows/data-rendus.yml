@@ -1,4 +1,4 @@
-name: "Rendus de la carte (pesticides, rivières, nuit)"
+name: "Rendus de la carte (pesticides, sols, rivières, nuit)"
 
 # Refait les images de scripts/rendus à partir des données à jour. Trimestriel : les données de fond
 # changent peu et chaque passage pèse environ 25 Mo dans l'historique du dépôt.
@@ -35,6 +35,7 @@ jobs:
           python rivieres.py sombre
           python pesticides.py
           python pesticides.py sombre
+          python artif.py
           python nuit.py
       - name: Commit
         run: |

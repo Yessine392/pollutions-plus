@@ -41,6 +41,7 @@ test("mode foncé : le satellite garde son image", async ({ page }) => {
 // Le foncé ne revient pas aux anciennes cartes : mêmes représentations, jeu de tuiles noir.
 for (const [url, couche, tuiles] of [
   ["/?vue=territoire&p=pesticides", "rendu-pesticides", "pesticides-sombre"],
+  ["/?vue=territoire&p=artif", "rendu-artif", "artif-sombre"],
   ["/?vue=rivieres&p=no3", "rendu-rivieres-no3", "rivieres-no3-sombre"],
   ["/?vue=territoire&p=lumiere", "rendu-nuit", "nuit"],
 ])

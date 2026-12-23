@@ -62,7 +62,7 @@ import CalquesPanel from "./CalquesPanel";
 import Frise from "./carte/Frise";
 import VignettesIndustrie from "@/components/carte/VignettesIndustrie";
 import { moitie } from "@/lib/moitie";
-import { PEST_PAPIER, PEST_SOMBRE, RIVIERE_SOMBRE, SAT_NIVEAUX, couleursSat } from "@/lib/papier";
+import { ARTIF_BLOCS, PEST_PAPIER, PEST_SOMBRE, RIVIERE_SOMBRE, SAT_NIVEAUX, couleursSat } from "@/lib/papier";
 import Cartouche, { type CartoucheData } from "./carte/Cartouche";
 import { type Annot, type Candidat, court, extremes } from "@/lib/annotations";
 import { type LngLat, type Profil, dansLeCouloir, distKm, echantillons } from "@/lib/coupe";
@@ -1178,6 +1178,7 @@ export default function App() {
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
+      const artif = terrData.artif;
       if (terrKey === "pesticides" && pest && !isAbsent(pest)) {
         const pal = theme === "papier" ? PEST_PAPIER : PEST_SOMBRE;
         titre = "Des montagnes de pesticides";
@@ -1204,6 +1205,28 @@ export default function App() {
             droite: "",
             paliers: pal.couleurs.map((couleur, i) => ({ couleur, mot: "", seuil: i ? pal.seuils[i].toLocaleString("fr-FR") : "" })),
           };
+      } else if (terrKey === "artif" && artif && !isAbsent(artif)) {
+        // métropole seule, comme le dessin ; Paris : 105,4 km²
+        const ha = Object.entries(artif.v).reduce((s, [c, r]) => s + (c.startsWith("97") ? 0 : (r[0] ?? 0)), 0);
+        const [d0, d1] = artif.periode;
+        const { hab, act, infra, autre } = artif.france.parts;
+        titre = "Des villes posées sur les champs";
+        ligne = `Sols consommés ${d0}-${d1 - 1} · % du sol`;
+        if (surFondDuSite) {
+          codage = `Chaque bloc représente 10 hectares de champs, de prairies ou de forêts consommés depuis ${d0}, empilés par carré de 5 km. Leur couleur dit la part du sol consommée à 15 km à la ronde, celle du terrain la part déjà artificialisée.${fin}`;
+          const couleurs = theme === "papier" ? ARTIF_BLOCS.papier : ARTIF_BLOCS.sombre;
+          legende = {
+            stops: couleurs,
+            gauche: "",
+            droite: "",
+            paliers: couleurs.map((couleur, i) => ({ couleur, mot: "", seuil: i ? ARTIF_BLOCS.seuils[i].toLocaleString("fr-FR") : "" })),
+          };
+        }
+        chiffre = {
+          valeur: `${(Math.floor(ha / 1e4) * 10).toLocaleString("fr-FR")} 000 ha`,
+          unite: `consommés, soit ${Math.floor(ha / 10540)} fois Paris`,
+          contexte: `en métropole depuis ${d0}, dont ${Math.round((100 * hab) / (hab + act + infra + autre))} % pour des logements.`,
+        };
       } else if (terrKey === "lumiere" && lum && !isAbsent(lum)) {
         const { pratiques } = lum.france;
         const evol = lum.france.evol ?? 0;
