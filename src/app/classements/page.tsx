@@ -69,7 +69,7 @@ export default async function Page() {
           <DepTable deps={c.deps} />
           <p className="mt-2 text-xs text-white/40">
             Indice : moyenne de l&apos;indice Pollutions+ des communes du département (
-            <Link href="/ma-commune#methode" className="underline">
+            <Link href="/methode/indice" className="underline">
               méthode
             </Link>
             ). Robinet : communes au-dessus de la limite sur 12 mois / communes testées. Rivières : stations au-dessus de 0,1 µg/L sur 24 mois.

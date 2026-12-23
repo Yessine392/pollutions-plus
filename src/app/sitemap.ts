@@ -10,7 +10,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: BASE, changeFrequency: "daily", priority: 1 },
     ...["/ma-commune", "/mes-lieux", "/recits", "/recits/pfas", "/recits/nitrates", "/recits/pesticides", "/recits/friches", "/recits/air-no2", "/comprendre", "/classements", "/comparer", "/tendances", "/historique", "/visualisations", "/visualisations/bulles", "/visualisations/rideau", "/visualisations/calendrier", "/visualisations/visite", "/visualisations/tuiles", "/visualisations/cretes", "/visualisations/gaufres", "/visualisations/essaim", "/visualisations/mosaique", "/visualisations/fleuve", "/visualisations/classement", "/visualisations/nuage"].map((p) => ({ url: `${BASE}${p}`, changeFrequency: "monthly" as const, priority: 0.9 })),
     { url: `${BASE}/donnees`, changeFrequency: "weekly", priority: 0.5 },
-    ...["/api", "/integrer", "/licences"].map((p) => ({ url: `${BASE}${p}`, changeFrequency: "monthly" as const, priority: 0.5 })),
+    ...["/api", "/integrer", "/licences", "/methode/indice"].map((p) => ({ url: `${BASE}${p}`, changeFrequency: "monthly" as const, priority: 0.5 })),
     { url: `${BASE}/territoires`, changeFrequency: "monthly", priority: 0.9, lastModified },
     ...terr.map((t) => ({ url: `${BASE}/territoire/${t.type}/${t.code}`, changeFrequency: "monthly" as const, priority: 0.8, lastModified })),
     ...communes.map((c) => ({ url: `${BASE}/commune/${c}`, changeFrequency: "monthly" as const, priority: 0.6, lastModified })),

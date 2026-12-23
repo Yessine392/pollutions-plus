@@ -1,4 +1,14 @@
-import { DOMAINS, DOMAIN_KEYS, GRADE_COLORS, GRADES, type Indice } from "@/lib/indice-shared";
+import { AIR_SEUILS, DOMAIN_KEYS, GRADE_COLORS, GRADES, type Grade, type Indice } from "@/lib/indice-shared";
+
+// Pétales attendus : un par paramètre mesuré (pointillés quand le domaine n'est pas mesuré)
+const ATTENDUS: Record<string, { cle: string; label: string }[]> = {
+  eau: [
+    { cle: "pfas", label: "PFAS" },
+    { cle: "no3", label: "Nitrates" },
+    { cle: "pest", label: "Pesticides" },
+  ],
+  air: Object.entries(AIR_SEUILS).map(([cle, v]) => ({ cle, label: v.label })),
+};
 
 const S = 300;
 const C = S / 2;
@@ -11,9 +21,12 @@ function petal(i: number, n: number, r: number) {
   return `M${p(a0, 10)}L${p(a0, r)}A${r},${r} 0 0 1 ${p(a1, r)}L${p(a1, 10)}A10,10 0 0 0 ${p(a0, 10)}Z`;
 }
 
-/** Rose des pollutions : un pétale par domaine de l'indice, d'autant plus long que la commune est exposée (A court, E long). */
+/** Rose des pollutions : un pétale par paramètre noté (eau et air), d'autant plus long que la valeur est proche du seuil (A court, E long). */
 export function Rose({ x }: { x: Indice }) {
-  const n = DOMAIN_KEYS.length;
+  const petales: { key: string; label: string; note: { grade: Grade; niveau: number } | null }[] = DOMAIN_KEYS.flatMap((k) =>
+    ATTENDUS[k].map((a) => ({ key: `${k}-${a.cle}`, label: a.label, note: x.notes[k]?.parametres.find((p) => p.cle === a.cle) ?? null })),
+  );
+  const n = petales.length;
   return (
     <div className="rounded-3xl bg-white/[0.04] p-5 ring-1 ring-white/10">
       <p className="text-[11px] uppercase tracking-[0.18em] text-white/45">Rose des pollutions</p>
@@ -27,9 +40,8 @@ export function Rose({ x }: { x: Indice }) {
         {GRADES.map((g, j) => (
           <circle key={g} cx={C} cy={C} r={((j + 1) / 5) * R} fill="none" stroke="rgba(255,255,255,.07)" strokeDasharray={j === 4 ? undefined : "2 4"} />
         ))}
-        {DOMAIN_KEYS.map((k, i) => {
-          const note = x.notes[k];
-          const lvl = note ? GRADES.indexOf(note.grade) + 1 : 0;
+        {petales.map(({ key: k, label, note }, i) => {
+          const lvl = note ? Math.max(0.6, Math.min(5, note.niveau + 0.6)) : 0;
           const a = ((i + 0.5) / n) * Math.PI * 2 - Math.PI / 2;
           const lx = C + (R + 20) * Math.cos(a);
           const ly = C + (R + 20) * Math.sin(a);
@@ -44,7 +56,7 @@ export function Rose({ x }: { x: Indice }) {
                 <path d={petal(i, n, R * 0.2)} fill="none" stroke="rgba(255,255,255,.25)" strokeDasharray="3 3" />
               )}
               <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize={11} fill="rgba(255,255,255,.65)">
-                {DOMAINS[k].label.replace(" (NO₂ satellite)", "").replace(" du robinet", "").replace(" proche", "")}
+                {label}
               </text>
               {note && (
                 <text x={lx} y={ly + 13} textAnchor="middle" dominantBaseline="middle" fontSize={11} fontWeight={700} fill={GRADE_COLORS[note.grade]}>
@@ -55,7 +67,7 @@ export function Rose({ x }: { x: Indice }) {
           );
         })}
       </svg>
-      <p className="mt-2 text-xs text-white/45">Plus un pétale est long, plus la commune est exposée dans ce domaine (A au centre, E au bord). Pointillés : pas de mesure.</p>
+      <p className="mt-2 text-xs text-white/45">Eau du robinet à droite, air à gauche. Plus un pétale est long, plus la valeur approche ou dépasse son seuil (A au centre, E au bord). Pointillés : pas de mesure.</p>
     </div>
   );
 }

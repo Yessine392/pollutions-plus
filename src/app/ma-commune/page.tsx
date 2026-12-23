@@ -92,10 +92,12 @@ export default async function Page() {
         <section id="methode" className="mt-14 scroll-mt-8 pb-16">
           <h2 className="text-xl font-semibold">Comment l&apos;indice est calculé</h2>
           <p className="mt-3 text-white/65">
-            Chaque thème reçoit une note de A (le moins exposé) à E. Pour l&apos;eau, la note compare la pire valeur mesurée à la limite légale :
-            c&apos;est un seuil absolu. Pour l&apos;air, l&apos;industrie et les sols, il n&apos;existe pas de seuil communal : la note situe la
-            commune parmi toutes les communes françaises. L&apos;indice sur 100 est la moyenne des notes disponibles (A = 100, B = 75, C = 50,
-            D = 25, E = 0) ; un thème sans mesure ne compte pas.
+            L&apos;eau du robinet est comparée aux limites de qualité, l&apos;air aux recommandations de l&apos;OMS et aux valeurs limites
+            européennes. La lettre est celle du domaine le plus défavorable : un bon résultat ailleurs ne compense pas un dépassement. Rien
+            n&apos;est un classement entre communes, et quand l&apos;air n&apos;est pas mesuré près de chez vous, la note est dite provisoire.{" "}
+            <Link href="/methode/indice" className="text-teal-300 hover:text-teal-200">
+              Méthode complète, seuils et limites
+            </Link>
           </p>
           <ul className="mt-5 space-y-3">
             {DOMAIN_KEYS.map((k) => (
@@ -109,8 +111,8 @@ export default async function Page() {
             ))}
           </ul>
           <p className="mt-5 text-sm text-white/45">
-            L&apos;indice est un résumé, pas un diagnostic sanitaire : il ne dit rien de l&apos;air intérieur, du bruit ou des pesticides dans
-            l&apos;air, faute de données ouvertes à l&apos;échelle de la commune. Les valeurs détaillées et leurs sources restent sur chaque fiche.
+            Industrie, sols pollués, radon et rivières restent affichés sur chaque fiche, hors de la note : ce sont des sources de danger, pas
+            des mesures d&apos;exposition. L&apos;indice est un résumé, pas un diagnostic sanitaire.
           </p>
         </section>
       </div>

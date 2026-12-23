@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
+import { CONTEXTE_KEYS, DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
 import { WATER, type WaterKey } from "@/lib/pollutants";
 import { communeSummary } from "@/lib/server-data";
 
@@ -37,7 +37,9 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/export/[code
       genere: new Date().toISOString(),
       communes: data.map(({ s, x }) => ({
         ...s,
-        indice: x ? { score: x.score, note: x.grade, plus_expose_que: x.rang, notes: x.notes } : null,
+        indice: x
+          ? { version: x.version, score: x.score, note: x.grade, complet: x.complet, domaines_manquants: x.manquants, plus_expose_que: x.rang, notes: x.notes, contexte: x.contexte }
+          : null,
       })),
     };
     return new Response(JSON.stringify(body, null, 2), {
@@ -50,9 +52,10 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/export/[code
   for (const { s, x } of data) {
     const add = (theme: string, ind: string, v: unknown, unit = "", detail = "") => lines.push([s.code, s.nom, theme, ind, String(v ?? ""), unit, detail]);
     if (x) {
-      add("indice", "score", x.score, "/100", `note ${x.grade}`);
+      add("indice", "score", x.score, "/100", `note ${x.grade}${x.complet ? "" : `, provisoire (${x.manquants.join(", ")} non mesuré)`} · méthode v${x.version}`);
       add("indice", "plus_expose_que", Math.round(x.rang * 100), "% des communes");
       for (const k of DOMAIN_KEYS) add("indice", `note_${k}`, x.notes[k]?.grade ?? "", "", `${DOMAINS[k].label} : ${x.notes[k]?.detail ?? "pas de mesure"}`);
+      for (const k of CONTEXTE_KEYS) if (x.contexte[k]) add("contexte", k, x.contexte[k]!.statut, "", x.contexte[k]!.detail);
     }
     for (const k of Object.keys(WATER) as WaterKey[]) {
       const e = s.eau[k];

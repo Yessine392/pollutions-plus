@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { apiError, apiJson, isInsee, preflight } from "@/lib/api";
-import { DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
+import { CONTEXTE_KEYS, CONTEXTES, DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
 import { RIVER, WATER, type WaterKey } from "@/lib/pollutants";
 import { communeContext, communeSummary } from "@/lib/server-data";
 import { COMMUNE_SOURCES } from "@/lib/sources";
@@ -47,13 +47,32 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/communes/
       image: `https://pollutions-plus.vercel.app/commune/${s.code}/opengraph-image`,
       indice: x
         ? {
+            version: x.version,
             score: x.score,
             note: x.grade,
+            complet: x.complet,
+            domaines_mesures: x.mesures,
+            domaines_manquants: x.manquants,
+            domaine_determinant: x.determinant,
             plus_expose_que: Math.round(x.rang * 1000) / 1000,
-            methode: "https://pollutions-plus.vercel.app/classements",
+            methode: "https://pollutions-plus.vercel.app/methode/indice",
             notes: Object.fromEntries(
-              DOMAIN_KEYS.map((k) => [k, x.notes[k] ? { libelle: DOMAINS[k].label, note: x.notes[k]!.grade, detail: x.notes[k]!.detail } : null]),
+              DOMAIN_KEYS.map((k) => {
+                const n = x.notes[k];
+                return [
+                  k,
+                  n
+                    ? {
+                        libelle: DOMAINS[k].label,
+                        note: n.grade,
+                        detail: n.detail,
+                        parametres: n.parametres.map((p) => ({ cle: p.cle, libelle: p.label, valeur: p.valeur, unite: p.unite, note: p.grade, seuil: p.seuil, source: p.source })),
+                      }
+                    : null,
+                ];
+              }),
             ),
+            contexte: Object.fromEntries(CONTEXTE_KEYS.map((k) => [k, x.contexte[k] ? { libelle: CONTEXTES[k].label, ...x.contexte[k] } : null])),
           }
         : null,
       eau_du_robinet: eau,

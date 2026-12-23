@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AutoHeight } from "@/components/diffusion/AutoHeight";
 import { GradeBadge } from "@/components/usages/ScoreCard";
-import { DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
+import { DOMAIN_KEYS, DOMAINS, couverture, indiceCommune } from "@/lib/indice";
 import { WATER, type WaterKey, fmt } from "@/lib/pollutants";
 import { communeContext, communeSummary } from "@/lib/server-data";
 import { COMMUNE_SOURCES, SOURCES } from "@/lib/sources";
@@ -33,7 +33,6 @@ async function Card({ params, searchParams }: P) {
   const showEau = !sans.includes("eau");
   const showAutour = !sans.includes("autour");
   const href = `${SITE}/commune/${s.code}?utm_source=integration`;
-  const pct = x ? Math.round(x.rang * 100) : 0;
   return (
     <article className="flex min-h-dvh flex-col gap-4 p-4 sm:p-5">
       <AutoHeight id={`commune-${s.code}`} />
@@ -53,22 +52,22 @@ async function Card({ params, searchParams }: P) {
       {showIndice && x && (
         <section aria-label="Indice Pollutions+" className="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
           <div className="flex items-center gap-4">
-            <GradeBadge grade={x.grade} size="ml" />
+            <GradeBadge grade={x.grade} size="ml" provisoire={!x.complet} />
             <div>
               <p className="text-2xl font-semibold tabular-nums">
                 {x.score}
                 <span className="text-sm text-white/45"> / 100</span>
               </p>
               <p className="text-xs text-white/60">
-                {pct === 0 ? "Parmi les communes les moins exposées" : `Plus exposée que ${pct} % des communes françaises`}
+                {couverture(x)}
               </p>
             </div>
           </div>
-          <ul className="mt-3 grid grid-cols-5 gap-1.5">
+          <ul className="mt-3 grid grid-cols-2 gap-1.5">
             {DOMAIN_KEYS.map((k) => (
               <li key={k} className="flex flex-col items-center gap-1 text-center" title={x.notes[k]?.detail ?? "Pas de mesure"}>
                 <GradeBadge grade={x.notes[k]?.grade ?? null} size="sm" />
-                <span className="text-[10px] leading-tight text-white/55">{DOMAINS[k].label.replace(/ \(.*\)/, "")}</span>
+                <span className="text-[10px] leading-tight text-white/55">{DOMAINS[k].label}</span>
               </li>
             ))}
           </ul>
