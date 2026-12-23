@@ -4,7 +4,7 @@ import { tuneBasemap } from "@/lib/basemap";
 import { appliquerFond, relief3d, snapshotBase } from "@/lib/fondMap";
 import { poserMasque, syncMasque } from "@/lib/masque";
 import { FOND_DEFAUT, FOND_PAR_ID, type FondState } from "@/lib/fonds";
-import { RIVIERE_PAPIER, SAT_COULEURS, SAT_NIVEAUX, poserPapier, poserRendus, syncRendu, type RenduId } from "@/lib/papier";
+import { RIVIERE_PAPIER, SAT_COULEURS, SAT_NIVEAUX, cernerColonne, colonneEn, poserPapier, poserRendus, syncRendu, type RenduId } from "@/lib/papier";
 import { StrateLayer, champDepuisGrille, champSatellite, type Strates } from "@/lib/strateLayer";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -219,12 +219,13 @@ function stratesAir(k: AirKey): Strates {
   for (let i = 0; i < bands.length - 1; i++) for (const t of [1 / 3, 2 / 3, 1]) niveaux.push(bands[i] + (bands[i + 1] - bands[i]) * t);
   return { niveaux, couleurs: [0, ...niveaux].map((v, i, l) => airColor(k, (v + (l[i + 1] ?? v)) / 2)), guide: who };
 }
-/** Rendu calculé d'avance à montrer pour la vue en cours (thème papier seulement). */
+/** Rendu calculé d'avance à montrer pour la vue en cours (thème papier ; les sols consommés ont aussi leur version foncée). */
 function renduVoulu(st: { mode: Mode; calques: Mode[]; scale: Scale; terrKey: TerrKey; rivKey: RiverKey; coursSel: unknown }, f: FondState): RenduId | null {
+  if (f.fond === "sombre") return st.mode === "territoire" && !st.calques.includes("air") && st.terrKey === "artif" && !f.hab.relief3d ? "artif-sombre" : null;
   if (f.fond !== "papier") return null;
   if (st.mode === "territoire" && !st.calques.includes("air")) {
     // colonnes dessinées couchées vers le nord : elles ne se drapent pas sur un terrain en 3D
-    if (st.terrKey === "pesticides") return f.hab.relief3d ? null : "pesticides";
+    if (st.terrKey === "pesticides" || st.terrKey === "artif") return f.hab.relief3d ? null : st.terrKey;
     if (st.terrKey === "lumiere") return "nuit";
   }
   if (st.mode === "rivieres" && st.scale === "rubans" && !st.coursSel && (st.rivKey === "no3" || st.rivKey === "gly" || st.rivKey === "ampa")) return `rivieres-${st.rivKey}`;
@@ -482,24 +483,43 @@ const INDUS_RAMP: [number, [number, number, number]][] = [
 /** Couleurs des rivières : bleu quand l'eau est claire sur le papier, dégradé de l'eau sur fond sombre */
 const encreRiviere = () => (encrePapier() ? RIVIERE_PAPIER : waterRamp());
 
-/** Infobulle des colonnes de pesticides : la silhouette visible sous le pointeur, la plus au sud d'abord. */
+/** Infobulle des colonnes dessinées dans les rendus : au plus une recherche par image, et rien à refaire
+ * tant que le pointeur reste sur la même colonne (l'infobulle ne fait que le suivre). */
 function lierRendu(map: MLMap) {
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 14 });
-  map.on("mousemove", "rendu-hex", (e) => {
-    const p = e.features?.[0]?.properties as { i: number; v: number | null } | undefined;
-    if (!p) return;
-    map.setFilter("rendu-hex-trait", ["==", ["get", "i"], p.i]);
-    popup
-      .setLngLat(e.lngLat)
-      .setHTML(
-        `<div>${p.v == null ? "Pas d'achat publié" : `${fmt(p.v, 0)} kg/km²`}</div><div style="opacity:.8;font-size:12px">${p.v == null ? "secret statistique ou aucune déclaration" : "de pesticides achetés dans l'année, moyenne sur 45 km²"}</div><div style="opacity:.6;font-size:11px;margin-top:3px">Approchez pour lire commune par commune</div>`,
-      )
-      .addTo(map);
-  });
-  map.on("mouseleave", "rendu-hex", () => {
-    map.setFilter("rendu-hex-trait", ["==", ["get", "i"], -1]);
+  let point: maplibregl.LngLat | null = null;
+  let image = 0;
+  let vue = -1;
+  const quitter = () => {
+    cancelAnimationFrame(image);
+    image = 0;
+    point = null;
+    if (vue < 0) return;
+    vue = -1;
+    cernerColonne(map, null);
     popup.remove();
+    map.getCanvas().style.cursor = "";
+  };
+  const suivre = () => {
+    image = 0;
+    const c = point && !map.isMoving() ? colonneEn(map, point.lng, point.lat) : null;
+    if (!c || !point) return quitter();
+    popup.setLngLat(point);
+    if (c.i === vue) return;
+    if (vue < 0) {
+      popup.addTo(map);
+      map.getCanvas().style.cursor = "pointer";
+    }
+    vue = c.i;
+    popup.setHTML(c.html);
+    cernerColonne(map, c.contour);
+  };
+  map.on("mousemove", (e) => {
+    point = e.lngLat;
+    image ||= requestAnimationFrame(suivre);
   });
+  map.on("mouseout", quitter);
+  map.on("movestart", quitter);
 }
 
 type HexState = {
@@ -1923,6 +1943,13 @@ export default function PollutionMap({
             return;
           }
         }
+        // une pile penche vers le nord : le clic vaut pour la commune à son pied, pas pour le sol caché derrière
+        const pile = colonneEn(map, e.lngLat.lng, e.lngLat.lat);
+        if (pile?.commune) {
+          const [lon, lat] = pile.contour.reduce((a, b) => (b[1] < a[1] ? b : a));
+          onPickRef.current({ label: pile.commune.nom, lat, lon, citycode: pile.commune.code });
+          return;
+        }
         const hit = map.queryRenderedFeatures(e.point, { layers: ["eau-dots"] })[0];
         const tc = vueOn(stateRef.current, "territoire") ? map.queryRenderedFeatures(e.point, { layers: ["tc-fill"] })[0] : undefined;
         if (hit && vueOn(stateRef.current, "eau")) {
@@ -2014,7 +2041,7 @@ export default function PollutionMap({
     relief3d(map, f.hab.relief3d, profil);
     map.getContainer().dataset.profil = profil; // le cartouche posé sur la carte s'accorde au fond clair
     const accent = ACCENTS[st.mode === "rivieres" && RIVER[st.rivKey].milieu === "nap" ? "nappes" : st.mode];
-    syncMasque(map, f.hab.france !== false && rendu !== "nuit" && rendu !== "pesticides", profil, accent, surPapier && !nuit);
+    syncMasque(map, f.hab.france !== false && (rendu === null || rendu.startsWith("rivieres")), profil, accent, surPapier && !nuit);
     syncMasqueGl();
   }
   // Les champs calculés sur la carte graphique s'arrêtent au contour du pays quand la France est détachée
