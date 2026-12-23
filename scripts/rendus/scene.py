@@ -4,7 +4,7 @@ import math
 import bpy
 import numpy as np
 
-from base import H, PAPIER, S, TMP, W, X0, X1, Y0, Y1
+from base import H, S, TMP, W, X0, X1, Y0, Y1, teinte
 
 
 def lin(h):
@@ -141,7 +141,10 @@ def rendre(inclinaison=0.0, morceaux=2, recouvre=24, transparent=False):
     return np.asarray(Image.fromarray(out).resize((W, H), Image.LANCZOS)) if Hc != H else out
 
 
-def sol(r=0.5, pays="#FAF7EF", hors="#E9E5DC", force=1.0):
+PAYS, HORS = teinte("#F0ECE2", "#46536F"), teinte("#E9E5DC", "#1B2336")
+
+
+def sol(r=0.5, pays=PAYS, hors=HORS, force=1.0):
     """Le pays en relief d'argile claire, voisins aplatis, mer unie : le plancher des objets posés dessus.
 
     Renvoie une fonction (x, y) → altitude de la scène, pour y poser les objets."""
@@ -182,10 +185,25 @@ def boule(n=16, k=10):
     return v, np.stack([i[:, :-1], i[:, 1:], j[:, 1:], j[:, :-1]], -1).reshape(-1, 4)
 
 
-def finir(im, fond=PAPIER):
-    """Rendu brut → image prête à découper : la mer prend la couleur exacte du fond, les bords s'y fondent."""
-    from base import fondre, rgb
+def finir(im, fond=None, marge=70.0):
+    """Rendu brut → image prête à découper : la mer prend la couleur exacte de la carte.
+
+    Fond clair : les bords se fondent dans le papier. Fond foncé : l'image s'efface à distance du pays.
+    `fond` : couleur unie imposée, pour un rendu opaque sur les deux thèmes (billes.py)."""
+    from PIL import Image
+    from scipy.ndimage import distance_transform_edt, zoom
+
+    from base import FOND, SOMBRE, bord, rgb
 
     im = im.astype("f4") / 255
     ref = np.median(im[: int(40 * S), : int(200 * S)].reshape(-1, 3), 0)
-    return (fondre(np.clip(im * rgb(fond) / ref, 0, 1), fond) * 255 + 0.5).astype("u1")
+    e = bord(marge)[..., None]
+    if SOMBRE and not fond:  # on décale le bas de l'échelle : une division éteindrait aussi les couleurs
+        h, w = (round((b - a) / 4) for a, b in ((Y0, Y1), (X0, X1)))  # cases de 4 km
+        pays = np.asarray(Image.open(TMP / "masque.png").resize((w, h), Image.BOX)) > 100
+        t = np.clip((distance_transform_edt(~pays) * 4 - 85) / 90, 0, 1)
+        a = np.clip(zoom(1 - t * t * (3 - 2 * t), (H / h, W / w), order=1), 0, 1)[..., None] * e
+        im = np.concatenate([np.clip((im - ref) / (1 - ref) * (1 - rgb(FOND)) + rgb(FOND), 0, 1), a], -1)
+    else:
+        im = np.clip(im * rgb(fond or FOND) / ref, 0, 1) * e + rgb(fond or FOND) * (1 - e)
+    return (im * 255 + 0.5).astype("u1")

@@ -63,6 +63,7 @@ test("cadran du temps : les 24 mois des rivières tournent sur un anneau des moi
 test("profil en coupe : deux clics tracent une ligne et son profil s'affiche", async ({ page }) => {
   const errors = await open(page, "/?vue=rivieres&p=no3");
   await page.getByRole("button", { name: "Coupe" }).click();
+  await page.waitForFunction(() => !!window.__carte);
   const pts = await page.evaluate(() => {
     const m = window.__carte!;
     const r = m.getCanvas().getBoundingClientRect();

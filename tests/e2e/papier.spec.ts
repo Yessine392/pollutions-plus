@@ -49,6 +49,37 @@ test("sols consommés : les piles se survolent et se cliquent, en clair comme en
   expect(errors).toEqual([]);
 });
 
+const VOLUMES = [
+  { p: "radon", rendu: "radon", titre: "Le sol qui rayonne" },
+  { p: "baignade", rendu: "baignade", titre: "Un collier de perles", site: "LAC D'AYDAT" },
+  { p: "littoral", rendu: "littoral", titre: "Le littoral en éprouvettes", site: "Comprian" },
+  { p: "nitrates", rendu: "zones", titre: "La terre sous surveillance" },
+];
+for (const { p, rendu, titre, site } of VOLUMES)
+  test(`${p} : la carte en volume`, async ({ page }) => {
+    const errors = await open(page, `/?vue=territoire&p=${p}`);
+    await expect.poll(() => visible(page, `rendu-${rendu}`)).toBe(true);
+    await expect(page.locator(".pp-cartouche h2")).toContainText(titre);
+    if (site) {
+      // le survol lit le dessin, puis les points exacts prennent la suite de près
+      const { rows } = await (await page.request.get(`/data/rendus/${rendu}.json`)).json();
+      const d: number[] = rows.find((r: unknown[]) => r[0] === site)[5];
+      let [x, y, sx, sy] = [0, 0, 0, 0];
+      for (let k = 0; k < d.length; k += 2) {
+        x += d[k];
+        y += d[k + 1];
+        sx += x;
+        sy += y;
+      }
+      await survoler(page, [sx / (d.length / 2) / 1000, sy / (d.length / 2) / 1000]);
+      await expect(page.locator(".pp-popup")).toHaveCount(1);
+      await expect(page.locator(".pp-popup")).toContainText(site);
+      const couche = rendu === "baignade" ? "baignade" : "rocch";
+      expect(await page.evaluate((c) => window.__carte!.getLayer(c)?.minzoom, couche)).toBeGreaterThan(7);
+    }
+    expect(errors).toEqual([]);
+  });
+
 test("papier : la lumière la nuit se lit dans le noir, puis le clair revient", async ({ page }) => {
   await open(page, "/?vue=territoire&p=lumiere");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "sombre");

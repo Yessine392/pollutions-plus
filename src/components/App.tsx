@@ -53,7 +53,7 @@ import { CARTE_KEY, suites } from "@/lib/parcours";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
-import { NEW_FILES, TERR, encresTerritoire, isAbsent, isLum, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { BAIGNADE_Q, NEW_FILES, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -67,7 +67,7 @@ import CalquesPanel from "./CalquesPanel";
 import Frise from "./carte/Frise";
 import VignettesIndustrie from "@/components/carte/VignettesIndustrie";
 import { moitie } from "@/lib/moitie";
-import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, RIVIERE_SOMBRE, SAT_NIVEAUX, couleursSat, type NappeKey } from "@/lib/papier";
+import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, RADON_SOCLE, RIVIERE_SOMBRE, SAT_NIVEAUX, couleursSat, type NappeKey } from "@/lib/papier";
 import Cartouche, { type CartoucheData } from "./carte/Cartouche";
 import { type Annot, type Candidat, court, extremes } from "@/lib/annotations";
 import { type LngLat, type Profil, dansLeCouloir, distKm, echantillons } from "@/lib/coupe";
@@ -1408,6 +1408,84 @@ export default function App() {
           valeur: `${(Math.floor(ha / 1e4) * 10).toLocaleString("fr-FR")} 000 ha`,
           unite: `consommés, soit ${Math.floor(ha / 10540)} fois Paris`,
           contexte: `en métropole depuis ${d0}, dont ${Math.round((100 * hab) / (hab + act + infra + autre))} % pour des logements.`,
+        };
+      } else if (terrKey === "radon" && terrData.radon) {
+        const classes = Object.values(terrData.radon.v);
+        const n3 = classes.filter((c) => c === 3).length;
+        titre = "Le sol qui rayonne";
+        ligne = "Potentiel radon · classement officiel";
+        if (surFondDuSite) {
+          codage = `Le sol se soulève là où la roche peut dégager du radon : trois hauteurs, une par classe officielle, sous le vrai relief amplifié. C'est un potentiel, pas une mesure dans les logements.${fin}`;
+          const mots = ["faible", "faible, mais failles", "significatif"];
+          legende = { stops: [], gauche: "", droite: "", paliers: RADON_SOCLE[theme === "papier" ? "papier" : "sombre"].map((couleur, i) => ({ couleur, mot: mots[i], seuil: "" })) };
+        }
+        chiffre = {
+          valeur: n3.toLocaleString("fr-FR"),
+          unite: "communes en potentiel significatif",
+          contexte: `soit ${Math.round((100 * n3) / classes.length)} % des communes, surtout en Bretagne, dans le Massif central, les Vosges et en Corse.`,
+        };
+      } else if (terrKey === "baignade" && terrData.baignade) {
+        const iQ = terrData.baignade.columns.indexOf("qualite");
+        const compte = [0, 0, 0, 0, 0];
+        for (const r of terrData.baignade.rows) compte[Number(r[iQ])]++;
+        titre = "Un collier de perles";
+        ligne = "Eaux de baignade · dernier classement publié";
+        if (surFondDuSite) {
+          codage = `Une perle par lieu de baignade contrôlé ; sa couleur est sa qualité, et les moins bonnes sont plus grosses. Les perles sont écartées pour rester visibles : en approchant, chaque site revient à sa place exacte.${fin}`;
+          legende = {
+            stops: [],
+            gauche: "",
+            droite: "",
+            paliers: [4, 3, 2, 1, 0].map((q) => ({ couleur: q ? BAIGNADE_Q[q].color : "#F4F1EA", mot: ["à classer", "insuf\u00adfisante", "suffisante", "bonne", "excellente"][q], seuil: "" })),
+          };
+        }
+        chiffre = {
+          valeur: compte[1].toLocaleString("fr-FR"),
+          unite: "sites de qualité insuffisante",
+          contexte: `sur ${terrData.baignade.rows.length.toLocaleString("fr-FR")} contrôlés, outre-mer compris ; ${compte[4].toLocaleString("fr-FR")} sont excellents.`,
+        };
+      } else if (terrKey === "littoral" && terrData.rocch && !isAbsent(terrData.rocch)) {
+        const d = terrData.rocch;
+        const points = d.rows.map((r) => ({ nom: r[1], part: rocchRatio(d, r[6]) })).filter((p) => p.part != null) as { nom: string; part: number }[];
+        const haut = points.reduce((a, b) => (b.part > a.part ? b : a), points[0]);
+        const over = points.filter((p) => p.part > 1).length;
+        titre = "Le littoral en éprouvettes";
+        ligne = `Cadmium et plomb · coquillages ${d.annees[0]}-${d.annees[d.annees.length - 1]}`;
+        if (surFondDuSite) {
+          codage = `Le haut du verre est le maximum autorisé pour la vente, le niveau est la mesure : cadmium ou plomb, le plus proche de son maximum. Le mercure est laissé de côté, son unité publiée étant ambiguë.${fin}`;
+          legende = {
+            stops: [],
+            gauche: "",
+            droite: "",
+            paliers: ROCCH_CLASSES.slice(0, over ? 6 : 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" })),
+          };
+        }
+        if (haut)
+          chiffre = {
+            valeur: over ? over.toLocaleString("fr-FR") : `${Math.round(haut.part * 100)} %`,
+            unite: over ? "points au-dessus du maximum" : "du maximum, au point le plus chargé",
+            contexte: over ? `sur ${points.length} comparables.` : `${haut.nom} ; aucun dépassement sur ${points.length} points comparables.`,
+          };
+      } else if (terrKey === "nitrates" && terrData.nitrates_zv && !isAbsent(terrData.nitrates_zv)) {
+        const { km2 } = terrData.nitrates_zv;
+        titre = "La terre sous surveillance";
+        ligne = "Zones vulnérables aux nitrates · délimitation en vigueur";
+        if (surFondDuSite) {
+          codage = `Le plateau couleur de blé réunit les zones où l'épandage d'engrais est encadré. C'est un classement, pas une mesure de nitrates ; les sillons sont un motif, pas des parcelles.${fin}`;
+          legende = {
+            stops: [],
+            gauche: "",
+            droite: "",
+            paliers: [
+              { couleur: theme === "papier" ? "#C9A24C" : "#A67F3A", mot: "zone vulnérable", seuil: "" },
+              { couleur: theme === "papier" ? "#F0ECE2" : "#46536F", mot: "hors zone", seuil: "" },
+            ],
+          };
+        }
+        chiffre = {
+          valeur: `${(Math.round(km2 / 1000) * 1000).toLocaleString("fr-FR")} km²`,
+          unite: "classés vulnérables",
+          contexte: `soit environ ${Math.round((km2 / 543940) * 100)} % de la métropole.`,
         };
       } else if (terrKey === "lumiere" && lum && !isAbsent(lum)) {
         const { pratiques } = lum.france;

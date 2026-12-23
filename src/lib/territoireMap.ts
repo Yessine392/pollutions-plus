@@ -4,7 +4,7 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
-import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch"];
@@ -100,7 +100,7 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
 
-  // Zones vulnérables aux nitrates : voile vert acide et liseré, sous les libellés
+  // Zones vulnérables aux nitrates : voile couleur de blé et liseré, sous les libellés
   map.addSource("nitrates_zv", { type: "geojson", data: empty, tolerance: 0.6 });
   map.addLayer(
     {
@@ -190,7 +190,7 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
       type: "circle",
       source: "rocch",
       layout: { visibility: "none" },
-      filter: [">=", ["get", "c"], 2],
+      filter: [">=", ["get", "c"], 3],
       paint: { "circle-color": rColor, "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 9, 10, 24], "circle-blur": 1, "circle-opacity": 0.5 },
     },
     pointsBefore,
@@ -416,9 +416,9 @@ function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
     .filter(([k]) => mes[k])
     .map(([k, s]) => {
       const [v, u, lt] = mes[k];
-      const humide = /p\.?\s?h\.?|humide/i.test(u);
-      const pct = !lt && humide ? Math.round((v / s.max) * 100) : null;
-      return `<div style="font-size:12px;margin-top:3px">${s.libelle} : <b>${lt ? "< " : ""}${nf(v)}</b> ${esc(u)}${pct != null ? ` · <span style="color:${pct > 100 ? ROCCH_CLASSES[3].color : "inherit"}">${pct} % du maximum</span>` : ""}</div>`;
+      const frais = lt ? null : teneurHumide(mes, k);
+      const pct = frais == null ? null : Math.round((frais / s.max) * 100);
+      return `<div style="font-size:12px;margin-top:3px">${s.libelle} : <b>${lt ? "< " : ""}${nf(v)}</b> ${esc(u)}${pct != null ? ` · <span style="color:${pct > 100 ? "#f43f5e" : "inherit"}">${pct} % du maximum</span>` : ""}</div>`;
     })
     .join("");
   const autres = Object.keys(mes).filter((k) => !(k in d.seuils));

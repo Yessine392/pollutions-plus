@@ -1,7 +1,7 @@
-name: "Rendus de la carte (pesticides, sols, rivières, nuit, billes, nappes)"
+name: "Rendus de la carte (pesticides, sols, rivières, nuit, billes, nappes, radon, baignade, littoral, nitrates)"
 
 # Refait les images de scripts/rendus à partir des données à jour. Trimestriel : les données de fond
-# changent peu et chaque passage pèse environ 25 Mo dans l'historique du dépôt.
+# changent peu et chaque passage pèse environ 100 Mo dans l'historique du dépôt.
 on:
   schedule:
     - cron: "0 4 20 1,4,7,10 *"
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   rendus:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350
     env:
       RENDUS_TMP: /tmp/rendus
     steps:
@@ -40,6 +40,10 @@ jobs:
           python nappes.py no3
           RENDUS_PX_KM=2.6 python nappes.py ades pfas
           python billes.py
+          for n in radon baignade littoral zones; do
+            python $n.py
+            RENDUS_THEME=sombre python $n.py
+          done
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"

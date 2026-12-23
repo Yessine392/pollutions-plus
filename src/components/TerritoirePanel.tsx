@@ -185,7 +185,7 @@ export default function TerritoirePanel({
       const nf = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
       return {
         big: fmt(over.length),
-        text: `points du littoral où une teneur en plomb, mercure ou cadmium des coquillages dépasse le maximum autorisé pour la vente, sur ${fmt(d.rows.length)} suivis par l'Ifremer (dernière mesure de chaque point, ${d.annees[0]} à ${d.annees[d.annees.length - 1]}).`,
+        text: `points du littoral où le cadmium ou le plomb des coquillages dépasse le maximum autorisé pour la vente, sur ${fmt(scored.filter((x) => x.ratio != null).length)} comparables parmi les ${fmt(d.rows.length)} suivis par l'Ifremer (dernière mesure de chaque point, ${d.annees[0]} à ${d.annees[d.annees.length - 1]}).`,
         topTitle: "Les plus chargés en métaux",
         top: scored
           .filter((x) => x.ratio != null)
@@ -386,7 +386,9 @@ export default function TerritoirePanel({
       )}
       {terrKey === "littoral" && (
         <p className="text-[11px] leading-relaxed text-white/40">
-          Survolez un point pour ses métaux et le nombre d&apos;autres contaminants mesurés (PCB, HAP, dioxines, PFAS). Le maximum autorisé
+          Survolez un point pour ses métaux et le nombre d&apos;autres contaminants mesurés (PCB, HAP, dioxines, PFAS). Les mesures
+          faites au poids sec sont ramenées au poids frais avec la matière sèche du même point. Le mercure n&apos;entre pas dans la
+          comparaison : son unité publiée ne dit pas de quel poids il s&apos;agit. Le maximum autorisé
           s&apos;applique aux coquillages vendus : un dépassement déclenche le déclassement ou la fermeture de la zone de production, pas
           forcément un risque pour un repas isolé. Données :{" "}
           <a className="underline decoration-white/20 hover:text-white/70" href="https://www.seanoe.org/data/00680/79255/" target="_blank" rel="noreferrer">

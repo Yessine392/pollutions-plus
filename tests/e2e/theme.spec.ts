@@ -42,6 +42,10 @@ test("mode foncé : le satellite garde son image", async ({ page }) => {
 for (const [url, couche, tuiles] of [
   ["/?vue=territoire&p=pesticides", "rendu-pesticides", "pesticides-sombre"],
   ["/?vue=territoire&p=artif", "rendu-artif", "artif-sombre"],
+  ["/?vue=territoire&p=radon", "rendu-radon", "radon-sombre"],
+  ["/?vue=territoire&p=baignade", "rendu-baignade", "baignade-sombre"],
+  ["/?vue=territoire&p=littoral", "rendu-littoral", "littoral-sombre"],
+  ["/?vue=territoire&p=nitrates", "rendu-zones", "zones-sombre"],
   ["/?vue=rivieres&p=no3", "rendu-rivieres-no3", "rivieres-no3-sombre"],
   ["/?vue=territoire&p=lumiere", "rendu-nuit", "nuit"],
 ])

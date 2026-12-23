@@ -4,9 +4,10 @@ import { airGrid, mockExternal } from "./fixtures.mjs";
 
 type Carte = {
   loaded(): boolean;
-  getLayer(id: string): unknown;
+  getLayer(id: string): { minzoom?: number } | undefined;
   getLayoutProperty(id: string, p: string): unknown;
   getPitch(): number;
+  jumpTo(o: { center: [number, number]; zoom: number }): void;
   project(ll: [number, number]): { x: number; y: number };
   getCanvas(): HTMLCanvasElement;
   getSource(id: string): unknown;

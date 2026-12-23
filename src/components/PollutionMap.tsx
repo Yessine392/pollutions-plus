@@ -261,6 +261,9 @@ type Props = {
   onFond?: (f: FondState) => void;
 };
 
+/** Couches du territoire dessinées en volume, sur fond clair comme sur fond foncé */
+const TERR_RENDU: Partial<Record<TerrKey, RenduId>> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones" };
+
 // Strates de l'air : trois feuilles par palier de la légende ; la couleur est celle du milieu de la feuille
 function stratesAir(k: AirKey): Strates {
   const { bands, who } = AIR[k];
@@ -276,8 +279,9 @@ function renduVoulu(st: { mode: Mode; calques: Mode[]; scale: Scale; terrKey: Te
   if (st.mode === "industrie" && st.billes && st.scale === "points" && !st.calques.length) return f.hab.relief3d ? null : "billes";
   if (f.fond !== "papier" && f.fond !== "sombre") return null;
   if (st.mode === "territoire" && !st.calques.includes("air")) {
-    // colonnes dessinées couchées vers le nord : elles ne se drapent pas sur un terrain en 3D
-    if (st.terrKey === "pesticides" || st.terrKey === "artif") return f.hab.relief3d ? null : st.terrKey;
+    // volumes dessinés couchés vers le nord : ils ne se drapent pas sur un terrain en 3D
+    const volume = TERR_RENDU[st.terrKey];
+    if (volume) return f.hab.relief3d ? null : volume;
     if (st.terrKey === "lumiere") return "nuit";
   }
   if (st.mode === "rivieres" && st.scale === "rubans" && !st.coursSel && (st.rivKey === "no3" || st.rivKey === "gly" || st.rivKey === "ampa")) return `rivieres-${st.rivKey}`;
