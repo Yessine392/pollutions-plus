@@ -55,7 +55,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     label: "Coquillages du littoral",
     short: "Littoral",
     blurb:
-      "Moules et huîtres filtrent l'eau de mer et concentrent ce qu'elle charrie. L'Ifremer y mesure chaque année plomb, mercure, cadmium, PCB, HAP, dioxines et, depuis 2023, des PFAS, sur environ 200 points de la côte. Couleur : la pire teneur en métal rapportée au maximum autorisé pour la vente.",
+      "Moules et huîtres filtrent l'eau de mer et concentrent ce qu'elle charrie. L'Ifremer y mesure chaque année plomb, mercure, cadmium, PCB, HAP, dioxines et, depuis 2023, des PFAS, sur une centaine de points de la côte. Couleur : cadmium ou plomb, le plus proche de son maximum autorisé pour la vente.",
     files: ["rocch"],
   },
   bruit: {
@@ -185,21 +185,31 @@ export type RocchData = {
   columns: string[];
   rows: [string, string, number, number, string, string, Record<string, RocchMesure>][];
 };
-const humide = (u: string) => /p\.?\s?h\.?|humide/i.test(u);
-/** Pire rapport teneur / maximum autorisé parmi les métaux réglementés (poids humide), ou null. */
+/** Teneur ramenée au poids humide, celui des maximums autorisés. Une mesure au poids sec est multipliée par la
+ * dernière part de matière sèche mesurée au même point (même échantillon, sauf un cas en 2025) ; null si l'unité ne dit pas de quel poids il s'agit (mercure). */
+export function teneurHumide(mes: Record<string, RocchMesure>, p: string): number | null {
+  const [v, u] = mes[p];
+  if (/p\.?\s?h\.?|humide/i.test(u)) return v;
+  const sec = mes["MS%"];
+  return /MS|p\.?\s?s\.?|sec/.test(u) && sec ? (v * sec[0]) / 100 : null;
+}
+/** Pire rapport teneur / maximum autorisé parmi les métaux réglementés, au poids humide, ou null. */
 export function rocchRatio(d: RocchData, mes: Record<string, RocchMesure>): number | null {
   let r: number | null = null;
   for (const [p, s] of Object.entries(d.seuils)) {
-    const m = mes[p];
-    if (m && !m[2] && humide(m[1])) r = Math.max(r ?? 0, m[0] / s.max);
+    const v = mes[p] && !mes[p][2] ? teneurHumide(mes, p) : null;
+    if (v != null) r = Math.max(r ?? 0, v / s.max);
   }
   return r;
 }
 export const ROCCH_CLASSES: { max: number; label: string; color: string }[] = [
-  { max: 0.25, label: "moins du quart du maximum autorisé", color: "#38bdf8" },
-  { max: 0.5, label: "du quart à la moitié", color: "#34d399" },
-  { max: 1, label: "de la moitié au maximum", color: "#fbbf24" },
-  { max: Infinity, label: "au-dessus du maximum autorisé", color: "#f43f5e" },
+  // mêmes paliers et couleurs que scripts/rendus/littoral.py
+  { max: 0.25, label: "moins de 25 % du maximum autorisé", color: "#2fafbf" },
+  { max: 0.4, label: "25 à 40 %", color: "#1e72b8" },
+  { max: 0.6, label: "40 à 60 %", color: "#f2a81d" },
+  { max: 0.8, label: "60 à 80 %", color: "#e2703a" },
+  { max: 1, label: "80 à 100 %", color: "#c22d3f" },
+  { max: Infinity, label: "au-dessus du maximum autorisé", color: "#8e1b5e" },
 ];
 export const ROCCH_NC = "#64748b";
 export const rocchClass = (r: number | null) => (r == null ? -1 : ROCCH_CLASSES.findIndex((c) => r <= c.max));
@@ -307,9 +317,12 @@ export function encresTerritoire(papier: boolean) {
   poser(ARTIF_RAMP, papier ? ["#e3e9d3", "#bcd09c", "#e4cd8c", "#dc9a5e", "#b4533f", "#5a2233"] : ARTIF_SOMBRE);
   (papier ? BIV_PAPIER : BIV_SOMBRE).forEach((l, i) => poser(BIV_COLORS[i], l));
   RADON_COLORS[1] = papier ? "rgba(120,110,90,0.10)" : "rgba(148,163,184,0.10)";
-  RADON_COLORS[2] = papier ? "#e3a94f" : "#c08a3e";
-  RADON_COLORS[3] = papier ? "#a8325c" : "#e8457a";
-  ZV_COLOR = papier ? "#5f8a1f" : "#a3e635";
+  // mêmes couleurs que les rendus (scripts/rendus), qui passent la main à ces couches en approchant
+  RADON_COLORS[2] = papier ? "#e39c66" : "#c98a3e";
+  RADON_COLORS[3] = papier ? "#a3263f" : "#d2365d";
+  ZV_COLOR = papier ? "#b0852c" : "#d0a24e";
+  const qualites = papier ? ["#8d8778", "#c81e3c", "#e0a01c", "#2f9fab", "#1e66b4"] : ["#f4f1ea", "#ff3f62", "#f0b030", "#54dccb", "#3e9bf0"];
+  qualites.forEach((c, q) => (BAIGNADE_Q[q].color = c));
 }
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
@@ -524,7 +537,7 @@ export const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", 
 export function legend(key: TerrKey, c: Classes | null): { color: string; label: string }[] {
   if (key === "chlordecone") return [...CHLORD_CLASSES].reverse().map((k) => ({ color: k.color, label: k.label }));
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
-  if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "métaux non comparables (poids sec ou non quantifiés)" }];
+  if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
   if (isBruit(key)) return [];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));

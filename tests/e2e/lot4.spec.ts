@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectDrawn, open } from "./helpers";
+import { expectDrawn, expectRendu, open } from "./helpers";
 
 // Nouvelles données (contrôle sanitaire complet et TFA, bruit, coquillages du littoral) : tant que la
 // première collecte n'a pas tourné, le site doit l'expliquer sans erreur au lieu de rester en chargement.
@@ -33,8 +33,12 @@ test("Territoire : le bruit, quatre sources en images de l'Agence européenne", 
 test("Territoire : les coquillages du littoral", async ({ page, request }) => {
   const errors = await open(page, "/?vue=territoire&p=littoral");
   await expect(page.getByRole("button", { name: "Littoral", exact: true })).toHaveAttribute("aria-pressed", "true");
-  if ((await request.get("/data/rocch.json")).ok()) await expectDrawn(page, ["rocch"]);
-  else await expect(page.getByText(/Nouvelle couche/)).toBeVisible();
+  if ((await request.get("/data/rocch.json")).ok()) {
+    // les éprouvettes de loin, les points exacts de près
+    await expectRendu(page, "littoral");
+    await page.evaluate(() => window.__carte!.jumpTo({ center: [-1.1, 44.69], zoom: 9 }));
+    await expectDrawn(page, ["rocch"]);
+  } else await expect(page.getByText(/Nouvelle couche/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

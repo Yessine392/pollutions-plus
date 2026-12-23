@@ -91,11 +91,15 @@ test("Territoire : chaque couche s'affiche", async ({ page }) => {
   for (const [bouton, couches] of [
     ["Friches", ["sis"]],
     ["Radon", ["tc-fill-fr"]],
-    ["Baignade", ["baignade"]],
   ] as const) {
     await page.getByRole("button", { name: bouton, exact: true }).click();
     await expectDrawn(page, [...couches]);
   }
+  // de loin, la baignade se lit dans ses perles ; ses points exacts les remplacent de près
+  await page.getByRole("button", { name: "Baignade", exact: true }).click();
+  await expectRendu(page, "baignade");
+  await page.evaluate(() => window.__carte!.jumpTo({ center: [-1.17, 44.66], zoom: 9 }));
+  await expectDrawn(page, ["baignade"]);
   expect(errors).toEqual([]);
 });
 

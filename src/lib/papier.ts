@@ -3,6 +3,8 @@
 // Les rendus (scripts/rendus, Blender et Skia) sont des tuiles d'images servies par le site :
 //   papier       le fond de toutes les vues : relief d'argile, terre crème, voisins en retrait ;
 //   artif        piles de blocs sur une motte de terre ;
+//   radon, zones  socle soulevé par classe de radon, plateau labouré des zones vulnérables aux nitrates ;
+//   baignade     une perle par site ; littoral : une éprouvette par point de suivi des coquillages ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
 //   nappes-*     la France creusée en terrasses, transparente hors du bloc, en clair et en foncé (-sombre) ;
 //   billes       une bille par accident industriel, sur son propre sol, opaque en clair comme en foncé ;
@@ -11,14 +13,15 @@
 // Ils portent la carte jusqu'à l'échelle d'une région, puis s'effacent devant les couches vectorielles,
 // précises à la commune. Les strates de l'air, elles, sont calculées en direct (strateLayer.ts).
 import { deplier, indexer, type Colonnes } from "./colonnes.ts";
+import { BAIGNADE_Q } from "./territoire.ts";
 import type { ExpressionSpecification, GeoJSONSource, Map as MLMap } from "maplibre-gl";
 import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
 type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
-export type RenduId = "pesticides" | "artif" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
-const RENDUS: RenduId[] = ["pesticides", "artif", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
+export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "zones" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
+const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -70,6 +73,9 @@ export const BILLES = {
 
 export const PEST_PAPIER = { seuils: [0, 40, 100, 200, 350, 600, 1000, 1800], couleurs: ["#F4EBD3", "#F2DCA6", "#EFBE6C", "#E98F4A", "#DD5A41", "#B92A4B", "#7A1650", "#3D0B3C"] };
 export const PEST_SOMBRE: typeof PEST_PAPIER = { seuils: PEST_PAPIER.seuils, couleurs: ["#1E2A3D", "#3A2A52", "#5E2F70", "#8B3A8F", "#D9556B", "#F07F50", "#F8B544", "#FDE047"] };
+
+/** Potentiel radon : hauteur et couleur du socle, par classe (scripts/rendus/radon.py) */
+export const RADON_SOCLE = { papier: ["#F3ECDD", "#EBB48A", "#A3263F"], sombre: ["#46536F", "#C98A3E", "#BE1A3C"] };
 
 /** Sols consommés : part du sol bâtie depuis 2011 à 15 km à la ronde (%), mêmes paliers que scripts/rendus/artif.py */
 export const ARTIF_BLOCS = {
@@ -144,7 +150,8 @@ const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [
 /** Jusqu'ici on lit les colonnes ; au-delà, les communes */
 const ZOOM_COLONNES = 7.9;
 
-type Volume = "pesticides" | "artif";
+type Volume = "pesticides" | "artif" | "baignade" | "littoral";
+const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral"];
 export type Survol = { html: string; commune?: { code: string; nom: string } };
 type Lot = { col: Colonnes; lire: (i: number) => Survol };
 const lots: Partial<Record<Volume, Lot | "attente">> = {};
@@ -178,6 +185,36 @@ function lotArtif(d: { case_km: number; noms: [string, string][]; rows: [number,
     },
   };
 }
+
+function lotBaignade(d: { rows: [string, string, string, string, number, number[]][] }): Lot {
+  return {
+    col: indexer(d.rows.map((r) => deplier(r[5]))),
+    lire: (i) => {
+      const [nom, commune, code, eau, q] = d.rows[i];
+      const { label, color } = BAIGNADE_Q[q] ?? BAIGNADE_Q[0];
+      return {
+        html: `<div style="font-weight:600">${esc(nom)}</div>${sous(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}<div>Qualité : <span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${color}"></span> <b>${label.toLowerCase()}</b></div>`,
+        commune: { code, nom: commune },
+      };
+    },
+  };
+}
+
+function lotLittoral(d: { rows: [string, number, "CD" | "PB", number, number, number[]][] }): Lot {
+  return {
+    col: indexer(d.rows.map((r) => deplier(r[5]))),
+    lire: (i) => {
+      const [nom, part, metal] = d.rows[i];
+      return {
+        html: `<div style="font-weight:600">${esc(nom)}</div><div>${nb(Math.round(part * 100))} % du maximum autorisé</div>${sous(`${metal === "CD" ? "cadmium" : "plomb"} dans les moules ou les huîtres`)}<div style="opacity:.6;font-size:11px;margin-top:3px">Approchez pour le détail des mesures</div>`,
+      };
+    },
+  };
+}
+
+const LOTS = { pesticides: lotPesticides, artif: lotArtif, baignade: lotBaignade, littoral: lotLittoral } as Record<Volume, (d: never) => Lot>;
+/** Points exacts qui prennent la suite d'un rendu : cachés tant que celui-ci les remplace */
+const POINTS: Partial<Record<Volume, string[]>> = { baignade: ["baignade", "baignade-glow"], littoral: ["rocch", "rocch-glow"] };
 
 /** Les colonnes se lisent-elles en ce moment (vue en volume, vue d'assez loin) ? */
 export const colonnesLisibles = (map: MLMap) => volume !== null && map.getZoom() < ZOOM_COLONNES;
@@ -234,19 +271,20 @@ export function syncRendu(map: MLMap, actif: RenduId | null, papier: boolean) {
   };
   vis("papier", papier);
   for (const id of RENDUS) vis(`rendu-${id}`, id === actif);
-  const v: Volume | null = actif === "pesticides" ? "pesticides" : actif === "artif" ? "artif" : null;
+  const v: Volume | null = VOLUMES.find((x) => x === actif) ?? null;
   if (v !== volume) cernerColonne(map, null);
   volume = v;
   // sous un rendu opaque, l'aplat communal ne se voit pas : ni dessin ni recherche au survol avant le fondu
   if (map.getLayer("tc-fill-fr")) map.setLayerZoomRange("tc-fill-fr", v ? 7.4 : 0, 9);
   // les colonnes foncées sont transparentes : l'aplat ne monte qu'à mesure qu'elles s'effacent
   if (map.getLayer("tc-fill-fr")) map.setPaintProperty("tc-fill-fr", "fill-opacity", v === "pesticides" && !encrePapier() ? zoom(7.6, 0, ZOOM_RENDU, 0.85) : 0.85);
+  for (const [x, ids] of Object.entries(POINTS)) for (const id of ids) if (map.getLayer(id)) map.setLayerZoomRange(id, x === v ? ZOOM_COLONNES : 0, 24);
   if (!v || lots[v]) return;
   lots[v] = "attente";
   void fetch(`/data/rendus/${v}.json`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((d) => {
-      lots[v] = v === "artif" ? lotArtif(d) : lotPesticides(d);
+      lots[v] = LOTS[v](d as never);
     })
     .catch(() => {
       delete lots[v]; // nouvel essai au prochain passage sur la vue

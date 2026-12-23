@@ -8,6 +8,10 @@ couches vectorielles prennent le relais. Côté navigateur : `src/lib/papier.ts`
 | --- | --- | --- |
 | `pesticides.py` | `pesticides/`, `pesticides.json` (silhouettes pour l'infobulle) | `pesticides.json` |
 | `artif.py` | `artif/`, `artif-sombre/` (fond foncé, transparent au bord), `artif.json` (silhouettes, hectares et commune pour le survol et le clic) | `artif-communes.json` |
+| `radon.py` | `radon/`, `radon-sombre/` | `radon.json` |
+| `baignade.py` | `baignade/`, `baignade-sombre/`, `baignade.json` (site et silhouette de chaque perle) | `baignade.json` |
+| `littoral.py` | `littoral/`, `littoral-sombre/`, `littoral.json` (valeur et silhouette de chaque éprouvette) | `rocch.json` |
+| `zones.py` | `zones/`, `zones-sombre/` | `nitrates_zv.json` |
 | `rivieres.py` | `rivieres-no3/`, `rivieres-gly/`, `rivieres-ampa/` | `carte/reseau.json`, `carte/rivieres-*.json` |
 | `nappes.py` | `nappes-{no3,ades,pfas}/` et leur version foncée `-sombre/` | `nappes.json` |
 | `pesticides.py sombre` | `pesticides-sombre/` | `pesticides.json` |
@@ -25,12 +29,13 @@ altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
     python pesticides.py && python artif.py && python rivieres.py && python papier.py && python nuit.py && python billes.py
     python pesticides.py sombre && python rivieres.py sombre
     python nappes.py no3 && RENDUS_PX_KM=2.6 python nappes.py ades pfas
+    for n in radon baignade littoral zones; do python $n.py && RENDUS_THEME=sombre python $n.py; done
 
 Le mode foncé montre les mêmes cartes en noir : ses tuiles vont dans `<nom>-sombre/`, transparentes, et se
 posent sur le relief foncé du site (`public/data/geo/socle.webp`). `nuit` n'a qu'un jeu, déjà noir. Les
 couleurs sont répétées dans `src/lib/papier.ts` (`PEST_SOMBRE`, `RIVIERE_SOMBRE`) pour les légendes.
 
-Compter deux heures et demie sur quatre cœurs, sans carte graphique.
+Compter environ trois heures et demie sur quatre cœurs, sans carte graphique.
 
 Les colonnes de pesticides sont vues de biais mais gardent leur base à sa place exacte : elles penchent
 vers le nord de leur hauteur × tan 30°. La hauteur et la couleur suivent la même valeur.
@@ -47,5 +52,16 @@ aux hectares de la case de 5 km. Elle est volontairement étirée (6 km par bloc
 L'arrondi à 10 hectares se reporte d'une case à sa voisine : une case de 3 hectares peut n'avoir aucun bloc, mais
 le total du pays est juste. L'infobulle donne les hectares exacts de la case.
 
-Le workflow `data-rendus.yml` refait pesticides, sols consommés, rivières, nuit, billes et nappes chaque trimestre : les données
-changent peu, et chaque passage ajoute environ 70 Mo à l'historique du dépôt.
+Ce que montrent les quatre cartes en clair et en foncé :
+
+- radon : trois hauteurs de socle, une par classe officielle, sous le vrai relief amplifié. Un potentiel, pas une mesure.
+- baignade : une perle par site, écartée de ses voisines (2,6 km en médiane, 22 km au plus). En approchant, les
+  points de la carte reprennent leur place exacte.
+- littoral : le haut du verre est le maximum autorisé, le niveau est le cadmium ou le plomb, le plus proche de son
+  maximum, au poids frais. Même calcul que `rocchRatio` (`src/lib/territoire.ts`) ; un test compare les deux.
+- zones vulnérables : un plateau d'une seule hauteur. Les sillons sont un motif, pas une donnée.
+
+`RENDUS_THEME=sombre` écrit la version foncée dans `<nom>-sombre/`, transparente autour du pays (`scene.finir`).
+
+Le workflow `data-rendus.yml` refait toutes ces images, sauf le fond `papier/`, chaque trimestre : les données changent
+peu, et chaque passage ajoute environ 100 Mo à l'historique du dépôt.

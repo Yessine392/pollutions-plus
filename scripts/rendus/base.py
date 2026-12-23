@@ -22,6 +22,10 @@ S = float(os.environ.get("RENDUS_PX_KM", 4.5))  # pixels par km des images final
 W, H = round((X1 - X0) * S), round((Y1 - Y0) * S)
 PAPIER = "#ECE8DF"  # mer et hors-carte : même valeur que --papier dans src/lib/papier.ts
 NUIT = "#080C18"
+SOMBRE = os.environ.get("RENDUS_THEME") == "sombre"  # même volume, éclairé de nuit ; tuiles dans <nom>-sombre/
+NOIR = "#0A0F1C"  # fond foncé de la carte (src/lib/fondMap.ts)
+FOND = NOIR if SOMBRE else PAPIER
+teinte = lambda clair, sombre: sombre if SOMBRE else clair
 
 
 def lire(f):
@@ -58,12 +62,20 @@ def fondre(img, couleur):
     return img * e + rgb(couleur) * (1 - e)
 
 
+def ecarts(x, y):
+    """Contour en km → millièmes de degré, chaque sommet en écart au précédent (lu par `deplier`, colonnes.ts)."""
+    e = np.round(np.stack(wgs()(np.asarray(x) * 1e3, np.asarray(y) * 1e3), -1) * 1000).astype(int)
+    return np.r_[e[:1], np.diff(e, axis=0)].ravel().tolist()
+
+
 def tuiler(img, nom, zmax=8 if S > 4 else 7, zmin=3, qualite=82):
     """Image du cadre Lambert 93 (uint8, RGB ou RGBA) → tuiles Web Mercator 512 px en WebP."""
     import shutil
 
     from scipy.ndimage import map_coordinates
 
+    if SOMBRE:
+        nom += "-sombre"
     dossier = SORTIE / nom
     shutil.rmtree(dossier, ignore_errors=True)
     T, G = l93(), wgs()
@@ -77,7 +89,7 @@ def tuiler(img, nom, zmax=8 if S > 4 else 7, zmin=3, qualite=82):
     n = 2**zmax
     mx = (lo + 180) / 360 * n
     my = (1 - np.arcsinh(np.tan(np.radians(la))) / math.pi) / 2 * n
-    vide = FOND_TUILE.get(nom, rgb(PAPIER))
+    vide = FOND_TUILE.get(nom, rgb(FOND if SOMBRE else PAPIER))
     niveau, total, poids = {}, 0, 0
     pp = (np.arange(512) + 0.5) / 512
     gros = np.linspace(0, 1, 17)
