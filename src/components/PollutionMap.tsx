@@ -897,6 +897,14 @@ export default function PollutionMap({
     if (windCanvasRef.current) windRef.current = new WindLayer(map, windCanvasRef.current);
     plumeRef.current = new PlumeLayer(map, encrePapier());
     if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
+    // téléphone : la mention des sources se lit quelques secondes, puis se replie sous son « i »
+    if (window.innerWidth < 640)
+      map.once("styledata", () =>
+        setTimeout(() => {
+          const mention = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+          mention?.classList.remove("maplibregl-compact-show");
+        }, 6000),
+      );
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl({ onAdd: () => pleinHost, onRemove: () => pleinHost.remove() }, "bottom-right");
     // Choix du fond : un contrôle de la carte (empilé au-dessus du zoom), rempli par React via un portail

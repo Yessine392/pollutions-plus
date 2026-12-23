@@ -531,10 +531,17 @@ main[data-menu="ferme"] .pp-volet {
   .pp-app[data-menu="ferme"]:not([data-anim]) {
     --pp-dock: env(safe-area-inset-bottom) !important;
   }
-  /* fiche d'un lieu : seule la mention des sources reste au-dessus d'elle */
+  /* la mention des sources laisse sa place au bouton « Outre-mer », à gauche */
+  .pp-app:not([data-lieu]) .maplibregl-ctrl-attrib {
+    max-width: calc(100vw - 8rem);
+  }
+  /* fiche d'un lieu : seule la mention des sources reste au-dessus d'elle ; tuiles : la carte est recouverte,
+     ses boutons cacheraient des départements */
   .pp-app[data-lieu] {
     --pp-bas: calc(52dvh + 8px);
   }
+  .pp-app[data-tuiles] .maplibregl-ctrl-group,
+  .pp-app[data-tuiles] .maplibregl-ctrl:has(.pp-fond-btn),
   .pp-app[data-lieu] .maplibregl-ctrl-group,
   .pp-app[data-lieu] .maplibregl-ctrl:has(.pp-fond-btn) {
     display: none;
@@ -762,6 +769,9 @@ button.pp-marker::after {
 .maplibregl-ctrl-attrib {
   background: rgba(12, 16, 28, 0.7) !important;
   color: rgba(255, 255, 255, 0.5);
+}
+[data-theme="sombre"] .maplibregl-ctrl-attrib {
+  color: rgba(255, 255, 255, 0.65);
 }
 .maplibregl-ctrl-attrib a {
   color: rgba(255, 255, 255, 0.6) !important;
