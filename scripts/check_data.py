@@ -636,7 +636,7 @@ def check_releves(stale_is_error: bool) -> Bilan:
                 sites += 1
                 if any(q not in range(5) for q in s["q"].values()):
                     b.err(f"{f.name} {cle} : classement inconnu")
-                for jour, ent, esch, statut in s["p"]:
+                for jour, ent, esch, statut in [x for saison in s["p"].values() for x in saison]:
                     releves += 1
                     j = parse_date(jour)
                     if j is None or j > today() or statut not in range(4):

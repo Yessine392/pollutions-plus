@@ -54,7 +54,7 @@ class RelevesBaignade(unittest.TestCase):
         self.assertEqual(s["id"], "001000850")
         self.assertEqual(s["q"], {"2024": 1, "2025": 4})
         # jour/mois dans l'ordre français, négatif sous la limite de détection, prélèvement manquant écarté
-        self.assertEqual(s["p"], [["2024-06-18", 15, 1900, 2], ["2025-06-12", 15, -15, 1], ["2025-07-11", -15, 46, 0]])
+        self.assertEqual(s["p"], {"2024": [["2024-06-18", 15, 1900, 2]], "2025": [["2025-06-12", 15, -15, 1], ["2025-07-11", -15, 46, 0]]})
         self.assertEqual(s["e"], [["Interdiction sanitaire", "2025-07-14", "2025-07-15"]])
         # nom différent : rattaché par la position
         self.assertEqual(d["sites"]["01010|etang"]["q"], {"2024": 3, "2025": 2})

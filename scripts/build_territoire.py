@@ -391,7 +391,7 @@ def build_releves():
             cle = code_de.get(champ(r, "code unique"))
             if not cle:
                 continue
-            s = sites.setdefault(cle, {"id": None, "q": {}, "p": [], "e": []})
+            s = sites.setdefault(cle, {"id": None, "q": {}, "p": {}, "e": []})
             s["q"][str(an)] = classement(champ(r, "classement"))
             m = re.search(r"idSite=(\d+)&codeDept=(\w+)", champ(r, "lien url"), re.I)
             if m:
@@ -411,7 +411,7 @@ def build_releves():
                 continue
             # négatif : sous la limite de détection (la colonne n'existe que depuis la saison 2025)
             germes = [-v if "detection" in plat(champ(r, k)) else v for v, k in zip(germes, ("statut du resultat ei", "statut du resultat ec"))]
-            sites.setdefault(cle, {"id": None, "q": {}, "p": [], "e": []})["p"].append([d, *germes, next((n for mot, n in STATUTS.items() if mot in statut), 0)])
+            sites.setdefault(cle, {"id": None, "q": {}, "p": {}, "e": []})["p"].setdefault(str(an), []).append([d, *germes, next((n for mot, n in STATUTS.items() if mot in statut), 0)])
             lus += 1
         print(f"  {an} : {lus} prélèvements rattachés")
     derniere = saisons[-1]
@@ -428,7 +428,8 @@ def build_releves():
     dossier.mkdir(exist_ok=True)
     par_dep = {}
     for cle, s in sites.items():
-        s["p"].sort()
+        for l in s["p"].values():
+            l.sort()
         s["e"].sort(key=lambda e: e[1])
         par_dep.setdefault(cle[:3] if cle.startswith("97") else cle[:2], {})[cle] = s
     for vieux in dossier.glob("*.json"):
