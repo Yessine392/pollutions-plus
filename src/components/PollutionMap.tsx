@@ -1275,11 +1275,28 @@ export default function PollutionMap({
         },
         firstSymbol?.id,
       );
+      map.addSource("reseau-hit", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      // Couloir de près : large d'environ 900 m sur le terrain, l'ordre de grandeur de l'écart entre le réseau et le vrai lit
+      map.addLayer(
+        {
+          id: "reseau-couloir",
+          type: "line",
+          source: "reseau-hit",
+          minzoom: 10.4,
+          layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#38bdf8",
+            "line-width": ["interpolate", ["exponential", 2], ["zoom"], 10, 9, 15, 288],
+            "line-blur": ["interpolate", ["exponential", 2], ["zoom"], 10, 6, 15, 190],
+            "line-opacity": ["interpolate", ["linear"], ["zoom"], 10.4, 0, 11.8, 0.5],
+          },
+        },
+        firstSymbol?.id,
+      );
       // Rivières qui s'écoulent (WebGL) : au-dessus des rubans, qui ne servent plus qu'aux infobulles
       flowRef.current = new FlowLayer("flux", RIVER_STYLE);
       map.addLayer(flowRef.current, firstSymbol?.id);
       // Réseau détaillé : tracé invisible, large, pour survoler et choisir un cours d'eau
-      map.addSource("reseau-hit", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer(
         {
           id: "reseau-hit",
@@ -2224,6 +2241,7 @@ export default function PollutionMap({
     // avec le réseau détaillé, c'est lui qui répond au survol (les rubans gardent les grands fleuves)
     const hitOn = flowOn && !!stateRef.current.reseau;
     map.setLayoutProperty("reseau-hit", "visibility", hitOn ? "visible" : "none");
+    map.setLayoutProperty("reseau-couloir", "visibility", hitOn ? "visible" : "none");
     map.setLayoutProperty("cours-sel", "visibility", hitOn && stateRef.current.coursSel ? "visible" : "none");
     if (hitOn) map.setLayoutProperty("rub-line", "visibility", "none");
     map.setLayoutProperty("sols", "visibility", on("industrie") && stateRef.current.showSols ? "visible" : "none");
@@ -2493,6 +2511,8 @@ export default function PollutionMap({
     const paths: FlowPath[] = st.reseau ? reseauPaths(st.reseau, st.rivKey, encreRiviere(), sel) : st.rubans ? rubansPaths(st.rubans, st.rivKey, encreRiviere()) : [];
     selRef.current = sel;
     syncCours(sel);
+    const couleurs = encreRiviere().flatMap(([t, c]) => [t, `rgb(${c.join(",")})`]);
+    mapRef.current?.setPaintProperty("reseau-couloir", "line-color", ["case", ["<", ["coalesce", ["get", st.rivKey], -1], 0], "rgba(148,163,184,0.35)", ["interpolate", ["linear"], ["get", st.rivKey], ...couleurs]] as unknown as maplibregl.ExpressionSpecification);
     // même réseau, autre polluant : seules les couleurs repartent vers la carte graphique
     f.setPaths(paths, st.reseau ?? st.rubans);
     // niveau de détail pour le réseau dense seulement (les rubans ne gardent que les grands fleuves)
@@ -2600,12 +2620,13 @@ export default function PollutionMap({
     if (hitDoneRef.current !== d) {
       hitDoneRef.current = d;
       const iC = d.colonnes.indexOf("cours");
+      const polluants = d.colonnes.filter((k) => k in RIVER);
       (map.getSource("reseau-hit") as GeoJSONSource | undefined)?.setData({
         type: "FeatureCollection",
         features: d.troncons.map((t, i) => ({
           type: "Feature",
           geometry: { type: "LineString", coordinates: decodeTrace(t[0] as number[]) },
-          properties: { i, c: t[iC] as number, w: Math.round(widthFromDischarge(t[2] as number) * 100) / 100 },
+          properties: { i, c: t[iC] as number, ...Object.fromEntries(polluants.map((k) => [k, t[d.colonnes.indexOf(k)] as number])), w: Math.round(widthFromDischarge(t[2] as number) * 100) / 100 },
         })),
       });
     }

@@ -140,8 +140,8 @@ function palettePapier(map: MLMap, b: Base) {
 
 function libellesPapier(map: MLMap, id: string) {
   set(map, id, "text-color", /country|state/i.test(id) ? "rgba(74,58,64,0.5)" : /water/i.test(id) ? "#6d8891" : "rgba(42,30,38,0.86)");
-  set(map, id, "text-halo-color", "rgba(250,246,238,0.8)");
-  set(map, id, "text-halo-width", 1.1);
+  set(map, id, "text-halo-color", "rgba(250,246,238,0.95)"); // presque plein : les aplats foncés passent dessous
+  set(map, id, "text-halo-width", 1.7);
 }
 
 function libellesClairs(map: MLMap, id: string) {
