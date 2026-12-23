@@ -213,7 +213,7 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
 
   const t = EMBED_THEMES[theme];
   return (
-    <div className="absolute inset-0 overflow-hidden bg-[#070a12] text-white">
+    <div data-theme="sombre" className="absolute inset-0 overflow-hidden bg-[#070a12] text-white">
       <div className="absolute inset-0">
         <div ref={ref} className="h-full w-full" role="region" aria-label={`Carte : ${t.titre}`} />
       </div>

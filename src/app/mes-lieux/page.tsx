@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-8 text-white sm:px-10">
+    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-4xl">
         <SiteNav current="/mes-lieux" />
         <header className="pb-8 pt-6">

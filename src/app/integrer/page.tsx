@@ -19,7 +19,7 @@ async function Gen({ searchParams }: { searchParams: PageProps<"/integrer">["sea
 
 export default function Page({ searchParams }: PageProps<"/integrer">) {
   return (
-    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[#070a12] px-5 py-10 text-white sm:px-10">
+    <main id="contenu" className="pp-page min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-10 text-white sm:px-10">
       <div className="mx-auto max-w-6xl">
         <SiteNav current="/integrer" />
         <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Médias, associations, collectivités</p>

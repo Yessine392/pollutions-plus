@@ -140,7 +140,7 @@ export function CommuneSearch({
         </svg>
       </button>
       {open && (
-        <ul id={id} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-2xl bg-[#121826] ring-1 ring-white/10 shadow-2xl">
+        <ul id={id} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-2xl bg-[var(--pp-bg-2)] ring-1 ring-white/10 shadow-2xl">
           {hits.map((h, i) => (
             <li key={h.label} role="option" aria-selected={i === active}>
               <button

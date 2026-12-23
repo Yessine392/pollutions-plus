@@ -45,8 +45,8 @@ export function Frise({ s, unit, repere, label }: { s: Serie; unit: string; repe
         </defs>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="white" strokeOpacity="0.07" />
-            <text x={P.l - 6} y={y(t) + 3} fontSize="10" textAnchor="end" fill="white" fillOpacity="0.4">
+            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="var(--color-white)" strokeOpacity="0.07" />
+            <text x={P.l - 6} y={y(t) + 3} fontSize="10" textAnchor="end" fill="var(--color-white)" fillOpacity="0.4">
               {t.toLocaleString("fr-FR")}
             </text>
           </g>
@@ -54,7 +54,7 @@ export function Frise({ s, unit, repere, label }: { s: Serie; unit: string; repe
         {repere <= max && (
           <g>
             <line x1={P.l} x2={W - P.r} y1={y(repere)} y2={y(repere)} stroke="#f43f5e" strokeDasharray="4 4" strokeOpacity="0.7" />
-            <text x={W - P.r} y={y(repere) - 4} fontSize="10" textAnchor="end" fill="#fda4af">
+            <text x={W - P.r} y={y(repere) - 4} fontSize="10" textAnchor="end" fill="var(--color-rose-300)">
               repère {repere.toLocaleString("fr-FR")} {unit}
             </text>
           </g>
@@ -63,11 +63,11 @@ export function Frise({ s, unit, repere, label }: { s: Serie; unit: string; repe
           o > 0 ? <circle key={i} cx={x(i)} cy={H - P.b + 10} r={Math.min(7, 2 + Math.sqrt(o) * 1.5)} fill="#f43f5e" fillOpacity="0.8" /> : null,
         )}
         <path d={area} fill={`url(#${gid})`} />
-        <path d={path(s.fr)} fill="none" stroke="white" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="3 3" />
+        <path d={path(s.fr)} fill="none" stroke="var(--color-white)" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="3 3" />
         <path d={path(s.dep)} fill="none" stroke="#2dd4bf" strokeWidth="2.5" strokeLinejoin="round" />
         {s.months.map((m, i) =>
           i % 3 === 0 || (i === n - 1 && i % 3 >= 2) ? (
-            <text key={m} x={x(i)} y={H - 6} fontSize="10" textAnchor="middle" fill="white" fillOpacity="0.45">
+            <text key={m} x={x(i)} y={H - 6} fontSize="10" textAnchor="middle" fill="var(--color-white)" fillOpacity="0.45">
               {lbl(m)}
             </text>
           ) : null,

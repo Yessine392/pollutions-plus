@@ -4,11 +4,11 @@ import { communeTendances, type AirKey, type IndKey } from "@/lib/tendances";
 import { TrendBadge } from "./TrendBadge";
 import { Sparkline, TrendChart } from "./TrendChart";
 
-const ROSE = "#fb7185";
-const SKY = "#38bdf8";
-const INDIGO = "#818cf8";
-const TEAL = "#5eead4";
-const ORANGE = "#fb923c";
+const ROSE = "rgb(var(--pp-eau))";
+const SKY = "rgb(var(--pp-rivieres))";
+const INDIGO = "rgb(var(--pp-nappes))";
+const TEAL = "rgb(var(--pp-air))";
+const ORANGE = "rgb(var(--pp-industrie))";
 
 const AIR_LABEL: Record<AirKey, { nom: string; oms: number }> = {
   no2: { nom: "Dioxyde d'azote (NO₂)", oms: 10 },
@@ -59,7 +59,7 @@ export async function CommuneTendancesSection({ insee, nom, here, deps, depCode 
     const z = c.depEau[k];
     if (!z) return [];
     // la série du département peut commencer plus tôt : on l'aligne sur les années affichées
-    return [{ label: "moyenne du département", v: annees.map((y) => z[from.indexOf(y)] ?? null), color: "#ffffff", kind: "ref" as const }];
+    return [{ label: "moyenne du département", v: annees.map((y) => z[from.indexOf(y)] ?? null), color: "var(--color-white)", kind: "ref" as const }];
   };
 
   return (

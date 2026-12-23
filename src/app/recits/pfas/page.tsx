@@ -189,7 +189,7 @@ export default async function Page() {
   ];
 
   return (
-    <main id="contenu" className="min-h-dvh bg-[#0b0f17] text-white">
+    <main id="contenu" className="min-h-dvh bg-[var(--pp-bg)] text-white">
       <div className="absolute left-0 right-0 top-0 z-20 px-5 pt-6 sm:px-10">
         <SiteNav current="/recits/pfas" />
       </div>

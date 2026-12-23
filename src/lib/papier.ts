@@ -2,18 +2,20 @@
 //
 // Les rendus (scripts/rendus, Blender et Skia) sont des tuiles d'images servies par le site :
 //   papier       le fond de toutes les vues : relief d'argile, terre crème, voisins en retrait ;
-//   artif        piles de blocs sur une motte de terre (artif-sombre pour le fond foncé) ;
+//   artif        piles de blocs sur une motte de terre ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
-//   rivieres-*   faisceaux de fils, transparents, un jeu par polluant.
+//   rivieres-*   faisceaux de fils, transparents, un jeu par polluant ;
+//   *-sombre     les mêmes, transparents et aux couleurs de la nuit, posés sur le socle foncé (socle.ts).
 // Ils portent la carte jusqu'à l'échelle d'une région, puis s'effacent devant les couches vectorielles,
 // précises à la commune. Les strates de l'air, elles, sont calculées en direct (strateLayer.ts).
 import { deplier, indexer, type Colonnes } from "./colonnes.ts";
 import type { ExpressionSpecification, GeoJSONSource, Map as MLMap } from "maplibre-gl";
+import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
-export type RenduId = "pesticides" | "artif" | "artif-sombre" | "nuit" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa";
-const RENDUS: RenduId[] = ["pesticides", "artif", "artif-sombre", "nuit", "rivieres-no3", "rivieres-gly", "rivieres-ampa"];
+export type RenduId = "pesticides" | "artif" | "nuit" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa";
+const RENDUS: RenduId[] = ["pesticides", "artif", "nuit", "rivieres-no3", "rivieres-gly", "rivieres-ampa"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -30,11 +32,35 @@ export const RIVIERE_PAPIER: [number, [number, number, number]][] = [
   [1.5, [126, 15, 58]],
 ];
 
+/** Les mêmes paliers en foncé : bleu quand l'eau est claire, braise puis rose au-dessus du repère */
+export const RIVIERE_SOMBRE: [number, [number, number, number]][] = [
+  [0, [47, 95, 158]],
+  [0.1, [46, 143, 214]],
+  [0.2, [56, 189, 248]],
+  [0.32, [127, 227, 224]],
+  [0.44, [216, 238, 154]],
+  [0.6, [251, 191, 36]],
+  [0.8, [251, 122, 60]],
+  [1, [244, 63, 94]],
+  [1.5, [255, 95, 162]],
+];
+
 /** NO₂ satellite : treize niveaux (µmol/m²), resserrés sur les campagnes, espacés sur les villes */
 export const SAT_NIVEAUX = [22, 26, 30, 35, 41, 48, 56, 66, 80, 100, 130, 170, 215];
-export const SAT_COULEURS = ["#F6F0EC", "#F0E3E6", "#E9D3E2", "#DFBFE0", "#D2A8DE", "#C190DB", "#AB77D6", "#925FCE", "#784AC2", "#5E39B0", "#472B97", "#33207A", "#22175A", "#120D38"];
+const SAT_PAPIER = ["#F6F0EC", "#F0E3E6", "#E9D3E2", "#DFBFE0", "#D2A8DE", "#C190DB", "#AB77D6", "#925FCE", "#784AC2", "#5E39B0", "#472B97", "#33207A", "#22175A", "#120D38"];
+
+/** Quatorze feuilles ; en foncé, elles reprennent le dégradé de l'air (et sa version pour daltoniens) */
+export const couleursSat = () =>
+  encrePapier()
+    ? SAT_PAPIER
+    : SAT_PAPIER.map((_, i, l) => {
+        const x = (i / (l.length - 1)) * (AIR_COLORS.length - 1);
+        const k = Math.min(Math.floor(x), AIR_COLORS.length - 2);
+        return `#${AIR_COLORS[k].map((c, j) => Math.round(c + (AIR_COLORS[k + 1][j] - c) * (x - k)).toString(16).padStart(2, "0")).join("")}`;
+      });
 
 export const PEST_PAPIER = { seuils: [0, 40, 100, 200, 350, 600, 1000, 1800], couleurs: ["#F4EBD3", "#F2DCA6", "#EFBE6C", "#E98F4A", "#DD5A41", "#B92A4B", "#7A1650", "#3D0B3C"] };
+export const PEST_SOMBRE: typeof PEST_PAPIER = { seuils: PEST_PAPIER.seuils, couleurs: ["#1E2A3D", "#3A2A52", "#5E2F70", "#8B3A8F", "#D9556B", "#F07F50", "#F8B544", "#FDE047"] };
 
 /** Sols consommés : part du sol bâtie depuis 2011 à 15 km à la ronde (%), mêmes paliers que scripts/rendus/artif.py */
 export const ARTIF_BLOCS = {
@@ -52,6 +78,8 @@ const FONDU: Record<string, ExpressionSpecification> = {
   rivieres: zoom(7.4, 1, ZOOM_RENDU, 0),
 };
 
+/** Dossier des tuiles : la nuit n'a qu'un jeu, déjà noir */
+const jeu = (id: RenduId) => (encrePapier() || id === "nuit" ? id : `${id}-sombre`);
 const source = (id: string) => ({
   type: "raster" as const,
   tiles: [`${window.location.origin}/data/rendus/${id}/{z}/{x}/{y}.webp`],
@@ -70,7 +98,7 @@ export function poserPapier(map: MLMap, before: string | undefined) {
 /** Les rendus, au-dessus des aplats et de l'ombrage ; une couche masquée ne demande aucune tuile. */
 export function poserRendus(map: MLMap, before: string | undefined) {
   for (const id of RENDUS) {
-    map.addSource(`rendu-${id}`, source(id));
+    map.addSource(`rendu-${id}`, source(jeu(id)));
     map.addLayer(
       {
         id: `rendu-${id}`,
@@ -86,7 +114,7 @@ export function poserRendus(map: MLMap, before: string | undefined) {
   // la colonne survolée, seule, cernée et éclaircie
   map.addSource("rendu-colonne", { type: "geojson", data: VIDE });
   map.addLayer({ id: "rendu-colonne", type: "fill", source: "rendu-colonne", maxzoom: ZOOM_COLONNES, paint: { "fill-color": "#fff", "fill-opacity": 0.22, "fill-antialias": false } }, before);
-  map.addLayer({ id: "rendu-colonne-trait", type: "line", source: "rendu-colonne", maxzoom: ZOOM_COLONNES, layout: { "line-join": "round" }, paint: { "line-color": "#2a1630", "line-width": 1.6 } }, before);
+  map.addLayer({ id: "rendu-colonne-trait", type: "line", source: "rendu-colonne", maxzoom: ZOOM_COLONNES, layout: { "line-join": "round" }, paint: { "line-color": encrePapier() ? "#2a1630" : "#ffffff", "line-width": 1.6 } }, before);
 }
 
 const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -154,12 +182,13 @@ export function syncRendu(map: MLMap, actif: RenduId | null, papier: boolean) {
   };
   vis("papier", papier);
   for (const id of RENDUS) vis(`rendu-${id}`, id === actif);
-  const v: Volume | null = actif === "pesticides" ? "pesticides" : actif === "artif" || actif === "artif-sombre" ? "artif" : null;
+  const v: Volume | null = actif === "pesticides" ? "pesticides" : actif === "artif" ? "artif" : null;
   if (v !== volume) cernerColonne(map, null);
   volume = v;
-  map.setPaintProperty("rendu-colonne-trait", "line-color", actif === "artif-sombre" ? "#ffffff" : "#2a1630");
   // sous un rendu opaque, l'aplat communal ne se voit pas : ni dessin ni recherche au survol avant le fondu
   if (map.getLayer("tc-fill-fr")) map.setLayerZoomRange("tc-fill-fr", v ? 7.4 : 0, 9);
+  // les colonnes foncées sont transparentes : l'aplat ne monte qu'à mesure qu'elles s'effacent
+  if (map.getLayer("tc-fill-fr")) map.setPaintProperty("tc-fill-fr", "fill-opacity", v === "pesticides" && !encrePapier() ? zoom(7.6, 0, ZOOM_RENDU, 0.85) : 0.85);
   if (!v || lots[v]) return;
   lots[v] = "attente";
   void fetch(`/data/rendus/${v}.json`)
