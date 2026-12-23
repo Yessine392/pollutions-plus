@@ -4,6 +4,7 @@
 //   papier       le fond de toutes les vues : relief d'argile, terre crème, voisins en retrait ;
 //   artif        piles de blocs sur une motte de terre ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
+//   nappes-*     la France creusée en terrasses, transparente hors du bloc, en clair et en foncé (-sombre) ;
 //   billes       une bille par accident industriel, sur son propre sol, opaque en clair comme en foncé ;
 //   rivieres-*   faisceaux de fils, transparents, un jeu par polluant ;
 //   *-sombre     les mêmes, transparents et aux couleurs de la nuit, posés sur le socle foncé (socle.ts).
@@ -15,8 +16,9 @@ import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
-export type RenduId = "pesticides" | "artif" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa";
-const RENDUS: RenduId[] = ["pesticides", "artif", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa"];
+type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
+export type RenduId = "pesticides" | "artif" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
+const RENDUS: RenduId[] = ["pesticides", "artif", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -76,6 +78,17 @@ export const ARTIF_BLOCS = {
   sombre: ["#5B7D48", "#A2A557", "#D6B46A", "#E9906A", "#F3B9A0", "#FBF4EA"],
 };
 
+/** Nappes creusées : la surface puis les neuf paliers (mêmes valeurs que scripts/rendus/nappes.py). Le bleu dirait
+ *  une réserve d'eau : on descend du soufre au rouge puis au noir (en foncé, vers la braise). */
+export const NAPPES_CREUX = {
+  papier: ["#F3F1E8", "#EFF0BE", "#E6E77A", "#DED23A", "#E0A92A", "#DB7C27", "#C24E27", "#98292E", "#5E1433", "#280A22"],
+  sombre: ["#2A3040", "#3A3F3E", "#54543A", "#7B7431", "#A8912A", "#D09A28", "#E8842A", "#F05F2C", "#F03A32", "#FF2F4A"],
+  perle: "#E0FF2E",
+  seuils: { nno3: [4, 8, 12, 16, 20, 25, 30, 40, 50], ades: [0.002, 0.005, 0.01, 0.015, 0.02, 0.03, 0.045, 0.07, 0.1], npfas: [0.002, 0.005, 0.01, 0.015, 0.02, 0.03, 0.045, 0.07, 0.1] },
+};
+export type NappeKey = keyof typeof NAPPES_CREUX.seuils;
+export const renduNappe = (k: NappeKey): RenduId => (k === "nno3" ? "nappes-no3" : k === "npfas" ? "nappes-pfas" : "nappes-ades");
+
 const zoom = (...p: number[]) => ["interpolate", ["linear"], ["zoom"], ...p] as unknown as ExpressionSpecification;
 /** Au-delà, les rendus ont laissé la place aux couches vectorielles */
 export const ZOOM_RENDU = 8.4;
@@ -87,12 +100,12 @@ const FONDU: Record<string, ExpressionSpecification> = {
 
 /** Dossier des tuiles : la nuit n'a qu'un jeu, déjà noir */
 const jeu = (id: RenduId) => (encrePapier() || id === "nuit" ? id : `${id}-sombre`);
-const source = (id: string) => ({
+const source = (id: string, maxzoom = 8, tileSize = 512) => ({
   type: "raster" as const,
   tiles: [`${window.location.origin}/data/rendus/${id}/{z}/{x}/{y}.webp`],
-  tileSize: 512,
+  tileSize,
   minzoom: 3,
-  maxzoom: 8,
+  maxzoom,
   bounds: EMPRISE,
 });
 
@@ -105,7 +118,10 @@ export function poserPapier(map: MLMap, before: string | undefined) {
 /** Les rendus, au-dessus des aplats et de l'ombrage ; une couche masquée ne demande aucune tuile. */
 export function poserRendus(map: MLMap, before: string | undefined) {
   for (const id of RENDUS) {
-    map.addSource(`rendu-${id}`, source(jeu(id)));
+    // tuiles des nappes : 512 px affichés en 256, pour des terrasses nettes sur écran dense (elles sont légères) ;
+    // atrazine et PFAS, aux formes larges, s'arrêtent au zoom 7
+    const nappe = id.startsWith("nappes");
+    map.addSource(`rendu-${id}`, source(jeu(id), nappe && id !== "nappes-no3" ? 7 : 8, nappe ? 256 : 512));
     map.addLayer(
       {
         id: `rendu-${id}`,

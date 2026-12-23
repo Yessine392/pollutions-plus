@@ -75,3 +75,21 @@ for (const [vue, couche] of [["nitrates", "no3"], ["glyphosate", "gly"]])
     const r = await page.request.get(`/data/rendus/rivieres-${couche}/6/32/22.webp`);
     expect(r.headers()["content-type"]).toContain("image/webp");
   });
+
+test("nappes creusées par défaut, l'ancien champ au choix, un rendu par polluant", async ({ page }) => {
+  const errors = await open(page, "/?vue=nappes");
+  await expect(page.getByRole("button", { name: "Creusée", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => visible(page, "rendu-nappes-no3")).toBe(true);
+  await page.getByRole("button", { name: "Champ", exact: true }).click();
+  await expect.poll(() => visible(page, "rendu-nappes-no3")).toBe(false);
+  await expect(page).toHaveURL(/echelle=champ/);
+  await page.getByRole("button", { name: "Creusée", exact: true }).click();
+  await expect(page).not.toHaveURL(/echelle=/);
+  await page.getByRole("button", { name: /PFAS/ }).first().click();
+  await expect.poll(() => visible(page, "rendu-nappes-pfas")).toBe(true);
+  for (const id of ["nappes-no3", "nappes-no3-sombre", "nappes-ades", "nappes-ades-sombre", "nappes-pfas", "nappes-pfas-sombre"]) {
+    const r = await page.request.get(`/data/rendus/${id}/6/32/22.webp`);
+    expect(r.headers()["content-type"], id).toContain("image/webp");
+  }
+  expect(errors).toEqual([]);
+});

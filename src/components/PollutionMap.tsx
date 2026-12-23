@@ -4,7 +4,7 @@ import { tuneBasemap } from "@/lib/basemap";
 import { appliquerFond, relief3d, snapshotBase } from "@/lib/fondMap";
 import { poserMasque, syncMasque } from "@/lib/masque";
 import { FOND_DEFAUT, FOND_PAR_ID, type FondState } from "@/lib/fonds";
-import { RIVIERE_PAPIER, RIVIERE_SOMBRE, SAT_NIVEAUX, ZOOM_RENDU, billesGeoJSON, cernerColonne, colonneEn, couleursSat, poserBilles, poserPapier, poserRendus, syncRendu, type RenduId } from "@/lib/papier";
+import { NAPPES_CREUX, RIVIERE_PAPIER, RIVIERE_SOMBRE, SAT_NIVEAUX, ZOOM_RENDU, billesGeoJSON, cernerColonne, colonneEn, couleursSat, poserBilles, poserPapier, poserRendus, renduNappe, syncRendu, type NappeKey, type RenduId } from "@/lib/papier";
 import { StrateLayer, champDepuisGrille, champSatellite, type Strates } from "@/lib/strateLayer";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -134,7 +134,7 @@ const vueOn = (st: { mode: Mode; calques: Mode[] }, m: Mode) => st.mode === m ||
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-export type Scale = "gouttes" | "champ" | "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins" | "communes";
+export type Scale = "gouttes" | "creux" | "champ" | "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins" | "communes";
 export type Parc = {
   nom: string;
   type: "pn" | "pnr";
@@ -270,6 +270,8 @@ function stratesAir(k: AirKey): Strates {
 }
 /** Rendu calculé d'avance à montrer pour la vue en cours (sur les deux fonds du site, le clair et le foncé). */
 function renduVoulu(st: { mode: Mode; calques: Mode[]; scale: Scale; terrKey: TerrKey; rivKey: RiverKey; coursSel: unknown; billes: boolean }, f: FondState): RenduId | null {
+  // le bloc des nappes est détouré : il se pose sur tous les fonds
+  if (st.mode === "rivieres" && st.scale === "creux" && RIVER[st.rivKey].milieu === "nap") return renduNappe(st.rivKey as NappeKey);
   // les billes ont leur propre sol : elles s'affichent quel que soit le fond
   if (st.mode === "industrie" && st.billes && st.scale === "points" && !st.calques.length) return f.hab.relief3d ? null : "billes";
   if (f.fond !== "papier" && f.fond !== "sombre") return null;
@@ -2265,6 +2267,7 @@ export default function PollutionMap({
   }
   useEffect(syncFond, [fond, mode, rivKey, scale, terrKey, coursSel, calquesKey, billes]);
 
+  const rivCouleurRef = useRef<maplibregl.ExpressionSpecification | null>(null);
   function syncMode() {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
@@ -2279,7 +2282,9 @@ export default function PollutionMap({
     // en vue par territoire, les aplats remplacent les points et le champ d'air
     // champ continu : sur la carte graphique, sinon (WebGL2 sans textures flottantes) retour aux points
     const champ = sc === "champ" && !fieldFailedRef.current;
-    const m = sc === "points" || sc === "champ" ? stateRef.current.mode : ("territoires" as const);
+    // nappes creusées : une image calculée d'avance, relayée par les points de mesure en zoomant
+    const creux = sc === "creux";
+    const m = sc === "points" || sc === "champ" || creux ? stateRef.current.mode : ("territoires" as const);
     for (const id of ["dep", "reg"] as const) {
       for (const l of ["fill", "line", "relief"]) {
         const on = sc === id && (l === "relief" ? stateRef.current.relief : true);
@@ -2377,8 +2382,10 @@ export default function PollutionMap({
       for (const id of ["eau-heat", "riv-heat"]) map.setLayoutProperty(id, "visibility", "none");
       syncField();
     }
+    // les perles du rendu disent déjà les dépassements
+    if (creux && m === "rivieres") for (const id of ["riv-heat", "riv-glow", "riv-core"]) map.setLayoutProperty(id, "visibility", "none");
     const dotFade = (near: number): maplibregl.ExpressionSpecification =>
-      fieldMode ? ["interpolate", ["linear"], ["zoom"], 8.2, 0, 10, near] : ["case", ["<=", ["get", "ratio"], 0], near === 0.95 ? 0.55 : 0.6, 0.95];
+      creux ? ["interpolate", ["linear"], ["zoom"], 7.6, 0, 8.4, near] : fieldMode ? ["interpolate", ["linear"], ["zoom"], 8.2, 0, 10, near] : ["case", ["<=", ["get", "ratio"], 0], near === 0.95 ? 0.55 : 0.6, 0.95];
     // en couche, chaque point porte un liseré à la couleur de sa vue : on sait d'où il vient
     const lisere = (id: "eau-dots" | "riv-dots", rgb: string | null, def: [string, maplibregl.ExpressionSpecification | number]) => {
       map.setPaintProperty(id, "circle-stroke-color", rgb ?? def[0]);
@@ -2387,12 +2394,25 @@ export default function PollutionMap({
     lisere("eau-dots", ov.includes("eau") ? "rgba(251,113,133,0.9)" : null, ["rgba(0,0,0,0.5)", ["interpolate", ["linear"], ["zoom"], 6, 0, 10, 1]]);
     const napOv = RIVER[stateRef.current.rivKey].milieu === "nap";
     lisere("riv-dots", ov.includes("rivieres") ? (napOv ? "rgba(129,140,248,0.95)" : "rgba(56,189,248,0.95)") : null, ["rgba(186,230,253,0.55)", ["interpolate", ["linear"], ["zoom"], 5, 0, 8, 1]]);
+    // nappes creusées : de près, chaque point garde la teinte des paliers, trait sombre pour les plus pâles
+    rivCouleurRef.current ??= map.getPaintProperty("riv-dots", "circle-color") as maplibregl.ExpressionSpecification;
+    if (creux && m === "rivieres") {
+      const k = stateRef.current.rivKey as NappeKey;
+      const teintes = NAPPES_CREUX[encrePapier() ? "papier" : "sombre"];
+      const paliers = NAPPES_CREUX.seuils[k].flatMap((v, i) => [v / RIVER[k].ref, teintes[i + 1]]);
+      map.setPaintProperty("riv-dots", "circle-color", ["step", ["get", "ratio"], teintes[0], ...paliers] as unknown as maplibregl.ExpressionSpecification);
+      map.setPaintProperty("riv-dots", "circle-radius", ["interpolate", ["linear"], ["zoom"], 4, 1.6, 8, 6, 12, 10]);
+      map.setPaintProperty("riv-dots", "circle-stroke-color", encrePapier() ? "rgba(42,18,32,0.7)" : "rgba(255,255,255,0.45)");
+    } else {
+      map.setPaintProperty("riv-dots", "circle-color", rivCouleurRef.current);
+      map.setPaintProperty("riv-dots", "circle-radius", ["interpolate", ["linear"], ["zoom"], 4, 1.6, 8, 4.5, 12, 8]);
+    }
     // le fondu au zoom ne vaut que pour la vue en champ, pas pour une couche posée dessus
     for (const [id, vue] of [["eau-dots", "eau"], ["riv-dots", "rivieres"]] as const) {
-      const fade = fieldMode && m === vue;
+      const fade = (fieldMode || creux) && m === vue;
       const dot = fade ? dotFade(0.95) : (["case", ["<=", ["get", "ratio"], 0], 0.55, 0.95] as maplibregl.ExpressionSpecification);
       map.setPaintProperty(id, "circle-opacity", dot);
-      map.setPaintProperty(id, "circle-stroke-opacity", fade ? ["interpolate", ["linear"], ["zoom"], 8.2, 0, 10, 1] : 1);
+      map.setPaintProperty(id, "circle-stroke-opacity", fade ? ["interpolate", ["linear"], ["zoom"], creux ? 7.6 : 8.2, 0, creux ? 8.4 : 10, 1] : 1);
     }
     // Rivières qui s'écoulent : le tracé WebGL remplace les rubans, gardés invisibles pour les infobulles
     const flowOn = sc === "rubans";

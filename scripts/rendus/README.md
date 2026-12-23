@@ -9,6 +9,7 @@ couches vectorielles prennent le relais. Côté navigateur : `src/lib/papier.ts`
 | `pesticides.py` | `pesticides/`, `pesticides.json` (silhouettes pour l'infobulle) | `pesticides.json` |
 | `artif.py` | `artif/`, `artif-sombre/` (fond foncé, transparent au bord), `artif.json` (silhouettes, hectares et commune pour le survol et le clic) | `artif-communes.json` |
 | `rivieres.py` | `rivieres-no3/`, `rivieres-gly/`, `rivieres-ampa/` | `carte/reseau.json`, `carte/rivieres-*.json` |
+| `nappes.py` | `nappes-{no3,ades,pfas}/` et leur version foncée `-sombre/` | `nappes.json` |
 | `pesticides.py sombre` | `pesticides-sombre/` | `pesticides.json` |
 | `rivieres.py sombre` | `rivieres-no3-sombre/`, etc. | comme en clair |
 | `papier.py` | `papier/`, le fond en relief de toutes les vues | relief seul |
@@ -23,15 +24,20 @@ altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
     python preparer.py communes && python preparer.py relief
     python pesticides.py && python artif.py && python rivieres.py && python papier.py && python nuit.py && python billes.py
     python pesticides.py sombre && python rivieres.py sombre
+    python nappes.py no3 && RENDUS_PX_KM=2.6 python nappes.py ades pfas
 
 Le mode foncé montre les mêmes cartes en noir : ses tuiles vont dans `<nom>-sombre/`, transparentes, et se
 posent sur le relief foncé du site (`public/data/geo/socle.webp`). `nuit` n'a qu'un jeu, déjà noir. Les
 couleurs sont répétées dans `src/lib/papier.ts` (`PEST_SOMBRE`, `RIVIERE_SOMBRE`) pour les légendes.
 
-Compter une heure trois quarts sur quatre cœurs, sans carte graphique.
+Compter deux heures et demie sur quatre cœurs, sans carte graphique.
 
 Les colonnes de pesticides sont vues de biais mais gardent leur base à sa place exacte : elles penchent
 vers le nord de leur hauteur × tan 30°. La hauteur et la couleur suivent la même valeur.
+
+Les nappes sont creusées, vues exactement à la verticale. Profondeur : moyenne locale des points de mesure, par
+paliers. Perles : points dont le maximum dépasse le repère. Les nitrates vont jusqu'au zoom 8, les deux autres jusqu'au
+zoom 7 (`RENDUS_PX_KM=2.6`), leurs formes sont larges.
 
 Les billes suivent la même règle (27°). Une bille par accident, posée au plus bas près de son lieu, les plus
 graves en dernier ; un gros tas déborde donc jusqu'à une cinquantaine de kilomètres.
@@ -41,5 +47,5 @@ aux hectares de la case de 5 km. Elle est volontairement étirée (6 km par bloc
 L'arrondi à 10 hectares se reporte d'une case à sa voisine : une case de 3 hectares peut n'avoir aucun bloc, mais
 le total du pays est juste. L'infobulle donne les hectares exacts de la case.
 
-Le workflow `data-rendus.yml` refait pesticides, sols consommés, rivières, nuit et billes chaque trimestre : les données changent
-peu, et chaque passage ajoute environ 60 Mo à l'historique du dépôt.
+Le workflow `data-rendus.yml` refait pesticides, sols consommés, rivières, nuit, billes et nappes chaque trimestre : les données
+changent peu, et chaque passage ajoute environ 70 Mo à l'historique du dépôt.
