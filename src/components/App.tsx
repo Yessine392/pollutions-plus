@@ -58,6 +58,9 @@ import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station,
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
 import LegendeGouttes from "./carte/LegendeGouttes";
+import AtmoPanneau from "./carte/AtmoPanneau";
+import { ATMO_NOM, ATMO_PILE, dominante, jourAtmo, joursAMontrer, maillesDuJour, nomClasse, polluantsDuJour, teintesAtmo, type AtmoCarte as AtmoCarteData } from "@/lib/atmoCarte";
+import { ATMO_SOUS } from "@/lib/atmo";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
 import { coursParNom } from "@/lib/cours";
 import CalquesPanel from "./CalquesPanel";
@@ -415,6 +418,11 @@ export default function App() {
   const [showParcs, setShowParcs] = useState(false);
   const [sat, setSat] = useState<SatData | null>(null);
   const [showSat, setShowSat] = useState(false);
+  // indice ATMO officiel, en jetons empilés sur toute la France
+  const [showAtmo, setShowAtmo] = useState(false);
+  const [atmo, setAtmo] = useState<AtmoCarteData | "absent" | null>(null);
+  const [atmoDate, setAtmoDate] = useState<string | null>(null);
+  const [sansAtmo, setSansAtmo] = useState(false); // la carte graphique ne sait pas dessiner les jetons
   const [terrKey, setTerrKey] = useState<TerrKey>("pesticides");
   const [terrData, setTerrData] = useState<TerrLayers>({});
   const [mois, setMois] = useState<MoisData | null>(null);
@@ -724,6 +732,23 @@ export default function App() {
       .then((d) => d && setSat(d as SatData))
       .catch(() => {});
   }, [showSat]);
+  useEffect(() => {
+    if (!showAtmo || loaded.current.has("atmo")) return;
+    loaded.current.add("atmo");
+    fetch("/data/atmo.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setAtmo((d as AtmoCarteData | null) ?? "absent"))
+      .catch(() => setAtmo("absent"));
+  }, [showAtmo]);
+  const atmoJours = useMemo(() => (atmo && atmo !== "absent" ? joursAMontrer(atmo) : []), [atmo]);
+  const atmoJour = atmoJours.find((j) => j.date === atmoDate) ?? atmoJours[0] ?? null;
+  const atmoVu = showAtmo && !sansAtmo && mode === "air" && scale === "points" ? atmoJour : null;
+  const atmoCarte = useMemo(() => (atmoVu && atmo && atmo !== "absent" ? { mailles: maillesDuJour(atmo, atmoVu), pas: atmo.pas } : null), [atmo, atmoVu]);
+  // choisir un polluant ramène à la carte de ses concentrations
+  const choisirAir = (k: AirKey) => {
+    setAirKey(k);
+    setShowAtmo(false);
+  };
   const satTop = useMemo(
     () =>
       sat && showSat
@@ -1025,6 +1050,9 @@ export default function App() {
         if ((r[iN] as number) > 0 && max > k.ref)
           cands.push({ lon: r[2] as number, lat: r[3] as number, v: max, nom: court(String(r[1])), valeur: `${fmt(max, isMg(rivKey) ? 0 : 2)} ${k.unit}`, note: `${fmt(max / k.ref, 1)} × le repère` });
       }
+    } else if (atmoVu) {
+      for (const l of atmoVu.lieux)
+        cands.push({ lon: l.lon, lat: l.lat, v: l.classe * 1e5 + l.communes, nom: l.nom, valeur: `${l.communes} commune${l.communes > 1 ? "s" : ""}`, note: `« ${nomClasse(l.classe)} »${l.polluant ? ` : ${ATMO_NOM[l.polluant]}` : ""}` });
     } else if (mode === "air" && showSat) {
       for (const c of satTop) cands.push({ lon: c.lon, lat: c.lat, v: c.v, nom: c.nom, valeur: `${fmt(c.v, 0)} µmol/m²`, note: "moyenne de 30 jours" });
     } else if (mode === "air" && stations.length) {
@@ -1034,7 +1062,7 @@ export default function App() {
       }
     }
     return cands.length ? extremes(cands, 4) : null;
-  }, [place, anim, site, coupe, billes, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop]);
+  }, [place, anim, site, coupe, billes, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu]);
 
   // Profil le long de la coupe : champ d'air échantillonné, ou mesures ponctuelles dans un couloir de 8 km
   const profil = useMemo<Profil | null>(() => {
@@ -1077,7 +1105,7 @@ export default function App() {
   }, [coupe, mode, airGrid, airKey, timeIdx, ensemble, robinet, eau, waterKey, rivData, rivKey, indus, indusKey]);
   const coupeOk = !billes && (mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie");
   // Hors des vues qui savent faire une coupe, on la referme (ajustement pendant le rendu).
-  if (!coupeOk && coupe) setCoupe(null);
+  if ((!coupeOk || atmoVu) && coupe) setCoupe(null);
   useEffect(() => {
     if (!coupe?.trace) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setCoupe(null);
@@ -1119,7 +1147,27 @@ export default function App() {
     let legende: CartoucheData["legende"] = null;
     let parts: CartoucheData["parts"] = null;
     let gouttes: CartoucheData["gouttes"] = null;
-    if (mode === "air" && showSat && sat) {
+    if (atmoVu) {
+      const { classe, part } = dominante(atmoVu);
+      const pol = polluantsDuJour(atmoVu);
+      const teintes = teintesAtmo();
+      const n = (x: number) => x.toLocaleString("fr-FR");
+      titre = `L'air est « ${nomClasse(classe).toLowerCase()} »`;
+      ligne = `Indice ATMO officiel · ${jourAtmo(atmoVu.date)}`;
+      codage = `Chaque hexagone de 12 km porte la couleur officielle de l'indice de sa commune médiane ; un jeton s'y empile pour chaque polluant qui n'est plus « bon ».${fin}`;
+      chiffre = {
+        valeur: `${Math.round(part)} %`,
+        unite: `des communes en « ${nomClasse(classe).toLowerCase()} »`,
+        contexte: pol[0] ? `${ATMO_NOM[pol[0][0]]} d'abord : au-delà de « bon » dans ${n(pol[0][1])} communes sur ${n(atmoVu.communes)}.` : "tous les polluants y sont « bons ».",
+      };
+      if (pol.length)
+        legende = {
+          stops: [],
+          gauche: "",
+          droite: "",
+          paliers: ATMO_PILE.filter((p) => atmoVu.polluants[p]).map((p) => ({ couleur: teintes[p], mot: ATMO_SOUS[p] === "O₃" ? "ozone" : ATMO_SOUS[p], seuil: "" })),
+        };
+    } else if (mode === "air" && showSat && sat) {
       // moyenne d'un mois vue de l'espace : ni l'heure, ni la prévision, ni les stations n'ont leur place ici
       const jour = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
       titre = "Le NO₂ vu du ciel";
@@ -1363,7 +1411,7 @@ export default function App() {
       }
     }
     return {
-      surtitre,
+      surtitre: atmoVu ? "Air · indice officiel" : surtitre,
       titre,
       ligne,
       codage,
@@ -1373,7 +1421,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, showSat, sat, satTop, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
 
   const onPick = useCallback((p: Place) => {
     setPlace(p);
@@ -1398,7 +1446,8 @@ export default function App() {
         setRivKey(p && p in RIVER && RIVER[p as RiverKey].milieu === "nap" ? (p as RiverKey) : "nno3");
       }
       if (q.get("parcs") === "1") setShowParcs(true);
-      if (q.get("sat") === "1") setShowSat(true);
+      if (q.get("atmo") === "1") setShowAtmo(true);
+      else if (q.get("sat") === "1") setShowSat(true);
       if (q.get("anim") === "1") setAnim(true);
       const ech = q.get("echelle");
       if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes" || ech === "champ" || ech === "gouttes" || ech === "points") setScale(ech);
@@ -1453,6 +1502,7 @@ export default function App() {
     if (scale !== defaultScale) q.set("echelle", scale);
     if (showParcs) q.set("parcs", "1");
     if (showSat && mode === "air") q.set("sat", "1");
+    if (showAtmo && mode === "air") q.set("atmo", "1");
     if (place) {
       q.set("lat", place.lat.toFixed(5));
       q.set("lon", place.lon.toFixed(5));
@@ -1474,7 +1524,7 @@ export default function App() {
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, calquesParam, anim]);
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, showAtmo, calquesParam, anim]);
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -1488,6 +1538,7 @@ export default function App() {
       data-theme={encres ? themeVu : undefined}
       data-nuit={nuit || undefined}
       data-menu={menuFerme ? "ferme" : undefined}
+      data-atmo={atmoVu ? "" : undefined}
       className="relative h-dvh w-full overflow-hidden bg-[var(--pp-bg)] text-white"
     >
       <PollutionMap
@@ -1537,6 +1588,8 @@ export default function App() {
         showParcs={showParcs}
         sat={sat}
         showSat={showSat}
+        atmo={atmoCarte}
+        onAtmoFail={() => setSansAtmo(true)}
         terrKey={terrKey}
         terrData={terrData}
         terrVals={terrVals}
@@ -1551,9 +1604,9 @@ export default function App() {
       {!place && !anim && !site && scale !== "tiles" && (
         <Cartouche
           data={cartouche}
-          frise={(mode === "air" && !!airGrid && !showSat) || moisOn}
+          frise={(mode === "air" && !!airGrid && !showSat && !atmoVu) || moisOn}
           relief={scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
-          coupe={coupeOk ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
+          coupe={coupeOk && !atmoVu ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
         />
       )}
       {mode === "industrie" && scale === "points" && indus && !anim && !place && !site && !coupe && !moisOn && !billes && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
@@ -1991,9 +2044,27 @@ export default function App() {
             <TerritoirePanel terrKey={terrKey} setTerrKey={setTerrKey} data={terrData} onPick={onPick} />
           ) : mode === "air" ? (
             <div className="pp-stagger space-y-3">
+              <button
+                onClick={() => {
+                  setShowAtmo(!showAtmo);
+                  setShowSat(false);
+                  if (!showAtmo && scale !== "points") setScale("points");
+                }}
+                aria-pressed={showAtmo}
+                className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-xs ring-1 transition ${
+                  showAtmo ? "bg-teal-500/10 ring-teal-300/40" : "bg-white/5 ring-white/10"
+                }`}
+              >
+                <span className={`h-3 w-3 shrink-0 rounded-full ${showAtmo ? "bg-[#50ccaa] shadow-[0_0_8px_#50ccaa]" : "bg-white/20"}`} />
+                <span className="flex-1 text-white/80">Indice ATMO officiel, polluant par polluant</span>
+                <span className="text-white/40">{showAtmo ? "masquer" : "afficher"}</span>
+              </button>
+              {showAtmo && (
+                <AtmoPanneau etat={sansAtmo ? "sans" : atmo === "absent" ? "absent" : atmo ? "ok" : "attente"} jours={atmoJours} jour={atmoJour} total={atmo && atmo !== "absent" ? atmo.total : 0} onJour={setAtmoDate} />
+              )}
               <div className="flex flex-wrap gap-1.5">
                 {airKeys(false).map((k) => (
-                  <Pill key={k} active={airKey === k} onClick={() => setAirKey(k)}>
+                  <Pill key={k} active={airKey === k && !showAtmo} onClick={() => choisirAir(k)}>
                     {AIR[k].short}
                   </Pill>
                 ))}
@@ -2001,7 +2072,7 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="pp-eyebrow">Pollens</span>
                 {airKeys(true).map((k) => (
-                  <Pill key={k} active={airKey === k} onClick={() => setAirKey(k)}>
+                  <Pill key={k} active={airKey === k && !showAtmo} onClick={() => choisirAir(k)}>
                     {AIR[k].short}
                   </Pill>
                 ))}
@@ -2009,6 +2080,7 @@ export default function App() {
               <button
                 onClick={() => {
                   setShowSat(!showSat);
+                  setShowAtmo(false);
                   if (!showSat && scale !== "points") setScale("points");
                 }}
                 className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-xs ring-1 transition ${
@@ -2547,7 +2619,7 @@ export default function App() {
         </div>
       )}
 
-      {mode === "air" && airGrid && !anim && !showSat && (
+      {mode === "air" && airGrid && !anim && !showSat && !atmoVu && (
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center p-3 sm:p-5 sm:pl-[var(--pp-gauche)] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >

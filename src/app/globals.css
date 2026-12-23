@@ -1226,3 +1226,12 @@ main:has([data-profil="clair"]) .pp-cartouche :is(.pp-cartouche-num, .pp-cartouc
   min-width: 34px;
   text-align: center;
 }
+
+/* Indice ATMO : la carte est pleine jusqu'au bord. Le voile du cartouche s'arrête au texte (il pâlissait la
+   Bretagne) et les libellés reposent sur une plaque opaque, sinon les jetons les traversent. */
+main[data-atmo]:has([data-profil]) .pp-cartouche::before {
+  inset: -30px -10px -20px -70px;
+}
+main[data-atmo] .pp-annot-txt {
+  background: color-mix(in srgb, var(--pp-bg) 90%, transparent);
+}
