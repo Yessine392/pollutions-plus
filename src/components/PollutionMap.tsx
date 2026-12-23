@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 import { reprendreCadrage } from "@/lib/cadrage";
 import FondsPanel from "./FondsPanel";
 import { IconePleinEcran } from "./carte/PanneauBoutons";
-import { margeGauche } from "@/lib/panneau";
+import { margeGauche, margesTelephone } from "@/lib/panneau";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -172,11 +172,10 @@ const INDUS_STROKE: maplibregl.ExpressionSpecification = ["interpolate", ["linea
 const TERR_FILL_OPACITY: maplibregl.ExpressionSpecification = ["case", ["boolean", ["feature-state", "hover"], false], 0.92, 0.68];
 
 // Cadrage d'ouverture : la France entière dans l'espace libre, à droite du panneau et du cartouche, au-dessus
-// de la frise. Sur téléphone, décalée sous le bandeau. Panneau masqué : la place est rendue à la carte.
+// de la frise. Sur téléphone, entre la barre du haut et le volet du bas. Panneau masqué : la place est rendue à la carte.
 function cadrage(menuFerme = false): { center: [number, number]; zoom: number } | { bounds: [number, number, number, number]; fitBoundsOptions: maplibregl.FitBoundsOptions } {
   const w = window.innerWidth;
-  if (w < 640) return menuFerme ? { center: [2.4, 46.4], zoom: 4.5 } : { center: [2.4, 47.9], zoom: 4.3 };
-  if (w < 900) return { center: [2.4, 46.6], zoom: 5.1 };
+  if (w < 640) return { bounds: [-5.2, 41.3, 9.6, 51.1], fitBoundsOptions: { padding: { ...margesTelephone(), left: 6, right: 6 } } };
   const large = w >= 1280;
   return {
     bounds: [-5.2, 41.3, 9.6, 51.1],
@@ -898,6 +897,14 @@ export default function PollutionMap({
     if (windCanvasRef.current) windRef.current = new WindLayer(map, windCanvasRef.current);
     plumeRef.current = new PlumeLayer(map, encrePapier());
     if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
+    // téléphone : la mention des sources se lit quelques secondes, puis se replie sous son « i »
+    if (window.innerWidth < 640)
+      map.once("styledata", () =>
+        setTimeout(() => {
+          const mention = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+          mention?.classList.remove("maplibregl-compact-show");
+        }, 6000),
+      );
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl({ onAdd: () => pleinHost, onRemove: () => pleinHost.remove() }, "bottom-right");
     // Choix du fond : un contrôle de la carte (empilé au-dessus du zoom), rempli par React via un portail
@@ -1602,7 +1609,7 @@ export default function PollutionMap({
           const b = new maplibregl.LngLatBounds();
           const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
           for (const poly of polys) for (const pt of poly[0]) b.extend(pt as [number, number]);
-          map.fitBounds(b, { padding: { top: 60, bottom: 110, left: margeGauche(), right: 40 }, duration: 900 });
+          map.fitBounds(b, { padding: { ...(window.innerWidth < 640 ? margesTelephone() : { top: 60, bottom: 110 }), left: margeGauche(), right: 40 }, duration: 900 });
         });
       }
 
@@ -2834,7 +2841,7 @@ export default function PollutionMap({
     const b = emprise(reseau, ids, decodeTrace);
     if (!b) return;
     const small = window.innerWidth < 640;
-    map.fitBounds(b, { padding: { top: 70, bottom: small ? 260 : 90, left: margeGauche(), right: 50 }, maxZoom: 11, duration: 1100 });
+    map.fitBounds(b, { padding: { ...(small ? margesTelephone() : { top: 70, bottom: 90 }), left: margeGauche(), right: 50 }, maxZoom: 11, duration: 1100 });
   }, [reseau, coursSel]);
 
   // le tronçon visible le plus large sous le pointeur (les petits ruisseaux s'effacent quand on dézoome)
@@ -3142,7 +3149,9 @@ export default function PollutionMap({
       el.setAttribute("aria-label", "Désélectionner ce point"); // MapLibre pose son propre libellé
     }
     markerRef.current.setLngLat([place.lon, place.lat]).addTo(map);
-    map.flyTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 9.5), speed: 1.4, curve: 1.6 });
+    // téléphone : la fiche couvre la moitié basse, le lieu se pose au milieu de ce qui reste visible
+    const offset: [number, number] = [0, window.innerWidth < 640 ? -window.innerHeight * 0.2 : 0];
+    map.flyTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 9.5), offset, speed: 1.4, curve: 1.6 });
   }, [place]);
 
   // Panneau masqué ou plein écran : la France entière se recadre dans la place libre ; de près, ou

@@ -514,6 +514,105 @@ main[data-menu="ferme"] {
 main[data-menu="ferme"] .pp-volet {
   display: none;
 }
+
+/* Téléphone : la carte occupe l'écran, une barre de recherche en haut, un volet replié en bas.
+   --pp-dock : hauteur du volet replié (mesurée par App.tsx) ; --pp-bas : ce qui flotte au-dessus s'y pose. */
+.pp-app {
+  --pp-dock: calc(142px + env(safe-area-inset-bottom));
+  --pp-bas: var(--pp-dock);
+}
+@media (max-width: 639px) {
+  .pp-app[data-frise] {
+    --pp-bas: calc(var(--pp-dock) + 84px);
+  }
+  .pp-app[data-anim] {
+    --pp-dock: calc(174px + env(safe-area-inset-bottom)) !important;
+  }
+  .pp-app[data-menu="ferme"]:not([data-anim]) {
+    --pp-dock: env(safe-area-inset-bottom) !important;
+  }
+  /* la mention des sources laisse sa place au bouton « Outre-mer », à gauche */
+  .pp-app:not([data-lieu]) .maplibregl-ctrl-attrib {
+    max-width: calc(100vw - 8rem);
+  }
+  /* fiche d'un lieu : seule la mention des sources reste au-dessus d'elle ; tuiles : la carte est recouverte,
+     ses boutons cacheraient des départements */
+  .pp-app[data-lieu] {
+    --pp-bas: calc(52dvh + 8px);
+  }
+  .pp-app[data-tuiles] .maplibregl-ctrl-group,
+  .pp-app[data-tuiles] .maplibregl-ctrl:has(.pp-fond-btn),
+  .pp-app[data-lieu] .maplibregl-ctrl-group,
+  .pp-app[data-lieu] .maplibregl-ctrl:has(.pp-fond-btn) {
+    display: none;
+  }
+  .pp-barre {
+    padding-top: max(0.625rem, env(safe-area-inset-top));
+  }
+  .pp-barre > .glass {
+    background: color-mix(in srgb, var(--pp-bg-2) 92%, transparent) !important;
+  }
+  /* le champ remplit sa pastille : un seul contour, pas deux */
+  .pp-barre-champ input {
+    height: 46px;
+    border-color: transparent;
+    border-radius: 9999px;
+    background: transparent;
+    padding-block: 0;
+    text-overflow: ellipsis;
+  }
+  .pp-barre-champ ul[role="listbox"] {
+    background: var(--pp-bg-2);
+  }
+  .pp-dock {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 22;
+    max-height: 64dvh;
+    padding: 0 14px calc(6px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+    border-width: 1px 0 0;
+    background: var(--pp-bg-2) !important;
+  }
+  .pp-dock[data-ouvert="false"] {
+    overflow: hidden;
+  }
+  .pp-dock[data-ouvert="true"] {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+  .pp-dock-tete {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    flex-shrink: 0;
+    margin-inline: -14px;
+    padding: 0 14px 6px;
+    background: var(--pp-bg-2);
+  }
+  /* les vues, comme la barre d'onglets d'une application */
+  .pp-vues {
+    background: none;
+    box-shadow: none;
+    padding: 0;
+    gap: 2px;
+  }
+  .pp-vues .pp-mode-btn {
+    padding: 6px 0 5px;
+    font-size: clamp(9.5px, 2.8vw, 11px);
+  }
+}
+/* tablette : la frise prend toute la largeur libre, les boutons de la carte passent au-dessus */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .pp-app[data-frise] .maplibregl-ctrl-bottom-right {
+    bottom: 96px;
+  }
+}
+/* ordinateur : le panneau reste une carte posée à gauche */
+@media (min-width: 640px) {
+  .pp-dock {
+    padding: 1.25rem;
+  }
+}
 .pp-languette {
   height: 64px;
   width: 24px;
@@ -671,6 +770,9 @@ button.pp-marker::after {
   background: rgba(12, 16, 28, 0.7) !important;
   color: rgba(255, 255, 255, 0.5);
 }
+[data-theme="sombre"] .maplibregl-ctrl-attrib {
+  color: rgba(255, 255, 255, 0.65);
+}
 .maplibregl-ctrl-attrib a {
   color: rgba(255, 255, 255, 0.6) !important;
 }
@@ -746,6 +848,11 @@ button.pp-marker::after {
   .maplibregl-ctrl-bottom-right,
   .maplibregl-ctrl-bottom-left {
     margin-bottom: env(safe-area-inset-bottom);
+  }
+  .pp-app .maplibregl-ctrl-bottom-right,
+  .pp-app .maplibregl-ctrl-bottom-left {
+    margin-bottom: 0;
+    bottom: var(--pp-bas);
   }
 }
 

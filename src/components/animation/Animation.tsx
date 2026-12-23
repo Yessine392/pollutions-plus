@@ -450,7 +450,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
         [b[0], b[1]],
         [b[2], b[3]],
       ],
-      { padding: { top: large ? 50 : 280, bottom: large ? 150 : 130, left: margeGauche(24), right: large ? 60 : 24 }, duration: 1100, maxZoom: 9.5 },
+      { padding: { top: large ? 50 : 200, bottom: large ? 150 : 180, left: margeGauche(24), right: large ? 60 : 24 }, duration: 1100, maxZoom: 9.5 },
     );
   }, [zone, geo, mapOk]);
 
@@ -656,13 +656,13 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
       {/* Panneau de réglages */}
       <section
         aria-label="Animer dans le temps"
-        className="pp-volet glass pp-panel pp-rise pointer-events-auto absolute left-3 right-3 top-3 z-20 flex max-h-[46dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-3xl p-4 sm:bottom-auto sm:left-5 sm:right-auto sm:top-5 sm:max-h-[calc(100dvh-10rem)] sm:w-[360px] sm:p-5"
+        className="pp-volet glass pp-panel pp-rise pointer-events-auto left-3 right-3 top-3 z-20 flex max-h-[46dvh] flex-col gap-4 max-sm:absolute! max-sm:top-[max(0.625rem,env(safe-area-inset-top))]! max-sm:gap-2.5 sm:absolute overflow-y-auto overscroll-contain rounded-3xl p-4 sm:bottom-auto sm:left-5 sm:right-auto sm:top-5 sm:max-h-[calc(100dvh-10rem)] sm:w-[360px] sm:p-5"
         data-mode={indFocus?.milieu === "robinet" ? "eau" : indFocus?.milieu === "nappes" ? "rivieres" : indFocus?.milieu}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="pp-eyebrow">Mode animation</p>
-            <h2 className="mt-0.5 text-xl font-semibold tracking-tight">Les pollutions, année après année</h2>
+            <p className="pp-eyebrow max-sm:hidden">Mode animation</p>
+            <h2 className="mt-0.5 text-[17px] leading-tight sm:text-xl font-semibold tracking-tight">Les pollutions, année après année</h2>
           </div>
           <div className="flex items-center gap-1">
             <button onClick={() => setReplie((r) => !r)} className="rounded-full bg-white/10 px-3 py-1.5 text-xs text-white/80 sm:hidden" aria-expanded={!replie}>
@@ -774,7 +774,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
               </p>
             )}
             {champOn && tempsFocus && (
-              <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+              <p className={`mt-2 text-[11px] leading-relaxed text-white/45 ${replie ? "max-sm:hidden" : ""}`}>
                 Champ lissé entre {tempsFocus.series.length.toLocaleString("fr-FR")} points de mesure de France, rapportés au repère. Un point mesuré seulement certaines années est comblé entre deux
                 mesures (jusqu&apos;à 4 ans d&apos;écart) ; ailleurs, le champ s&apos;efface là où personne ne mesure.
               </p>
@@ -965,8 +965,8 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
                   </button>
                 </div>
                 {champOn && echChamp ? (
-                  <div className="flex min-w-[220px] flex-1 items-center gap-2 text-[10px] text-white/50">
-                    <span className="max-w-[40%] truncate text-white/70">
+                  <div className="flex min-w-[220px] flex-1 items-center max-sm:basis-full max-sm:flex-wrap max-sm:pb-3 gap-2 text-[10px] text-white/50">
+                    <span className="truncate text-white/70 max-sm:basis-full sm:max-w-[40%]">
                       {indFocus.court} · {COUCHE_DEP[focus]?.libelle.replace(/ par .*/, "") ?? ""}
                       {!tempsFocus && " · chargement…"}
                     </span>
@@ -980,7 +980,7 @@ export default function Animation({ suggestion, depInitial, onClose }: { suggest
                     <span className="pp-num whitespace-nowrap">repère {fmtVal(COUCHE_DEP[focus] && "repere" in COUCHE_DEP[focus] ? COUCHE_DEP[focus].repere : null, indFocus)}</span>
                   </div>
                 ) : echFocus ? (
-                  <div className="flex min-w-[220px] flex-1 items-center gap-3 text-[10px] text-white/50">
+                  <div className="flex min-w-[220px] flex-1 items-center max-sm:basis-full gap-3 text-[10px] text-white/50">
                     <span className="max-w-[45%] truncate text-white/70">
                       {indFocus.court}
                       {dep ? ` · ${COUCHE_DEP[focus]?.libelle ?? ""}` : " · par département"}

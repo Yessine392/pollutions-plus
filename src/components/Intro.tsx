@@ -1,20 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 export type IntroChoice = "air" | "eau" | "rivieres" | "industrie";
 
 export function LogoMark({ className = "h-7 w-7" }: { className?: string }) {
+  // un identifiant par exemplaire : un dégradé rangé dans un élément masqué ne se dessine plus ailleurs
+  const id = `pp-logo-${useId().replace(/[^\w-]/g, "")}`;
   return (
     <svg viewBox="0 0 32 32" className={`pp-logo-mark ${className}`} aria-hidden="true">
       <defs>
-        <linearGradient id="pp-logo-g" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="rgb(var(--accent))" />
           <stop offset="1" stopColor="var(--color-white)" stopOpacity="0.85" />
         </linearGradient>
       </defs>
-      <circle cx="16" cy="16" r="14.5" fill="none" stroke="url(#pp-logo-g)" strokeWidth="1.5" opacity="0.9" />
-      <circle cx="16" cy="16" r="9" fill="none" stroke="url(#pp-logo-g)" strokeWidth="1" opacity="0.45" />
+      <circle cx="16" cy="16" r="14.5" fill="none" stroke={`url(#${id})`} strokeWidth="1.5" opacity="0.9" />
+      <circle cx="16" cy="16" r="9" fill="none" stroke={`url(#${id})`} strokeWidth="1" opacity="0.45" />
       <path d="M16 10v12M10 16h12" stroke="var(--color-white)" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   );

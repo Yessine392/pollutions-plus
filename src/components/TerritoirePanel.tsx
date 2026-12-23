@@ -1,5 +1,6 @@
 "use client";
 
+import { margesTelephone } from "@/lib/panneau";
 import { useEffect, useMemo, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
@@ -38,7 +39,7 @@ export default function TerritoirePanel({
       const c = map.getCenter();
       if (c.lng > -63 && c.lng < -60 && c.lat > 13.5 && c.lat < 17.5) return;
       const wide = window.innerWidth >= 640;
-      map.fitBounds(ANTILLES, { padding: wide ? { top: 60, bottom: 60, left: 430, right: 60 } : { top: 140, bottom: 220, left: 20, right: 20 }, duration: 1800, essential: true });
+      map.fitBounds(ANTILLES, { padding: wide ? { top: 60, bottom: 60, left: 430, right: 60 } : { ...margesTelephone(), left: 20, right: 20 }, duration: 1800, essential: true });
     };
     fly();
     return () => window.clearTimeout(timer);

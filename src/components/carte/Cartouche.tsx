@@ -96,10 +96,13 @@ export default function Cartouche({
   relief,
   coupe,
   frise = false,
+  panneauFerme = false,
 }: {
   data: CartoucheData;
   /** Une frise temporelle occupe le bas de l'écran (téléphone : le cartouche se pose au-dessus) */
   frise?: boolean;
+  /** Téléphone : le volet du bas porte déjà ce titre ; il ne revient sur la carte qu'en plein écran */
+  panneauFerme?: boolean;
   /** Bouton « Relief » : seulement quand des aplats par territoire sont affichés */
   relief?: { on: boolean; onToggle: () => void } | null;
   /** Bouton « Coupe » : tracer une ligne et lire le profil des valeurs le long de celle-ci */
@@ -107,10 +110,10 @@ export default function Cartouche({
 }) {
   return (
     <>
-    {/* Téléphone : un cartouche réduit en bas à gauche (titre et chiffre clé), sans boîte */}
+    {/* Tablette, et téléphone en plein écran : un cartouche réduit en bas à gauche (titre et chiffre clé), sans boîte */}
     <div
       aria-hidden="true"
-      className={`pp-cartouche pointer-events-none absolute left-3 z-[1] max-w-[62vw] lg:hidden ${frise ? "bottom-[150px]" : "bottom-[calc(env(safe-area-inset-bottom)+16px)]"}`}
+      className={`pp-cartouche pointer-events-none absolute left-3 z-[1] max-w-[62vw] max-sm:bottom-[calc(var(--pp-bas)+60px)] sm:left-[var(--pp-gauche)] sm:max-w-[36vw] lg:hidden ${panneauFerme ? "" : "max-sm:hidden"} ${frise ? "sm:bottom-[150px]" : "sm:bottom-4"}`}
     >
       <p className="pp-eyebrow pp-cartouche-eyebrow !text-[9.5px]">{data.surtitre}</p>
       <p className="pp-display mt-0.5 text-[19px] leading-[1.05] text-white">{data.titre}</p>
