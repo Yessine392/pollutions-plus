@@ -2009,7 +2009,7 @@ export default function PollutionMap({
     const rendu = renduVoulu(st, f);
     const strates = encrePapier() && vueOn(st, "air");
     syncRendu(map, rendu, surPapier && !nuit);
-    appliquerFond(map, f, { masqueMer: st.mode === "air", centre: map.getCenter(), nuit, sansOmbrage: strates || rendu !== null || (st.mode === "industrie" && st.scale === "points") });
+    appliquerFond(map, f, { masqueMer: st.mode === "air", centre: map.getCenter(), nuit, sansOmbrage: strates || rendu !== null || (st.mode === "industrie" && st.scale === "points"), sansOmbrageFin: strates });
     const profil = nuit ? "sombre" : (FOND_PAR_ID[f.fond] ?? FOND_PAR_ID.papier).profil;
     relief3d(map, f.hab.relief3d, profil);
     map.getContainer().dataset.profil = profil; // le cartouche posé sur la carte s'accorde au fond clair

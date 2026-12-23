@@ -9,6 +9,9 @@ test("papier : les pesticides se dressent en colonnes, avec leur infobulle", asy
   await expect(page.locator("html")).toHaveAttribute("data-theme", "papier");
   await expect.poll(() => visible(page, "rendu-pesticides")).toBe(true);
   expect(await visible(page, "rendu-nuit")).toBe(false);
+  // de loin le rendu porte son ombre ; de près le relief fin prend la suite
+  expect(await visible(page, "ombrage")).toBe(false);
+  expect(await visible(page, "ombrage-fin")).toBe(true);
   await expect.poll(() => page.evaluate(() => window.__carte!.queryRenderedFeatures({ layers: ["rendu-hex"] }).length)).toBeGreaterThan(1000);
   const p = await page.evaluate(() => window.__carte!.project([2.2, 47.9]));
   await page.mouse.move(p.x, p.y);

@@ -52,16 +52,17 @@ export function poserOmbrage(map: MLMap, before: string | undefined) {
  * Accorde le socle au fond choisi : le dessous n'a de sens que sur le fond sombre du site, l'ombrage
  * sert aussi le fond clair ; une image (satellite, cartes anciennes) porte déjà son propre relief.
  */
-export function syncSocle(map: MLMap, o: { image: boolean; profil: Profil; muet?: boolean; papier?: boolean; ombrageManuel: boolean; relief3d: boolean }) {
+export function syncSocle(map: MLMap, o: { image: boolean; profil: Profil; muet?: boolean; muetFin?: boolean; papier?: boolean; ombrageManuel: boolean; relief3d: boolean }) {
   const vis = (id: string, on: boolean) => {
     if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
   };
   vis("socle", !o.image && o.profil === "sombre");
-  const ombre = !o.image && !o.muet && !o.ombrageManuel && !o.relief3d;
-  vis("ombrage", ombre);
+  const ombre = !o.image && !o.ombrageManuel && !o.relief3d;
+  vis("ombrage", ombre && !o.muet);
   // sur le papier, le fond porte déjà le relief : l'ombrage ne fait que le rappeler à travers les aplats
   if (map.getLayer("ombrage")) map.setPaintProperty("ombrage", "raster-opacity", o.papier ? zoom(6, 0.6, 8, 0.4, 9.3, 0) : zoom(6, 1, 8, 0.6, 9.3, 0));
-  vis("ombrage-fin", ombre);
+  // un rendu calculé porte son ombre de loin, mais il s'efface vers le zoom 8,4 : de près, le relief fin prend la suite
+  vis("ombrage-fin", ombre && !o.muetFin);
 }
 
 /** La vue est-elle sur l'emprise du socle ? Outre-mer, l'eau du fond vectoriel reste visible à tout zoom. */
