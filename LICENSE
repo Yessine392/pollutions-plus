@@ -1,0 +1,11 @@
+© 2026 Pollutions+. Tous droits réservés.
+
+Le code, le design, les textes et les visuels de ce dépôt ne peuvent être copiés, modifiés, republiés
+ou utilisés pour créer un autre site ou entraîner un modèle d'intelligence artificielle sans accord écrit.
+
+Exceptions :
+- les données de public/data issues de sources publiques restent sous la licence de leur producteur
+  (Licence Ouverte 2.0, ODbL, CC BY 4.0, Copernicus, etc.) : voir src/lib/sources.ts et
+  https://pollutions-plus.vercel.app/licences ;
+- src/lib/gev reprend du code de God's Eye View, licence MIT, © 2026 Bilawal Sidhu : voir src/lib/gev/README.md ;
+- public/maplibre contient MapLibre GL JS, licence BSD à 3 clauses.

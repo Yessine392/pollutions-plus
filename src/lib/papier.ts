@@ -113,6 +113,7 @@ const source = (id: string, maxzoom = 8, tileSize = 512) => ({
   minzoom: 3,
   maxzoom,
   bounds: EMPRISE,
+  attribution: "Rendu © Pollutions+",
 });
 
 /** Le fond papier, sous toutes les données : à appeler avant la première d'entre elles. */

@@ -1,9 +1,12 @@
 import type { NextRequest } from "next/server";
+import { tropVite } from "@/lib/debit";
 import { apiJson, preflight } from "@/lib/api";
 import { classements } from "@/lib/usages";
 
 // Classement des départements selon l'indice Pollutions+ moyen de leurs communes : /api/v1/classements
 export async function GET(req: NextRequest) {
+  const stop = tropVite(req);
+  if (stop) return stop;
   const c = await classements();
   return apiJson(
     {

@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { tropVite } from "@/lib/debit";
 import { apiError, apiJson, preflight } from "@/lib/api";
 import { depOf, loadData } from "@/lib/indice";
 
@@ -37,6 +38,8 @@ async function byDep<T extends { lon: number; lat: number }>(sites: T[], dep: st
 
 // Sites industriels déclarant des rejets : /api/v1/industrie?dep=13 · ?format=geojson · ?polluant=pfas
 export async function GET(req: NextRequest) {
+  const stop = tropVite(req);
+  if (stop) return stop;
   const d = await loadData<{ columns: string[]; rows: unknown[][]; annee?: number; updated?: string; ecartes?: Record<string, [string, number, number | null][]> }>("industrie");
   if (!d) return apiError(503, "Données industrielles indisponibles pour le moment.");
   const sp = req.nextUrl.searchParams;
