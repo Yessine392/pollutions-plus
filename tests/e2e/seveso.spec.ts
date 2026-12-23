@@ -73,11 +73,15 @@ for (const theme of ["papier", "sombre"])
     await expect.poll(() => visible("rendu-billes")).toBe("visible");
     await expectDrawn(page, ["billes"]);
     await expect(page.getByRole("heading", { name: "Un accident, une bille" })).toBeVisible();
+    // de près, les tas se dressent devant les disques des sites, qui reviennent dessus une fois les billes retirées
+    const billesDevant = () => page.evaluate(() => ((o) => o.indexOf("volumes-pres") > o.indexOf("seveso"))(window.__carte!.getLayersOrder()));
+    await expect.poll(billesDevant).toBe(true);
     await expect(fumee).toHaveCSS("opacity", "0");
     expect(await page.evaluate(() => window.__carte!.queryRenderedFeatures({ layers: ["industrie"] }).length)).toBe(0);
 
     await bouton.click();
     await expect.poll(() => visible("rendu-billes")).toBe("none");
+    expect(await billesDevant()).toBe(false);
     await expectDrawn(page, ["industrie"]);
     await expect(fumee).toHaveCSS("opacity", "1");
     expect(errors).toEqual([]);
