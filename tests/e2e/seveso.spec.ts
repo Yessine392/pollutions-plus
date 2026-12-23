@@ -66,7 +66,7 @@ for (const [theme, rendu] of [
       localStorage.setItem("pp-theme", f);
       localStorage.setItem("pp-fond-2", JSON.stringify({ fond: f }));
     }, theme);
-    const errors = await open(page, "/?vue=industrie&p=so2");
+    const errors = await open(page, "/?vue=industrie&p=so2", { air: true });
     const fumee = page.getByTestId("panaches");
     await expect(fumee).toHaveCSS("opacity", "1");
     const visible = (l: string) => page.evaluate((id) => window.__carte?.getLayoutProperty(id, "visibility"), l);

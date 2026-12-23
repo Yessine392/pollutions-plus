@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 // fixtures.mjs : module JavaScript partagé avec le banc de mesure (scripts/mesure_vues.mjs)
-import { mockExternal } from "./fixtures.mjs";
+import { airGrid, mockExternal } from "./fixtures.mjs";
 
 type Carte = {
   loaded(): boolean;
@@ -19,10 +19,15 @@ declare global {
 }
 
 /** Ouvre une page du site avec les services externes simulés ; relève les erreurs JavaScript. */
-export async function open(page: Page, path: string) {
+/**
+ * `air` : sert un champ d'air lisible. Par défaut la réponse simulée est en gzip, que le navigateur ne
+ * décompresse pas quand elle est interceptée : la carte se dessine alors sans champ d'air ni vent.
+ */
+export async function open(page: Page, path: string, { air = false } = {}) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await mockExternal(page);
+  if (air) await page.route(/\/api\/air$/, (r) => r.fulfill({ json: airGrid() }));
   await page.addInitScript(() => localStorage.setItem("pp-intro-vu", "1"));
   await page.goto(path);
   return errors;

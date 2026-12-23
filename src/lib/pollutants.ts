@@ -199,6 +199,7 @@ const AIR_PAPIER: [number, number, number][] = [
 const WATER_PAPIER = ["#93a5b1", "#3f94bd", "#ef983a", "#c3203a"];
 let papier = false;
 export const encrePapier = () => papier;
+export const paletteCvd = () => paletteActive === "cvd";
 export const PALETTE_KEY = "pp-palette";
 
 export function storedPalette(): Palette {

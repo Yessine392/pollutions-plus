@@ -349,6 +349,10 @@ html[data-theme="papier"] body {
       0 0 6px #f3efe6,
       0 0 12px rgba(243, 239, 230, 0.9);
   }
+  /* sur les gouttes serrées, le texte a besoin de papier dessous */
+  [data-gouttes] .pp-annot-txt {
+    background: rgba(246, 242, 234, 0.86);
+  }
   .pp-annot-nom {
     font-family: var(--font-geist-sans), system-ui, sans-serif;
     font-size: 12px;
@@ -407,6 +411,17 @@ main[data-theme="papier"]:has([data-profil]) .pp-cartouche :is(h2, p, div, span)
 }
 .pp-part-reste {
   background: rgb(var(--accent) / 0.16);
+}
+/* une feuille sous les petites cartes : elles restent lisibles quand on s'approche du relief */
+.pp-vignettes {
+  padding: 8px 6px 6px;
+  border-radius: 18px;
+  background: rgb(8 13 22 / 0.78);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.28);
+}
+[data-theme="papier"] .pp-vignettes {
+  background: rgb(250 247 240 / 0.93);
+  box-shadow: 0 8px 28px rgb(70 50 40 / 0.14);
 }
 .pp-vignette {
   transition: background 0.2s;
