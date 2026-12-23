@@ -29,6 +29,7 @@ import unicodedata
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -384,6 +385,9 @@ def build_releves():
                 site = lieux.get((insee, round(lon, 3), round(lat, 3)))
             if code and site:
                 code_de.setdefault(code, cle_site(site[c["insee"]], site[c["nom"]]))
+    # FRK2101010D001530 : la lettre dit si les limites sont celles de l'eau douce (D) ou de la mer, estuaires compris
+    eau_de = {cle: "douce" if code[-7:-6] == "D" else "mer" for code, cle in code_de.items()}
+    print("  types d'eau :", Counter((code[-7:-6], noms[cle][c["eau"]]) for code, cle in code_de.items() if cle in noms))
 
     sites = {}
     for an in saisons:
@@ -428,6 +432,7 @@ def build_releves():
     dossier.mkdir(exist_ok=True)
     par_dep = {}
     for cle, s in sites.items():
+        s["eau"] = eau_de[cle]
         for l in s["p"].values():
             l.sort()
         s["e"].sort(key=lambda e: e[1])

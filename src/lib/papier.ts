@@ -153,7 +153,8 @@ export const ZOOM_COLONNES = 7.9;
 
 type Volume = "pesticides" | "artif" | "baignade" | "littoral";
 const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral"];
-export type Survol = { html: string; commune?: { code: string; nom: string } };
+export type Survol = { html: string; commune?: { code: string; nom: string }; /** point de mesure que représente le volume : sa fiche s'ouvre au clic */ point?: { quoi: "baignade"; nom: string; insee: string } | { quoi: "littoral"; nom: string; lonlat: [number, number] } };
+const FICHE = `<div style="opacity:.6;font-size:11px;margin-top:3px">Cliquer : la fiche des relevés</div>`;
 type Lot = { col: Colonnes; lire: (i: number) => Survol };
 const lots: Partial<Record<Volume, Lot | "attente">> = {};
 let volume: Volume | null = null;
@@ -194,8 +195,9 @@ function lotBaignade(d: { rows: [string, string, string, string, number, number[
       const [nom, commune, code, eau, q] = d.rows[i];
       const { label, color } = BAIGNADE_Q[q] ?? BAIGNADE_Q[0];
       return {
-        html: `<div style="font-weight:600">${esc(nom)}</div>${sous(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}<div>Qualité : <span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${color}"></span> <b>${label.toLowerCase()}</b></div>`,
+        html: `<div style="font-weight:600">${esc(nom)}</div>${sous(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}<div>Qualité : <span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${color}"></span> <b>${label.toLowerCase()}</b></div>${FICHE}`,
         commune: { code, nom: commune },
+        point: { quoi: "baignade", nom, insee: code },
       };
     },
   };
@@ -205,9 +207,10 @@ function lotLittoral(d: { rows: [string, number, "CD" | "PB", number, number, nu
   return {
     col: indexer(d.rows.map((r) => deplier(r[5]))),
     lire: (i) => {
-      const [nom, part, metal] = d.rows[i];
+      const [nom, part, metal, lon, lat] = d.rows[i];
       return {
-        html: `<div style="font-weight:600">${esc(nom)}</div><div>${nb(Math.round(part * 100))} % du maximum autorisé</div>${sous(`${metal === "CD" ? "cadmium" : "plomb"} dans les moules ou les huîtres`)}<div style="opacity:.6;font-size:11px;margin-top:3px">Approchez pour le détail des mesures</div>`,
+        html: `<div style="font-weight:600">${esc(nom)}</div><div>${nb(Math.round(part * 100))} % du maximum autorisé</div>${sous(`${metal === "CD" ? "cadmium" : "plomb"} dans les moules ou les huîtres`)}${FICHE}`,
+        point: { quoi: "littoral", nom, lonlat: [lon, lat] },
       };
     },
   };

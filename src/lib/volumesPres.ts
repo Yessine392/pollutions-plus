@@ -7,6 +7,7 @@ import { mercX, mercY } from "./flowLayer.ts";
 import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLONNES, type NappeKey } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
 import { type Repere, kmParUnite, repereEn } from "./repere.ts";
+import { type Releve, cleBaignade, ligneBaignade } from "./releves.ts";
 import { BAIGNADE_Q, ROCCH_CLASSES, comCode, rocchClass, rocchRatio, type PointsData, type RocchData } from "./territoire.ts";
 import { type Lot, type VolumeLayer } from "./volumeLayer.ts";
 import { TRAMES, ZOOM_PRES, blocs, caseEn, casesDans, centreCase, croissance, empiler, empriseKm, grouper, hautPesticides, lisse, niveau, pxParKm, rgb, sondes, tassement, teinteRampe, type Trame } from "./volumes.ts";
@@ -34,6 +35,8 @@ type VuePoints = {
   /** les niveaux se ressemblent-ils ? (sinon la carte se recompose à chaque zoom entier) */
   parNiveau?: boolean;
   bulle?(cle: unknown): string;
+  /** la fiche à ouvrir au clic sur ce volume */
+  releve?(cle: unknown): Releve;
 };
 export type VuePres = VueCases | VuePoints;
 
@@ -76,25 +79,23 @@ export function vueArtif(valeurs: Map<string, number>): VueCases {
 const points = (l: { x: number; y: number; d: number[] }[]) => new Float64Array(l.sort((a, b) => a.y - b.y).flatMap((p) => p.d));
 const taille = (parZoom?: number) => (z: number) => ({ rayon: croissance(z, parZoom), haut: croissance(z, parZoom) });
 
-export function vueBaignade(d: PointsData): VuePoints {
+export function vueBaignade(d: PointsData, bulle: (i: number) => string): VuePoints {
   const [iLon, iLat, iQ] = ["lon", "lat", "qualite"].map((k) => d.columns.indexOf(k));
   const rayon = [8.4, 14, 11.6, 9.8, 9.8]; // les moins bonnes, plus grosses, comme dans le rendu
+  const l = d.rows.map((r, i) => {
+    const q = Number(r[iQ]);
+    const [x, y] = [mercX(r[iLon] as number), mercY(r[iLat] as number)];
+    return { i, x, y, d: volume(x, y, rayon[q] ?? 9, (rayon[q] ?? 9) * 0.9, rgb(q ? BAIGNADE_Q[q].color : "#F4F1EA")) };
+  });
   return {
     genre: "points",
     source: d,
-    lots: () => [
-      {
-        forme: "boule",
-        echelle: taille(),
-        donnees: points(
-          d.rows.map((r) => {
-            const q = Number(r[iQ]);
-            const [x, y] = [mercX(r[iLon] as number), mercY(r[iLat] as number)];
-            return { x, y, d: volume(x, y, rayon[q] ?? 9, (rayon[q] ?? 9) * 0.9, rgb(q ? BAIGNADE_Q[q].color : "#F4F1EA")) };
-          }),
-        ),
-      },
-    ],
+    bulle: (c) => bulle(c as number),
+    releve: (c) => {
+      const { insee, nom } = ligneBaignade(d, c as number);
+      return { quoi: "baignade", cle: cleBaignade(insee, nom) };
+    },
+    lots: () => [{ forme: "boule", echelle: taille(), donnees: points(l), cles: l.map((p) => p.i) }],
   };
 }
 
@@ -105,6 +106,7 @@ export function vueLittoral(d: RocchData, bulle: (i: number) => string): VuePoin
     genre: "points",
     source: d,
     bulle: (c) => bulle(c as number),
+    releve: (c) => ({ quoi: "littoral", cle: d.rows[c as number][0] }),
     lots: () => [
       {
         // sans maximum comparable : une perle grise, pas une éprouvette vide qui se lirait « rien trouvé »
@@ -125,7 +127,7 @@ export function vueLittoral(d: RocchData, bulle: (i: number) => string): VuePoin
 }
 
 type Tableau = { columns: string[]; rows: (string | number | null)[][] };
-export function vueNappes(d: Tableau, k: NappeKey, repere: number): VuePoints {
+export function vueNappes(d: Tableau, k: NappeKey, repere: number, bulle: (ligne: Tableau["rows"][number]) => string): VuePoints {
   const c = d.columns;
   const [iLon, iLat, iMax, iN] = ["lon", "lat", `${k}_max`, `${k}_n`].map((x) => c.indexOf(x));
   const teintes = NAPPES_CREUX[encrePapier() ? "papier" : "sombre"].slice(1).map(rgb);
@@ -138,12 +140,19 @@ export function vueNappes(d: Tableau, k: NappeKey, repere: number): VuePoints {
       const trop = v > repere;
       const rayon = trop ? Math.min(16, 7 * (v / repere) ** 0.5) : 4.6;
       const palier = seuils.filter((s) => v > s).length;
-      return { x, y, trop, d: volume(x, y, rayon, rayon * 0.9, trop ? rgb(NAPPES_CREUX.perle) : palier ? teintes[palier - 1] : rgb("#FFFFFF")) };
+      return { r, x, y, trop, d: volume(x, y, rayon, rayon * 0.9, trop ? rgb(NAPPES_CREUX.perle) : palier ? teintes[palier - 1] : rgb("#FFFFFF")) };
     });
   return {
     genre: "points",
     source: l,
-    lots: () => [false, true].map((trop) => ({ forme: "boule", echelle: taille(1.14), donnees: points(l.filter((p) => p.trop === trop)) })),
+    bulle: (r) => bulle(r as Tableau["rows"][number]),
+    releve: (r) => ({ quoi: "nappe", cle: String((r as Tableau["rows"][number])[0]) }),
+    lots: () =>
+      [false, true].map((trop) => {
+        const lot = l.filter((p) => p.trop === trop);
+        const donnees = points(lot); // trie le lot du nord au sud : les clés suivent
+        return { forme: "boule" as const, echelle: taille(1.14), donnees, cles: lot.map((p) => p.r) };
+      }),
   };
 }
 
@@ -251,6 +260,10 @@ export class VolumesPres {
   }
   get actif() {
     return this.vue !== null && this.map.getZoom() >= ZOOM_COLONNES;
+  }
+  /** Fiche que montre un volume, s'il en a une. */
+  releve(v: { cle?: unknown } | null): Releve | null {
+    return v?.cle !== undefined && this.vue?.genre === "points" ? (this.vue.releve?.(v.cle) ?? null) : null;
   }
   /** Volume sous un point de l'écran, avec l'endroit de la carte où il est posé. */
   sous(p: { x: number; y: number }) {

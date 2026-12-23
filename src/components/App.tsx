@@ -43,6 +43,8 @@ import {
 } from "@/lib/pollutants";
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
+import ReleveCard from "./ReleveCard";
+import { type Releve, lectureCommune, releveDepuisParam, releveVersParam, trouver } from "@/lib/releves";
 import { type Site, siteFromQuery, siteToQuery } from "@/lib/vueSite";
 import MapMenu from "./MapMenu";
 import { ecrireFond, themeDuFond, type FondState } from "@/lib/fonds";
@@ -500,6 +502,8 @@ export default function App() {
   const [timeSel, setTimeSel] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
+  // point de mesure cliqué sur la carte (eau de baignade, coquillages, nappe…) : sa fiche remplace celle du lieu
+  const [releve, setReleve] = useState<Releve | null>(null);
   // vue satellite d'un site (usine, sol pollué…) ouverte par-dessus la carte
   const [site, setSite] = useState<Site | null>(null);
   const [about, setAbout] = useState(false);
@@ -596,7 +600,7 @@ export default function App() {
     };
   }, [about]);
   // Échap désélectionne le cours d'eau choisi (la fiche d'un lieu a son propre Échap)
-  const coursChoisi = !!coursSel && !place && !site;
+  const coursChoisi = !!coursSel && !place && !releve && !site;
   useEffect(() => {
     if (!coursChoisi) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[aria-modal='true']") && setCoursSel(null);
@@ -1056,7 +1060,7 @@ export default function App() {
   // Annotations sur la carte (façon mapped.earth) : les quatre valeurs les plus fortes de la vue,
   // nommées à leur place. Seulement sur les rendus à l'échelle du point (pas les aplats).
   const annots = useMemo<Annot[] | null>(() => {
-    if (place || anim || site || coupe || billes) return null;
+    if (place || releve || anim || site || coupe || billes) return null;
     const ponctuel = scale === "points" || scale === "gouttes" || scale === "champ" || scale === "creux" || scale === "rubans";
     if (!ponctuel) return null;
     const cands: Candidat[] = [];
@@ -1101,7 +1105,7 @@ export default function App() {
       }
     }
     return cands.length ? extremes(cands, 4) : null;
-  }, [place, anim, site, coupe, billes, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu]);
+  }, [place, releve, anim, site, coupe, billes, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu]);
 
   // Profil le long de la coupe : champ d'air échantillonné, ou mesures ponctuelles dans un couloir de 8 km
   const profil = useMemo<Profil | null>(() => {
@@ -1564,11 +1568,30 @@ export default function App() {
     };
   }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
 
+  const terrVue = mode === "territoire" || calques.includes("territoire");
+  const releveTrouve = useMemo(() => {
+    if (!releve) return null;
+    // une fiche ne vaut que sur la carte qui montre son point
+    const nap = RIVER[rivKey].milieu === "nap";
+    const visible = releve.quoi === "nappe" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : terrVue && terrKey === releve.quoi;
+    return visible ? trouver(releve, { terr: terrData, eaux: rivData }) : null;
+  }, [releve, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData]);
+  const fiche = !!place || !!releveTrouve;
+  const repere = useMemo(() => (place ? { lat: place.lat, lon: place.lon } : releveTrouve ? { lat: releveTrouve.lat, lon: releveTrouve.lon } : null), [place, releveTrouve]);
+  const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
+  const fermerReleve = useCallback(() => setReleve(null), [setReleve]);
+  const onReleve = useCallback((r: Releve) => {
+    setPlace(null);
+    // un second clic sur le même point referme sa fiche
+    setReleve((avant) => (avant && releveVersParam(avant) === releveVersParam(r) ? null : r));
+    if (window.innerWidth < 640) setPanelOpen(false);
+  }, [setPlace, setReleve]);
   const onPick = useCallback((p: Place) => {
+    setReleve(null);
     setPlace(p);
     // sur mobile, on replie le panneau pour laisser la place à la fiche
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace]);
+  }, [setPlace, setReleve]);
 
   // Lien partageable : ?lat=…&lon=…&lieu=…&vue=eau&p=pfas
   useEffect(() => {
@@ -1631,6 +1654,7 @@ export default function App() {
       } catch {}
       if (Number.isFinite(lat) && Number.isFinite(lon))
         setPlace({ label: q.get("lieu") ?? "Lieu partagé", lat, lon, citycode: q.get("insee") ?? undefined });
+      setReleve(releveDepuisParam(q.get("releve")));
       const sq = siteFromQuery(q);
       if (sq) setSite(sq);
     }, 0);
@@ -1653,6 +1677,7 @@ export default function App() {
       q.set("lieu", place.label);
       if (place.citycode) q.set("insee", place.citycode);
     }
+    if (releveTrouve && releve) q.set("releve", releveVersParam(releve));
     if (calquesParam) q.set("c", calquesParam);
     if (site) siteToQuery(site, q);
     // le mode animation écrit ses propres réglages dans l'adresse : on les garde
@@ -1669,13 +1694,13 @@ export default function App() {
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, showAtmo, calquesParam, anim, volumeOk, aPlat]);
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, showAtmo, calquesParam, anim, volumeOk, aPlat, releve, releveTrouve]);
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
   const pUrl = mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey;
 
-  const friseVue = !anim && !place && (moisOn ? !!mois : mode === "air" && !!airGrid && !showSat && !atmoVu);
+  const friseVue = !anim && !fiche && (moisOn ? !!mois : mode === "air" && !!airGrid && !showSat && !atmoVu);
 
   return (
     <main
@@ -1690,7 +1715,7 @@ export default function App() {
       data-atmo={atmoVu ? "" : undefined}
       data-anim={anim ? "" : undefined}
       data-frise={friseVue ? "" : undefined}
-      data-lieu={place ? "" : undefined}
+      data-lieu={fiche ? "" : undefined}
       data-tuiles={scale === "tiles" ? "" : undefined}
       className="pp-app relative h-dvh w-full overflow-hidden bg-[var(--pp-bg)] text-white"
     >
@@ -1706,7 +1731,12 @@ export default function App() {
         onSansGouttes={() => setSansGouttes(true)}
         place={place}
         onPick={onPick}
-        onUnpick={() => setPlace(null)}
+        onUnpick={() => {
+          setPlace(null);
+          setReleve(null);
+        }}
+        onReleve={onReleve}
+        repere={repere}
         menuFerme={menuFerme}
         pleinEcran={pleinEcran}
         onPleinEcran={basculerPlein}
@@ -1754,8 +1784,8 @@ export default function App() {
         annots={annots}
         coupe={coupe && coupe.pts.length ? { pts: coupe.pts, survol: coupeSurvol } : null}
       />
-      <OutreMer hidden={!!place} />
-      {!place && !anim && !site && scale !== "tiles" && (
+      <OutreMer hidden={fiche} />
+      {!fiche && !anim && !site && scale !== "tiles" && (
         <Cartouche
           data={cartouche}
           panneauFerme={menuFerme}
@@ -1765,7 +1795,7 @@ export default function App() {
           coupe={coupeOk && !atmoVu ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
         />
       )}
-      {mode === "industrie" && scale === "points" && indus && !anim && !place && !site && !coupe && !moisOn && !billes && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
+      {mode === "industrie" && scale === "points" && indus && !anim && !fiche && !site && !coupe && !moisOn && !billes && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
       {coupe?.trace && (
         <div
           className="pp-coupe-trace absolute inset-0 z-[2] cursor-crosshair"
@@ -1785,7 +1815,7 @@ export default function App() {
           </p>
         </div>
       )}
-      {profil && !place && !anim && !site && (
+      {profil && !fiche && !anim && !site && (
         <div className={`pointer-events-none absolute inset-x-0 z-[3] flex justify-center p-3 sm:pl-[var(--pp-gauche)] sm:pr-5 max-sm:bottom-[var(--pp-bas)] ${(mode === "air" && airGrid) || moisOn ? "sm:bottom-[132px]" : "sm:bottom-2"}`}>
           <CoupePanel
             profil={profil}
@@ -1879,7 +1909,7 @@ export default function App() {
           aria-label="Réglages de la carte"
           hidden={anim}
           data-ouvert={panelOpen}
-          className={`pp-volet pp-dock glass pp-panel pp-rise pointer-events-auto flex w-full shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain sm:rounded-3xl ${place ? "max-sm:hidden" : ""} sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5 ${panelSwipe.dragging ? "" : "transition-transform duration-200"}`}
+          className={`pp-volet pp-dock glass pp-panel pp-rise pointer-events-auto flex w-full shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain sm:rounded-3xl ${fiche ? "max-sm:hidden" : ""} sm:max-h-[calc(100dvh-2.5rem)] sm:w-[360px] sm:gap-5 sm:self-start sm:p-5 ${panelSwipe.dragging ? "" : "transition-transform duration-200"}`}
           style={panelSwipe.dragging ? { transform: `translateY(${panelOpen ? Math.max(0, panelSwipe.dy) : Math.max(-24, Math.min(12, panelSwipe.dy * 0.4))}px)` } : undefined}
         >
           <div className="max-sm:hidden">
@@ -2823,9 +2853,14 @@ export default function App() {
 
         <div className="flex-1" />
 
+        {!place && releve && releveTrouve && (
+          <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
+            <ReleveCard key={releveVersParam(releve)} releve={releve} trouve={releveTrouve} terr={terrData} eaux={rivData} rivKey={rivKey} onClose={fermerReleve} onPick={onPick} onSite={setSite} />
+          </div>
+        )}
         {place && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} sols={sols} dc={dc} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} onSite={setSite} />
+            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} sols={sols} dc={dc} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} onSite={setSite} lecture={lecture} />
           </div>
         )}
       </div>
@@ -2835,7 +2870,7 @@ export default function App() {
       {/* Frise temporelle (air) */}
       {moisOn && mois && !anim && (
         <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${fiche ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
           <Frise
             serie={moisSerie}
@@ -2880,7 +2915,7 @@ export default function App() {
 
       {mode === "air" && airGrid && !anim && !showSat && !atmoVu && (
         <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${place ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${fiche ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
         >
           <Frise
             serie={airSerie}
