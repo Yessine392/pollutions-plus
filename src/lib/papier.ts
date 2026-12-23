@@ -5,6 +5,7 @@
 //   artif        piles de blocs sur une motte de terre ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
 //   nappes-*     la France creusée en terrasses, transparente hors du bloc, en clair et en foncé (-sombre) ;
+//   billes       une bille par accident industriel, sur son propre sol, opaque en clair comme en foncé ;
 //   rivieres-*   faisceaux de fils, transparents, un jeu par polluant ;
 //   *-sombre     les mêmes, transparents et aux couleurs de la nuit, posés sur le socle foncé (socle.ts).
 // Ils portent la carte jusqu'à l'échelle d'une région, puis s'effacent devant les couches vectorielles,
@@ -16,8 +17,8 @@ import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
 type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
-export type RenduId = "pesticides" | "artif" | "nuit" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
-const RENDUS: RenduId[] = ["pesticides", "artif", "nuit", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
+export type RenduId = "pesticides" | "artif" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
+const RENDUS: RenduId[] = ["pesticides", "artif", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -60,6 +61,12 @@ export const couleursSat = () =>
         const k = Math.min(Math.floor(x), AIR_COLORS.length - 2);
         return `#${AIR_COLORS[k].map((c, j) => Math.round(c + (AIR_COLORS[k + 1][j] - c) * (x - k)).toString(16).padStart(2, "0")).join("")}`;
       });
+
+/** Billes des accidents : gravité 0 à 4 et plus (mêmes teintes que scripts/rendus/billes.py) */
+export const BILLES = {
+  papier: ["#F7CB2D", "#F0861F", "#D92B26", "#8C1234", "#17131A"],
+  sombre: ["#E0A233", "#FB7A2C", "#F43F5E", "#E03AD0", "#FFF3DC"],
+};
 
 export const PEST_PAPIER = { seuils: [0, 40, 100, 200, 350, 600, 1000, 1800], couleurs: ["#F4EBD3", "#F2DCA6", "#EFBE6C", "#E98F4A", "#DD5A41", "#B92A4B", "#7A1650", "#3D0B3C"] };
 export const PEST_SOMBRE: typeof PEST_PAPIER = { seuils: PEST_PAPIER.seuils, couleurs: ["#1E2A3D", "#3A2A52", "#5E2F70", "#8B3A8F", "#D9556B", "#F07F50", "#F8B544", "#FDE047"] };
@@ -189,6 +196,35 @@ export function cernerColonne(map: MLMap, contour: [number, number][] | null) {
   (map.getSource("rendu-colonne") as GeoJSONSource | undefined)?.setData(
     contour ? { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [contour] } } : VIDE,
   );
+}
+
+/** Place de chaque bille à l'écran (scripts/rendus/billes.py) : invisible, elle sert à l'infobulle et au clic. */
+export function poserBilles(map: MLMap) {
+  map.addSource("billes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  // rayon en km → pixels : l'échelle double à chaque zoom (latitude moyenne du pays)
+  const px = (z: number) => ["*", ["get", "rayon"], (512 * 2 ** z) / (40075 * Math.cos((46.5 * Math.PI) / 180))];
+  map.addLayer({
+    id: "billes",
+    type: "circle",
+    source: "billes",
+    maxzoom: ZOOM_RENDU,
+    layout: { visibility: "none", "circle-sort-key": ["get", "ordre"] },
+    paint: { "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 3, px(3), 9, px(9)] as unknown as ExpressionSpecification, "circle-color": "#000", "circle-opacity": 0 },
+  });
+}
+
+type Tableau = { columns: string[]; rows: (string | number | null)[][] };
+/** Chaque bille reprend la fiche de son accident ; le n° ARIA fait le lien. */
+export function billesGeoJSON(d: Tableau, accidents: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection {
+  const fiche = new Map(accidents.features.map((f) => [f.properties?.aria, f.properties]));
+  const [a, lon, lat, r, o] = ["aria", "lon", "lat", "rayon_km", "ordre"].map((c) => d.columns.indexOf(c));
+  return {
+    type: "FeatureCollection",
+    features: d.rows.flatMap((b) => {
+      const p = fiche.get(b[a]);
+      return p ? [{ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [b[lon] as number, b[lat] as number] }, properties: { ...p, rayon: b[r], ordre: b[o] } }] : [];
+    }),
+  };
 }
 
 /** Montre un rendu (ou aucun). */
