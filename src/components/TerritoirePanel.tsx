@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
-import { ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -177,6 +177,28 @@ export default function TerritoirePanel({
           })),
       };
     }
+    if (terrKey === "littoral" && data.rocch && !isAbsent(data.rocch)) {
+      const d = data.rocch;
+      const scored = d.rows.map((r) => ({ r, ratio: rocchRatio(d, r[6]) }));
+      const over = scored.filter((x) => (x.ratio ?? 0) > 1);
+      const nf = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
+      return {
+        big: fmt(over.length),
+        text: `points du littoral où une teneur en plomb, mercure ou cadmium des coquillages dépasse le maximum autorisé pour la vente, sur ${fmt(d.rows.length)} suivis par l'Ifremer (dernière mesure de chaque point, ${d.annees[0]} à ${d.annees[d.annees.length - 1]}).`,
+        topTitle: "Les plus chargés en métaux",
+        top: scored
+          .filter((x) => x.ratio != null)
+          .sort((a, b) => (b.ratio ?? 0) - (a.ratio ?? 0))
+          .slice(0, 6)
+          .map(({ r, ratio }) => ({
+            key: r[0],
+            label: r[1],
+            value: `${nf((ratio ?? 0) * 100)} % du max.`,
+            color: ROCCH_CLASSES[Math.max(0, rocchClass(ratio))].color,
+            place: { label: r[1], lat: r[3], lon: r[2] },
+          })),
+      };
+    }
     if (terrKey === "baignade" && data.baignade) {
       const c = data.baignade.columns;
       const iQ = c.indexOf("qualite");
@@ -214,13 +236,13 @@ export default function TerritoirePanel({
     <div className="pp-stagger space-y-3">
       <div className="flex flex-wrap gap-1.5">
         {terrKeys
-          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere"))
+          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere") && (!isBruit(k) || k === "bruit"))
           .map((k) => {
-            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : null;
+            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : isBruit(k) ? isBruit : null;
             const on = grp ? grp(terrKey) : terrKey === k;
             return (
               <button key={k} onClick={() => !(grp && on) && setTerrKey(k)} data-active={on} aria-pressed={on} className="pp-chip">
-                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : TERR[k].short}
+                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : isBruit(k) ? "Bruit" : TERR[k].short}
               </button>
             );
           })}
@@ -255,7 +277,17 @@ export default function TerritoirePanel({
           ))}
         </div>
       )}
+      {isBruit(terrKey) && (
+        <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Source de bruit">
+          {BRUIT_KEYS.map((k) => (
+            <button key={k} onClick={() => setTerrKey(k)} data-active={terrKey === k} aria-pressed={terrKey === k} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
+              {TERR[k].short}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
+      {isBruit(terrKey) && <BruitLegende k={terrKey} />}
       {absent ? (
         <p className="text-xs leading-relaxed text-white/50">
           Nouvelle couche : les données arrivent avec la prochaine collecte automatique (le 12 du mois, ou dès la mise en ligne).
@@ -349,6 +381,17 @@ export default function TerritoirePanel({
       {terrKey === "baignade" && (
         <p className="text-[11px] text-white/40">
           Points agrandis : qualité {BAIGNADE_Q[2].label.toLowerCase()} ou {BAIGNADE_Q[1].label.toLowerCase()}. Survolez un point pour le détail.
+        </p>
+      )}
+      {terrKey === "littoral" && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Survolez un point pour ses métaux et le nombre d&apos;autres contaminants mesurés (PCB, HAP, dioxines, PFAS). Le maximum autorisé
+          s&apos;applique aux coquillages vendus : un dépassement déclenche le déclassement ou la fermeture de la zone de production, pas
+          forcément un risque pour un repas isolé. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://www.seanoe.org/data/00680/79255/" target="_blank" rel="noreferrer">
+            Ifremer, réseau ROCCH
+          </a>
+          .
         </p>
       )}
       {terrKey === "chlordecone" && (
@@ -482,6 +525,45 @@ function BivLegend({ biv }: { biv: NonNullable<ReturnType<typeof bivariate>> }) 
           <span className="pp-num">{fmt(both)}</span> communes sur <span className="pp-num">{fmt(total)}</span> cumulent les deux (cases claires, en haut à droite).
         </p>
       </div>
+    </div>
+  );
+}
+
+/** Légende des cartes de bruit : vignettes servies par l'Agence européenne (mêmes couleurs que l'image),
+ * avec le repère de l'OMS pour la source choisie. */
+function BruitLegende({ k }: { k: (typeof BRUIT_KEYS)[number] }) {
+  const [items, setItems] = useState<{ label: string; src: string }[] | null>(null);
+  useEffect(() => {
+    fetch("/api/bruit/legende")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setItems(Array.isArray(d) && d.length ? d : []))
+      .catch(() => setItems([]));
+  }, []);
+  const oms = BRUIT_OMS[k];
+  return (
+    <div className="space-y-1.5" data-testid="bruit-legende">
+      <ul className="space-y-1">
+        {(items && items.length ? items : BRUIT_BANDES.map((label) => ({ label, src: "" })))
+          .slice()
+          .reverse()
+          .map((l) => (
+            <li key={l.label} className="flex items-center gap-2 text-[11px] text-white/65">
+              {l.src ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={l.src} alt="" width={20} height={10} className="h-2.5 w-5 shrink-0 rounded-sm object-cover ring-1 ring-white/10" />
+              ) : (
+                <span className="h-2.5 w-5 shrink-0 rounded-sm bg-white/10 ring-1 ring-white/10" />
+              )}
+              {l.label}
+            </li>
+          ))}
+      </ul>
+      <p className="text-[11px] leading-relaxed text-white/40">
+        {oms ? `Repère de l'OMS pour cette source : ${oms} dB. ` : ""}Les cartes ne commencent qu&apos;à 55 dB et ne couvrent que les grands axes, les
+        grands aéroports et les agglomérations de plus de 100 000 habitants : ailleurs, l&apos;absence de couleur ne veut pas dire silence. Zoomez
+        pour voir les rues. Cartes de bruit stratégiques de 2022 rapportées à l&apos;Union européenne, assemblées par l&apos;Agence européenne pour
+        l&apos;environnement (CC BY 4.0).
+      </p>
     </div>
   );
 }

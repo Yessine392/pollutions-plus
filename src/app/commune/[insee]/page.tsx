@@ -18,6 +18,8 @@ import { SiteNav } from "@/components/usages/SiteNav";
 import { SolSection } from "@/components/commune/SolSection";
 import { communeExtra } from "@/lib/commune-extra";
 import { ArtifSection } from "@/components/commune/ArtifSection";
+import { SiseSection } from "@/components/commune/SiseSection";
+import { AtmoIndice } from "@/components/AtmoIndice";
 import { communeArtif } from "@/lib/commune-artif";
 import { CommuneTendancesSection } from "@/components/tendances/CommuneTendances";
 import { CommuneAlertes } from "@/components/lieux/CommuneAlertes";
@@ -127,6 +129,9 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         >
           Comparer avec une autre commune
         </Link>
+        <div className="max-w-md">
+          <AtmoIndice insee={s.code} />
+        </div>
       </header>
 
       <Verdict nom={s.nom} phrase={qf.phrase} ton={qf.ton} constats={qf.constats} x={x} />
@@ -196,6 +201,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           })}
         </div>
         <p className="mt-2 text-xs text-white/40">Contrôle sanitaire des ARS (Hub&apos;Eau). Limite PFAS : somme de 20 PFAS, 0,1 µg/L.</p>
+        <SiseSection insee={s.code} />
       </section>
 
       {s.riviere && (

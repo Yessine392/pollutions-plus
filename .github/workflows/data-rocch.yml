@@ -1,0 +1,33 @@
+name: "Données (littoral : contaminants des coquillages, réseau ROCCH de l'Ifremer)"
+
+on:
+  schedule:
+    - cron: "10 5 14 * *" # le 14 de chaque mois (un fichier par année, publié au printemps suivant)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_rocch.py", ".github/workflows/data-rocch.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_rocch.py
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: python scripts/check_data.py --fix --only rocch
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/rocch.json
+          git diff --cached --quiet || git commit -m "Données ROCCH : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push

@@ -3,9 +3,10 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSwipe } from "@/lib/useSwipe";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
-import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
+import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, EAU, type EauKey, eauKeys, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 import { FollowButton } from "./lieux/FollowButton";
+import { AtmoIndice } from "./AtmoIndice";
 import type { Site } from "@/lib/vueSite";
 import { expositionGuide, libelleDureeGuide } from "@/lib/guideOms";
 
@@ -24,13 +25,13 @@ type WaterStat = { last: number; lastDate: string; max: number; n: number; concl
 
 const HUBEAU = "https://hubeau.eaufrance.fr/api/v1/qualite_eau_potable/resultats_dis";
 
-async function fetchWater(commune: string): Promise<Record<WaterKey, WaterStat | null>> {
+async function fetchWater(commune: string): Promise<Record<EauKey, WaterStat | null>> {
   const since = new Date(Date.now() - 2 * 365 * 864e5).toISOString().slice(0, 10);
   const entries = await Promise.all(
-    (Object.keys(WATER) as WaterKey[]).map(async (k) => {
+    eauKeys.map(async (k) => {
       const q = new URLSearchParams({
         code_commune: commune,
-        code_parametre: WATER[k].code,
+        code_parametre: EAU[k].code,
         date_min_prelevement: since,
         size: "200",
         sort: "desc",
@@ -56,7 +57,25 @@ async function fetchWater(commune: string): Promise<Record<WaterKey, WaterStat |
       ] as const;
     }),
   );
-  return Object.fromEntries(entries) as Record<WaterKey, WaterStat | null>;
+  return Object.fromEntries(entries) as Record<EauKey, WaterStat | null>;
+}
+
+/** Contrôle sanitaire complet (SISE-Eaux, /api/sise) : conformité des prélèvements sur 12 mois. */
+type Sise = { n: number; ncBact: number; ncPc: number; derniereNc: string | null; paramsNc: [string, number][]; tfa: { max: number; date: string; n: number } | null };
+
+async function fetchSise(commune: string): Promise<Sise | null> {
+  try {
+    const r = await fetch(`/api/sise/${commune}`);
+    return r.ok ? ((await r.json()) as Sise) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** « ESCHERICHIA COLI /100ML - MF » → « Escherichia coli » : libellés SISE en majuscules, sans la méthode. */
+function libParam(s: string) {
+  const t = s.split(/ \/| - |\(/)[0].trim().toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
 async function reverse(lat: number, lon: number): Promise<{ label: string; citycode: string } | null> {
@@ -163,7 +182,8 @@ export default function PlaceCard({
 }) {
   const [label, setLabel] = useState(place.label);
   const [insee, setInsee] = useState<string | null>(place.citycode ? normalizeCommune(place.citycode) : null);
-  const [water, setWater] = useState<Record<WaterKey, WaterStat | null> | null>(null);
+  const [water, setWater] = useState<Record<EauKey, WaterStat | null> | null>(null);
+  const [sise, setSise] = useState<Sise | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   // Téléphone : volet du bas, mi-hauteur ou plein écran, à glisser du doigt
   const [full, setFull] = useState(false);
@@ -197,6 +217,7 @@ export default function PlaceCard({
         }
         if (!code) throw new Error("commune inconnue");
         if (alive) setInsee(normalizeCommune(code));
+        fetchSise(normalizeCommune(code)).then((x) => alive && setSise(x));
         const w = await fetchWater(normalizeCommune(code));
         if (alive) {
           setWater(w);
@@ -438,6 +459,7 @@ export default function PlaceCard({
               <p className="mt-2 text-[10px] text-white/40">Mesures de la dernière heure, officielles mais non encore validées (µg/m³). À lire comme un instantané : elles ne se comparent pas aux valeurs guides de l&apos;OMS, définies sur 24 h (8 h pour l&apos;ozone).</p>
             </div>
           )}
+          {insee && <AtmoIndice insee={insee} compact />}
         </section>
 
         <section>
@@ -446,9 +468,11 @@ export default function PlaceCard({
           {state === "error" && <p className="text-sm text-white/50">Données indisponibles pour ce lieu.</p>}
           {state === "ok" && water && (
             <ul className="space-y-4">
-              {(Object.keys(WATER) as WaterKey[]).map((k) => {
+              {eauKeys.map((k) => {
                 const s = water[k];
-                const w = WATER[k];
+                const w = EAU[k];
+                // TFA : peu de communes l'analysent encore, on ne montre la ligne que s'il y a une mesure
+                if (!s && w.repere) return null;
                 if (!s)
                   return (
                     <li key={k} className="text-sm">
@@ -469,14 +493,41 @@ export default function PlaceCard({
                     <Bar ratio={ratio} color={waterColor(ratio)} />
                     <p className="mt-1 text-[11px] text-white/40">
                       Dernière analyse le {new Date(s.lastDate).toLocaleDateString("fr-FR")} : {s.last > 0 ? `${fmt(s.last, 3)} ${w.unit}` : "non détecté"} · {s.n} analyses
+                      {w.repere && <> · trait blanc : repère néerlandais de {fmt(w.limit, 1)} {w.unit}, pas de limite légale</>}
                     </p>
                   </li>
                 );
               })}
             </ul>
           )}
+          {sise && sise.n > 0 && (
+            <div className="mt-4 rounded-xl bg-white/5 px-3 py-2.5 text-xs leading-relaxed text-white/75">
+              <p>
+                {sise.ncBact + sise.ncPc === 0 ? (
+                  <>
+                    <span className="pp-num text-emerald-300">100 %</span> des {sise.n.toLocaleString("fr-FR")} prélèvements de l&apos;année jugés
+                    conformes aux limites de qualité par l&apos;ARS.
+                  </>
+                ) : (
+                  <>
+                    <span className="pp-num text-amber-200">{sise.n.toLocaleString("fr-FR")}</span> prélèvements jugés par l&apos;ARS cette année,
+                    certains hors des limites de qualité.
+                  </>
+                )}
+              </p>
+              {sise.ncBact + sise.ncPc > 0 && (
+                <p className="mt-1 text-white/55">
+                  {sise.ncBact > 0 && <>{sise.ncBact} non conforme{sise.ncBact > 1 ? "s" : ""} en bactéries</>}
+                  {sise.ncBact > 0 && sise.ncPc > 0 && ", "}
+                  {sise.ncPc > 0 && <>{sise.ncPc} en chimie</>}
+                  {sise.derniereNc && <>, le dernier le {new Date(sise.derniereNc).toLocaleDateString("fr-FR")}</>}
+                  {sise.paramsNc.length > 0 && <>. En cause : {sise.paramsNc.map(([l]) => libParam(l)).join(", ")}</>}.
+                </p>
+              )}
+            </div>
+          )}
           <p className="mt-3 text-[11px] text-white/40">
-            Trait blanc : limite de qualité. Contrôle sanitaire des ARS sur 2 ans (Hub&apos;Eau, ministère de la Santé).
+            Trait blanc : limite de qualité. Contrôle sanitaire des ARS sur 2 ans (Hub&apos;Eau, ministère de la Santé) ; conformité sur 12 mois (SISE-Eaux).
           </p>
         </section>
 

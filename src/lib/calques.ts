@@ -1,6 +1,6 @@
 // Couches superposées : en plus de la vue principale, d'autres pollutions affichées sur la même carte.
 // Les nappes et les cours d'eau partagent la même source sur la carte : un seul des deux à la fois.
-import { AIR, INDUS, RIVER, WATER, airKeys, riverKeys, type AirKey, type IndusKey, type RiverKey, type WaterKey } from "./pollutants";
+import { AIR, INDUS, RIVER, EAU, airKeys, riverKeys, type AirKey, type IndusKey, type RiverKey, type EauKey, eauKeys } from "./pollutants";
 import { TERR, terrKeys, type TerrKey } from "./territoire";
 
 export type Calque = "air" | "eau" | "rivieres" | "nappes" | "industrie" | "territoire";
@@ -28,7 +28,7 @@ export const CALQUE_RENDU: Record<Calque, string> = {
 /** Mode de carte qui dessine la couche (les nappes sont dessinées par la vue rivières). */
 export const calqueMode = (c: Calque) => (c === "nappes" ? "rivieres" : c);
 
-export type CalqueKeys = { airKey: AirKey; waterKey: WaterKey; rivKey: RiverKey; indusKey: IndusKey; terrKey: TerrKey };
+export type CalqueKeys = { airKey: AirKey; waterKey: EauKey; rivKey: RiverKey; indusKey: IndusKey; terrKey: TerrKey };
 
 /** Polluants proposés pour une couche, avec leur nom court. */
 export function calqueOptions(c: Calque): [string, string][] {
@@ -36,7 +36,7 @@ export function calqueOptions(c: Calque): [string, string][] {
     case "air":
       return [...airKeys(false), ...airKeys(true)].map((k) => [k, AIR[k].short]);
     case "eau":
-      return (Object.keys(WATER) as WaterKey[]).map((k) => [k, WATER[k].short]);
+      return eauKeys.map((k) => [k, EAU[k].short]);
     case "rivieres":
       return riverKeys("riv").map((k) => [k, RIVER[k].short]);
     case "nappes":

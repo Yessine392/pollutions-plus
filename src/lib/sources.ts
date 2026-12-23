@@ -13,7 +13,7 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
     nom: "Open Database License (ODbL 1.0)",
     url: "https://opendatacommons.org/licenses/odbl/1-0/",
     obligations:
-      "Citer « © les contributeurs d'OpenStreetMap ». Une base de données dérivée qui est rediffusée doit l'être sous la même licence ODbL (partage à l'identique).",
+      "Citer la source (« © les contributeurs d'OpenStreetMap », « Atmo France et AASQA »). Une base de données dérivée qui est rediffusée doit l'être sous la même licence ODbL (partage à l'identique).",
   },
   "cc-by-4": {
     nom: "Creative Commons Attribution 4.0",
@@ -65,6 +65,10 @@ export type SourceId =
   | "seveso"
   | "accidents"
   | "plastique"
+  | "sise"
+  | "bruit"
+  | "rocch"
+  | "atmo"
   | "contours"
   | "reseau"
   | "fond";
@@ -219,6 +223,34 @@ export const SOURCES: Record<SourceId, Source> = {
     licence: "lo2",
     mention: "Géorisques, installations classées ; ADEME",
   },
+  sise: {
+    titre: "Contrôle sanitaire complet de l'eau distribuée (SISE-Eaux)",
+    producteur: "Ministère de la Santé et ARS, base SISE-Eaux, fichiers annuels commune par commune",
+    url: "https://www.data.gouv.fr/datasets/resultats-du-controle-sanitaire-de-leau-distribuee-commune-par-commune",
+    licence: "lo2",
+    mention: "Ministère de la Santé, SISE-Eaux",
+  },
+  bruit: {
+    titre: "Cartes de bruit stratégiques (routes, voies ferrées, aéroports, industrie)",
+    producteur: "Agence européenne pour l'environnement, d'après les cartes rapportées par la France (directive 2002/49/CE)",
+    url: "https://noise.discomap.eea.europa.eu/arcgis/rest/services/noiseStoryMap",
+    licence: "cc-by-4",
+    mention: "© Agence européenne pour l'environnement (AEE), cartes de bruit",
+  },
+  rocch: {
+    titre: "Contaminants chimiques dans les coquillages (réseau ROCCH)",
+    producteur: "Ifremer, réseau d'observation de la contamination chimique du littoral (SEANOE)",
+    url: "https://www.seanoe.org/data/00680/79255/",
+    licence: "cc-by-4",
+    mention: "Ifremer, ROCCH (SEANOE)",
+  },
+  atmo: {
+    titre: "Indice ATMO officiel de la qualité de l'air par commune",
+    producteur: "Atmo France et les associations régionales agréées de surveillance de la qualité de l'air (AASQA)",
+    url: "https://www.data.gouv.fr/datasets/indice-de-la-qualite-de-lair-quotidien-par-commune-indice-atmo",
+    licence: "odbl",
+    mention: "Atmo France et AASQA, indice ATMO",
+  },
   contours: {
     titre: "Contours des communes",
     producteur: "IGN Admin Express, via france-geojson (Grégoire David)",
@@ -243,7 +275,7 @@ export const SOURCES: Record<SourceId, Source> = {
 };
 
 /** Sources utilisées par la fiche d'une commune et par son indice. */
-export const COMMUNE_SOURCES: SourceId[] = ["eau", "rivieres", "industrie", "sols", "no2_sat", "datacenters"];
+export const COMMUNE_SOURCES: SourceId[] = ["eau", "sise", "rivieres", "industrie", "sols", "no2_sat", "datacenters", "atmo"];
 
 /** Bloc « sources et licences » joint à chaque réponse de l'API. */
 export function credits(ids: SourceId[]) {
@@ -255,7 +287,7 @@ export function credits(ids: SourceId[]) {
     licences: licences.map((l) => ({ id: l, ...LICENCES[l] })),
     ...(licences.includes("odbl")
       ? {
-          odbl: "Une partie de ces données vient d'OpenStreetMap (ODbL) : si vous rediffusez une base qui les contient, elle doit rester sous ODbL et citer « © les contributeurs d'OpenStreetMap ».",
+          odbl: "Une partie de ces données est sous licence ODbL (OpenStreetMap, indice ATMO) : si vous rediffusez une base qui les contient, elle doit rester sous ODbL et citer sa source.",
         }
       : {}),
   };

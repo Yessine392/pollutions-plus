@@ -2,11 +2,11 @@
 // (plus de 1 Mo) ne fasse pas partie du JavaScript chargé avant l'affichage de la page.
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
-import { ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
-const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone"]; // couches sans aplat communal
+const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch"];
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", ...BRUIT_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -151,6 +151,59 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, ["+", 2, ["*", 0.7, ["get", "c"]]], 12, ["+", 5, ["*", 1.6, ["get", "c"]]]],
         "circle-stroke-color": ["case", ["==", ["get", "m"], "nap"], "rgba(255,255,255,0.9)", "rgba(5,8,14,0.85)"],
         "circle-stroke-width": ["case", ["==", ["get", "m"], "nap"], 1.4, 0.6],
+      },
+    },
+    pointsBefore,
+  );
+
+  // Bruit : images de l'Agence européenne pour l'environnement, une source par type de bruit. Une couche
+  // masquée ne demande aucune tuile : rien ne part vers le serveur tant que la couche n'est pas choisie.
+  for (const k of BRUIT_KEYS) {
+    map.addSource(`bruit-${k}`, {
+      type: "raster",
+      tiles: [bruitTiles(k)],
+      tileSize: 256,
+      minzoom: 5,
+      maxzoom: 16,
+      attribution: "© Agence européenne pour l'environnement, cartes de bruit stratégiques",
+    });
+    map.addLayer(
+      {
+        id: `bruit-${k}`,
+        type: "raster",
+        source: `bruit-${k}`,
+        layout: { visibility: "none" },
+        paint: { "raster-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.9, 13, 0.7], "raster-resampling": "nearest" },
+      },
+      beforeId,
+    );
+  }
+
+  // Coquillages du littoral (ROCCH) : un point par lieu de prélèvement, coloré par la pire teneur en métal
+  map.addSource("rocch", { type: "geojson", data: empty });
+  const rColor = ["match", ["get", "c"], ...ROCCH_CLASSES.flatMap((k, i) => [i, k.color]), ROCCH_NC] as unknown as maplibregl.ExpressionSpecification;
+  map.addLayer(
+    {
+      id: "rocch-glow",
+      type: "circle",
+      source: "rocch",
+      layout: { visibility: "none" },
+      filter: [">=", ["get", "c"], 2],
+      paint: { "circle-color": rColor, "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 9, 10, 24], "circle-blur": 1, "circle-opacity": 0.5 },
+    },
+    pointsBefore,
+  );
+  map.addLayer(
+    {
+      id: "rocch",
+      type: "circle",
+      source: "rocch",
+      layout: { visibility: "none", "circle-sort-key": ["get", "c"] },
+      paint: {
+        "circle-color": rColor,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3.2, 10, 8],
+        "circle-stroke-color": "rgba(5,8,14,0.85)",
+        "circle-stroke-width": 0.8,
       },
     },
     pointsBefore,
@@ -335,11 +388,46 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State) {
         (p.maj ? line(`Délimitation mise à jour le ${String(p.maj).split("-").reverse().join("/")}`) : ""),
     );
   });
-  for (const l of ["baignade", "sis", "chlord", "zv-fill"])
+  map.on("mousemove", "rocch", (e) => {
+    const p = e.features?.[0]?.properties;
+    const d = get().data.rocch;
+    if (!p || !d || isAbsent(d)) return;
+    const r = d.rows[Number(p.i)];
+    if (r) show(e, rocchHtml(d, r));
+  });
+  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch"])
     map.on("mouseleave", l, () => {
       map.getCanvas().style.cursor = "";
       popup.remove();
     });
+}
+
+/** Bulle d'un point ROCCH : métaux réglementés face au maximum autorisé, puis les autres familles mesurées. */
+function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
+  const [, nom, , , espece, date, mes] = r;
+  const ratio = rocchRatio(d, mes);
+  const c = rocchClass(ratio);
+  const col = c < 0 ? ROCCH_NC : ROCCH_CLASSES[c].color;
+  const nf = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: v < 0.1 ? 3 : 2 });
+  const metaux = Object.entries(d.seuils)
+    .filter(([k]) => mes[k])
+    .map(([k, s]) => {
+      const [v, u, lt] = mes[k];
+      const humide = /p\.?\s?h\.?|humide/i.test(u);
+      const pct = !lt && humide ? Math.round((v / s.max) * 100) : null;
+      return `<div style="font-size:12px;margin-top:3px">${s.libelle} : <b>${lt ? "< " : ""}${nf(v)}</b> ${esc(u)}${pct != null ? ` · <span style="color:${pct > 100 ? ROCCH_CLASSES[3].color : "inherit"}">${pct} % du maximum</span>` : ""}</div>`;
+    })
+    .join("");
+  const autres = Object.keys(mes).filter((k) => !(k in d.seuils));
+  const pfas = autres.filter((k) => /^(PF|FOSA|GENX|ADONA|HFPO)/i.test(k));
+  const espTxt = espece ? `${/mytilus/i.test(espece) ? "Moules" : /gigas|crassostrea|ostrea|magallana/i.test(espece) ? "Huîtres" : esc(espece)} · ` : "";
+  return (
+    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${col}">Coquillages · ROCCH</div>` +
+    `<div style="font-weight:600">${esc(nom)}</div>` +
+    `<div style="opacity:.75;font-size:12px">${espTxt}prélevés le ${date.split("-").reverse().join("/")}</div>` +
+    metaux +
+    (autres.length ? `<div style="opacity:.65;font-size:11px;margin-top:5px">Aussi mesurés : ${autres.length} autres contaminants${pfas.length ? `, dont ${pfas.length} PFAS` : ""}.</div>` : "")
+  );
 }
 
 function pointsGeoJSON(d: PointsData | undefined, props: (r: (string | number)[]) => Record<string, string | number>): GeoJSON.FeatureCollection {
@@ -363,6 +451,8 @@ export function syncTerritoire(map: maplibregl.Map, st: State): void {
   map.setLayoutProperty("sis", "visibility", st.active && st.key === "casias" ? "visible" : "none");
   for (const l of ["zv-fill", "zv-line"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "nitrates" ? "visible" : "none");
   for (const l of ["chlord", "chlord-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "chlordecone" ? "visible" : "none");
+  for (const l of ["rocch", "rocch-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "littoral" ? "visible" : "none");
+  for (const k of BRUIT_KEYS) if (map.getLayer(`bruit-${k}`)) map.setLayoutProperty(`bruit-${k}`, "visibility", st.active && st.key === k ? "visible" : "none");
   if (!st.active) return;
   const seen = done.get(map) ?? new Set<object>();
   done.set(map, seen);
@@ -391,6 +481,14 @@ export function syncTerritoire(map: maplibregl.Map, st: State): void {
     (map.getSource("chlord") as GeoJSONSource | undefined)?.setData({
       type: "FeatureCollection",
       features: ch.rows.map((r, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r[3], r[4]] }, properties: { i, m: r[2], c: chlordClass(r[5], r[8]) } })),
+    });
+  }
+  const ro = st.data.rocch;
+  if (ro && !isAbsent(ro) && !seen.has(ro)) {
+    seen.add(ro);
+    (map.getSource("rocch") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: ro.rows.map((r, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r[2], r[3]] }, properties: { i, c: rocchClass(rocchRatio(ro, r[6])) } })),
     });
   }
   if (fills) {

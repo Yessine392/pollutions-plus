@@ -99,12 +99,15 @@ export function airColor(key: AirKey, v: number): [number, number, number] {
   return AIR_COLORS[AIR_COLORS.length - 1];
 }
 
+/** Paramètres réglementés du fichier eau.json (Hub'Eau) : PFAS, nitrates, pesticides. */
 export type WaterKey = "pfas" | "no3" | "pest";
+/** Couches de la vue Robinet : les trois paramètres réglementés et le TFA (sise.json). */
+export type EauKey = WaterKey | "tfa";
+export const eauKeys: EauKey[] = ["pfas", "no3", "pest", "tfa"];
 
-export const WATER: Record<
-  WaterKey,
-  { label: string; short: string; code: string; unit: string; limit: number; blurb: string }
-> = {
+export type WaterDef = { label: string; short: string; code: string; unit: string; limit: number; blurb: string; repere?: string };
+
+export const WATER: Record<WaterKey, WaterDef> = {
   pfas: {
     label: "PFAS : polluants éternels",
     short: "PFAS",
@@ -131,6 +134,29 @@ export const WATER: Record<
     blurb: "Total des pesticides et métabolites analysés. Limite de qualité : 0,5 µg/L.",
   },
 };
+
+/** Couches de la vue Robinet : les trois paramètres réglementés et le TFA. Le TFA vient du contrôle
+ * sanitaire complet (sise.json, scripts/build_sise.py), pas d'eau.json : il n'est pas dans WATER, que
+ * les fiches et l'API parcourent. Pas de limite réglementaire : « limit » est le repère indicatif du
+ * RIVM néerlandais, signalé comme tel (repere). */
+export const EAU: Record<EauKey, WaterDef> = {
+  ...WATER,
+  tfa: {
+    label: "TFA : le plus petit des PFAS",
+    short: "TFA",
+    code: "8858",
+    unit: "µg/L",
+    limit: 2.2,
+    repere: "Repère indicatif néerlandais (RIVM) : 2,2 µg/L. Aucune limite légale en France, surveillance obligatoire en 2027.",
+    blurb:
+      "Acide trifluoroacétique, produit de dégradation de pesticides fluorés et de gaz réfrigérants. Hors de la somme des 20 PFAS, il est pourtant le plus répandu. Classé toxique pour la reproduction par l'Agence européenne des produits chimiques en 2026.",
+  },
+};
+export const waterLimitLabel = (k: EauKey) => (EAU[k].repere ? "repère" : "limite");
+/** « la limite » ou « le repère », « de la limite » ou « du repère », « à la limite » ou « au repère ». */
+export const waterLa = (k: EauKey) => (EAU[k].repere ? "le repère" : "la limite");
+export const waterDe = (k: EauKey) => (EAU[k].repere ? "du repère" : "de la limite");
+export const waterAu = (k: EauKey) => (EAU[k].repere ? "au repère" : "à la limite");
 
 // Couleurs de l'eau selon le ratio valeur / limite
 export const WATER_STEPS = [

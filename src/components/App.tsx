@@ -24,9 +24,15 @@ import {
   riverKeys,
   bassinStats,
   type RiverKey,
-  WATER,
+  EAU,
   WATER_STEPS,
   type WaterKey,
+  type EauKey,
+  eauKeys,
+  waterLimitLabel,
+  waterLa,
+  waterDe,
+  waterAu,
   fmtMass,
   applyPalette,
   hexRgb,
@@ -341,7 +347,7 @@ export default function App() {
         ? "points"
         : wanted;
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
-  const [waterKey, setWaterKey] = useState<WaterKey>("pfas");
+  const [waterKey, setWaterKey] = useState<EauKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
   const [airError, setAirError] = useState(false);
   const eau = byKey[`eau-${waterKey}`] ?? null;
@@ -628,7 +634,7 @@ export default function App() {
     for (const r of eau.rows) {
       if (!r[iN]) continue;
       tested++;
-      if (((r[iMax] as number) ?? 0) > WATER[waterKey].limit) {
+      if (((r[iMax] as number) ?? 0) > EAU[waterKey].limit) {
         over++;
         worst.push(r);
       }
@@ -729,13 +735,13 @@ export default function App() {
           }
         }
       } else if (mode === "eau") {
-        const [n, over, max] = z.eau[waterKey];
+        const [n, over, max] = (z.eau as Partial<Record<EauKey, [number, number, number]>>)[waterKey] ?? [0, 0, 0]; // TFA : pas d'agrégat par territoire
         if (n) {
           v = over / n;
           t = Math.sqrt(Math.min(1, v / 0.2));
           has = n >= 5; // trop peu de communes testées : pas de pourcentage, aplat grisé
           short = `${over} sur ${n}`;
-          text = `${over} commune${over > 1 ? "s" : ""} sur ${n} testées au-dessus de la limite · maximum ${fmt(max, 2)} ${WATER[waterKey].unit}`;
+          text = `${over} commune${over > 1 ? "s" : ""} sur ${n} testées au-dessus ${waterDe(waterKey)} · maximum ${fmt(max, 2)} ${EAU[waterKey].unit}`;
         }
       } else if (mode === "rivieres" && moisOn && mois) {
         // un mois précis : moyenne des analyses du mois dans le département, rapportée au repère
@@ -848,12 +854,12 @@ export default function App() {
       }
     } else if (mode === "eau" && eau) {
       const c = eau.columns;
-      const w = WATER[waterKey];
+      const w = EAU[waterKey];
       const [iMax, iN] = [`${waterKey}_max`, `${waterKey}_n`].map((k) => c.indexOf(k));
       for (const r of eau.rows) {
         const max = (r[iMax] as number) || 0;
         if ((r[iN] as number) > 0 && max > w.limit)
-          cands.push({ lon: r[2] as number, lat: r[3] as number, v: max, nom: court(String(r[1])), valeur: `${fmt(max, max < 1 ? 3 : 1)} ${w.unit}`, note: `${fmt(max / w.limit, 1)} × la limite` });
+          cands.push({ lon: r[2] as number, lat: r[3] as number, v: max, nom: court(String(r[1])), valeur: `${fmt(max, max < 1 ? 3 : 1)} ${w.unit}`, note: `${fmt(max / w.limit, 1)} × ${waterLa(waterKey)}` });
       }
     } else if (mode === "rivieres" && rivData) {
       const c = rivData.columns;
@@ -885,10 +891,10 @@ export default function App() {
     }
     if (mode === "eau" && eau) {
       const c = eau.columns;
-      const w = WATER[waterKey];
+      const w = EAU[waterKey];
       const [iMax, iN] = [`${waterKey}_max`, `${waterKey}_n`].map((k) => c.indexOf(k));
       const points = dansLeCouloir(a, b, eau.rows, (r) => ((r[iN] as number) > 0 ? { lon: r[2] as number, lat: r[3] as number, v: (r[iMax] as number) || 0, nom: String(r[1]) } : null));
-      return { km, points, seuil: { v: w.limit, label: `limite ${fmt(w.limit, w.limit < 1 ? 2 : 0)} ${w.unit}` }, unite: w.unit, titre: `${w.label} au robinet, pire valeur par commune`, format: (v) => `${fmt(v, v < 1 ? 3 : 1)} ${w.unit}` };
+      return { km, points, seuil: { v: w.limit, label: `${waterLimitLabel(waterKey)} ${fmt(w.limit, w.limit < 1 ? 2 : 1)} ${w.unit}` }, unite: w.unit, titre: `${w.label} au robinet, pire valeur par commune`, format: (v) => `${fmt(v, v < 1 ? 3 : 1)} ${w.unit}` };
     }
     if (mode === "rivieres" && rivData) {
       const c = rivData.columns;
@@ -918,7 +924,7 @@ export default function App() {
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
   const cartouche = useMemo<CartoucheData>(() => {
     const a = AIR[airKey];
-    const w = WATER[waterKey];
+    const w = EAU[waterKey];
     const nap = mode === "rivieres" && milieu === "nap";
     const VUE: Record<string, string> = { air: "Air", eau: "Eau du robinet", rivieres: "Rivières", nappes: "Nappes", industrie: "Industrie", territoire: "Territoire" };
     const ECH: Record<Scale, string> = {
@@ -976,25 +982,25 @@ export default function App() {
       titre = `${w.short === "Pesticides" ? "Les pesticides" : w.short === "Nitrates" ? "Les nitrates" : w.short} dans l'eau du robinet`;
       ligne = "Contrôle sanitaire · chaque commune";
       codage = aplat
-        ? `Chaque ${aplat} prend la couleur de sa part de communes au-dessus de la limite.${hauteur}${fin}`
+        ? `Chaque ${aplat} prend la couleur de sa part de communes au-dessus ${waterDe(waterKey)}.${hauteur}${fin}`
         : scale === "champ"
-          ? `La couleur est le dernier niveau mesuré rapporté à la limite, diffusé autour de chaque commune.${fin}`
-          : `Chaque point est une commune, coloré par son dernier niveau rapporté à la limite ; un halo signale un dépassement.${fin}`;
+          ? `La couleur est le dernier niveau mesuré rapporté ${waterAu(waterKey)}, diffusé autour de chaque commune.${fin}`
+          : `Chaque point est une commune, coloré par son dernier niveau rapporté ${waterAu(waterKey)} ; un halo signale un dépassement.${fin}`;
       if (waterStats)
         chiffre = {
           valeur: waterStats.over.toLocaleString("fr-FR"),
-          unite: waterStats.over > 1 ? "communes au-dessus de la limite" : "commune au-dessus de la limite",
-          contexte: `sur ${waterStats.tested.toLocaleString("fr-FR")} communes contrôlées · limite ${fmt(w.limit, 2)} ${w.unit}.`,
+          unite: `${waterStats.over > 1 ? "communes" : "commune"} au-dessus ${waterDe(waterKey)}`,
+          contexte: `sur ${waterStats.tested.toLocaleString("fr-FR")} communes ${w.repere ? "où le TFA a été analysé" : "contrôlées"} · ${waterLimitLabel(waterKey)} ${fmt(w.limit, 2)} ${w.unit}.`,
         };
       legende = {
         stops: [WATER_STEPS[0].color, WATER_STEPS[1].color, WATER_STEPS[2].color, WATER_STEPS[3].color],
         gauche: "non détecté",
-        droite: "au-dessus de la limite",
+        droite: `au-dessus ${waterDe(waterKey)}`,
         paliers: [
           { couleur: WATER_STEPS[0].color, mot: "absent", seuil: "" },
           { couleur: WATER_STEPS[1].color, mot: "faible", seuil: "0" },
           { couleur: WATER_STEPS[2].color, mot: "proche", seuil: "½" },
-          { couleur: WATER_STEPS[3].color, mot: "au-dessus", seuil: "limite" },
+          { couleur: WATER_STEPS[3].color, mot: "au-dessus", seuil: waterLimitLabel(waterKey) },
         ],
       };
     } else if (mode === "rivieres") {
@@ -1058,7 +1064,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = "Ce que le sol garde en mémoire";
+      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
     }
     return {
@@ -1102,7 +1108,7 @@ export default function App() {
       if (p && p in RIVER && vue === "rivieres" && !RIVER[p as RiverKey].milieu) setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
-      if (p && p in WATER && vue === "eau") setWaterKey(p as WaterKey);
+      if (p && p in EAU && vue === "eau") setWaterKey(p as EauKey);
       // couches superposées : c=eau:pfas,industrie:nox (le polluant de la vue principale l'emporte)
       const cs = calquesFromParam(q.get("c"));
       if (cs.length) {
@@ -1111,7 +1117,7 @@ export default function App() {
           if (c === vue || (vueEaux && (c === "rivieres" || c === "nappes"))) continue;
           const ok = cleValide(c, k);
           if (c === "air" && ok) setAirKey(k as AirKey);
-          if (c === "eau" && ok) setWaterKey(k as WaterKey);
+          if (c === "eau" && ok) setWaterKey(k as EauKey);
           if (c === "industrie" && ok) setIndusKey(k as IndusKey);
           if (c === "territoire" && ok) setTerrKey(k as TerrKey);
           if (c === "rivieres" || c === "nappes") {
@@ -1167,7 +1173,7 @@ export default function App() {
     } catch {}
   }, [mode, airKey, waterKey, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, calquesParam, anim]);
   const a = AIR[airKey];
-  const w = WATER[waterKey];
+  const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
   const pUrl = mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey;
 
@@ -1429,7 +1435,7 @@ export default function App() {
             keys={{ airKey, waterKey, rivKey, indusKey, terrKey }}
             onKey={(c, k) => {
               if (c === "air") setAirKey(k as AirKey);
-              else if (c === "eau") setWaterKey(k as WaterKey);
+              else if (c === "eau") setWaterKey(k as EauKey);
               else if (c === "industrie") setIndusKey(k as IndusKey);
               else if (c === "territoire") setTerrKey(k as TerrKey);
               else setRivKey(k as RiverKey);
@@ -1487,7 +1493,7 @@ export default function App() {
                 {mode === "industrie"
                   ? `Chaque hexagone additionne les rejets de ${INDUS[indusKey].short} déclarés par les sites qu'il contient.`
                   : mode === "eau"
-                    ? `Chaque hexagone fait la moyenne des pires valeurs de ses communes pour ${WATER[waterKey].short}. Contour rose : au moins une commune dépasse la limite. Contour seul : rien n'est mesuré.`
+                    ? `Chaque hexagone fait la moyenne des pires valeurs de ses communes pour ${EAU[waterKey].short}. Contour rose : au moins une commune dépasse la limite. Contour seul : rien n'est mesuré.`
                     : `Chaque hexagone fait la moyenne de ses stations pour ${RIVER[rivKey].short}. Contour rose : au moins une station a dépassé le repère.`}{" "}
                 La maille se resserre quand on zoome.
               </p>
@@ -1508,7 +1514,7 @@ export default function App() {
             <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
                 {mode === "eau"
-                  ? `Une nappe continue tirée des ${eau ? eau.rows.length.toLocaleString("fr-FR") : ""} communes analysées pour ${WATER[waterKey].short} : chaque commune pèse sur ses voisines dans un rayon de quelques kilomètres.`
+                  ? `Une nappe continue tirée des ${eau ? eau.rows.length.toLocaleString("fr-FR") : ""} communes analysées pour ${EAU[waterKey].short} : chaque commune pèse sur ses voisines dans un rayon de quelques kilomètres.`
                   : `Une nappe continue tirée des points de mesure des eaux souterraines pour ${RIVER[rivKey].short} : chaque point pèse sur ses voisins dans un rayon d'une dizaine de kilomètres.`}{" "}
                 La couleur est une estimation lissée, un peu plus sensible aux valeurs hautes ; le trait clair suit la limite. Là où rien n&apos;est
                 mesuré, la nappe s&apos;efface. Les dépassements gardent leur point lumineux, et les mesures exactes reviennent en zoomant.
@@ -1576,7 +1582,7 @@ export default function App() {
           {scale === "communes" && (
             <div className="pp-card pp-fade p-3">
               <p className="text-xs leading-relaxed text-white/65">
-                Chaque commune prend la couleur de sa pire analyse de {WATER[waterKey].short} sur 12 mois, rapportée à la limite. Aucune
+                Chaque commune prend la couleur de sa pire analyse de {EAU[waterKey].short} sur 12 mois, rapportée à la limite. Aucune
                 extrapolation : les communes sans analyse restent sombres.
               </p>
               <div className="mt-2">
@@ -1622,7 +1628,7 @@ export default function App() {
                 {mode === "air"
                   ? `Moyenne du modèle sur chaque ${scale === "dep" ? "département" : "région"}, à l'heure choisie.`
                   : mode === "eau"
-                    ? `Part des communes testées où ${WATER[waterKey].short} a dépassé la limite.`
+                    ? `Part des communes testées où ${EAU[waterKey].short} a dépassé la limite.`
                     : mode === "rivieres" && moisOn
                       ? `Moyenne des analyses de ${RIVER[rivKey].short} du mois choisi dans chaque département. En sombre : moins de trois analyses ce mois-là.`
                       : mode === "rivieres"
@@ -2049,9 +2055,9 @@ export default function App() {
           ) : (
             <div className="pp-stagger space-y-3">
               <div className="flex flex-wrap gap-1.5">
-                {(Object.keys(WATER) as WaterKey[]).map((k) => (
+                {eauKeys.map((k) => (
                   <Pill key={k} active={waterKey === k} onClick={() => setWaterKey(k)}>
-                    {WATER[k].short}
+                    {EAU[k].short}
                   </Pill>
                 ))}
               </div>
@@ -2061,7 +2067,7 @@ export default function App() {
                     {waterStats.over.toLocaleString("fr-FR")}
                   </p>
                   <p className="text-xs leading-relaxed text-white/70">
-                    communes où l&apos;eau du robinet a dépassé la limite {w.short} au moins une fois en 12 mois, sur{" "}
+                    communes où l&apos;eau du robinet a dépassé {waterLa(waterKey)} {w.short} au moins une fois en 12 mois, sur{" "}
                     {waterStats.tested.toLocaleString("fr-FR")} communes analysées.
                   </p>
                 </div>
@@ -2090,18 +2096,21 @@ export default function App() {
               )}
               {!eau?.rows.length && (
                 <p className="text-xs text-white/50">
-                  Chargement de la carte nationale…
+                  {(eau as { absent?: boolean } | null)?.absent
+                    ? "Les analyses de TFA arrivent avec la prochaine collecte mensuelle du contrôle sanitaire."
+                    : "Chargement de la carte nationale…"}
                 </p>
               )}
               <div>
                 <p className="text-sm font-medium">{w.label}</p>
                 <p className="mt-1 text-xs leading-relaxed text-white/55">{w.blurb}</p>
+                {w.repere && <p className="mt-1.5 text-[11px] leading-relaxed text-amber-200/70">{w.repere}</p>}
               </div>
               <ul className="space-y-1.5">
                 {WATER_STEPS.map((s) => (
                   <li key={s.label} className="flex items-center gap-2 text-xs text-white/65">
                     <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color, boxShadow: `0 0 8px ${s.color}` }} />
-                    {s.label}
+                    {w.repere ? s.label.replace("de la limite", "du repère").replace("la limite", "le repère") : s.label}
                   </li>
                 ))}
               </ul>
