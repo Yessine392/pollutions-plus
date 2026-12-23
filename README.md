@@ -47,7 +47,10 @@ node scripts/mesure_vues.mjs        # banc de mesure des vues (site lancé sur l
 
 ## Déploiement
 
-Projet Next.js standard : importer le dépôt dans Vercel, aucune variable d'environnement n'est nécessaire.
+Projet Next.js standard : importer le dépôt dans Vercel. Le site s'affiche sans aucune variable d'environnement ; le suivi des visites en demande deux :
+
+- `DATABASE_URL` : base Postgres Neon. Les tables `obs_*` se créent seules au premier usage.
+- `SUIVI_MOT_DE_PASSE` : mot de passe du tableau de bord privé `/suivi`, 12 caractères au moins. Le changer ferme toutes les sessions ouvertes.
 
 Le plan gratuit de Vercel limite le nombre de déploiements par jour, et un déploiement ignoré compte quand même. `vercel.json` coupe donc les déploiements automatiques des branches `claude/**` : seules `main` et les branches créées à la main produisent un déploiement. Les branches de travail sont vérifiées par la CI GitHub à la place.
 

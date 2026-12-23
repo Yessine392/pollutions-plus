@@ -58,6 +58,7 @@ test("observabilité : événements validés", () => {
     t: "vue",
     page: "/tendances",
     ref: "bsky.app",
+    src: "",
     ecran: "mobile",
   });
   assert.equal(lireEvenement({ t: "vue" }), null);

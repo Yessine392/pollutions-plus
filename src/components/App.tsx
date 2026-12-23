@@ -50,6 +50,7 @@ import { choisirTheme, lireFondAccorde, lireTheme, poserTheme, suivreTheme, type
 import { garderCadrage } from "@/lib/cadrage";
 import ThemeToggle from "./theme/ThemeToggle";
 import { CARTE_KEY, suites } from "@/lib/parcours";
+import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
@@ -1620,6 +1621,7 @@ export default function App() {
       }
     }
     window.history.replaceState(null, "", `?${q}`);
+    compterCarte(q.get("vue") ?? "", showAtmo && mode === "air" ? "atmo" : (q.get("p") ?? ""));
     // les autres pages proposent « Retour à la carte » vers cette vue exacte
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));

@@ -409,16 +409,22 @@ export default async function Page() {
       </section>
 
       <section id="mesure-audience" className="mt-10 max-w-2xl space-y-3 text-sm leading-relaxed text-white/65">
-        <h2 className="text-lg font-semibold text-white">Mesure d&apos;audience et erreurs, sans traceur</h2>
+        <h2 className="text-lg font-semibold text-white">Mesure d&apos;audience et erreurs, sans cookie</h2>
         <p>
-          Pour savoir quelles pages servent et repérer les pannes, le site compte les pages vues et les erreurs techniques, sans aucun
-          cookie, ni stockage sur votre appareil, ni adresse IP, ni identifiant. Ce qui est gardé : la page (sans sa partie après le « ? »,
-          qui peut contenir une adresse), le site d&apos;où vous venez (son nom de domaine seulement), téléphone ou ordinateur, et le
-          nombre de visites par jour. Les erreurs sont regroupées par message, sans lien avec une personne. Tout est effacé au bout de 400
-          jours.
+          Pour savoir quelles pages et quelles cartes servent, et repérer les pannes, le site mesure sa fréquentation lui-même, sans
+          service publicitaire, sans cookie et sans rien stocker sur votre appareil. Pour chaque visite sont gardés : la date et
+          l&apos;heure, la durée, la page d&apos;arrivée, le nombre de pages et de cartes vues, le site d&apos;où vous venez (son nom de
+          domaine ou le nom de campagne du lien), le pays, la région en France métropolitaine, le type d&apos;appareil, le navigateur et le système.
         </p>
         <p>
-          Si votre navigateur demande de ne pas être suivi (Do Not Track ou Global Privacy Control), aucune page vue n&apos;est comptée.
+          Pour ne pas compter deux fois la même personne dans une journée, votre adresse IP et le type de votre navigateur sont
+          transformés en une empreinte avec un secret tiré au hasard chaque jour. L&apos;adresse IP n&apos;est jamais enregistrée. Le secret
+          est effacé à la première visite du lendemain : l&apos;empreinte ne permet alors plus de remonter à une adresse, ni de relier vos visites d&apos;un
+          jour à l&apos;autre. Les erreurs sont regroupées par message, sans lien avec une personne. Les données sont hébergées
+          en Europe (Francfort) et les visites sont effacées au bout de 400 jours.
+        </p>
+        <p>
+          Si votre navigateur demande de ne pas être suivi (Do Not Track ou Global Privacy Control), aucune visite n&apos;est comptée.
         </p>
       </section>
     </main>
