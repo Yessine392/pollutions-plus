@@ -1174,3 +1174,55 @@ main:has([data-profil="clair"]) .pp-cartouche :is(.pp-cartouche-num, .pp-cartouc
   color: #fff;
   font-weight: 700;
 }
+
+/* Carte de l'eau du robinet en gouttes : légende (tailles et teintes de src/lib/gouttes.ts) */
+.pp-goutte {
+  display: inline-block;
+  border-radius: 50%;
+  vertical-align: middle;
+  background:
+    radial-gradient(circle at 31% 29%, rgba(255, 255, 255, 0.95) 0 9%, transparent 17%),
+    radial-gradient(circle at 70% 72%, color-mix(in srgb, var(--goutte) 72%, white) 0, transparent 48%),
+    radial-gradient(circle at 38% 34%, color-mix(in srgb, var(--goutte) 82%, black), var(--goutte) 68%);
+  box-shadow: 1.5px 2px 3px color-mix(in srgb, var(--goutte) 35%, rgba(0, 0, 0, 0.45));
+}
+.pp-gouttes {
+  border-collapse: collapse;
+}
+.pp-gouttes thead th {
+  padding-bottom: 5px;
+  font-family: var(--font-carto), ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--color-white) 60%, transparent);
+}
+.pp-gouttes tbody th {
+  padding-right: 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: color-mix(in srgb, var(--color-white) 88%, transparent);
+}
+.pp-gouttes small {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--color-white) 60%, transparent);
+}
+/* cartouche étroit : les limites sont dans le panneau */
+@media (max-width: 1279px) {
+  .pp-cartouche .pp-gouttes small {
+    display: none;
+  }
+  .pp-cartouche .pp-gouttes td {
+    min-width: 28px;
+  }
+}
+.pp-gouttes td {
+  height: 27px;
+  min-width: 34px;
+  text-align: center;
+}
