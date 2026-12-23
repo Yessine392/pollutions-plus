@@ -11,6 +11,7 @@ type Carte = {
   project(ll: [number, number]): { x: number; y: number };
   getCanvas(): HTMLCanvasElement;
   getSource(id: string): unknown;
+  getLayersOrder(): string[];
   queryRenderedFeatures(o: { layers: string[] }): unknown[];
 };
 declare global {

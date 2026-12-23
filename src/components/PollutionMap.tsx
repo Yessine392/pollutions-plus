@@ -132,6 +132,17 @@ function monterVilles(map: MLMap, sur: string): () => void {
     [...noms].reverse().forEach((id) => map.getLayer(id) && map.moveLayer(id, map.getLayer(suivant.get(id) ?? "") ? suivant.get(id) : undefined));
   };
 }
+/** Couches de la vue Industrie, de la plus basse à la plus haute. */
+const SITES = ["sols", "industrie-glow", "industrie", "datacenters-glow", "datacenters", "accidents", "billes", "plast-acc", "plastique", "seveso-halo", "seveso"];
+/** De près, les billes se dressent devant les sites, qui restent à leur pied ; sans elles, les sites reviennent au-dessus de tout. */
+function rangerSites(map: MLMap, enBilles: boolean) {
+  const ordre = map.getLayersOrder();
+  const la = SITES.filter((id) => ordre.includes(id));
+  const devant = ordre.indexOf("volumes-pres") > ordre.indexOf(la[la.length - 1]);
+  if (!la.length || !ordre.includes("volumes-pres") || devant === enBilles) return;
+  const avant = enBilles ? "volumes-pres" : ordre.includes("coupe-halo") ? "coupe-halo" : undefined;
+  for (const id of la) map.moveLayer(id, avant);
+}
 /** L'indice ATMO remplace le champ d'air sur la vue détaillée. */
 const atmoOn = (st: { mode: Mode; scale: Scale; atmo: unknown }) => st.mode === "air" && st.scale === "points" && !!st.atmo;
 const vueOn = (st: { mode: Mode; calques: Mode[] }, m: Mode) => st.mode === m || st.calques.includes(m);
@@ -2553,6 +2564,7 @@ export default function PollutionMap({
       if (map.getLayer(l)) map.setLayerZoomRange(l, enBilles ? ZOOM_RENDU - 0.4 : 0, 24);
     // les accidents et les rejets, eux, laissent toute la place aux tas de billes, à tous les zooms
     if (enBilles) for (const l of ["industrie", "industrie-glow", "accidents"]) map.setLayoutProperty(l, "visibility", "none");
+    rangerSites(map, enBilles);
     if (enBilles) chargerBilles();
   }
 
