@@ -1,0 +1,45 @@
+// Indice Pollutions+ v2 : paliers absolus et score qui suit la lettre (npm test)
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { airPalier, couverture, eauPalier, niveauScore, scoreGrade } from "../src/lib/indice-shared.ts";
+
+test("eau : paliers sur la limite de qualité et la dernière analyse", () => {
+  assert.equal(eauPalier(0, 0, 50).grade, "A");
+  assert.equal(eauPalier(12.5, 3, 50).grade, "A"); // pile un quart
+  assert.equal(eauPalier(20, 3, 50).grade, "B");
+  assert.equal(eauPalier(44, 22, 50).grade, "C"); // Paris, nitrates : conforme
+  assert.equal(eauPalier(50, 50, 50).grade, "C"); // la limite elle-même est conforme
+  assert.equal(eauPalier(0.15, 0.05, 0.1).grade, "D"); // dépassement passé, revenu conforme
+  assert.equal(eauPalier(0.15, 0.12, 0.1).grade, "E"); // non conforme à la dernière analyse
+});
+
+test("air : paliers OMS 2021 et valeurs limites européennes", () => {
+  assert.equal(airPalier("pm25", 5).grade, "A");
+  assert.equal(airPalier("pm25", 5.1).grade, "B");
+  assert.equal(airPalier("pm25", 10).grade, "B");
+  assert.equal(airPalier("pm25", 15).grade, "C");
+  assert.equal(airPalier("pm25", 25).grade, "D");
+  assert.equal(airPalier("pm25", 25.1).grade, "E");
+  assert.equal(airPalier("no2", 18.2).grade, "B");
+  assert.equal(airPalier("no2", 40).grade, "D");
+  assert.equal(airPalier("no2", 48.7).grade, "E");
+  assert.equal(airPalier("pm10", 41).grade, "E");
+});
+
+test("le score sur 100 reste dans la bande de sa lettre", () => {
+  for (let n = 0; n < 5; n += 0.01) {
+    const grade = "ABCDE"[Math.floor(n)];
+    const s = niveauScore(n);
+    assert.equal(scoreGrade(s), grade, `niveau ${n.toFixed(2)} → ${s}`);
+    assert.ok(s >= 0 && s <= 100);
+  }
+  assert.equal(niveauScore(0), 100);
+  assert.equal(niveauScore(4.999), 0);
+  // monotone : plus le niveau monte, plus le score baisse
+  for (let n = 0; n < 4.99; n += 0.01) assert.ok(niveauScore(n + 0.01) <= niveauScore(n));
+});
+
+test("couverture : la note est dite provisoire s'il manque un domaine", () => {
+  assert.equal(couverture({ complet: true, manquants: [] }), "Eau du robinet et air mesurés");
+  assert.match(couverture({ complet: false, manquants: ["air"] }), /provisoire : air extérieur non mesuré/);
+});

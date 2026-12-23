@@ -9,7 +9,7 @@ export const alt = "Bilan des pollutions de la commune : indice Pollutions+, eau
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const SHORT: Record<string, string> = { eau: "Robinet", riviere: "Rivière", air: "Air NO2", industrie: "Industrie", sols: "Sols" };
+const SHORT: Record<string, string> = { eau: "Eau du robinet", air: "Air" };
 
 // Image de partage d'une commune : indice et ses cinq notes, chiffres clés, et la commune située sur la carte de France.
 export default async function Image({ params }: { params: Promise<{ insee: string }> }) {
@@ -34,7 +34,6 @@ export default async function Image({ params }: { params: Promise<{ insee: strin
   const color = x ? GRADE_COLORS[x.grade] : "#5eead4";
   const metro = s && !s.code.startsWith("97");
   const pt = s && metro ? project(s.lon, s.lat, 1000) : null;
-  const pct = x ? Math.round(x.rang * 100) : 0;
   const nom = s ? s.nom : "Commune";
   return new ImageResponse(
     (
@@ -87,7 +86,7 @@ export default async function Image({ params }: { params: Promise<{ insee: strin
                   <span style={{ fontSize: 28, opacity: 0.5, marginLeft: 6 }}>/ 100</span>
                 </div>
                 <div style={{ fontSize: 24, opacity: 0.7 }}>
-                  {pct === 0 ? "Parmi les communes les moins exposées" : `Plus exposée que ${pct} % des communes`}
+                  {x.complet ? "Eau du robinet et air, seuils sanitaires" : `Note provisoire : ${x.manquants.includes("air") ? "air non mesuré" : "eau non mesurée"}`}
                 </div>
                 <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
                   {DOMAIN_KEYS.map((k) => {

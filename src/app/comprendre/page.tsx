@@ -265,7 +265,7 @@ const FICHES: Fiche[] = [
         compte pas.
       </>
     ),
-    liens: [{ href: "/ma-commune#methode", label: "La méthode de l'indice" }],
+    liens: [{ href: "/methode/indice", label: "La méthode de l'indice" }],
     sources: [],
   },
 ];

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Construit public/data/stations.json : stations de mesure de la qualité de l'air
-(code, nom, commune, typologie, lon, lat) à partir du « Dataset D » du LCSQA (XML INSPIRE).
+(code, nom, commune, typologie, lon, lat, influence) à partir du « Dataset D » du LCSQA (XML INSPIRE).
 Bibliothèque standard uniquement."""
 import json
 import re
@@ -28,6 +28,37 @@ def main():
     print("Dataset D :", url)
     text = get(url).decode("utf-8", "replace")
 
+    # Influence de la station (fond, trafic, industrielle) : portée par les points de prélèvement
+    # (AQD_SamplingPoint, aqd:stationClassification) qui renvoient à leur station par ef:broader.
+    # L'indice Pollutions+ ne retient que les stations de fond pour l'exposition d'une commune.
+    gml_code = {}
+    for block in re.findall(r"<aqd:AQD_Station\b.*?</aqd:AQD_Station>", text, re.S):
+        gid = re.search(r'gml:id="([^"]+)"', block)
+        code = re.search(r"<aqd:natlStationCode>([^<]+)<", block)
+        if gid and code:
+            gml_code[gid.group(1)] = code.group(1).strip()
+    influence = {}
+    for block in re.findall(r"<aqd:AQD_SamplingPoint\b.*?</aqd:AQD_SamplingPoint>", text, re.S):
+        cl = re.search(r"stationclassification/([a-z]+)", block)
+        br = re.search(r'<ef:broader[^>]*xlink:href="([^"]+)"', block)
+        if not (cl and br):
+            continue
+        ref = re.split(r"[/#]", br.group(1))[-1]
+        code = gml_code.get(ref)
+        if not code:
+            m = re.search(r"FR\d{5}", ref)
+            code = m.group(0) if m else None
+        if code:
+            influence.setdefault(code, set()).add(cl.group(1))
+
+    def infl(code):
+        s = influence.get(code, set())
+        # une station qui porte au moins un point « trafic » ou « industriel » n'est pas une station de fond
+        for k in ("traffic", "industrial", "background"):
+            if k in s:
+                return k
+        return ""
+
     stations = []
     for block in re.findall(r"<aqd:AQD_Station\b.*?</aqd:AQD_Station>", text, re.S):
         code = re.search(r"<aqd:natlStationCode>([^<]+)<", block)
@@ -48,15 +79,17 @@ def main():
             (area.group(1) if area else ""),
             round(float(pos.group(2)), 5),
             round(float(pos.group(1)), 5),
+            infl(code.group(1).strip()),
         ])
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({
         "source": "LCSQA, Dataset D (métadonnées des stations), Licence Ouverte 2.0",
-        "columns": ["code", "nom", "commune", "zone", "lon", "lat"],
+        "columns": ["code", "nom", "commune", "zone", "lon", "lat", "influence"],
         "rows": stations,
     }, ensure_ascii=False, separators=(",", ":")))
-    print(f"OK : {len(stations)} stations actives -> {OUT}")
+    n_inf = sum(1 for r in stations if r[6])
+    print(f"OK : {len(stations)} stations actives ({n_inf} avec leur influence) -> {OUT}")
 
 
 if __name__ == "__main__":
