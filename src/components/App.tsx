@@ -54,7 +54,7 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
-import { BAIGNADE_Q, NEW_FILES, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { BAIGNADE_Q, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -82,6 +82,8 @@ import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToPara
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 const SiteView = dynamic(() => import("./site/SiteView"), { ssr: false });
 const Animation = dynamic(() => import("./animation/Animation"), { ssr: false });
+
+const PLAT_KEY = "pp-a-plat";
 
 type Suggestion = { label: string; lat: number; lon: number; citycode: string };
 
@@ -438,6 +440,15 @@ export default function App() {
   const [atmoDate, setAtmoDate] = useState<string | null>(null);
   const [sansAtmo, setSansAtmo] = useState(false); // la carte graphique ne sait pas dessiner les jetons
   const [terrKey, setTerrKey] = useState<TerrKey>("pesticides");
+  // cartes du territoire : en volume, ou dans leur version à plat (choix gardé d'une visite à l'autre)
+  const [aPlat, setAPlatState] = useState(false);
+  const setAPlat = (v: boolean) => {
+    setAPlatState(v);
+    try {
+      if (v) localStorage.setItem(PLAT_KEY, "1");
+      else localStorage.removeItem(PLAT_KEY);
+    } catch {}
+  };
   const [terrData, setTerrData] = useState<TerrLayers>({});
   const [mois, setMois] = useState<MoisData | null>(null);
   // Couches superposées à la vue principale (air, robinet, industrie… en même temps)
@@ -1144,6 +1155,8 @@ export default function App() {
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
   // les rendus (colonnes, nuit) ne sont dessinés que sur les deux fonds du site
   const surFondDuSite = fond.fond === "papier" || fond.fond === "sombre";
+  const volumeOk = mode === "territoire" && isVolume(terrKey) && surFondDuSite && !fond.hab.relief3d && !calques.includes("air");
+  const enVolume = volumeOk && !aPlat;
   const cartouche = useMemo<CartoucheData>(() => {
     void encres;
     const a = AIR[airKey];
@@ -1385,11 +1398,15 @@ export default function App() {
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
       const artif = terrData.artif;
+      if (!enVolume && isVolume(terrKey)) {
+        const p = paliersAPlat(terrKey, terrData);
+        if (p) legende = { stops: [], gauche: "", droite: "", paliers: p };
+      }
       if (terrKey === "pesticides" && pest && !isAbsent(pest)) {
         const pal = theme === "papier" ? PEST_PAPIER : PEST_SOMBRE;
-        titre = "Des montagnes de pesticides";
+        titre = enVolume ? "Des montagnes de pesticides" : "Où l'on achète les pesticides";
         ligne = `Achats ${pest.annee} · kg par km²`;
-        if (surFondDuSite) codage = `Chaque colonne couvre 45 km² ; sa hauteur et sa couleur suivent les kilos de pesticides achetés par km². En approchant, elle se partage en colonnes plus fines, à la valeur de leur commune.${fin}`;
+        if (enVolume) codage = `Chaque colonne couvre 45 km² ; sa hauteur et sa couleur suivent les kilos de pesticides achetés par km². En approchant, elle se partage en colonnes plus fines, à la valeur de leur commune.${fin}`;
         const rows = [...pest.rows].sort((p, q) => q[1] - p[1]);
         const surface = rows.reduce((s, r) => s + r[5], 0);
         const kg = pest.total?.[0] ?? rows.reduce((s, r) => s + r[2], 0);
@@ -1404,7 +1421,7 @@ export default function App() {
           unite: "de substances actives achetées",
           contexte: `dont ${Math.round((cumul / kg) * 100)} % sur le dixième du territoire le plus chargé.`,
         };
-        if (surFondDuSite)
+        if (enVolume)
           legende = {
             stops: pal.couleurs,
             gauche: "",
@@ -1418,7 +1435,7 @@ export default function App() {
         const { hab, act, infra, autre } = artif.france.parts;
         titre = "Des villes posées sur les champs";
         ligne = `Sols consommés ${d0}-${d1 - 1} · % du sol`;
-        if (surFondDuSite) {
+        if (enVolume) {
           codage = `Chaque bloc représente 10 hectares de champs, de prairies ou de forêts consommés depuis ${d0}, empilés par carré de 5 km. Leur couleur dit la part du sol consommée à 15 km à la ronde, celle du terrain la part déjà artificialisée. En approchant, carrés et blocs se partagent en quatre et prennent la valeur de leur commune.${fin}`;
           const couleurs = theme === "papier" ? ARTIF_BLOCS.papier : ARTIF_BLOCS.sombre;
           legende = {
@@ -1438,7 +1455,7 @@ export default function App() {
         const n3 = classes.filter((c) => c === 3).length;
         titre = "Le sol qui rayonne";
         ligne = "Potentiel radon · classement officiel";
-        if (surFondDuSite) {
+        if (enVolume) {
           codage = `Le sol se soulève là où la roche peut dégager du radon : trois hauteurs, une par classe officielle, sous le vrai relief amplifié. C'est un potentiel, pas une mesure dans les logements.${fin}`;
           const mots = ["faible", "faible, mais failles", "significatif"];
           legende = { stops: [], gauche: "", droite: "", paliers: RADON_SOCLE[theme === "papier" ? "papier" : "sombre"].map((couleur, i) => ({ couleur, mot: mots[i], seuil: "" })) };
@@ -1452,9 +1469,9 @@ export default function App() {
         const iQ = terrData.baignade.columns.indexOf("qualite");
         const compte = [0, 0, 0, 0, 0];
         for (const r of terrData.baignade.rows) compte[Number(r[iQ])]++;
-        titre = "Un collier de perles";
+        titre = enVolume ? "Un collier de perles" : "Où l'on se baigne";
         ligne = "Eaux de baignade · dernier classement publié";
-        if (surFondDuSite) {
+        if (enVolume) {
           codage = `Une perle par lieu de baignade contrôlé ; sa couleur est sa qualité, et les moins bonnes sont plus grosses. Les perles sont écartées pour rester visibles : en approchant, chaque site revient à sa place exacte.${fin}`;
           legende = {
             stops: [],
@@ -1473,9 +1490,9 @@ export default function App() {
         const points = d.rows.map((r) => ({ nom: r[1], part: rocchRatio(d, r[6]) })).filter((p) => p.part != null) as { nom: string; part: number }[];
         const haut = points.reduce((a, b) => (b.part > a.part ? b : a), points[0]);
         const over = points.filter((p) => p.part > 1).length;
-        titre = "Le littoral en éprouvettes";
+        titre = enVolume ? "Le littoral en éprouvettes" : "Ce que filtrent les coquillages";
         ligne = `Cadmium et plomb · coquillages ${d.annees[0]}-${d.annees[d.annees.length - 1]}`;
-        if (surFondDuSite) {
+        if (enVolume) {
           codage = `Le haut du verre est le maximum autorisé pour la vente, le niveau est la mesure : cadmium ou plomb, le plus proche de son maximum. Le mercure est laissé de côté, son unité publiée étant ambiguë.${fin}`;
           legende = {
             stops: [],
@@ -1494,7 +1511,7 @@ export default function App() {
         const { km2 } = terrData.nitrates_zv;
         titre = "La terre sous surveillance";
         ligne = "Zones vulnérables aux nitrates · délimitation en vigueur";
-        if (surFondDuSite) {
+        if (enVolume) {
           codage = `Le plateau couleur de blé réunit les zones où l'épandage d'engrais est encadré. C'est un classement, pas une mesure de nitrates ; les sillons sont un motif, pas des parcelles.${fin}`;
           legende = {
             stops: [],
@@ -1545,7 +1562,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
 
   const onPick = useCallback((p: Place) => {
     setPlace(p);
@@ -1570,6 +1587,9 @@ export default function App() {
         setRivKey(p && p in RIVER && RIVER[p as RiverKey].milieu === "nap" ? (p as RiverKey) : "nno3");
       }
       if (q.get("parcs") === "1") setShowParcs(true);
+      try {
+        setAPlatState(q.get("plat") === "1" || !!localStorage.getItem(PLAT_KEY));
+      } catch {}
       if (q.get("atmo") === "1") setShowAtmo(true);
       else if (q.get("sat") === "1") setShowSat(true);
       if (q.get("anim") === "1") setAnim(true);
@@ -1624,6 +1644,7 @@ export default function App() {
     q.set("p", mode === "air" ? airKey : ensemble ? "tous" : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey);
     if (scale !== defaultScale) q.set("echelle", scale);
     if (showParcs) q.set("parcs", "1");
+    if (volumeOk && aPlat) q.set("plat", "1");
     if (showSat && mode === "air") q.set("sat", "1");
     if (showAtmo && mode === "air") q.set("atmo", "1");
     if (place) {
@@ -1648,7 +1669,7 @@ export default function App() {
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, showAtmo, calquesParam, anim]);
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, showAtmo, calquesParam, anim, volumeOk, aPlat]);
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -1724,6 +1745,7 @@ export default function App() {
         onAtmoFail={() => setSansAtmo(true)}
         terrKey={terrKey}
         terrData={terrData}
+        aPlat={aPlat}
         terrVals={terrVals}
         calques={calquesModes}
         fond={fond}
@@ -1739,6 +1761,7 @@ export default function App() {
           panneauFerme={menuFerme}
           frise={(mode === "air" && !!airGrid && !showSat && !atmoVu) || moisOn}
           relief={scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
+          aPlat={volumeOk ? { on: aPlat, onToggle: () => setAPlat(!aPlat) } : null}
           coupe={coupeOk && !atmoVu ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
         />
       )}
@@ -2280,7 +2303,7 @@ export default function App() {
           )}
           </div>
           {mode === "territoire" ? (
-            <TerritoirePanel terrKey={terrKey} setTerrKey={setTerrKey} data={terrData} onPick={onPick} />
+            <TerritoirePanel terrKey={terrKey} setTerrKey={setTerrKey} data={terrData} onPick={onPick} volume={volumeOk ? { on: enVolume, set: (v) => setAPlat(!v) } : null} />
           ) : mode === "air" ? (
             <div className="pp-stagger space-y-3">
               <button

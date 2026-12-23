@@ -149,6 +149,9 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     files: ["casias", "eau"],
   },
 };
+/** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
+export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates"] as const satisfies TerrKey[];
+export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
 export const isBiv = (k: TerrKey): k is BivKey => k.startsWith("x-");
@@ -534,6 +537,17 @@ export const fmtKg = (kg: number) => (kg >= 1000 ? `${fmtN(kg / 1000, kg >= 1000
 export const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
 
 /** Légende de l'aplat en cours. */
+/** Légende courte d'une carte à plat, du plus faible au plus fort, pour le cartouche posé sur la carte. */
+export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { couleur: string; mot: string; seuil: string }[] | null {
+  if (key === "radon") return ([1, 2, 3] as const).map((k) => ({ couleur: RADON_COLORS[k], mot: ["faible", "faible, mais failles", "significatif"][k - 1], seuil: "" }));
+  if (key === "baignade") return [0, 1, 2, 3, 4].map((q) => ({ couleur: BAIGNADE_Q[q].color, mot: ["à classer", "insuf\u00adfisante", "suffisante", "bonne", "excellente"][q], seuil: "" }));
+  if (key === "littoral") return ROCCH_CLASSES.slice(0, 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" }));
+  if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
+  const v = communeValues(key, d);
+  const c = v && classify(key, v);
+  return c && c.colors.map((couleur, i) => ({ couleur, mot: "", seuil: i ? fmtN(c.breaks[i - 1], key === "artif" ? 2 : 0) : "" }));
+}
+
 export function legend(key: TerrKey, c: Classes | null): { color: string; label: string }[] {
   if (key === "chlordecone") return [...CHLORD_CLASSES].reverse().map((k) => ({ color: k.color, label: k.label }));
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];

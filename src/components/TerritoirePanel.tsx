@@ -15,11 +15,14 @@ export default function TerritoirePanel({
   setTerrKey,
   data,
   onPick,
+  volume,
 }: {
   terrKey: TerrKey;
   setTerrKey: (k: TerrKey) => void;
   data: TerrLayers;
   onPick: (p: Place) => void;
+  /** Choix entre la carte en volume et sa version à plat ; null quand la couche n'en a qu'une */
+  volume: { on: boolean; set: (v: boolean) => void } | null;
 }) {
   const t = TERR[terrKey];
   const absent = t.files.some((f) => isAbsent(data[f]));
@@ -286,6 +289,18 @@ export default function TerritoirePanel({
               {TERR[k].short}
             </button>
           ))}
+        </div>
+      )}
+      {volume && (
+        <div className="flex items-center gap-2 text-[11px]">
+          <span className="pp-eyebrow">Carte</span>
+          <div className="pp-seg flex flex-1 gap-1 rounded-xl p-0.5" role="group" aria-label="Représentation de la carte">
+            {([true, false] as const).map((v) => (
+              <button key={String(v)} onClick={() => volume.set(v)} data-active={volume.on === v} aria-pressed={volume.on === v} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5">
+                {v ? "En volume" : "À plat"}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
