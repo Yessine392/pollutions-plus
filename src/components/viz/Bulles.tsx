@@ -102,7 +102,7 @@ export default function Bulles({ shapes, values, metrics, w, h }: Props) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-      <div className="relative overflow-hidden rounded-3xl bg-[#070b12] ring-1 ring-white/10">
+      <div data-theme="sombre" className="relative overflow-hidden rounded-3xl bg-[#070b12] ring-1 ring-white/10">
         <svg ref={svg} viewBox={`0 0 ${w} ${h}`} className="mx-auto block h-[min(78vh,760px)] w-full" role="img" aria-label={`${m.label} par département, en cercles proportionnels`}>
           <defs>
             <filter id="lueur" x="-50%" y="-50%" width="200%" height="200%">

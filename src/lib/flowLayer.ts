@@ -65,8 +65,10 @@ export const RIVER_STYLE: FlowStyle = {
   tipLen: 0.05,
   endsLen: 0,
   glow: true,
-  fadeFull: Infinity,
-  fadeNone: Infinity,
+  // le réseau HydroRIVERS vient d'un relief à ~500 m : de près, il coupe les méandres. Le tracé net
+  // s'efface alors au profit d'un couloir flou (couche « reseau-couloir »), et le vrai lit du fond apparaît
+  fadeFull: 10.6,
+  fadeNone: 11.8,
   widthByZoom: [
     [4, 0.55],
     [7, 1],

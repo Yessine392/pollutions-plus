@@ -98,17 +98,20 @@ def grille(Z, r, m):
     maillage(np.stack([xx, yy, Z], -1).reshape(-1, 3), f, m, lisse=True)
 
 
-def rendre(inclinaison=0.0, morceaux=2, recouvre=24):
+def rendre(inclinaison=0.0, morceaux=2, recouvre=24, transparent=False):
     """Vue orthographique du cadre entier, en `morceaux`² rendus raccordés.
 
     Caméra inclinée puis image étirée d'autant : le sol reste à sa place exacte sur la carte, seuls les
-    volumes se couchent vers le nord (décalage = hauteur × tan(inclinaison))."""
+    volumes se couchent vers le nord (décalage = hauteur × tan(inclinaison)).
+    transparent : image RGBA, vide là où il n'y a pas de volume."""
     from PIL import Image
 
     sc = bpy.context.scene
     t = math.radians(inclinaison)
     Hc = round(H * math.cos(t))  # lignes rendues avant étirement
-    out = np.zeros((Hc, W, 3), "u1")
+    out = np.zeros((Hc, W, 4 if transparent else 3), "u1")
+    sc.render.film_transparent = transparent
+    sc.render.image_settings.color_mode = "RGBA" if transparent else "RGB"
     cam = bpy.data.cameras.new("cam")
     cam.type = "ORTHO"
     cam.sensor_fit = "HORIZONTAL"
@@ -133,6 +136,6 @@ def rendre(inclinaison=0.0, morceaux=2, recouvre=24):
             f = str(TMP / f"morceau_{a}{b}.png")
             sc.render.filepath = f
             bpy.ops.render.render(write_still=True)
-            im = np.asarray(Image.open(f).convert("RGB"))
+            im = np.asarray(Image.open(f).convert("RGBA" if transparent else "RGB"))
             out[y0:y1, x0:x1] = im[y0 - gy0 : y1 - gy0, x0 - gx0 : x1 - gx0]
     return np.asarray(Image.fromarray(out).resize((W, H), Image.LANCZOS)) if Hc != H else out

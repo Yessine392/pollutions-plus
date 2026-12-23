@@ -1,15 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { expectDrawn, open } from "./helpers";
+import { expectDrawn, expectRendu, open } from "./helpers";
 
 // Chaque vue de la carte : l'onglet s'active, le bon fichier est chargé et la carte dessine des objets.
 const VUES = [
   { onglet: "Air", fichier: null, couches: ["stations"] },
-  { onglet: "Robinet", fichier: "/data/carte/eau-pfas.json", couches: ["eau-dots"] },
+  // les gouttes du robinet sont dessinées en direct (voir gouttes.spec.ts)
+  { onglet: "Robinet", fichier: "/data/carte/robinet.json", couches: [] },
   // par défaut, les rivières s'écoulent : les rubans (invisibles) portent les infobulles
   { onglet: "Rivières", fichier: "/data/carte/reseau.json", couches: ["reseau-hit"] },
   { onglet: "Nappes", fichier: "/data/carte/nappes-nno3.json", couches: ["riv-dots"] },
   { onglet: "Industrie", fichier: "/data/industrie.json", couches: ["industrie"] },
-  { onglet: "Territoire", fichier: "/data/pesticides.json", couches: ["tc-fill-fr"] },
+  { onglet: "Territoire", fichier: "/data/pesticides.json", rendu: "pesticides" },
 ] as const;
 
 for (const v of VUES) {
@@ -19,7 +20,8 @@ for (const v of VUES) {
     await page.getByRole("tab", { name: v.onglet, exact: true }).click();
     await expect(page.getByRole("tab", { name: v.onglet, exact: true })).toHaveAttribute("aria-selected", "true");
     await data;
-    await expectDrawn(page, [...v.couches]);
+    if ("rendu" in v) await expectRendu(page, v.rendu);
+    else if (v.couches.length) await expectDrawn(page, [...v.couches]);
     expect(errors).toEqual([]);
   });
 }
@@ -35,7 +37,7 @@ async function customState(page: import("@playwright/test").Page, id: string) {
 }
 
 test("rendus continus : champ du robinet et des nappes, rivières qui s'écoulent", async ({ page }) => {
-  const errors = await open(page, "/?vue=eau&p=no3");
+  const errors = await open(page, "/?vue=eau&p=no3&echelle=champ");
   await expect(page.getByRole("button", { name: "Champ", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await customState(page, "champ"))?.drawn, { timeout: 30_000 }).toBe(true);
   expect((await customState(page, "champ"))?.count).toBeGreaterThan(1000);
@@ -85,7 +87,7 @@ test("Rivières : choisir un cours d'eau par son nom ou sur la carte", async ({ 
 
 test("Territoire : chaque couche s'affiche", async ({ page }) => {
   const errors = await open(page, "/?vue=territoire&p=pesticides");
-  await expectDrawn(page, ["tc-fill-fr"]);
+  await expectRendu(page, "pesticides");
   for (const [bouton, couches] of [
     ["Friches", ["sis"]],
     ["Radon", ["tc-fill-fr"]],
@@ -105,7 +107,8 @@ test("Territoire : l'artificialisation et ses trois mesures", async ({ page, req
   const collecte = (await request.get("/data/artif.json")).ok();
   for (const bouton of ["Consommés", "Artificialisé", "Imperméable"]) {
     await seg.getByRole("button", { name: bouton, exact: true }).click();
-    if (collecte) await expectDrawn(page, ["tc-fill-fr"]);
+    if (collecte && bouton === "Consommés") await expectRendu(page, "artif");
+    else if (collecte) await expectDrawn(page, ["tc-fill-fr"]);
     else await expect(page.getByText(/Nouvelle couche/)).toBeVisible();
   }
   expect(errors).toEqual([]);
@@ -148,7 +151,7 @@ test("le lien partagé rouvre la bonne vue et le bon polluant", async ({ page })
 });
 
 test("changer de polluant du robinet charge son fichier", async ({ page }) => {
-  await open(page, "/?vue=eau&p=pfas");
+  await open(page, "/?vue=eau&p=pfas&echelle=points");
   await expectDrawn(page, ["eau-dots"]);
   const nitrates = page.waitForResponse((r) => r.url().endsWith("/data/carte/eau-no3.json") && r.ok());
   await page.getByRole("button", { name: "Nitrates", exact: true }).click();

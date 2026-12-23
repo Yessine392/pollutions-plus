@@ -251,7 +251,7 @@ function PickCommune({ value, onChange }: { value: Commune | null; onChange: (c:
         className="w-full rounded-xl bg-white/5 px-3 py-2 text-white ring-1 ring-white/10 placeholder:text-white/35 focus:ring-teal-300/60"
       />
       {hits.length > 0 && (
-        <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl bg-[#0d1322] ring-1 ring-white/15">
+        <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl bg-[var(--pp-bg-2)] ring-1 ring-white/15">
           {hits.map((h) => (
             <li key={h.code}>
               <button

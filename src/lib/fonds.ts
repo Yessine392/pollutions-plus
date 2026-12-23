@@ -311,9 +311,9 @@ export function paintFond(f: Fond, teinte: TeinteId, opacite: number): Record<st
 
 /* ── Préférences enregistrées ───────────────────────────────────────── */
 
-/** L'interface suit le fond : sombre sur les fonds nocturnes, papier partout ailleurs. */
-export type Theme = "papier" | "sombre";
-export const themeDuFond = (id: FondId): Theme => (id === "sombre" || id === "plan-nuit" || id === "nuit" ? "sombre" : "papier");
+/** Thème imposé par un fond : foncé pour les fonds nocturnes, clair pour le papier. Les autres vont avec les deux. */
+export const themeDuFond = (id: FondId): "papier" | "sombre" | null =>
+  id === "sombre" || id === "plan-nuit" || id === "nuit" ? "sombre" : id === "papier" || id === "clair" ? "papier" : null;
 
 export type FondState = {
   fond: FondId;

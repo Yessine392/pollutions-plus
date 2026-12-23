@@ -22,7 +22,7 @@ export const VIZ = [
 /** Cadre commun des pages de visualisation. */
 export function VizShell({ current, titre, intro, children, sources }: { current: string; titre: string; intro: ReactNode; children: ReactNode; sources?: string[] }) {
   return (
-    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-8 text-white sm:px-10">
+    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-8 text-white sm:px-10">
       <div className="mx-auto max-w-6xl pb-16">
         <SiteNav current={current} />
         <p className="pp-eyebrow">

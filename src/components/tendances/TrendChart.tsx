@@ -136,8 +136,8 @@ export function TrendChart({ annees, series, unite, dec = 1, repere, tendance, p
         </defs>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="white" strokeOpacity={t === 0 ? 0.14 : 0.06} />
-            <text x={P.l - 8} y={y(t) + 3.5} fontSize="11" textAnchor="end" fill="white" fillOpacity="0.4" className="pp-num">
+            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="var(--color-white)" strokeOpacity={t === 0 ? 0.14 : 0.06} />
+            <text x={P.l - 8} y={y(t) + 3.5} fontSize="11" textAnchor="end" fill="var(--color-white)" fillOpacity="0.4" className="pp-num">
               {nf.format(t)}
             </text>
           </g>
@@ -150,7 +150,7 @@ export function TrendChart({ annees, series, unite, dec = 1, repere, tendance, p
               y={H - 8}
               fontSize="11"
               textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}
-              fill="white"
+              fill="var(--color-white)"
               fillOpacity={hover === i ? 0.9 : 0.42}
               className="pp-num"
             >
@@ -162,7 +162,7 @@ export function TrendChart({ annees, series, unite, dec = 1, repere, tendance, p
         {repere && repere.v <= top && (
           <g>
             <line x1={P.l} x2={W - P.r} y1={y(repere.v)} y2={y(repere.v)} stroke="#f43f5e" strokeDasharray="5 5" strokeOpacity="0.65" />
-            <text x={W - P.r} y={y(repere.v) - 5} fontSize="11" textAnchor="end" fill="#fda4af">
+            <text x={W - P.r} y={y(repere.v) - 5} fontSize="11" textAnchor="end" fill="var(--color-rose-300)">
               {repere.label}
             </text>
           </g>
@@ -188,7 +188,7 @@ export function TrendChart({ annees, series, unite, dec = 1, repere, tendance, p
                     cx={x(i)}
                     cy={y(v)}
                     r={hover === i ? 5 : (W - P.l) / n < 22 ? 2.2 : 3.2}
-                    fill={i === iPart ? "#070a12" : sr.color}
+                    fill={i === iPart ? "var(--pp-bg)" : sr.color}
                     stroke={sr.color}
                     strokeWidth={i === iPart ? 1.8 : 0}
                     className={s.fade}
@@ -204,7 +204,7 @@ export function TrendChart({ annees, series, unite, dec = 1, repere, tendance, p
             y1={y(tendance.a)}
             x2={xy(tendance.fin)}
             y2={y(tendance.b)}
-            stroke="white"
+            stroke="var(--color-white)"
             strokeOpacity="0.5"
             strokeWidth="1.2"
             strokeDasharray="1 5"
@@ -212,11 +212,11 @@ export function TrendChart({ annees, series, unite, dec = 1, repere, tendance, p
             className={s.fade}
           />
         )}
-        {hover != null && <line x1={tipX} x2={tipX} y1={P.t} y2={H - P.b} stroke="white" strokeOpacity="0.25" />}
+        {hover != null && <line x1={tipX} x2={tipX} y1={P.t} y2={H - P.b} stroke="var(--color-white)" strokeOpacity="0.25" />}
       </svg>
       {hover != null && (
         <div
-          className="pointer-events-none absolute top-1 z-10 min-w-36 rounded-xl bg-[#0d1220]/95 px-3 py-2 text-xs shadow-xl ring-1 ring-white/10 backdrop-blur"
+          className="pointer-events-none absolute top-1 z-10 min-w-36 rounded-xl bg-[var(--pp-bg-2)]/95 px-3 py-2 text-xs shadow-xl ring-1 ring-white/10 backdrop-blur"
           style={tipLeft ? { right: `${100 - (tipX / W) * 100 + 1.5}%` } : { left: `${(tipX / W) * 100 + 1.5}%` }}
         >
           <p className="mb-1 font-medium text-white">

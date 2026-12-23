@@ -120,8 +120,8 @@ function Spark({ series, who, nowIdx }: { series: number[]; who: number; nowIdx:
       </defs>
       <path d={`${line}L${W},${H}L0,${H}Z`} fill={`url(#${id})`} opacity="0.18" />
       <path d={line} fill="none" stroke={`url(#${id})`} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-      <line x1="0" x2={W} y1={wy} y2={wy} stroke="white" strokeOpacity="0.45" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-      <line x1={x(nowIdx)} x2={x(nowIdx)} y1="0" y2={H} stroke="white" strokeOpacity="0.7" vectorEffect="non-scaling-stroke" />
+      <line x1="0" x2={W} y1={wy} y2={wy} stroke="var(--color-white)" strokeOpacity="0.45" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+      <line x1={x(nowIdx)} x2={x(nowIdx)} y1="0" y2={H} stroke="var(--color-white)" strokeOpacity="0.7" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -262,6 +262,7 @@ export default function PlaceCard({
         co2: (r[iCo2] as number) || 0,
         n: ((r[iNa] as number) || 0) + ((r[iNe] as number) || 0),
         top: (r[c.indexOf("top")] as [string, string, number][]) ?? [],
+        ecartes: indus.ecartes?.[r[c.indexOf("id")] as string] ?? [],
         lat: r[iLa] as number,
         lon: r[iLo] as number,
         d: distKm(place, { lat: r[iLa] as number, lon: r[iLo] as number }),
@@ -493,7 +494,7 @@ export default function PlaceCard({
                     <Bar ratio={ratio} color={waterColor(ratio)} />
                     <p className="mt-1 text-[11px] text-white/40">
                       Dernière analyse le {new Date(s.lastDate).toLocaleDateString("fr-FR")} : {s.last > 0 ? `${fmt(s.last, 3)} ${w.unit}` : "non détecté"} · {s.n} analyses
-                      {w.repere && <> · trait blanc : repère néerlandais de {fmt(w.limit, 1)} {w.unit}, pas de limite légale</>}
+                      {w.repere && <> · trait fin : repère néerlandais de {fmt(w.limit, 1)} {w.unit}, pas de limite légale</>}
                     </p>
                   </li>
                 );
@@ -527,7 +528,7 @@ export default function PlaceCard({
             </div>
           )}
           <p className="mt-3 text-[11px] text-white/40">
-            Trait blanc : limite de qualité. Contrôle sanitaire des ARS sur 2 ans (Hub&apos;Eau, ministère de la Santé) ; conformité sur 12 mois (SISE-Eaux).
+            Trait fin : limite de qualité. Contrôle sanitaire des ARS sur 2 ans (Hub&apos;Eau, ministère de la Santé) ; conformité sur 12 mois (SISE-Eaux).
           </p>
         </section>
 
@@ -596,6 +597,12 @@ export default function PlaceCard({
                           {x.co2 > 0 && ` · CO₂ ${fmtMass(x.co2)}`}
                         </p>
                       )}
+                      {x.ecartes.map(([pol, q, ref]) => (
+                        <p key={pol} className="mt-0.5 text-[11px] leading-snug text-white/55">
+                          Déclaration écartée, sans doute une erreur d&apos;unité : {pol === "co2" ? "CO₂" : pol} {fmtMass(q)}
+                          {ref ? `, contre ${fmtMass(ref)} les autres années` : ""}.
+                        </p>
+                      ))}
                     </li>
                   ))}
                 </ul>

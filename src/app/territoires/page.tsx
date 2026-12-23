@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 export default async function Page() {
   const regions = await territoiresIndex();
   return (
-    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[#0b0f17] px-5 py-10 text-white sm:px-10">
+    <main id="contenu" className="min-h-dvh overflow-y-auto bg-[var(--pp-bg)] px-5 py-10 text-white sm:px-10">
       <div className="mx-auto max-w-3xl">
         <SiteNav current="/territoires" />
         <header className="mb-8">

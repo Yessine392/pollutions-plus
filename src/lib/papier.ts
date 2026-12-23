@@ -2,19 +2,22 @@
 //
 // Les rendus (scripts/rendus, Blender et Skia) sont des tuiles d'images servies par le site :
 //   papier       le fond de toutes les vues : relief d'argile, terre crème, voisins en retrait ;
+//   artif        piles de blocs sur une motte de terre ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
 //   nappes-*     la France creusée en terrasses, transparente hors du bloc, en clair et en foncé (-sombre) ;
-//   rivieres-*   faisceaux de fils, transparents, un jeu par polluant.
+//   rivieres-*   faisceaux de fils, transparents, un jeu par polluant ;
+//   *-sombre     les mêmes, transparents et aux couleurs de la nuit, posés sur le socle foncé (socle.ts).
 // Ils portent la carte jusqu'à l'échelle d'une région, puis s'effacent devant les couches vectorielles,
 // précises à la commune. Les strates de l'air, elles, sont calculées en direct (strateLayer.ts).
+import { deplier, indexer, type Colonnes } from "./colonnes.ts";
 import type { ExpressionSpecification, GeoJSONSource, Map as MLMap } from "maplibre-gl";
+import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
 type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
-export type RenduId = "pesticides" | "nuit" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
-const NAPPES: NappeId[] = ["nappes-no3", "nappes-ades", "nappes-pfas"];
-const RENDUS: RenduId[] = ["pesticides", "nuit", "rivieres-no3", "rivieres-gly", "rivieres-ampa", ...NAPPES];
+export type RenduId = "pesticides" | "artif" | "nuit" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
+const RENDUS: RenduId[] = ["pesticides", "artif", "nuit", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -31,11 +34,42 @@ export const RIVIERE_PAPIER: [number, [number, number, number]][] = [
   [1.5, [126, 15, 58]],
 ];
 
+/** Les mêmes paliers en foncé : bleu quand l'eau est claire, braise puis rose au-dessus du repère */
+export const RIVIERE_SOMBRE: [number, [number, number, number]][] = [
+  [0, [47, 95, 158]],
+  [0.1, [46, 143, 214]],
+  [0.2, [56, 189, 248]],
+  [0.32, [127, 227, 224]],
+  [0.44, [216, 238, 154]],
+  [0.6, [251, 191, 36]],
+  [0.8, [251, 122, 60]],
+  [1, [244, 63, 94]],
+  [1.5, [255, 95, 162]],
+];
+
 /** NO₂ satellite : treize niveaux (µmol/m²), resserrés sur les campagnes, espacés sur les villes */
 export const SAT_NIVEAUX = [22, 26, 30, 35, 41, 48, 56, 66, 80, 100, 130, 170, 215];
-export const SAT_COULEURS = ["#F6F0EC", "#F0E3E6", "#E9D3E2", "#DFBFE0", "#D2A8DE", "#C190DB", "#AB77D6", "#925FCE", "#784AC2", "#5E39B0", "#472B97", "#33207A", "#22175A", "#120D38"];
+const SAT_PAPIER = ["#F6F0EC", "#F0E3E6", "#E9D3E2", "#DFBFE0", "#D2A8DE", "#C190DB", "#AB77D6", "#925FCE", "#784AC2", "#5E39B0", "#472B97", "#33207A", "#22175A", "#120D38"];
+
+/** Quatorze feuilles ; en foncé, elles reprennent le dégradé de l'air (et sa version pour daltoniens) */
+export const couleursSat = () =>
+  encrePapier()
+    ? SAT_PAPIER
+    : SAT_PAPIER.map((_, i, l) => {
+        const x = (i / (l.length - 1)) * (AIR_COLORS.length - 1);
+        const k = Math.min(Math.floor(x), AIR_COLORS.length - 2);
+        return `#${AIR_COLORS[k].map((c, j) => Math.round(c + (AIR_COLORS[k + 1][j] - c) * (x - k)).toString(16).padStart(2, "0")).join("")}`;
+      });
 
 export const PEST_PAPIER = { seuils: [0, 40, 100, 200, 350, 600, 1000, 1800], couleurs: ["#F4EBD3", "#F2DCA6", "#EFBE6C", "#E98F4A", "#DD5A41", "#B92A4B", "#7A1650", "#3D0B3C"] };
+export const PEST_SOMBRE: typeof PEST_PAPIER = { seuils: PEST_PAPIER.seuils, couleurs: ["#1E2A3D", "#3A2A52", "#5E2F70", "#8B3A8F", "#D9556B", "#F07F50", "#F8B544", "#FDE047"] };
+
+/** Sols consommés : part du sol bâtie depuis 2011 à 15 km à la ronde (%), mêmes paliers que scripts/rendus/artif.py */
+export const ARTIF_BLOCS = {
+  seuils: [0.2, 0.5, 0.9, 1.5, 2.4, 4],
+  papier: ["#F3E3C8", "#EBC79C", "#DE9A68", "#C8603F", "#972F2E", "#541628"],
+  sombre: ["#5B7D48", "#A2A557", "#D6B46A", "#E9906A", "#F3B9A0", "#FBF4EA"],
+};
 
 /** Nappes creusées : la surface puis les neuf paliers (mêmes valeurs que scripts/rendus/nappes.py). Le bleu dirait
  *  une réserve d'eau : on descend du soufre au rouge puis au noir (en foncé, vers la braise). */
@@ -57,6 +91,8 @@ const FONDU: Record<string, ExpressionSpecification> = {
   rivieres: zoom(7.4, 1, ZOOM_RENDU, 0),
 };
 
+/** Dossier des tuiles : la nuit n'a qu'un jeu, déjà noir */
+const jeu = (id: RenduId) => (encrePapier() || id === "nuit" ? id : `${id}-sombre`);
 const source = (id: string, maxzoom = 8, tileSize = 512) => ({
   type: "raster" as const,
   tiles: [`${window.location.origin}/data/rendus/${id}/{z}/{x}/{y}.webp`],
@@ -73,12 +109,12 @@ export function poserPapier(map: MLMap, before: string | undefined) {
 }
 
 /** Les rendus, au-dessus des aplats et de l'ombrage ; une couche masquée ne demande aucune tuile. */
-export function poserRendus(map: MLMap, before: string | undefined, papier: boolean) {
+export function poserRendus(map: MLMap, before: string | undefined) {
   for (const id of RENDUS) {
     // tuiles des nappes : 512 px affichés en 256, pour des terrasses nettes sur écran dense (elles sont légères) ;
-    // elles ont une version foncée ; atrazine et PFAS, aux formes larges, s'arrêtent au zoom 7
+    // atrazine et PFAS, aux formes larges, s'arrêtent au zoom 7
     const nappe = id.startsWith("nappes");
-    map.addSource(`rendu-${id}`, source(nappe && !papier ? `${id}-sombre` : id, nappe && id !== "nappes-no3" ? 7 : 8, nappe ? 256 : 512));
+    map.addSource(`rendu-${id}`, source(jeu(id), nappe && id !== "nappes-no3" ? 7 : 8, nappe ? 256 : 512));
     map.addLayer(
       {
         id: `rendu-${id}`,
@@ -91,19 +127,70 @@ export function poserRendus(map: MLMap, before: string | undefined, papier: bool
       before,
     );
   }
-  // silhouettes des colonnes, invisibles, pour l'infobulle
-  map.addSource("rendu-hex", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  map.addLayer(
-    { id: "rendu-hex", type: "fill", source: "rendu-hex", maxzoom: 7.9, layout: { visibility: "none", "fill-sort-key": ["get", "i"] }, paint: { "fill-color": "#fff", "fill-opacity": 0 } },
-    before,
-  );
-  map.addLayer(
-    { id: "rendu-hex-trait", type: "line", source: "rendu-hex", maxzoom: 7.9, filter: ["==", ["get", "i"], -1], layout: { visibility: "none", "line-join": "round" }, paint: { "line-color": "#2a1630", "line-width": 1.6 } },
-    before,
+  // la colonne survolée, seule, cernée et éclaircie
+  map.addSource("rendu-colonne", { type: "geojson", data: VIDE });
+  map.addLayer({ id: "rendu-colonne", type: "fill", source: "rendu-colonne", maxzoom: ZOOM_COLONNES, paint: { "fill-color": "#fff", "fill-opacity": 0.22, "fill-antialias": false } }, before);
+  map.addLayer({ id: "rendu-colonne-trait", type: "line", source: "rendu-colonne", maxzoom: ZOOM_COLONNES, layout: { "line-join": "round" }, paint: { "line-color": encrePapier() ? "#2a1630" : "#ffffff", "line-width": 1.6 } }, before);
+}
+
+const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+/** Jusqu'ici on lit les colonnes ; au-delà, les communes */
+const ZOOM_COLONNES = 7.9;
+
+type Volume = "pesticides" | "artif";
+export type Survol = { html: string; commune?: { code: string; nom: string } };
+type Lot = { col: Colonnes; lire: (i: number) => Survol };
+const lots: Partial<Record<Volume, Lot | "attente">> = {};
+let volume: Volume | null = null;
+
+const nb = (v: number) => v.toLocaleString("fr-FR");
+const sous = (t: string) => `<div style="opacity:.8;font-size:12px">${t}</div>`;
+const PRES = `<div style="opacity:.6;font-size:11px;margin-top:3px">Approchez pour lire commune par commune</div>`;
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function lotPesticides(d: { rows: [number | null, [number, number], number[]][] }): Lot {
+  return {
+    col: indexer(d.rows.map((r) => r[2])),
+    lire: (i) => {
+      const v = d.rows[i][0];
+      return { html: `<div>${v == null ? "Pas d'achat publié" : `${nb(v)} kg/km²`}</div>${sous(v == null ? "secret statistique ou aucune déclaration" : "de pesticides achetés dans l'année, moyenne sur 45 km²")}${PRES}` };
+    },
+  };
+}
+
+function lotArtif(d: { case_km: number; noms: [string, string][]; rows: [number, number, number, number[]][] }): Lot {
+  return {
+    col: indexer(d.rows.map((r) => deplier(r[3]))),
+    lire: (i) => {
+      const [ha, logements, k] = d.rows[i];
+      const [code, nom] = d.noms[k];
+      return {
+        html: `<div style="font-weight:600">Vers ${esc(nom)}</div><div>${nb(ha)} hectares consommés</div>${sous(`depuis 2011, sur ${nb(d.case_km ** 2)} km², dont ${logements} % pour des logements`)}${PRES}`,
+        commune: { code, nom },
+      };
+    },
+  };
+}
+
+/** Les colonnes se lisent-elles en ce moment (vue en volume, vue d'assez loin) ? */
+export const colonnesLisibles = (map: MLMap) => volume !== null && map.getZoom() < ZOOM_COLONNES;
+
+/** Colonne visible en ce point, ou null. */
+export function colonneEn(map: MLMap, lon: number, lat: number): (Survol & { i: number; contour: [number, number][] }) | null {
+  if (!volume || !colonnesLisibles(map)) return null;
+  const lot = lots[volume];
+  if (!lot || lot === "attente") return null;
+  const i = lot.col.trouver(lon, lat);
+  return i < 0 ? null : { i, contour: lot.col.contour(i), ...lot.lire(i) };
+}
+
+/** Cerne une colonne, ou aucune. */
+export function cernerColonne(map: MLMap, contour: [number, number][] | null) {
+  (map.getSource("rendu-colonne") as GeoJSONSource | undefined)?.setData(
+    contour ? { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [contour] } } : VIDE,
   );
 }
 
-let hexCharge = false;
 /** Montre un rendu (ou aucun). */
 export function syncRendu(map: MLMap, actif: RenduId | null, papier: boolean) {
   const vis = (id: string, on: boolean) => {
@@ -111,29 +198,21 @@ export function syncRendu(map: MLMap, actif: RenduId | null, papier: boolean) {
   };
   vis("papier", papier);
   for (const id of RENDUS) vis(`rendu-${id}`, id === actif);
-  const hex = actif === "pesticides";
-  vis("rendu-hex", hex);
-  vis("rendu-hex-trait", hex);
-  if (!hex || hexCharge) return;
-  hexCharge = true;
-  void fetch("/data/rendus/pesticides.json")
-    .then((r) => (r.ok ? r.json() : null))
-    .then((d: { rows: [number | null, [number, number], number[]][] } | null) => {
-      if (!d) {
-        hexCharge = false;
-        return;
-      }
-      (map.getSource("rendu-hex") as GeoJSONSource | undefined)?.setData({
-        type: "FeatureCollection",
-        features: d.rows.map(([v, , c], i) => {
-          const anneau: [number, number][] = [];
-          for (let k = 0; k < c.length; k += 2) anneau.push([c[k], c[k + 1]]);
-          anneau.push(anneau[0]);
-          return { type: "Feature", properties: { i, v }, geometry: { type: "Polygon", coordinates: [anneau] } };
-        }),
-      });
+  const v: Volume | null = actif === "pesticides" ? "pesticides" : actif === "artif" ? "artif" : null;
+  if (v !== volume) cernerColonne(map, null);
+  volume = v;
+  // sous un rendu opaque, l'aplat communal ne se voit pas : ni dessin ni recherche au survol avant le fondu
+  if (map.getLayer("tc-fill-fr")) map.setLayerZoomRange("tc-fill-fr", v ? 7.4 : 0, 9);
+  // les colonnes foncées sont transparentes : l'aplat ne monte qu'à mesure qu'elles s'effacent
+  if (map.getLayer("tc-fill-fr")) map.setPaintProperty("tc-fill-fr", "fill-opacity", v === "pesticides" && !encrePapier() ? zoom(7.6, 0, ZOOM_RENDU, 0.85) : 0.85);
+  if (!v || lots[v]) return;
+  lots[v] = "attente";
+  void fetch(`/data/rendus/${v}.json`)
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((d) => {
+      lots[v] = v === "artif" ? lotArtif(d) : lotPesticides(d);
     })
     .catch(() => {
-      hexCharge = false;
+      delete lots[v]; // nouvel essai au prochain passage sur la vue
     });
 }

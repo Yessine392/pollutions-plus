@@ -42,3 +42,13 @@ export async function expectDrawn(page: Page, layers: string[]) {
     )
     .toBeGreaterThan(0);
 }
+
+/** Attend qu'un rendu en volume (image) soit montré, tuiles comprises : l'aplat communal qu'il recouvre n'est pas dessiné. */
+export async function expectRendu(page: Page, id: string) {
+  await expect
+    .poll(() => page.evaluate((l) => (window.__carte?.getLayer(l) ? window.__carte.getLayoutProperty(l, "visibility") : null), `rendu-${id}`), { timeout: 30_000 })
+    .toBe("visible");
+  await expect
+    .poll(() => page.evaluate((i) => performance.getEntriesByType("resource").some((e) => e.name.includes(`/data/rendus/${i}/`) && (e as PerformanceResourceTiming).responseStatus === 200), id), { timeout: 30_000 })
+    .toBe(true);
+}

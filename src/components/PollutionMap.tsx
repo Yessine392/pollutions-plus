@@ -4,11 +4,14 @@ import { tuneBasemap } from "@/lib/basemap";
 import { appliquerFond, relief3d, snapshotBase } from "@/lib/fondMap";
 import { poserMasque, syncMasque } from "@/lib/masque";
 import { FOND_DEFAUT, FOND_PAR_ID, type FondState } from "@/lib/fonds";
-import { NAPPES_CREUX, RIVIERE_PAPIER, SAT_COULEURS, SAT_NIVEAUX, poserPapier, poserRendus, renduNappe, syncRendu, type NappeKey, type RenduId } from "@/lib/papier";
+import { NAPPES_CREUX, RIVIERE_PAPIER, RIVIERE_SOMBRE, SAT_NIVEAUX, cernerColonne, colonneEn, couleursSat, poserPapier, poserRendus, renduNappe, syncRendu, type NappeKey, type RenduId } from "@/lib/papier";
 import { StrateLayer, champDepuisGrille, champSatellite, type Strates } from "@/lib/strateLayer";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { reprendreCadrage } from "@/lib/cadrage";
 import FondsPanel from "./FondsPanel";
+import { IconePleinEcran } from "./carte/PanneauBoutons";
+import { margeGauche } from "@/lib/panneau";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -17,9 +20,10 @@ import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
 import { SpikeLayer } from "@/lib/spikeLayer";
 import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
-import { FlowLayer, RIVER_STYLE, byZoom, type FlowPath } from "@/lib/flowLayer";
+import { FlowLayer, RIVER_STYLE, byZoom, mercX, mercY, type FlowPath } from "@/lib/flowLayer";
 import { FieldLayer, type FieldScale } from "@/lib/fieldLayer";
-import { AirLayer } from "@/lib/airLayer";
+import { TROIS, disposer, encreGouttes, goutteHTML, type Goutte, type RobinetData } from "@/lib/gouttes";
+import { GROSSIT, GouttesLayer, ZOOM_PLEIN } from "@/lib/gouttesLayer";
 import { type MasqueFrance, masqueFrance } from "@/lib/franceMask";
 import { poserOmbrage, poserSocle, surSocle } from "@/lib/socle";
 import { placerAnnots } from "@/lib/placerAnnots";
@@ -88,6 +92,8 @@ export type Station = {
 };
 
 export type IndusData = {
+  /** Déclarations manifestement fausses, retirées des valeurs : [polluant, kg déclarés, médiane des autres années] */
+  ecartes?: Record<string, [string, number, number | null][]>;
   source: string;
   annee: number;
   columns: string[];
@@ -101,7 +107,7 @@ const vueOn = (st: { mode: Mode; calques: Mode[] }, m: Mode) => st.mode === m ||
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-export type Scale = "creux" | "champ" | "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins" | "communes";
+export type Scale = "gouttes" | "creux" | "champ" | "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins" | "communes";
 export type Parc = {
   nom: string;
   type: "pn" | "pnr";
@@ -139,15 +145,15 @@ const INDUS_STROKE: maplibregl.ExpressionSpecification = ["interpolate", ["linea
 const TERR_FILL_OPACITY: maplibregl.ExpressionSpecification = ["case", ["boolean", ["feature-state", "hover"], false], 0.92, 0.68];
 
 // Cadrage d'ouverture : la France entière dans l'espace libre, à droite du panneau et du cartouche, au-dessus
-// de la frise. Sur téléphone, décalée sous le bandeau.
-function cadrage(): Partial<maplibregl.MapOptions> {
+// de la frise. Sur téléphone, décalée sous le bandeau. Panneau masqué : la place est rendue à la carte.
+function cadrage(menuFerme = false): { center: [number, number]; zoom: number } | { bounds: [number, number, number, number]; fitBoundsOptions: maplibregl.FitBoundsOptions } {
   const w = window.innerWidth;
-  if (w < 640) return { center: [2.4, 47.9], zoom: 4.3 };
+  if (w < 640) return menuFerme ? { center: [2.4, 46.4], zoom: 4.5 } : { center: [2.4, 47.9], zoom: 4.3 };
   if (w < 900) return { center: [2.4, 46.6], zoom: 5.1 };
   const large = w >= 1280;
   return {
     bounds: [-5.2, 41.3, 9.6, 51.1],
-    fitBoundsOptions: { padding: { left: large ? 480 : 400, right: large ? 30 : 60, top: 40, bottom: Math.min(110, window.innerHeight * 0.13) } },
+    fitBoundsOptions: { padding: { left: (large ? 480 : 400) - (menuFerme ? 160 : 0), right: large ? 30 : 60, top: 40, bottom: Math.min(110, window.innerHeight * 0.13) } },
   };
 }
 
@@ -160,8 +166,19 @@ type Props = {
   timeIdx: number;
   waterKey: EauKey;
   eau: EauData | null;
+  /** Gouttes : les polluants du robinet côte à côte ; `ensemble` montre les trois à la fois */
+  robinet?: RobinetData | null;
+  ensemble?: boolean;
+  /** la carte graphique ne sait pas dessiner les gouttes : la page reprend le champ */
+  onSansGouttes?: () => void;
   place: Place | null;
   onPick: (p: Place) => void;
+  /** Un second clic sur le point choisi, ou sur son repère, le désélectionne */
+  onUnpick: () => void;
+  /** Panneau de gauche masqué : la carte se recadre dans la place libérée */
+  menuFerme: boolean;
+  pleinEcran: boolean;
+  onPleinEcran: () => void;
   /** Clic sur un site (usine, sol pollué, SIS, data center) : ouvre la vue satellite */
   onSite?: (s: Site) => void;
   stations: Station[];
@@ -219,13 +236,14 @@ function stratesAir(k: AirKey): Strates {
   for (let i = 0; i < bands.length - 1; i++) for (const t of [1 / 3, 2 / 3, 1]) niveaux.push(bands[i] + (bands[i + 1] - bands[i]) * t);
   return { niveaux, couleurs: [0, ...niveaux].map((v, i, l) => airColor(k, (v + (l[i + 1] ?? v)) / 2)), guide: who };
 }
-/** Rendu calculé d'avance à montrer pour la vue en cours (thème papier seulement, sauf les nappes creusées). */
+/** Rendu calculé d'avance à montrer pour la vue en cours (sur les deux fonds du site, le clair et le foncé). */
 function renduVoulu(st: { mode: Mode; calques: Mode[]; scale: Scale; terrKey: TerrKey; rivKey: RiverKey; coursSel: unknown }, f: FondState): RenduId | null {
+  // le bloc des nappes est détouré : il se pose sur tous les fonds
   if (st.mode === "rivieres" && st.scale === "creux" && RIVER[st.rivKey].milieu === "nap") return renduNappe(st.rivKey as NappeKey);
-  if (f.fond !== "papier") return null;
+  if (f.fond !== "papier" && f.fond !== "sombre") return null;
   if (st.mode === "territoire" && !st.calques.includes("air")) {
     // colonnes dessinées couchées vers le nord : elles ne se drapent pas sur un terrain en 3D
-    if (st.terrKey === "pesticides") return f.hab.relief3d ? null : "pesticides";
+    if (st.terrKey === "pesticides" || st.terrKey === "artif") return f.hab.relief3d ? null : st.terrKey;
     if (st.terrKey === "lumiere") return "nuit";
   }
   if (st.mode === "rivieres" && st.scale === "rubans" && !st.coursSel && (st.rivKey === "no3" || st.rivKey === "gly" || st.rivKey === "ampa")) return `rivieres-${st.rivKey}`;
@@ -480,28 +498,50 @@ const INDUS_RAMP: [number, [number, number, number]][] = [
   [1, [217, 70, 239]],
 ];
 
-/** Couleurs des rivières : bleu quand l'eau est claire sur le papier, dégradé de l'eau sur fond sombre */
-const encreRiviere = () => (encrePapier() ? RIVIERE_PAPIER : waterRamp());
+/** Couleurs des rivières, celles des faisceaux de fils */
+const encreRiviere = () => (encrePapier() ? RIVIERE_PAPIER : RIVIERE_SOMBRE);
 
-/** Infobulle des colonnes de pesticides : la silhouette visible sous le pointeur, la plus au sud d'abord. */
+/** Infobulle des colonnes dessinées dans les rendus : au plus une recherche par image, et rien à refaire
+ * tant que le pointeur reste sur la même colonne (l'infobulle ne fait que le suivre). */
 function lierRendu(map: MLMap) {
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 14 });
-  map.on("mousemove", "rendu-hex", (e) => {
-    const p = e.features?.[0]?.properties as { i: number; v: number | null } | undefined;
-    if (!p) return;
-    map.setFilter("rendu-hex-trait", ["==", ["get", "i"], p.i]);
-    popup
-      .setLngLat(e.lngLat)
-      .setHTML(
-        `<div>${p.v == null ? "Pas d'achat publié" : `${fmt(p.v, 0)} kg/km²`}</div><div style="opacity:.8;font-size:12px">${p.v == null ? "secret statistique ou aucune déclaration" : "de pesticides achetés dans l'année, moyenne sur 45 km²"}</div><div style="opacity:.6;font-size:11px;margin-top:3px">Approchez pour lire commune par commune</div>`,
-      )
-      .addTo(map);
-  });
-  map.on("mouseleave", "rendu-hex", () => {
-    map.setFilter("rendu-hex-trait", ["==", ["get", "i"], -1]);
+  let point: maplibregl.LngLat | null = null;
+  let image = 0;
+  let vue = -1;
+  const quitter = () => {
+    cancelAnimationFrame(image);
+    image = 0;
+    point = null;
+    if (vue < 0) return;
+    vue = -1;
+    cernerColonne(map, null);
     popup.remove();
+    map.getCanvas().style.cursor = "";
+  };
+  const suivre = () => {
+    image = 0;
+    const c = point && !map.isMoving() ? colonneEn(map, point.lng, point.lat) : null;
+    if (!c || !point) return quitter();
+    popup.setLngLat(point);
+    if (c.i === vue) return;
+    if (vue < 0) {
+      popup.addTo(map);
+      map.getCanvas().style.cursor = "pointer";
+    }
+    vue = c.i;
+    popup.setHTML(c.html);
+    cernerColonne(map, c.contour);
+  };
+  map.on("mousemove", (e) => {
+    point = e.lngLat;
+    image ||= requestAnimationFrame(suivre);
   });
+  map.on("mouseout", quitter);
+  map.on("movestart", quitter);
 }
+
+/** Zoom à partir duquel chaque goutte porte le nom de sa commune */
+const ZOOM_NOMS = 9.4;
 
 type HexState = {
   scale: Scale;
@@ -656,8 +696,15 @@ export default function PollutionMap({
   timeIdx,
   waterKey,
   eau,
+  robinet = null,
+  ensemble = false,
+  onSansGouttes,
   place,
   onPick,
+  onUnpick,
+  menuFerme,
+  pleinEcran,
+  onPleinEcran,
   onSite,
   stations,
   indus,
@@ -704,6 +751,11 @@ export default function PollutionMap({
     el.className = "maplibregl-ctrl pp-fond-ctrl";
     return el;
   });
+  const [pleinHost] = useState(() => {
+    const el = document.createElement("div");
+    el.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    return el;
+  });
   const fondRef = useRef(fond);
   fondRef.current = fond;
   const parcsLoadedRef = useRef(false);
@@ -723,7 +775,10 @@ export default function PollutionMap({
   const fieldFailedRef = useRef(false);
   const syncAllRef = useRef<() => void>(() => {});
   const flowRef = useRef<FlowLayer | null>(null);
-  const airRef = useRef<AirLayer | StrateLayer | null>(null);
+  const gouttesRef = useRef<GouttesLayer | null>(null);
+  /** libellés des villages, bourgs et villes du fond de carte, avec leurs zooms d'origine */
+  const bourgsRef = useRef<[string, [number, number]][]>([]);
+  const airRef = useRef<StrateLayer | null>(null);
   const satRef = useRef<StrateLayer | null>(null);
   const masqueRef = useRef<MasqueFrance | null>(null);
   const probeRef = useRef<HTMLDivElement>(null);
@@ -734,6 +789,19 @@ export default function PollutionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  const onUnpickRef = useRef(onUnpick);
+  onUnpickRef.current = onUnpick;
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  // Un clic choisit un lieu ; un second au même endroit (ou dans la même commune) le désélectionne
+  function choisir(p: Place, point: maplibregl.Point) {
+    const cur = placeRef.current;
+    const memePoint = !!cur && !!mapRef.current && mapRef.current.project([cur.lon, cur.lat]).dist(point) < 16;
+    if (memePoint || (cur?.citycode && cur.citycode === p.citycode)) onUnpickRef.current();
+    else onPickRef.current(p);
+  }
+  const onSansGouttesRef = useRef(onSansGouttes);
+  onSansGouttesRef.current = onSansGouttes;
   const onSiteRef = useRef(onSite);
   onSiteRef.current = onSite;
   const onCoursRef = useRef(onCours);
@@ -741,8 +809,10 @@ export default function PollutionMap({
   // clé stable : la liste est recréée à chaque rendu de la page
   const calquesKey = calques.join();
   const plastCatsKey = plastCats.join();
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques, relief });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques, relief };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques, relief });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, terrKey, terrData, calques, relief };
+
+  const goutteSous = (ll: maplibregl.LngLat) => gouttesRef.current?.toucher(mercX(ll.lng), mercY(ll.lat)) ?? null;
 
   // Initialisation de la carte
   useEffect(() => {
@@ -752,7 +822,7 @@ export default function PollutionMap({
       map = new maplibregl.Map({
       container: ref.current,
       style: STYLE,
-      ...cadrage(),
+      ...(reprendreCadrage() ?? cadrage()),
       minZoom: 3.5,
       maxZoom: 13,
       maxPitch: 0,
@@ -785,6 +855,7 @@ export default function PollutionMap({
     if (plumeCanvasRef.current) plumeRef.current = new PlumeLayer(map, plumeCanvasRef.current, encrePapier());
     if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    map.addControl({ onAdd: () => pleinHost, onRemove: () => pleinHost.remove() }, "bottom-right");
     // Choix du fond : un contrôle de la carte (empilé au-dessus du zoom), rempli par React via un portail
     map.addControl({ onAdd: () => fondHost, onRemove: () => fondHost.remove() }, "bottom-right");
 
@@ -796,6 +867,7 @@ export default function PollutionMap({
       const layers = map.getStyle().layers ?? [];
       const water = layers.find((l) => /water/i.test(l.id) && l.type === "fill");
       const firstSymbol = layers.find((l) => l.type === "symbol");
+      bourgsRef.current = layers.filter((l) => l.type === "symbol" && /^place_(hamlet|suburb|village|town|city_r)/.test(l.id)).map((l) => [l.id, [l.minzoom ?? 0, l.maxzoom ?? 24]]);
       const beforeAir = water?.id ?? firstSymbol?.id;
       // France détachée : voile sur le reste du monde, au-dessus du fond et de ses libellés (sinon les
       // noms des pays voisins restent vifs) ; les couches de données posées sous les libellés passent
@@ -829,12 +901,10 @@ export default function PollutionMap({
       );
 
       // Champ de l'air calculé sur la carte graphique
-      airRef.current = papier ? new StrateLayer("air-champ") : new AirLayer("air-champ");
+      airRef.current = new StrateLayer("air-champ", !papier);
       map.addLayer(airRef.current, beforeAir);
-      if (papier) {
-        satRef.current = new StrateLayer("sat-champ");
-        map.addLayer(satRef.current, beforeAir);
-      }
+      satRef.current = new StrateLayer("sat-champ", !papier);
+      map.addLayer(satRef.current, beforeAir);
 
       // NO2 vu du satellite : même principe, une seule image (moyenne des derniers jours)
       map.addSource("no2sat", {
@@ -948,6 +1018,35 @@ export default function PollutionMap({
           "circle-blur": 0.3,
         },
       });
+      // Eau du robinet en gouttes : au-dessus de la mer et du voile, qui les couperaient au trait de côte
+      gouttesRef.current = new GouttesLayer("gouttes", encreGouttes(), !papier, () => setTimeout(() => onSansGouttesRef.current?.(), 0));
+      map.addLayer(gouttesRef.current);
+      // de près, le nom de chaque commune sous sa goutte (qui couvre celui du fond de carte)
+      const police = firstSymbol ? (map.getLayoutProperty(firstSymbol.id, "text-font") as string[] | undefined) : undefined;
+      map.addSource("gouttes-noms", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "gouttes-noms",
+        type: "symbol",
+        source: "gouttes-noms",
+        minzoom: ZOOM_NOMS,
+        layout: {
+          visibility: "none",
+          "text-field": ["get", "nom"],
+          "text-font": Array.isArray(police) ? police : ["Open Sans Regular"],
+          "text-size": 11.5,
+          "text-variable-anchor": ["top"],
+          // sous le bord de la goutte, qui grossit un peu avec le zoom
+          "text-radial-offset": ["+", 0.2, ["*", GROSSIT, ["get", "r"]]],
+          "symbol-sort-key": ["-", 0, ["get", "ratio"]],
+          "text-padding": 4,
+        },
+        paint: {
+          "text-color": papier ? "#2a1a28" : "#f6f8fc",
+          "text-halo-color": papier ? "rgba(250,246,238,0.95)" : "rgba(5,8,16,0.9)",
+          "text-halo-width": 1.5,
+        },
+      });
+
       // Stations de mesure officielles : anneau blanc, cœur coloré par la dernière mesure
       map.addSource("stations", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({
@@ -957,7 +1056,7 @@ export default function PollutionMap({
         layout: { "circle-sort-key": ["get", "ratio"] },
         paint: {
           "circle-color": ["get", "color"],
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, papier ? 1.6 : 3, 8, papier ? 5 : 6, 12, 9],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, papier ? 1.6 : 1.9, 8, papier ? 5 : 6, 12, 9],
           "circle-stroke-color": papier ? "#fffdf8" : "rgba(255,255,255,0.85)",
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 10, 1.6],
         },
@@ -1142,7 +1241,8 @@ export default function PollutionMap({
         const f = e.features?.[0];
         if (!f) return;
         const code = comCode(f);
-        onPickRef.current({ label: String(f.properties?.nom_officiel ?? comRow(code)?.[1] ?? "Commune"), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: code });
+        e.preventDefault(); // la commune est choisie : le clic général ne la remplace pas par un simple point
+        choisir({ label: String(f.properties?.nom_officiel ?? comRow(code)?.[1] ?? "Commune"), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: code }, e.point);
       });
 
       // Vue Territoire : aplats par commune (pesticides, anciens sites industriels, radon) et points (baignade, SIS)
@@ -1227,11 +1327,28 @@ export default function PollutionMap({
         },
         firstSymbol?.id,
       );
+      map.addSource("reseau-hit", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      // Couloir de près : large d'environ 900 m sur le terrain, l'ordre de grandeur de l'écart entre le réseau et le vrai lit
+      map.addLayer(
+        {
+          id: "reseau-couloir",
+          type: "line",
+          source: "reseau-hit",
+          minzoom: 10.4,
+          layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#38bdf8",
+            "line-width": ["interpolate", ["exponential", 2], ["zoom"], 10, 9, 15, 288],
+            "line-blur": ["interpolate", ["exponential", 2], ["zoom"], 10, 6, 15, 190],
+            "line-opacity": ["interpolate", ["linear"], ["zoom"], 10.4, 0, 11.8, 0.5],
+          },
+        },
+        firstSymbol?.id,
+      );
       // Rivières qui s'écoulent (WebGL) : au-dessus des rubans, qui ne servent plus qu'aux infobulles
       flowRef.current = new FlowLayer("flux", RIVER_STYLE);
       map.addLayer(flowRef.current, firstSymbol?.id);
       // Réseau détaillé : tracé invisible, large, pour survoler et choisir un cours d'eau
-      map.addSource("reseau-hit", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer(
         {
           id: "reseau-hit",
@@ -1438,7 +1555,7 @@ export default function PollutionMap({
           const b = new maplibregl.LngLatBounds();
           const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
           for (const poly of polys) for (const pt of poly[0]) b.extend(pt as [number, number]);
-          map.fitBounds(b, { padding: { top: 60, bottom: 110, left: window.innerWidth >= 640 ? 420 : 30, right: 40 }, duration: 900 });
+          map.fitBounds(b, { padding: { top: 60, bottom: 110, left: margeGauche(), right: 40 }, duration: 900 });
         });
       }
 
@@ -1594,7 +1711,7 @@ export default function PollutionMap({
         paint: {
           "circle-color": ["case", ["==", ["get", "statut"], "Clôturée"], "#8b6b4a", "#e0a96d"],
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 7, 2.2, 9, 4, 12, 7],
-          "circle-opacity": ["interpolate", ["linear"], ["zoom"], papier ? 6 : 5, papier ? 0.12 : 0.3, 8, 0.9],
+          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0.12, 8, 0.9],
           "circle-stroke-color": papier ? "#fffdf8" : "#1c1208",
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 7, 0, 10, 1.2],
         },
@@ -1652,7 +1769,7 @@ export default function PollutionMap({
           "circle-color": "#a78bfa",
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3, 8, 11, 12, 22],
           "circle-blur": 1,
-          "circle-opacity": papier ? 0 : 0.3,
+          "circle-opacity": papier ? 0 : ["interpolate", ["linear"], ["zoom"], 5.8, 0.06, 7.4, 0.3],
         },
       });
       map.addLayer({
@@ -1661,7 +1778,7 @@ export default function PollutionMap({
         source: "datacenters",
         paint: {
           "circle-color": papier ? "#8b7bd0" : "#c4b5fd",
-          "circle-opacity": papier ? ["interpolate", ["linear"], ["zoom"], 5.8, 0.25, 7.4, 1] : 1,
+          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 5.8, 0.25, 7.4, 1],
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1.3, 8, 4, 12, 7],
           "circle-stroke-color": "#4c1d95",
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0, 9, 1],
@@ -1693,9 +1810,7 @@ export default function PollutionMap({
         paint: {
           "circle-color": ["interpolate", ["linear"], ["get", "gravite"], 0, ACC_RAMP[0], 1, ACC_RAMP[1], 2, ACC_RAMP[2], 3, ACC_RAMP[3], 4, ACC_RAMP[4]],
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["+", 1, ["*", 0.5, ["get", "gravite"]]], 9, ["+", 2.5, ["get", "gravite"]], 13, ["+", 4, ["*", 1.6, ["get", "gravite"]]]],
-          "circle-opacity": papier
-            ? ["interpolate", ["linear"], ["zoom"], 6, 0.14, 7.6, ["interpolate", ["linear"], ["get", "age"], 0, 0.95, 20, 0.55, 40, 0.35]]
-            : ["interpolate", ["linear"], ["get", "age"], 0, 0.95, 20, 0.55, 40, 0.35],
+          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0.14, 7.6, ["interpolate", ["linear"], ["get", "age"], 0, 0.95, 20, 0.55, 40, 0.35]],
           "circle-stroke-color": "#1a0606",
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0, 10, 0.8],
           "circle-blur": 0.15,
@@ -1798,7 +1913,7 @@ export default function PollutionMap({
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["case", ["get", "haut"], 1.5, 0.9], 6, ["case", ["get", "haut"], 2.2, 1.3], 8, ["case", ["get", "haut"], 5, 3.8], 12, ["case", ["get", "haut"], 9, 7]],
           "circle-stroke-color": "#fff7ed",
           // France entière : des points discrets, sinon 1 300 sites recouvrent la carte des rejets
-          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 5.8, papier ? 0.3 : 0.7, 7, 1],
+          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 5.8, 0.3, 7, 1],
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 5.8, 0, 8, 1.2, 12, 2],
         },
       });
@@ -1889,6 +2004,32 @@ export default function PollutionMap({
         map.getCanvas().style.cursor = "";
         popup.remove();
       });
+      // Gouttes : dessinées par la carte graphique, le survol les cherche lui-même (une fois par image)
+      const popGoutte = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 14 });
+      let survolee: Goutte | null = null;
+      let demande = 0;
+      const quitter = () => {
+        cancelAnimationFrame(demande);
+        if (!survolee) return;
+        survolee = null;
+        map.getCanvas().style.cursor = "";
+        popGoutte.remove();
+      };
+      map.on("mousemove", (e) => {
+        if (!gouttesRef.current?.visible) return quitter();
+        cancelAnimationFrame(demande);
+        demande = requestAnimationFrame(() => {
+          const g = goutteSous(e.lngLat);
+          const r = g && stateRef.current.robinet?.rows[g.ligne];
+          // un site superposé (industrie, Seveso…) garde sa propre infobulle
+          if (!g || !r || (stateRef.current.calques.length && map.getCanvas().style.cursor === "pointer" && !survolee)) return quitter();
+          if (g !== survolee) popGoutte.setHTML(goutteHTML(g, r, stateRef.current.ensemble ? TROIS : [stateRef.current.waterKey], encreGouttes()));
+          survolee = g;
+          map.getCanvas().style.cursor = "pointer";
+          popGoutte.setLngLat(e.lngLat).addTo(map);
+        });
+      });
+      map.on("mouseout", quitter);
       map.on("click", (e) => {
         // un site sous le pointeur : vue satellite plutôt que la fiche du lieu
         // accident ARIA : sa fiche officielle s'ouvre dans un nouvel onglet
@@ -1924,24 +2065,38 @@ export default function PollutionMap({
             return;
           }
         }
+        // une goutte : la commune qu'elle représente (de loin, une petite goutte en résume plusieurs : le lieu cliqué)
+        const g = goutteSous(e.lngLat);
+        const gr = g && g.sorte !== "maille" ? st0.robinet?.rows[g.ligne] : undefined;
+        if (gr) {
+          choisir({ label: String(gr[1]), lat: gr[3] as number, lon: gr[2] as number, citycode: String(gr[0]) }, e.point);
+          return;
+        }
+        // une pile penche vers le nord : le clic vaut pour la commune à son pied, pas pour le sol caché derrière
+        const pile = colonneEn(map, e.lngLat.lng, e.lngLat.lat);
+        if (pile?.commune) {
+          const [lon, lat] = pile.contour.reduce((a, b) => (b[1] < a[1] ? b : a));
+          choisir({ label: pile.commune.nom, lat, lon, citycode: pile.commune.code }, e.point);
+          return;
+        }
         const hit = map.queryRenderedFeatures(e.point, { layers: ["eau-dots"] })[0];
         const tc = vueOn(stateRef.current, "territoire") ? map.queryRenderedFeatures(e.point, { layers: ["tc-fill"] })[0] : undefined;
         if (hit && vueOn(stateRef.current, "eau")) {
           const p = hit.properties as Record<string, string>;
           const [lon, lat] = (hit.geometry as GeoJSON.Point).coordinates;
-          onPickRef.current({ label: p.nom, lat, lon, citycode: p.code });
+          choisir({ label: p.nom, lat, lon, citycode: p.code }, e.point);
         } else if (tc?.properties?.nom_officiel) {
-          onPickRef.current({ label: String(tc.properties.nom_officiel), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: String(tc.properties.code_insee) });
-        } else {
-          onPickRef.current({ label: "Point sur la carte", lat: e.lngLat.lat, lon: e.lngLat.lng });
+          choisir({ label: String(tc.properties.nom_officiel), lat: e.lngLat.lat, lon: e.lngLat.lng, citycode: String(tc.properties.code_insee) }, e.point);
+        } else if (!e.defaultPrevented) {
+          choisir({ label: "Point sur la carte", lat: e.lngLat.lat, lon: e.lngLat.lng }, e.point);
         }
       });
 
       // Relief de la France par-dessus tous les aplats posés sous l'eau du fond
       poserOmbrage(map, beforeAir);
       // les strates portent leurs propres ombres : elles passent au-dessus du relief
-      if (papier) for (const id of ["air-champ", "sat-champ"]) map.moveLayer(id, beforeAir);
-      poserRendus(map, beforeAir, encrePapier());
+      for (const id of ["air-champ", "sat-champ"]) map.moveLayer(id, beforeAir);
+      poserRendus(map, beforeAir);
       lierRendu(map);
       windRef.current?.setPapier(papier);
       void masqueFrance().then((m) => {
@@ -1977,6 +2132,7 @@ export default function PollutionMap({
       syncRubans();
       syncCommunes();
       syncEau();
+      syncGouttes();
       syncStations();
       syncIndus();
       syncRiv();
@@ -2006,16 +2162,16 @@ export default function PollutionMap({
     const f = fondRef.current;
     const st = stateRef.current;
     const surPapier = f.fond === "papier";
-    const nuit = surPapier && st.mode === "territoire" && isLum(st.terrKey);
     const rendu = renduVoulu(st, f);
-    const strates = encrePapier() && vueOn(st, "air");
+    const nuit = rendu === "nuit" || (surPapier && st.mode === "territoire" && isLum(st.terrKey));
+    const strates = vueOn(st, "air");
     syncRendu(map, rendu, surPapier && !nuit);
-    appliquerFond(map, f, { masqueMer: st.mode === "air", centre: map.getCenter(), nuit, sansOmbrage: strates || rendu !== null || (st.mode === "industrie" && st.scale === "points"), sansOmbrageFin: strates });
+    appliquerFond(map, f, { masqueMer: st.mode === "air", centre: map.getCenter(), nuit, sansOmbrage: strates || rendu !== null || (surPapier && st.mode === "industrie" && st.scale === "points"), sansOmbrageFin: strates });
     const profil = nuit ? "sombre" : (FOND_PAR_ID[f.fond] ?? FOND_PAR_ID.papier).profil;
     relief3d(map, f.hab.relief3d, profil);
     map.getContainer().dataset.profil = profil; // le cartouche posé sur la carte s'accorde au fond clair
     const accent = ACCENTS[st.mode === "rivieres" && RIVER[st.rivKey].milieu === "nap" ? "nappes" : st.mode];
-    syncMasque(map, f.hab.france !== false && rendu !== "nuit" && rendu !== "pesticides" && !rendu?.startsWith("nappes"), profil, accent, surPapier && !nuit);
+    syncMasque(map, f.hab.france !== false && (rendu === null || rendu.startsWith("rivieres")), profil, accent, surPapier && !nuit);
     syncMasqueGl();
   }
   // Les champs calculés sur la carte graphique s'arrêtent au contour du pays quand la France est détachée
@@ -2035,8 +2191,8 @@ export default function PollutionMap({
     const drape = fondRef.current.hab.relief3d;
     map.setPaintProperty("air", "raster-opacity", drape ? airOpRef.current : 0);
     const france = fondRef.current.hab.france !== false;
-    // strates : pleines sur le papier, un peu transparentes sur une image
-    const plein = encrePapier() && fondRef.current.fond !== "papier" ? 0.82 : 1;
+    // strates : pleines sur le papier ; sur le noir ou sur une image, un peu transparentes pour ne pas éblouir
+    const plein = fondRef.current.fond === "papier" ? 1 : 0.82;
     airRef.current?.setRendu(drape ? 0 : (airOpRef.current / 0.85) * plein, france);
     satRef.current?.setRendu(!drape && satOnRef.current ? plein : 0, france);
     if (drape) syncAir();
@@ -2048,6 +2204,13 @@ export default function PollutionMap({
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
     const sc = stateRef.current.scale;
+    // les gouttes remplacent les points et le champ, comme un aplat
+    const gouttes = sc === "gouttes" && stateRef.current.mode === "eau";
+    gouttesRef.current?.setVisible(gouttes);
+    map.getContainer().toggleAttribute("data-gouttes", gouttes);
+    map.setLayoutProperty("gouttes-noms", "visibility", gouttes ? "visible" : "none");
+    // villages, bourgs et villes du fond : leur nom passerait à moitié sous la goutte de la commune
+    for (const [id, [min, max]] of bourgsRef.current) map.setLayerZoomRange(id, min, gouttes ? Math.min(max, ZOOM_NOMS) : max);
     // en vue par territoire, les aplats remplacent les points et le champ d'air
     // champ continu : sur la carte graphique, sinon (WebGL2 sans textures flottantes) retour aux points
     const champ = sc === "champ" && !fieldFailedRef.current;
@@ -2113,11 +2276,11 @@ export default function PollutionMap({
     airOpRef.current = satOn ? 0 : airOp;
     satOnRef.current = satOn;
     syncAirRendu();
-    map.setPaintProperty("no2sat", "raster-opacity", satOn && (!satRef.current || fondRef.current.hab.relief3d) ? 0.9 : 0.0);
+    map.setPaintProperty("no2sat", "raster-opacity", satOn && fondRef.current.hab.relief3d ? 0.9 : 0.0);
     if (satOn && satDoneRef.current !== stateRef.current.sat) {
       const d = stateRef.current.sat!;
       satDoneRef.current = d;
-      satRef.current?.setChamp(champSatellite(d.values, d.lons, d.lats), { niveaux: SAT_NIVEAUX, couleurs: SAT_COULEURS.map(hexRgb) });
+      satRef.current?.setChamp(champSatellite(d.values, d.lons, d.lats), { niveaux: SAT_NIVEAUX, couleurs: couleursSat().map(hexRgb) });
       (map.getSource("no2sat") as ImageSource | undefined)?.updateImage({
         url: renderSat(d),
         coordinates: [
@@ -2189,6 +2352,7 @@ export default function PollutionMap({
     // avec le réseau détaillé, c'est lui qui répond au survol (les rubans gardent les grands fleuves)
     const hitOn = flowOn && !!stateRef.current.reseau;
     map.setLayoutProperty("reseau-hit", "visibility", hitOn ? "visible" : "none");
+    map.setLayoutProperty("reseau-couloir", "visibility", hitOn ? "visible" : "none");
     map.setLayoutProperty("cours-sel", "visibility", hitOn && stateRef.current.coursSel ? "visible" : "none");
     if (hitOn) map.setLayoutProperty("rub-line", "visibility", "none");
     map.setLayoutProperty("sols", "visibility", on("industrie") && stateRef.current.showSols ? "visible" : "none");
@@ -2317,8 +2481,7 @@ export default function PollutionMap({
       const calme = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const duree = calme || vu.cle !== cle ? 0 : 300;
       const couche = airRef.current;
-      if (couche instanceof StrateLayer) couche.setChamp(champDepuisGrille(vals, g.lons, g.lats, 512), stratesAir(k), duree);
-      else couche?.setFrame(g, vals, { bands: AIR[k].bands, guide: AIR[k].who, color: (v) => airColor(k, v) }, vu.cle === cle, duree);
+      couche?.setChamp(champDepuisGrille(vals, g.lons, g.lats, 512), stratesAir(k), duree);
       airVuRef.current = { cle, t };
       return;
     }
@@ -2446,6 +2609,24 @@ export default function PollutionMap({
     f.setData(pts, fieldScale(), nap ? 9 : 5);
   }
 
+  // Eau du robinet en gouttes : les trois polluants ensemble, ou un seul
+  function syncGouttes() {
+    const { robinet: d, scale: sc, ensemble: tous, waterKey: k } = stateRef.current;
+    if (!readyRef.current || !d || sc !== "gouttes") return;
+    const gouttes = disposer(d.rows, tous ? TROIS : [k]);
+    gouttesRef.current?.setGouttes(gouttes);
+    (mapRef.current?.getSource("gouttes-noms") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: gouttes
+        .filter((g) => g.rPres > 0)
+        .map((g) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [d.rows[g.ligne][2] as number, d.rows[g.ligne][3] as number] },
+          properties: { nom: d.rows[g.ligne][1], ratio: g.ratio, r: (g.rPres * 512 * 2 ** ZOOM_PLEIN) / 11.5 },
+        })),
+    });
+  }
+
   // Rivières : le réseau détaillé s'il est publié, sinon les grands cours d'eau
   const flowDoneRef = useRef<unknown[]>([]);
   function syncFlow() {
@@ -2459,6 +2640,8 @@ export default function PollutionMap({
     const paths: FlowPath[] = st.reseau ? reseauPaths(st.reseau, st.rivKey, encreRiviere(), sel) : st.rubans ? rubansPaths(st.rubans, st.rivKey, encreRiviere()) : [];
     selRef.current = sel;
     syncCours(sel);
+    const couleurs = encreRiviere().flatMap(([t, c]) => [t, `rgb(${c.join(",")})`]);
+    mapRef.current?.setPaintProperty("reseau-couloir", "line-color", ["case", ["<", ["coalesce", ["get", st.rivKey], -1], 0], "rgba(148,163,184,0.35)", ["interpolate", ["linear"], ["get", st.rivKey], ...couleurs]] as unknown as maplibregl.ExpressionSpecification);
     // même réseau, autre polluant : seules les couleurs repartent vers la carte graphique
     f.setPaths(paths, st.reseau ?? st.rubans);
     // niveau de détail pour le réseau dense seulement (les rubans ne gardent que les grands fleuves)
@@ -2521,6 +2704,7 @@ export default function PollutionMap({
     syncTerritoire(map, { active: mode === "territoire" || calquesKey.split(",").includes("territoire"), key: terrKey, data: terrData });
   }, [mode, terrKey, terrData, calquesKey]);
   useEffect(syncRubans, [rubans, rivKey]);
+  useEffect(syncGouttes, [scale, robinet, ensemble, waterKey]);
   useEffect(syncField, [scale, mode, eau, waterKey, riv, rivKey]);
   useEffect(syncFlow, [scale, rubans, reseau, rivKey, coursSel]);
   useEffect(() => {
@@ -2538,7 +2722,7 @@ export default function PollutionMap({
     const b = emprise(reseau, ids, decodeTrace);
     if (!b) return;
     const small = window.innerWidth < 640;
-    map.fitBounds(b, { padding: { top: 70, bottom: small ? 260 : 90, left: small ? 30 : 420, right: 50 }, maxZoom: 11, duration: 1100 });
+    map.fitBounds(b, { padding: { top: 70, bottom: small ? 260 : 90, left: margeGauche(), right: 50 }, maxZoom: 11, duration: 1100 });
   }, [reseau, coursSel]);
 
   // le tronçon visible le plus large sous le pointeur (les petits ruisseaux s'effacent quand on dézoome)
@@ -2566,12 +2750,13 @@ export default function PollutionMap({
     if (hitDoneRef.current !== d) {
       hitDoneRef.current = d;
       const iC = d.colonnes.indexOf("cours");
+      const polluants = d.colonnes.filter((k) => k in RIVER);
       (map.getSource("reseau-hit") as GeoJSONSource | undefined)?.setData({
         type: "FeatureCollection",
         features: d.troncons.map((t, i) => ({
           type: "Feature",
           geometry: { type: "LineString", coordinates: decodeTrace(t[0] as number[]) },
-          properties: { i, c: t[iC] as number, w: Math.round(widthFromDischarge(t[2] as number) * 100) / 100 },
+          properties: { i, c: t[iC] as number, ...Object.fromEntries(polluants.map((k) => [k, t[d.colonnes.indexOf(k)] as number])), w: Math.round(widthFromDischarge(t[2] as number) * 100) / 100 },
         })),
       });
     }
@@ -2825,15 +3010,49 @@ export default function PollutionMap({
   // Marqueur et vol vers le lieu choisi
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !place) return;
+    if (!map) return;
+    if (!place) {
+      markerRef.current?.remove();
+      return;
+    }
     if (!markerRef.current) {
-      const el = document.createElement("div");
+      const el = document.createElement("button");
+      el.type = "button";
       el.className = "pp-marker";
+      el.title = "Désélectionner ce point";
+      el.addEventListener("click", (e) => {
+        e.stopPropagation(); // sinon la carte choisirait aussitôt un nouveau point
+        onUnpickRef.current();
+        mapRef.current?.getCanvas().focus({ preventScroll: true });
+      });
       markerRef.current = new maplibregl.Marker({ element: el });
+      el.setAttribute("aria-label", "Désélectionner ce point"); // MapLibre pose son propre libellé
     }
     markerRef.current.setLngLat([place.lon, place.lat]).addTo(map);
     map.flyTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 9.5), speed: 1.4, curve: 1.6 });
   }, [place]);
+
+  // Panneau masqué ou plein écran : la France entière se recadre dans la place libre ; de près, ou
+  // outre-mer, la vue glisse seulement de la moitié du panneau pour garder son centre au milieu
+  const cadreRef = useRef({ menuFerme, pleinEcran });
+  useEffect(() => {
+    const avant = cadreRef.current;
+    const map = mapRef.current;
+    if (!map || (avant.menuFerme === menuFerme && avant.pleinEcran === pleinEcran)) return;
+    // en plein écran, la fenêtre change de taille un instant plus tard
+    const t = setTimeout(() => {
+      cadreRef.current = { menuFerme, pleinEcran };
+      const c = map.getCenter();
+      const nationale = !stateRef.current.coursSel && !placeRef.current && map.getZoom() < 6.5 && surSocle(c.lng, c.lat);
+      if (nationale) {
+        const vue = cadrage(menuFerme);
+        const bearing = map.getBearing();
+        if ("bounds" in vue) map.fitBounds(vue.bounds, { ...vue.fitBoundsOptions, bearing, duration: 600 });
+        else map.easeTo({ ...vue, bearing, duration: 600 });
+      } else if (avant.menuFerme !== menuFerme && window.innerWidth >= 640) map.panBy([menuFerme ? 190 : -190, 0], { duration: 400 });
+    }, avant.pleinEcran === pleinEcran ? 0 : 350);
+    return () => clearTimeout(t);
+  }, [menuFerme, pleinEcran]);
 
   // MapLibre impose position: relative sur son conteneur : on le place dans un parent absolu
   return (
@@ -2853,6 +3072,20 @@ export default function PollutionMap({
       <canvas ref={windCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-500" />
       <canvas ref={plumeCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
       <canvas ref={spikeCanvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500" />
+      {createPortal(
+        <button
+          type="button"
+          onClick={onPleinEcran}
+          aria-pressed={pleinEcran}
+          aria-label={pleinEcran ? "Quitter le plein écran" : "Carte en plein écran"}
+          title={pleinEcran ? "Quitter le plein écran (Échap)" : "Carte en plein écran"}
+        >
+          <span className="maplibregl-ctrl-icon !flex items-center justify-center" aria-hidden="true">
+            <IconePleinEcran actif={pleinEcran} />
+          </span>
+        </button>,
+        pleinHost,
+      )}
       {onFond && createPortal(<FondsPanel value={fond} onChange={onFond} />, fondHost)}
     </div>
   );

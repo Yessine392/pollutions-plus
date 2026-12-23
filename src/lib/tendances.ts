@@ -49,14 +49,14 @@ export type IndKey = "co2" | "nox" | "so2" | "pm10" | "nh3" | "cov" | "metaux";
 
 /** Ordre et regroupement des indicateurs dans les pages. */
 export const MILIEUX: { key: Indicateur["milieu"]; titre: string; accent: string; indicateurs: string[] }[] = [
-  { key: "robinet", titre: "Eau du robinet", accent: "#fb7185", indicateurs: ["robinet_no3", "robinet_no3_part", "robinet_pest_part", "robinet_pfas_part"] },
-  { key: "rivieres", titre: "Rivières", accent: "#38bdf8", indicateurs: ["riv_no3", "riv_gly_part"] },
-  { key: "nappes", titre: "Nappes souterraines", accent: "#818cf8", indicateurs: ["nap_no3"] },
-  { key: "air", titre: "Air", accent: "#5eead4", indicateurs: ["air_no2", "air_pm10", "air_pm25", "air_o3"] },
+  { key: "robinet", titre: "Eau du robinet", accent: "rgb(var(--pp-eau))", indicateurs: ["robinet_no3", "robinet_no3_part", "robinet_pest_part", "robinet_pfas_part"] },
+  { key: "rivieres", titre: "Rivières", accent: "rgb(var(--pp-rivieres))", indicateurs: ["riv_no3", "riv_gly_part"] },
+  { key: "nappes", titre: "Nappes souterraines", accent: "rgb(var(--pp-nappes))", indicateurs: ["nap_no3"] },
+  { key: "air", titre: "Air", accent: "rgb(var(--pp-air))", indicateurs: ["air_no2", "air_pm10", "air_pm25", "air_o3"] },
   {
     key: "industrie",
     titre: "Rejets industriels",
-    accent: "#fb923c",
+    accent: "rgb(var(--pp-industrie))",
     indicateurs: ["ind_co2", "ind_nox", "ind_so2", "ind_pm10", "ind_nh3", "ind_cov", "ind_metaux"],
   },
 ];

@@ -120,7 +120,7 @@ export function Tableau({ titre, colonnes, lignes }: { titre: string; colonnes: 
       <div className="max-h-[420px] overflow-auto px-4 pb-4">
         <table className="w-full text-left text-xs">
           <caption className="sr-only">{titre}</caption>
-          <thead className="sticky top-0 bg-[#0d121b] text-white/50">
+          <thead className="sticky top-0 bg-[var(--pp-bg-2)] text-white/50">
             <tr>
               {colonnes.map((c, i) => (
                 <th key={i} scope="col" className={`py-2 pr-4 font-medium ${i ? "text-right" : ""}`}>
@@ -147,7 +147,7 @@ export function Tableau({ titre, colonnes, lignes }: { titre: string; colonnes: 
 }
 
 export function Cadre({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`relative overflow-hidden rounded-3xl bg-[#070b12] ring-1 ring-white/10 ${className}`}>{children}</div>;
+  return <div data-theme="sombre" className={`relative overflow-hidden rounded-3xl bg-[#070b12] ring-1 ring-white/10 ${className}`}>{children}</div>;
 }
 
 /** Courbe lissée passant par les points, à tangentes horizontales (pas de dépassement). */

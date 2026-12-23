@@ -4,6 +4,15 @@ import { open } from "./helpers";
 // Thème papier : rendus posés sur les bonnes vues, effacés de près, et vue de nuit dans le noir.
 const visible = (page: Page, id: string) => page.evaluate((l) => (window.__carte?.getLayer(l) ? window.__carte.getLayoutProperty(l, "visibility") !== "none" : null), id);
 
+// les silhouettes arrivent après l'image : on repasse jusqu'à ce que l'infobulle réponde
+const survoler = (page: Page, ou: [number, number]) =>
+  expect(async () => {
+    const p = await page.evaluate((c) => window.__carte!.project(c), ou);
+    await page.mouse.move(p.x + 3, p.y);
+    await page.mouse.move(p.x, p.y);
+    await expect(page.locator(".pp-popup")).toBeVisible({ timeout: 500 });
+  }).toPass();
+
 test("papier : les pesticides se dressent en colonnes, avec leur infobulle", async ({ page }) => {
   const errors = await open(page, "/?vue=territoire&p=pesticides");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "papier");
@@ -12,11 +21,31 @@ test("papier : les pesticides se dressent en colonnes, avec leur infobulle", asy
   // de loin le rendu porte son ombre ; de près le relief fin prend la suite
   expect(await visible(page, "ombrage")).toBe(false);
   expect(await visible(page, "ombrage-fin")).toBe(true);
-  await expect.poll(() => page.evaluate(() => window.__carte!.queryRenderedFeatures({ layers: ["rendu-hex"] }).length)).toBeGreaterThan(1000);
-  const p = await page.evaluate(() => window.__carte!.project([2.2, 47.9]));
-  await page.mouse.move(p.x, p.y);
+  await survoler(page, [2.2, 47.9]);
   await expect(page.locator(".pp-popup").getByText("kg/km²")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Des montagnes de pesticides" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("sols consommés : les piles se survolent et se cliquent, en clair comme en foncé", async ({ page }) => {
+  const errors = await open(page, "/?vue=territoire&p=artif");
+  await expect.poll(() => visible(page, "rendu-artif")).toBe(true);
+  await expect(page.locator(".pp-cartouche h2")).toContainText("Des villes posées sur les champs");
+  await survoler(page, [1.44, 43.9]);
+  const bulle = page.locator(".pp-popup");
+  await expect(bulle.getByText("hectares consommés")).toBeVisible();
+  // une seule infobulle, une seule colonne cernée, et tout s'efface en mer
+  await expect(bulle).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => window.__carte!.queryRenderedFeatures({ layers: ["rendu-colonne"] }).length)).toBeGreaterThan(0);
+  const p = await page.evaluate(() => window.__carte!.project([1.44, 43.9]));
+  await page.mouse.click(p.x, p.y);
+  await expect.poll(() => new URL(page.url()).searchParams.get("insee")).toMatch(/^\d/);
+  const mer = await page.evaluate(() => window.__carte!.project([-3.5, 45.2]));
+  await page.mouse.move(mer.x, mer.y);
+  await expect(bulle).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem("pp-fond-2", JSON.stringify({ ...JSON.parse(localStorage.getItem("pp-fond-2") ?? "{}"), fond: "sombre" })));
+  await page.goto("/?vue=territoire&p=artif");
+  await expect.poll(() => visible(page, "rendu-artif")).toBe(true);
   expect(errors).toEqual([]);
 });
 
