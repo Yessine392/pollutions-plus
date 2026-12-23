@@ -72,11 +72,14 @@ def main():
         raw = get({
             "service": "WFS", "version": "2.0.0", "request": "GetFeature",
             "typeNames": "ms:SSP_INSTR_GE_POINT", "count": PAGE, "startIndex": start,
+            "sortBy": "id",  # sans tri, l'ordre change d'une page à l'autre (doublons et oublis)
         })
         # certaines descriptions contiennent des caractères de contrôle interdits en XML
         clean = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", raw.decode("utf-8", "replace"))
         try:
             root = ET.fromstring(clean.encode("utf-8"))
+            if not root.tag.endswith("FeatureCollection"):
+                raise SystemExit(f"réponse WFS inattendue : {' '.join(root.itertext()).strip()[:200]}")
         except ET.ParseError as exc:
             print(f"startIndex={start} : XML illisible ({exc}), page ignorée")
             start += PAGE
@@ -107,7 +110,8 @@ def main():
                 snippet,
             ])
         print(f"startIndex={start} : {len(feats)} sites")
-        if len(feats) < PAGE:
+        # la fin est une page vide : le serveur renvoie parfois une page incomplète au milieu de la couche
+        if not feats:
             break
         start += PAGE
     avant = len(rows)

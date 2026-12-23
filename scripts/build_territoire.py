@@ -103,18 +103,13 @@ def commune_areas():
 
 # ---------- WFS Géorisques ----------
 
-def wfs_page(typename, props, start, page):
-    raw = fetch(WFS + "?" + urllib.parse.urlencode({
-        "service": "WFS", "version": "2.0.0", "request": "GetFeature",
-        "typeNames": typename, "count": page, "startIndex": start,
-        "propertyName": ",".join(props),
-    }))
+def wfs_rows(raw, props):
+    """Objets d'une réponse WFS. Lève une erreur si le serveur a répondu par un message d'erreur :
+    sans cela, une panne passagère ressemblerait à la fin de la couche."""
     clean = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", raw.decode("utf-8", "replace"))
-    try:
-        root = ET.fromstring(clean.encode("utf-8"))
-    except ET.ParseError as exc:
-        print(f"  {typename} startIndex={start} : XML illisible ({exc}), page ignorée")
-        return None
+    root = ET.fromstring(clean.encode("utf-8"))
+    if not root.tag.endswith("FeatureCollection"):
+        raise RuntimeError(f"réponse WFS inattendue : {' '.join(root.itertext()).strip()[:200]}")
     rows = []
     for m in root.iter(WFS_NS + "member"):
         if not len(m):
@@ -127,24 +122,46 @@ def wfs_page(typename, props, start, page):
     return rows
 
 
-def wfs_pages(typename, props, page=500, limit=600000, par=4):
-    """Toutes les pages d'une couche WFS (500 objets au plus par requête), par lots de `par` requêtes."""
+def wfs_page(typename, props, start, page, tri, tries=4):
+    url = WFS + "?" + urllib.parse.urlencode({
+        "service": "WFS", "version": "2.0.0", "request": "GetFeature",
+        "typeNames": typename, "count": page, "startIndex": start,
+        "propertyName": ",".join(props), "sortBy": tri,
+    })
+    for k in range(tries):
+        raw = fetch(url)
+        try:
+            return wfs_rows(raw, props)
+        except (ET.ParseError, RuntimeError) as exc:
+            if k == tries - 1:
+                raise RuntimeError(f"{typename} startIndex={start} : {exc}") from exc
+            print(f"  {typename} startIndex={start} : {exc}, nouvel essai")
+            time.sleep(5 * (k + 1))
+
+
+def wfs_pages(typename, props, tri, page=500, limit=600000, par=4):
+    """Toutes les pages d'une couche WFS (500 objets au plus par requête), par lots de `par` requêtes.
+
+    `tri` : identifiant unique de la couche. Sans tri, le serveur renvoie les objets dans un ordre qui
+    peut changer d'une page à l'autre (doublons et oublis). La fin de la couche est une page VIDE : le
+    serveur renvoie parfois une page incomplète au milieu, et s'y arrêter avait fait perdre 50 000
+    anciens sites industriels (Paris, Bas-Rhin, Loiret…)."""
     from concurrent.futures import ThreadPoolExecutor
 
-    start = 0
+    vus = set()
     with ThreadPoolExecutor(par) as ex:
-        while start < limit:
+        for start in range(0, limit, par * page):
             starts = [start + k * page for k in range(par)]
-            pages = list(ex.map(lambda s: wfs_page(typename, props, s, page), starts))
+            pages = list(ex.map(lambda s: wfs_page(typename, props, s, page, tri), starts))
             for s, rows in zip(starts, pages):
-                if rows is None:
-                    continue
-                yield rows
-                if s % 20000 == 0:
+                neufs = [r for r in rows if r[tri] not in vus]
+                vus.update(r[tri] for r in neufs)
+                if s % 20000 == 0 or 0 < len(rows) < page:
                     print(f"  {typename} startIndex={s} : {len(rows)} objets")
-                if len(rows) < page:
-                    return
-            start += par * page
+                yield neufs
+            if not pages[-1]:
+                return
+    raise RuntimeError(f"{typename} : plus de {limit} objets, limite à relever")
 
 
 # ---------- couches ----------
@@ -169,35 +186,62 @@ def build_radon():
     })
 
 
-def build_casias(areas):
-    v = {}
-    total = 0
-    for rows in wfs_pages("ms:SSP_ETS_GE_POINT", ["code_insee", "etat_activite"]):
+# Arrondissements de Paris, Lyon et Marseille : comptés avec leur commune, comme les contours de la carte
+ARRONDISSEMENTS = {
+    **{f"751{i:02d}": "75056" for i in range(1, 21)},
+    **{f"6938{i}": "69123" for i in range(1, 10)},
+    **{f"132{i:02d}": "13055" for i in range(1, 17)},
+}
+
+
+def communes_absorbees():
+    """Ancien code INSEE -> code de la commune actuelle, pour les communes déléguées ou associées."""
+    try:
+        rows = json.loads(fetch("https://geo.api.gouv.fr/communes_associees_deleguees?fields=code,chefLieu&format=json"))
+    except Exception as exc:  # noqa: BLE001
+        print("  communes déléguées indisponibles :", exc)
+        return {}
+    return {r["code"]: r["chefLieu"] for r in rows if r.get("chefLieu") and r["chefLieu"] != r["code"]}
+
+
+def compter_casias(pages, areas, anciennes):
+    """Sites par commune actuelle. Rend (comptes, total, sites dont la commune n'est pas sur la carte)."""
+    v, total, perdus = {}, 0, 0
+    for rows in pages:
         for r in rows:
+            total += 1
             code = r["code_insee"].zfill(5) if r["code_insee"] else ""
-            if not code:
+            code = ARRONDISSEMENTS.get(code, code)
+            if code not in areas:
+                code = anciennes.get(code, code)
+            if code not in areas:
+                perdus += 1
                 continue
             c = v.setdefault(code, [0, 0])
             c[0] += 1
             if r["etat_activite"].lower().startswith("en activit"):
                 c[1] += 1
-            total += 1
-    print(f"casias : {total} sites, {len(v)} communes")
-    if total < 100000:
-        raise RuntimeError(f"casias : seulement {total} sites")
+    return v, total, perdus
+
+
+def build_casias(areas):
+    pages = wfs_pages("ms:SSP_ETS_GE_POINT", ["id_etablissement", "code_insee", "etat_activite"], "id_etablissement")
+    v, total, perdus = compter_casias(pages, areas, communes_absorbees())
+    print(f"casias : {total} sites, {len(v)} communes, {perdus} sites sans commune reconnue")
+    if total < 280000:
+        raise RuntimeError(f"casias : seulement {total} sites (309 716 en décembre 2026)")
     # [nombre de sites, dont encore en activité, surface de la commune en km²]
-    out = {code: [n, act, round(areas[code], 1)] for code, (n, act) in v.items() if code in areas}
     write("casias.json", {
         "source": "Géorisques, carte des anciens sites industriels et activités de service (CASIAS, ex-BASIAS), BRGM",
         "updated": TODAY,
         "total": total,
-        "v": out,
+        "v": {code: [n, act, round(areas[code], 1)] for code, (n, act) in sorted(v.items())},
     })
 
 
 def build_sis():
     pts = []
-    for rows in wfs_pages("ms:SSP_CLASSIF_SIS_GE", ["code_metier", "nom_etablissement", "nom_commune", "code_insee", "x_wgs84", "y_wgs84"]):
+    for rows in wfs_pages("ms:SSP_CLASSIF_SIS_GE", ["id", "code_metier", "nom_etablissement", "nom_commune", "code_insee", "x_wgs84", "y_wgs84"], "id"):
         for r in rows:
             try:
                 lon, lat = float(r["x_wgs84"]), float(r["y_wgs84"])
