@@ -122,10 +122,9 @@ SPECS: dict[str, dict] = {
     "rivieres_mois": {"keys": ["months", "refs", "fr", "dep"], "max_age": MENSUEL},
     "rubans": {"keys": ["source", "fleuves", "troncons"], "max_age": MENSUEL},
     "parcs": {"keys": ["source", "parcs"], "max_age": MENSUEL},
-    # Vue Territoire (scripts/build_territoire.py). « nouveau » : un fichier absent n'est qu'un
-    # avertissement tant que la première collecte n'a pas tourné ; à retirer ensuite.
+    # Vue Territoire (scripts/build_territoire.py). Pour une couche dont la première collecte n'a pas encore
+    # tourné, ajouter « "nouveau": True » (fichier absent = avertissement), à retirer ensuite.
     "baignade": {
-        "nouveau": True,
         "keys": ["source", "updated", "columns", "rows"],
         "columns": ["nom", "commune", "insee", "eau", "qualite", "lon", "lat"],
         "min_rows": 2500,
@@ -133,24 +132,21 @@ SPECS: dict[str, dict] = {
         "max_age": MENSUEL,
     },
     "sis": {
-        "nouveau": True,
         "keys": ["source", "updated", "columns", "rows"],
         "columns": ["code", "nom", "commune", "insee", "lon", "lat"],
         "min_rows": 3000,
         "max_age": MENSUEL,
     },
     "pesticides": {
-        "nouveau": True,
         "keys": ["source", "annee", "updated", "columns", "rows"],
         "columns": ["cp", "kg_km2", "kg", "kg_cmr", "kg_glyphosate", "km2", "communes"],
         "min_rows": 3000,
         "values": {"kg_km2": (1e6, 20000), "kg": (1e8, None), "kg_cmr": (1e8, None), "kg_glyphosate": (1e8, None)},
         "max_age": MENSUEL,
     },
-    "casias": {"nouveau": True, "keys": ["source", "updated", "total", "v"], "max_age": MENSUEL},
+    "casias": {"keys": ["source", "updated", "total", "v"], "max_age": MENSUEL},
     # Outre-mer et nouvelles couches (scripts/build_chlordecone.py, build_nitrates.py)
     "chlordecone": {
-        "nouveau": True,
         "keys": ["source", "updated", "debut", "limite", "annees", "columns", "rows", "robinet"],
         "columns": ["code", "nom", "milieu", "lon", "lat", "max", "moy", "n", "nq", "over", "date", "dernier", "max_annuel"],
         "min_rows": 40,
@@ -160,24 +156,22 @@ SPECS: dict[str, dict] = {
         "date_max_age": 2600,
         "max_age": MENSUEL,
     },
-    "nitrates_zv": {"nouveau": True, "keys": ["type", "source", "updated", "km2", "features"], "max_age": MENSUEL},
-    "radon": {"nouveau": True, "keys": ["source", "updated", "v"], "max_age": MENSUEL},
+    "nitrates_zv": {"keys": ["type", "source", "updated", "km2", "features"], "max_age": MENSUEL},
+    "radon": {"keys": ["source", "updated", "v"], "max_age": MENSUEL},
     # Artificialisation des sols (scripts/build_artif.py) : millésimes annuels, collecte mensuelle
-    "artif": {"nouveau": True, "keys": ["source", "updated", "periode", "columns", "france", "v"], "max_age": MENSUEL},
-    "artif-communes": {"nouveau": True, "keys": ["source", "updated", "annees", "columns", "france", "dep", "v"], "max_age": MENSUEL},
+    "artif": {"keys": ["source", "updated", "periode", "columns", "france", "v"], "max_age": MENSUEL},
+    "artif-communes": {"keys": ["source", "updated", "annees", "columns", "france", "dep", "v"], "max_age": MENSUEL},
     # Pollution lumineuse (scripts/build_lumiere.py) : Cerema, mise à jour annuelle, collecte mensuelle
-    "lumiere": {"nouveau": True, "keys": ["source", "updated", "annees", "columns", "france", "v"], "max_age": MENSUEL},
-    "lumiere-communes": {"nouveau": True, "keys": ["source", "updated", "annees", "columns", "france", "v"], "max_age": MENSUEL},
+    "lumiere": {"keys": ["source", "updated", "annees", "columns", "france", "v"], "max_age": MENSUEL},
+    "lumiere-communes": {"keys": ["source", "updated", "annees", "columns", "france", "v"], "max_age": MENSUEL},
     # Seveso (scripts/build_seveso.py) : sites Géorisques et accidents ARIA liés
     "seveso": {
-        "nouveau": True,
         "keys": ["source", "updated", "total", "haut", "bas", "columns", "rows"],
         "columns": ["nom", "commune", "insee", "seuil", "lon", "lat", "naf", "ied", "etat", "aiot", "accidents", "dernier", "precis"],
         "min_rows": 800,
         "max_age": MENSUEL,
     },
     "accidents": {
-        "nouveau": True,
         "keys": ["source", "updated", "fiche", "licence", "columns", "rows"],
         "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements"],
         "min_rows": 300,
@@ -186,7 +180,6 @@ SPECS: dict[str, dict] = {
     },
     # Plastique (scripts/build_plastique.py) : sites Géorisques du plastique et accidents ARIA qui citent un plastique
     "plastique": {
-        "nouveau": True,
         "keys": ["source", "updated", "total", "categories", "columns", "rows", "accidents"],
         "columns": ["nom", "commune", "insee", "cat", "cats", "q", "regime", "seveso", "ied", "lon", "lat", "aiot", "accidents", "precis"],
         "min_rows": 3000,
@@ -194,7 +187,6 @@ SPECS: dict[str, dict] = {
     },
     # Contrôle sanitaire complet (scripts/build_sise.py) : conformité par commune et TFA
     "sise": {
-        "nouveau": True,
         "keys": ["source", "updated", "period", "tfa_repere", "columns", "france", "rows"],
         "columns": ["code", "nom", "lon", "lat", "n", "nc_bact", "nc_pc", "derniere", "derniere_nc", "tfa_max", "tfa_last", "tfa_date", "tfa_n", "params_nc"],
         "min_rows": 20000,
@@ -206,7 +198,6 @@ SPECS: dict[str, dict] = {
     },
     # Contaminants des coquillages (scripts/build_rocch.py) : Ifremer, un fichier par année
     "rocch": {
-        "nouveau": True,
         "keys": ["source", "updated", "annees", "seuils", "columns", "rows"],
         "columns": ["code", "nom", "lon", "lat", "espece", "date", "mesures"],
         "min_rows": 50,
@@ -215,9 +206,9 @@ SPECS: dict[str, dict] = {
         "max_age": MENSUEL,
     },
     # Séries longues (scripts/build_tendances.py)
-    "tendances/france": {"nouveau": True, "keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
+    "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
-    "geo/reseau": {"nouveau": True, "keys": ["source", "updated", "colonnes", "troncons"], "max_age": 800},
+    "geo/reseau": {"keys": ["source", "updated", "colonnes", "troncons"], "max_age": 800},
 }
 
 # Indicateurs de tendance attendus : (plafond physique, nombre minimal de zones renseignées)
@@ -443,6 +434,16 @@ def check_other(name: str, d: dict, b: Bilan):
             b.err("classe de potentiel radon hors de 1, 2, 3")
         if name == "casias" and any(not (isinstance(x, list) and len(x) == 3 and 0 <= x[1] <= x[0]) for x in v.values()):
             b.err("comptes incohérents (sites en activité > sites recensés)")
+        if name == "casias":
+            # chaque département a au moins une centaine d'anciens sites : en dessous, la collecte est incomplète
+            par_dep: dict[str, int] = {}
+            for code, x in v.items():
+                dep = code[:3] if code.startswith("97") else code[:2]
+                par_dep[dep] = par_dep.get(dep, 0) + x[0]
+            deps = [f"{i:02d}" for i in range(1, 96) if i != 20] + ["2A", "2B"]
+            vides = [x for x in deps if par_dep.get(x, 0) < 100]
+            if vides:
+                b.err(f"moins de 100 anciens sites dans {len(vides)} départements ({', '.join(vides[:8])}) : collecte incomplète")
     elif name in ("artif", "artif-communes"):
         v = d.get("v", {})
         b.info["rows"] = len(v)

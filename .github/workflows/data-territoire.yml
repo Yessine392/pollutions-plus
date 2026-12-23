@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+# deux collectes identiques en même temps écrivent les mêmes fichiers : la seconde attend la première
+concurrency:
+  group: data-territoire
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,5 +37,10 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           for f in radon casias sis baignade pesticides; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
           git diff --cached --quiet || git commit -m "Données territoire : mise à jour $(date +%Y-%m-%d)"
-          git pull --rebase origin main
-          git push
+          # un autre fichier a pu être publié entre-temps ; en cas de conflit, la collecte la plus récente l'emporte
+          for essai in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep $((essai * 5))
+          done
+          exit 1

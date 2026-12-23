@@ -45,3 +45,9 @@ test("fiche commune : la conformité du contrôle sanitaire quand elle est colle
   if (sise.ok()) await expect(page.getByTestId("commune-sise")).toContainText(/conforme|non-conformité/);
   else await expect(page.getByTestId("commune-sise")).toHaveCount(0);
 });
+
+test("Territoire : le panneau prévient quand les cartes de bruit ne répondent pas", async ({ page }) => {
+  await page.route("**/api/bruit/legende", (r) => r.fulfill({ status: 502, json: { error: "AEE 403" } }));
+  await open(page, "/?vue=territoire&p=bruit");
+  await expect(page.getByTestId("bruit-legende").getByRole("status")).toContainText("momentanément indisponibles");
+});

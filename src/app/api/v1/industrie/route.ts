@@ -37,7 +37,7 @@ async function byDep<T extends { lon: number; lat: number }>(sites: T[], dep: st
 
 // Sites industriels déclarant des rejets : /api/v1/industrie?dep=13 · ?format=geojson · ?polluant=pfas
 export async function GET(req: NextRequest) {
-  const d = await loadData<{ columns: string[]; rows: unknown[][]; annee?: number; updated?: string }>("industrie");
+  const d = await loadData<{ columns: string[]; rows: unknown[][]; annee?: number; updated?: string; ecartes?: Record<string, [string, number, number | null][]> }>("industrie");
   if (!d) return apiError(503, "Données industrielles indisponibles pour le moment.");
   const sp = req.nextUrl.searchParams;
   const dep = (sp.get("dep") ?? "").toUpperCase();
@@ -56,6 +56,8 @@ export async function GET(req: NextRequest) {
       lat: at(r, "lat") as number,
       rejets_kg_an: Object.fromEntries(KEYS.map((k) => [k, (at(r, k) as number) ?? 0])),
       principaux_rejets: ((at(r, "top") as [string, string, number][]) ?? []).map(([milieu, polluant, kg]) => ({ milieu, polluant, kg_an: kg })),
+      // déclarations manifestement fausses, retirées des valeurs ci-dessus
+      declarations_ecartees: (d.ecartes?.[at(r, "id") as string] ?? []).map(([polluant, kg, mediane]) => ({ polluant, kg_an_declares: kg, mediane_autres_annees: mediane })),
       fiche_georisques: `https://www.georisques.gouv.fr/risques/installations/donnees/details/${at(r, "id")}`,
     }));
   const list = dep ? await byDep(sites, dep) : sites;
