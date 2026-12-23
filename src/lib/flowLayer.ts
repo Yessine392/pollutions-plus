@@ -132,6 +132,7 @@ const UNIFORMS = [
   "u_endsLen",
   "u_tailLight",
   "u_pulse",
+  "u_trace",
 ] as const;
 
 export const mercX = (lon: number) => (lon + 180) / 360;
@@ -307,6 +308,8 @@ export class FlowLayer implements CustomLayerInterface {
   private reduced = false;
   private failed = false;
   private lod = true;
+  /** [zoom, opacité] de la trace : effacée de loin quand les faisceaux de fils la remplacent */
+  private trace: [number, number][] | null = null;
 
   readonly id: string;
   private style: FlowStyle;
@@ -344,6 +347,11 @@ export class FlowLayer implements CustomLayerInterface {
   /** Niveau de détail (cullByZoom) : utile pour un réseau dense, pas pour quelques grands fleuves. */
   setLod(on: boolean) {
     this.lod = on;
+    this.map?.triggerRepaint();
+  }
+
+  setTrace(t: [number, number][] | null) {
+    this.trace = t;
     this.map?.triggerRepaint();
   }
 
@@ -440,6 +448,7 @@ export class FlowLayer implements CustomLayerInterface {
     gl.uniform1f(L.u_endsLen!, s.endsLen);
     gl.uniform1f(L.u_tailLight!, s.tailLight);
     gl.uniform1f(L.u_pulse!, s.pulseByZoom ? byZoom(s.pulseByZoom, z) : 1);
+    gl.uniform1f(L.u_trace!, this.trace ? byZoom(this.trace, z) : 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (s.glow) {

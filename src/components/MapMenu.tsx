@@ -36,7 +36,7 @@ export default function MapMenu() {
         aria-expanded={open}
         className="flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1.5 text-xs text-white/85 ring-1 ring-white/10 hover:bg-white/15"
       >
-        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className="hidden h-3.5 w-3.5 sm:block" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
           <path d="M4 7h16M4 12h16M4 17h10" />
         </svg>
         Menu

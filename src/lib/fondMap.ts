@@ -1,10 +1,10 @@
 import type { Map as MLMap, LayerSpecification } from "maplibre-gl";
+import { ajouterDem } from "./dem.ts";
 import { tuneBasemap } from "./basemap";
+import { NUIT, PAPIER } from "./papier";
 import { EAU_SOUS_SOCLE, surSocle, syncSocle } from "./socle";
 import {
   COURBES_TILES,
-  DEM_ATTR,
-  DEM_TILES,
   FOND_PAR_ID,
   HYDRO_TILES,
   epoquesSatellite,
@@ -26,7 +26,7 @@ type Base = {
   water: string | undefined;
   firstSymbol: string | undefined;
   maxZoom: number;
-  appliedPalette?: "sombre" | "clair";
+  appliedPalette?: "sombre" | "clair" | "papier";
 };
 
 const bases = new WeakMap<MLMap, Base>();
@@ -109,6 +109,41 @@ function paletteClaire(map: MLMap, b: Base) {
   }
 }
 
+/** Version papier : terre crème, eau grège bleutée, routes en filets, noms à l'encre brune */
+function palettePapier(map: MLMap, b: Base) {
+  for (const id of b.ids) {
+    const t = b.types[id];
+    if (t === "fill") {
+      if (/^water/i.test(id)) set(map, id, "fill-color", "#d3dcdc");
+      else if (/park|landcover/i.test(id)) {
+        set(map, id, "fill-color", "#e6e7d3");
+        set(map, id, "fill-opacity", 0.75);
+      } else if (/residential/i.test(id)) set(map, id, "fill-color", "rgba(150,130,110,0.10)");
+      else if (/landuse/i.test(id)) {
+        set(map, id, "fill-color", "#efeadc");
+        set(map, id, "fill-opacity", 0.6);
+      } else if (/building/i.test(id)) set(map, id, "fill-color", /top/.test(id) ? "#e9e2d4" : "#d9d0c0");
+      else if (/aeroway/i.test(id)) set(map, id, "fill-color", "#e6dfd2");
+    } else if (t === "line") {
+      if (/waterway/i.test(id)) set(map, id, "line-color", "#a9bfc6");
+      else if (/boundary_country/i.test(id)) set(map, id, "line-color", "rgba(70,55,60,0.4)");
+      else if (/boundary/i.test(id)) set(map, id, "line-color", "rgba(90,75,70,0.22)");
+      else if (/rail/i.test(id)) set(map, id, "line-color", "#cfc6b8");
+      else if (/case/i.test(id)) set(map, id, "line-color", "#ddd4c4");
+      else if (/road|tunnel|bridge|highway|aeroway/i.test(id)) {
+        set(map, id, "line-color", /mot|trunk/.test(id) ? "#f3dfb8" : "#ffffff");
+        set(map, id, "line-opacity", 0.9);
+      }
+    }
+  }
+}
+
+function libellesPapier(map: MLMap, id: string) {
+  set(map, id, "text-color", /country|state/i.test(id) ? "rgba(74,58,64,0.5)" : /water/i.test(id) ? "#6d8891" : "rgba(42,30,38,0.86)");
+  set(map, id, "text-halo-color", "rgba(250,246,238,0.8)");
+  set(map, id, "text-halo-width", 1.1);
+}
+
 function libellesClairs(map: MLMap, id: string) {
   set(map, id, "text-color", /country|state/i.test(id) ? "rgba(51,65,85,0.6)" : /water/i.test(id) ? "#4b7aa1" : "#334155");
   set(map, id, "text-halo-color", "rgba(255,255,255,0.92)");
@@ -134,6 +169,8 @@ export function tilesDuFond(f: Fond, epoque: string): { tiles: string[]; maxzoom
 }
 
 let rasterKey = "";
+// de loin, le fond uni prolonge les tuiles de papier ; de près, il devient la terre
+const PAPIER_PRES = ["interpolate", ["linear"], ["zoom"], 7.8, PAPIER, 9.2, "#f3eee3"];
 
 /** Première couche au-dessus du fond uni (le fond image se glisse dessous, sous toutes les données) */
 function premiereCouche(map: MLMap) {
@@ -166,20 +203,27 @@ export type FondContexte = {
   masqueMer: boolean;
   /** Centre de la carte : outre-mer, le socle en relief n'existe pas */
   centre: { lng: number; lat: number };
+  /** Thème papier, couches de la lumière la nuit : la feuille passe au noir */
+  nuit: boolean;
+  /** Une image ou des strates portent déjà leur modelé : pas d'ombrage par-dessus */
+  sansOmbrage: boolean;
 };
 
 export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
   const b = bases.get(map);
   if (!b) return;
-  const f = FOND_PAR_ID[s.fond] ?? FOND_PAR_ID.sombre;
+  const f = FOND_PAR_ID[s.fond] ?? FOND_PAR_ID.papier;
   const raster = !!f.tiles;
-  const profil: Profil = f.profil;
+  const papier = f.id === "papier";
+  const nuit = papier && ctx.nuit;
+  const profil: Profil = nuit ? "sombre" : f.profil;
 
   // 1. Le fond vectoriel : palette sombre (d'origine, retouchée) ou claire
-  const pal = f.id === "clair" ? "clair" : "sombre";
+  const pal = f.id === "clair" ? "clair" : papier && !nuit ? "papier" : "sombre";
   if (b.appliedPalette !== pal) {
     restaurer(map, b);
     if (pal === "clair") paletteClaire(map, b);
+    else if (pal === "papier") palettePapier(map, b);
     else tuneBasemap(map);
     b.appliedPalette = pal;
   }
@@ -200,7 +244,7 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
   for (const id of b.ids) {
     const t = b.types[id];
     if (t === "background") {
-      set(map, id, "background-color", pal === "clair" ? "#eef1f5" : profil === "clair" && raster ? "#e9ecef" : "#0a0f1c");
+      set(map, id, "background-color", nuit ? NUIT : pal === "papier" ? (surSocle(ctx.centre.lng, ctx.centre.lat) ? PAPIER_PRES : "#f3eee3") : pal === "clair" ? "#eef1f5" : profil === "clair" && raster ? "#e9ecef" : "#0a0f1c");
       continue;
     }
     if (t === "symbol") {
@@ -208,7 +252,8 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
       if (raster) {
         if (profil === "clair") libellesClairs(map, id);
         else libellesSombres(map, id);
-      } else if (pal === "clair") libellesClairs(map, id);
+      } else if (pal === "papier") libellesPapier(map, id);
+      else if (pal === "clair") libellesClairs(map, id);
       else {
         for (const [p, v] of Object.entries(b.orig[id] ?? {})) if (v !== undefined) set(map, id, p, v);
         tuneSymbol(map, id);
@@ -218,7 +263,7 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
     if (!raster) {
       vis(map, id, true);
       // fond sombre : de loin, la mer du socle (fonds marins, filets d'eau) remplace l'aplat du fond vectoriel
-      if (t === "fill" && /^water/i.test(id)) set(map, id, "fill-opacity", pal === "sombre" && surSocle(ctx.centre.lng, ctx.centre.lat) ? EAU_SOUS_SOCLE : (b.orig[id]?.["fill-opacity"] ?? 1));
+      if (t === "fill" && /^water/i.test(id)) set(map, id, "fill-opacity", pal !== "clair" && surSocle(ctx.centre.lng, ctx.centre.lat) ? EAU_SOUS_SOCLE : (b.orig[id]?.["fill-opacity"] ?? 1));
       continue;
     }
     if (id === b.water) {
@@ -236,10 +281,10 @@ export function appliquerFond(map: MLMap, s: FondState, ctx: FondContexte) {
 
   // 4. Habillage
   const h = s.hab;
-  syncSocle(map, { image: raster, profil, ombrageManuel: h.ombrage, relief3d: h.relief3d });
+  syncSocle(map, { image: raster, profil: papier ? "clair" : profil, muet: papier && ctx.sansOmbrage, papier, ombrageManuel: h.ombrage, relief3d: h.relief3d });
   if (h.ombrage || h.relief3d) {
     if (!map.getSource("dem-ombrage"))
-      map.addSource("dem-ombrage", { type: "raster-dem", tiles: [DEM_TILES], tileSize: 256, maxzoom: 14, encoding: "terrarium", attribution: DEM_ATTR });
+      ajouterDem(map, "dem-ombrage");
   }
   if (h.ombrage) {
     const paint =
@@ -310,7 +355,7 @@ export function relief3d(map: MLMap, on: boolean, profil: Profil) {
   if (on === actif) return false;
   if (on) {
     if (!map.getSource("dem-terrain"))
-      map.addSource("dem-terrain", { type: "raster-dem", tiles: [DEM_TILES], tileSize: 256, maxzoom: 14, encoding: "terrarium", attribution: DEM_ATTR });
+      ajouterDem(map, "dem-terrain");
     map.setMaxPitch(80);
     map.dragRotate.enable();
     map.touchZoomRotate.enableRotation();

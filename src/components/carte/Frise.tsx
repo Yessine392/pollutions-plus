@@ -100,11 +100,11 @@ export default function Frise({
                 <rect x="0" y="0" width={pos * W} height={H} />
               </clipPath>
             </defs>
-            <path d={aire} fill="rgba(255,255,255,0.05)" />
+            <path d={aire} fill="color-mix(in srgb, var(--color-white) 5%, transparent)" />
             <path d={aire} fill={`url(#fa${gid})`} clipPath={`url(#fc${gid})`} />
-            <polyline points={ligne} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+            <polyline points={ligne} fill="none" stroke="color-mix(in srgb, var(--color-white) 28%, transparent)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
             <polyline points={ligne} fill="none" stroke="rgb(var(--accent))" strokeWidth="1.6" vectorEffect="non-scaling-stroke" clipPath={`url(#fc${gid})`} />
-            <line x1={pos * W} x2={pos * W} y1="0" y2={H} stroke="rgba(255,255,255,0.85)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+            <line x1={pos * W} x2={pos * W} y1="0" y2={H} stroke="color-mix(in srgb, var(--color-white) 85%, transparent)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
           </svg>
           {n > 0 && (
             <span

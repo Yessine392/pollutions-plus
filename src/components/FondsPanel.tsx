@@ -21,7 +21,7 @@ import {
  * tous les fonds en vignettes réelles, la date de l'image satellite, l'habillage (relief, 3D, courbes,
  * cours d'eau, limites, noms) et la teinte du fond.
  */
-const RAPIDES: FondId[] = ["sombre", "plan", "satellite"];
+const RAPIDES: FondId[] = ["papier", "sombre", "satellite"];
 
 const HAB: { k: keyof Habillage; label: string; info: string; icon: string }[] = [
   { k: "france", label: "France détachée", info: "Le reste du monde s'efface, la France se pose en relief", icon: "M7 4l6 1 5 4-1 6-4 5-6-1-3-5 1-6z" },
@@ -53,7 +53,7 @@ export default function FondsPanel({ value, onChange }: { value: FondState; onCh
   const btn = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const titreId = useId();
-  const f = FOND_PAR_ID[value.fond] ?? FOND_PAR_ID.sombre;
+  const f = FOND_PAR_ID[value.fond] ?? FOND_PAR_ID.papier;
   const raster = !!f.tiles;
   const set = (p: Partial<FondState>) => onChange({ ...value, ...p });
   const setHab = (k: keyof Habillage) => onChange({ ...value, hab: { ...value.hab, [k]: !value.hab[k] } });
@@ -127,7 +127,7 @@ export default function FondsPanel({ value, onChange }: { value: FondState; onCh
             role="dialog"
             aria-modal="false"
             aria-labelledby={titreId}
-            className="glass pp-panel pp-rise pointer-events-auto !fixed bottom-2 left-2 right-2 z-40 flex max-h-[62dvh] flex-col overflow-hidden rounded-3xl !bg-[#0b101c]/95 sm:bottom-5 sm:left-auto sm:right-[6.5rem] sm:max-h-[calc(100dvh-2.5rem)] sm:w-[372px]"
+            className="glass pp-panel pp-rise pointer-events-auto !fixed bottom-2 left-2 right-2 z-40 flex max-h-[62dvh] flex-col overflow-hidden rounded-3xl !bg-[color-mix(in_srgb,var(--pp-bg-2)_96%,transparent)] sm:bottom-5 sm:left-auto sm:right-[6.5rem] sm:max-h-[calc(100dvh-2.5rem)] sm:w-[372px]"
           >
             <div className="flex items-center justify-between px-5 pb-2 pt-4">
               <p id={titreId} className="text-base font-semibold tracking-tight">

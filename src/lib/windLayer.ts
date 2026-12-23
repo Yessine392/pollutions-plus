@@ -48,6 +48,9 @@ export class WindLayer {
   // densité adaptative : baisse si une image prend trop de temps (téléphones modestes)
   private density = 1;
   private cost = 0;
+  /** encre des traînées : blanc bleuté sur fond sombre, violet profond sur le papier */
+  private encre: [number, number, number] = [0.93, 0.97, 1];
+  private force = 1;
   private onMove = () => this.clear();
   private onResize = () => this.resize();
 
@@ -109,6 +112,11 @@ export class WindLayer {
 
   setPays(f: ((x: number, y: number) => number) | null) {
     this.pays = f;
+  }
+
+  setPapier(on: boolean) {
+    this.encre = on ? [0.16, 0.08, 0.3] : [0.93, 0.97, 1];
+    this.force = on ? 0.62 : 1;
   }
 
   setActive(on: boolean) {
@@ -234,7 +242,7 @@ export class WindLayer {
       const fade = Math.min(1, this.age[i] / 12, (this.life[i] - this.age[i]) / 12);
       const bord = Math.max(0, Math.min(1, Math.min(x - ex0, ex1 - x, y - ey0, ey1 - y) / marge));
       const lieu = this.pays ? 0.22 + 0.78 * Math.min(1, this.pays(x, y) * 1.6) : 1;
-      const a = (0.16 + Math.min(0.5, sp / 18)) * fade * bord * lieu;
+      const a = (0.16 + Math.min(0.5, sp / 18)) * fade * bord * lieu * this.force;
       d[o++] = (x - x0) * world;
       d[o++] = (y - y0) * world;
       d[o++] = a;
@@ -259,7 +267,7 @@ export class WindLayer {
     // 2) nouveaux segments
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniform3f(col, 0.93, 0.97, 1);
+    gl.uniform3f(col, ...this.encre);
     gl.bufferData(gl.ARRAY_BUFFER, d.subarray(0, o), gl.DYNAMIC_DRAW);
     gl.drawArrays(gl.LINES, 0, o / 3);
 

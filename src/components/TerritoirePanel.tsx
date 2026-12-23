@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
+import { encrePapier } from "@/lib/pollutants";
 import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
@@ -425,12 +426,12 @@ function ArtifYears({ annuel, d0 }: { annuel: number[]; d0?: number }) {
               <title>{`${(d0 ?? 0) + i} : ${fmt(v)} ha`}</title>
               <rect x={i * W + 2.5} y={H - h} width={W - 5} height={h} rx={2} fill={ARTIF_RAMP[i === last ? 5 : i >= 10 ? 4 : 3]} opacity={i === last ? 1 : 0.75} />
               {(i === peak || i === last) && (
-                <text x={i * W + W / 2} y={H - h - 3} fontSize={7} textAnchor="middle" fill="rgba(255,255,255,.75)">
+                <text x={i * W + W / 2} y={H - h - 3} fontSize={7} textAnchor="middle" fill="color-mix(in srgb, var(--color-white) 75%, transparent)">
                   {fmt(Math.round(v / 1000))}k
                 </text>
               )}
               {(i % 3 === 0 || i === last) && (
-                <text x={i * W + W / 2} y={H + 9} fontSize={7} textAnchor="middle" fill="rgba(255,255,255,.45)">
+                <text x={i * W + W / 2} y={H + 9} fontSize={7} textAnchor="middle" fill="color-mix(in srgb, var(--color-white) 45%, transparent)">
                   {String((d0 ?? 0) + i).slice(2)}
                 </text>
               )}
@@ -460,13 +461,13 @@ function LumYears({ lumiere, a0 }: { lumiere: number[]; a0: number }) {
               <title>{`${a0 + i} : ${i === 0 ? "référence" : `${pct > 0 ? "+" : ""}${pct} % par rapport à ${a0}`}`}</title>
               <rect x={i * W + 2.5} y={H - h} width={W - 5} height={h} rx={2} fill={LUM_RAMP[i === last ? 6 : 5]} opacity={i === last ? 1 : 0.35 + (0.4 * i) / last} />
               {i === last && (
-                <text x={i * W + W / 2} y={H - h - 3} fontSize={7} textAnchor="middle" fill="rgba(255,255,255,.75)">
+                <text x={i * W + W / 2} y={H - h - 3} fontSize={7} textAnchor="middle" fill="color-mix(in srgb, var(--color-white) 75%, transparent)">
                   {pct > 0 ? "+" : ""}
                   {pct} %
                 </text>
               )}
               {(i % 3 === 0 || i === last) && (
-                <text x={i * W + W / 2} y={H + 9} fontSize={7} textAnchor="middle" fill="rgba(255,255,255,.45)">
+                <text x={i * W + W / 2} y={H + 9} fontSize={7} textAnchor="middle" fill="color-mix(in srgb, var(--color-white) 45%, transparent)">
                   {String(a0 + i).slice(2)}
                 </text>
               )}
@@ -501,7 +502,7 @@ function BivLegend({ biv }: { biv: NonNullable<ReturnType<typeof bivariate>> }) 
                   className="flex h-8 w-8 items-center justify-center rounded-[4px] pp-num text-[9px]"
                   style={{
                     background: BIV_COLORS[cy][cx],
-                    color: cx + cy >= 3 || cy === 2 ? "rgba(10,14,22,.8)" : "rgba(255,255,255,.75)",
+                    color: (encrePapier() ? cx + cy < 2 : cx + cy >= 3 || cy === 2) ? "rgba(10,14,22,.8)" : "rgba(255,255,255,.75)",
                     boxShadow: cx + cy === 4 ? `0 0 16px ${BIV_COLORS[2][2]}99` : undefined,
                   }}
                 >

@@ -142,7 +142,7 @@ export default function Intro({
             <label htmlFor="pp-intro-search" className="text-sm font-medium text-white/85">
               Où habitez-vous&nbsp;? La carte vous y emmène.
             </label>
-            <div className="mt-2 rounded-2xl bg-[#0b0f17]/90 backdrop-blur">{search(() => close())}</div>
+            <div className="mt-2 rounded-2xl bg-[var(--pp-bg-2)] backdrop-blur">{search(() => close())}</div>
           </div>
         )}
 

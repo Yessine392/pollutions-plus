@@ -33,10 +33,12 @@ export class PlumeLayer {
   constructor(
     private map: MLMap,
     private canvas: HTMLCanvasElement,
+    papier = false,
   ) {
     this.ctx = canvas.getContext("2d");
     // quatre teintes, de l'ambre au magenta, comme les disques de la vue Industrie
-    for (const c of ["251,146,60", "249,105,77", "244,63,94", "217,70,239"]) {
+    // sur le papier, la même encre violette que les disques
+    for (const c of papier ? ["150,92,178", "134,58,170", "112,44,150", "84,28,122"] : ["251,146,60", "249,105,77", "244,63,94", "217,70,239"]) {
       const s = document.createElement("canvas");
       s.width = s.height = 64;
       const g = s.getContext("2d")!;

@@ -24,6 +24,8 @@ export type CartoucheData = {
     paliers?: { couleur: string; mot: string; seuil: string }[];
     actif?: number;
   } | null;
+  /** Barre de répartition : la part de chaque plus gros émetteur, du plus grand au plus petit (somme ≤ 1) */
+  parts?: { valeurs: number[]; texte: string } | null;
   aide: string;
 };
 
@@ -54,10 +56,24 @@ function Compteur({ valeur }: { valeur: number }) {
   return <>{affiche.toLocaleString("fr-FR")}</>;
 }
 
+function Parts({ p }: { p: NonNullable<CartoucheData["parts"]> }) {
+  return (
+    <div className="pp-parts mt-3 max-w-[300px]">
+      <div className="flex h-[14px] w-full" aria-hidden="true">
+        {p.valeurs.map((v, i) => (
+          <span key={i} className="pp-part" style={{ width: `${v * 100}%`, opacity: 1 - (0.5 * i) / p.valeurs.length }} />
+        ))}
+        <span className="pp-part-reste flex-1" />
+      </div>
+      <p className="mt-1.5 text-[12.5px] leading-snug text-white/80">{p.texte}</p>
+    </div>
+  );
+}
+
 function Paliers({ l }: { l: NonNullable<CartoucheData["legende"]> }) {
   const p = l.paliers!;
   return (
-    <div className="pp-paliers mt-3" style={{ width: p.length > 4 ? 288 : 236 }}>
+    <div className="pp-paliers mt-3 max-w-full" style={{ width: p.length > 4 ? 288 : 236 }}>
       <div className="flex gap-[3px]">
         {p.map((x, i) => (
           <div key={i} className="pp-palier min-w-0 flex-1" data-actif={l.actif === i || undefined}>
@@ -101,10 +117,10 @@ export default function Cartouche({
         </p>
       )}
     </div>
-    <aside aria-label="Ce que montre la carte" className="pp-cartouche pointer-events-none absolute left-[400px] top-5 z-[1] hidden w-[330px] 2xl:w-[440px] lg:block">
+    <aside aria-label="Ce que montre la carte" className="pp-cartouche pointer-events-none absolute left-[400px] top-[104px] z-[1] xl:top-5 hidden w-[220px] xl:w-[330px] 2xl:w-[440px] lg:block">
       <div key={data.titre + data.surtitre} className="pp-fade">
         <p className="pp-eyebrow pp-cartouche-eyebrow">{data.surtitre}</p>
-        <h2 title={data.codage} className="pp-display mt-1.5 text-[30px] leading-[1.04] 2xl:text-[40px] tracking-[-0.025em] text-white">{data.titre}</h2>
+        <h2 title={data.codage} className="pp-display mt-1.5 text-[23px] leading-[1.04] xl:text-[30px] 2xl:text-[40px] tracking-[-0.025em] text-white">{data.titre}</h2>
         <p className="pp-mono mt-2 text-[11px] uppercase tracking-[0.16em] text-white/70">{data.ligne}</p>
         <p className="mt-2 hidden max-w-[38ch] text-[13px] leading-snug text-white/60 2xl:block">{data.codage}</p>
       </div>
@@ -126,6 +142,7 @@ export default function Cartouche({
           {data.chiffre.contexte}
         </p>
       )}
+      {data.parts && <Parts p={data.parts} />}
       {data.legende?.paliers ? (
         <Paliers l={data.legende} />
       ) : data.legende && (
