@@ -774,7 +774,7 @@ export default function PollutionMap({
   const syncAllRef = useRef<() => void>(() => {});
   const flowRef = useRef<FlowLayer | null>(null);
   const gouttesRef = useRef<GouttesLayer | null>(null);
-  /** libellés des villages et bourgs du fond de carte, avec leurs zooms d'origine */
+  /** libellés des villages, bourgs et villes du fond de carte, avec leurs zooms d'origine */
   const bourgsRef = useRef<[string, [number, number]][]>([]);
   const airRef = useRef<StrateLayer | null>(null);
   const satRef = useRef<StrateLayer | null>(null);
@@ -865,7 +865,7 @@ export default function PollutionMap({
       const layers = map.getStyle().layers ?? [];
       const water = layers.find((l) => /water/i.test(l.id) && l.type === "fill");
       const firstSymbol = layers.find((l) => l.type === "symbol");
-      bourgsRef.current = layers.filter((l) => l.type === "symbol" && /^place_(hamlet|suburb|village|town)/.test(l.id)).map((l) => [l.id, [l.minzoom ?? 0, l.maxzoom ?? 24]]);
+      bourgsRef.current = layers.filter((l) => l.type === "symbol" && /^place_(hamlet|suburb|village|town|city_r)/.test(l.id)).map((l) => [l.id, [l.minzoom ?? 0, l.maxzoom ?? 24]]);
       const beforeAir = water?.id ?? firstSymbol?.id;
       // France détachée : voile sur le reste du monde, au-dessus du fond et de ses libellés (sinon les
       // noms des pays voisins restent vifs) ; les couches de données posées sous les libellés passent
@@ -2206,7 +2206,7 @@ export default function PollutionMap({
     gouttesRef.current?.setVisible(gouttes);
     map.getContainer().toggleAttribute("data-gouttes", gouttes);
     map.setLayoutProperty("gouttes-noms", "visibility", gouttes ? "visible" : "none");
-    // villages et bourgs du fond : leur nom passerait à moitié sous la goutte de la commune
+    // villages, bourgs et villes du fond : leur nom passerait à moitié sous la goutte de la commune
     for (const [id, [min, max]] of bourgsRef.current) map.setLayerZoomRange(id, min, gouttes ? Math.min(max, ZOOM_NOMS) : max);
     // en vue par territoire, les aplats remplacent les points et le champ d'air
     // champ continu : sur la carte graphique, sinon (WebGL2 sans textures flottantes) retour aux points
