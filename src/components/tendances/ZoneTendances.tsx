@@ -9,8 +9,9 @@ function Carte({ s, accent, nom, partielle, isFr }: { s: SerieZone; accent: stri
     ind.repere != null
       ? { v: ind.repere, label: `${ind.repere_label ?? "limite"} ${ind.repere.toLocaleString("fr-FR")} ${ind.unite}` }
       : undefined;
-  const nMax = Math.max(0, ...s.n);
-  const unite = ind.milieu === "industrie" ? "établissements" : ind.milieu === "robinet" ? "communes" : s.key === "riv_gly_part" ? "analyses" : "stations";
+  // l'année en cours ne compte pas : son périmètre peut différer (toutes les communes, au lieu de deux sur trois avant 2026)
+  const nMax = Math.max(0, ...s.n.filter((_, i) => ind.annees[i] !== partielle));
+  const unite = ind.milieu === "industrie" ? "établissements" : ind.milieu === "robinet" ? "communes" : s.key === "riv_gly_part" ? "analyses" : ind.milieu === "nappes" ? "points d'eau" : "stations";
   return (
     <article className="rounded-3xl bg-white/[0.035] p-4 ring-1 ring-white/10 sm:p-5">
       <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
@@ -43,7 +44,7 @@ function Carte({ s, accent, nom, partielle, isFr }: { s: SerieZone; accent: stri
         {!isFr && s.tFr.sens !== "court" && (
           <>
             {" "}
-            France : <span className="text-white/60">{s.tFr.sens === "stable" ? "stable" : `en ${s.tFr.sens}`}</span>.
+            France : <span className="text-white/60">{s.tFr.sens === "stable" ? "sans évolution nette" : `en ${s.tFr.sens}`}</span>.
           </>
         )}
       </p>
