@@ -107,6 +107,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "azote",
+    titre: "Azote qui retombe sur les bois",
+    quoi: "calcul des kilos d'azote déposés par hectare sur les feuillus, les résineux, les plans d'eau et les pelouses, par mailles de 0,1°, en métropole, et évolution depuis 1990 ; comparaison à neuf stations de pluie",
+    source: "MET Norway (modèle EMEP MSC-W), EBAS (NILU), CORINE Land Cover 2018 (Copernicus)",
+    url: "https://www.emep.int/mscw/mscw_moddata.html",
+    licence: "CC BY 4.0 ; Copernicus",
+    rythme: "chaque mois, le 24 (un millésime par an)",
+    maxDays: 45,
+  },
+  {
     file: "atmo",
     titre: "Indice ATMO officiel",
     quoi: "indice de chaque commune et classe de cinq polluants, résumés par mailles de 12 km",

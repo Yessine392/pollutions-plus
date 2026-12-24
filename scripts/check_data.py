@@ -124,6 +124,10 @@ SPECS: dict[str, dict] = {
     "no2_sat": {"keys": ["source", "updated", "debut", "fin", "unite", "lats", "lons", "values"], "max_age": HEBDO},
     # trois passages par jour, mais une journée n'est publiée qu'une fois presque toutes les régions présentes
     "ammoniac": {"keys": ["source", "url", "updated", "annee", "pas", "bat", "champs", "km2", "departements", "mailles"], "max_age": MENSUEL},
+    "azote": {
+        "keys": ["source", "url", "updated", "rapport", "annee", "bois", "seuils", "dessus", "dessusDebut", "milieux", "debut", "serie", "stations", "departements", "mailles"],
+        "max_age": MENSUEL,
+    },
     "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
     # PhytAtmo, base annuelle relue chaque mois (le fichier est redaté à chaque lecture)
     "pesticides-air": {"keys": ["source", "updated", "annees", "substances", "prelevements", "tete", "lindane", "lieux"], "max_age": MENSUEL},
@@ -698,6 +702,28 @@ def check_other(name: str, d: dict, b: Bilan):
             b.err("valeur négative")
         if not 500_000 <= d["km2"] <= 600_000:
             b.err(f"{d['km2']} km² de terre")
+    elif name == "azote":
+        m, deps = d["mailles"], d["departements"]
+        b.info["rows"] = len(m) // 9
+        if len(m) % 9 or len(m) // 9 < 6200:
+            b.err(f"{len(m)} nombres : il en faut neuf par maille, et environ 6 500 mailles ont des feuillus")
+        if len(deps) != 96:
+            b.err(f"{len(deps)} départements au lieu de 96")
+        if m and (min(m[8::9]) < 0 or max(m[8::9]) >= len(deps)):
+            b.err("rang de département inconnu")
+        if any(v < 0 for k in range(2, 8) for v in m[k::9]):
+            b.err("valeur négative")
+        poids = sum(m[2::9])
+        moy = sum(w * (x + y) for w, x, y in zip(m[2::9], m[3::9], m[4::9])) / poids / 10 if poids else 0
+        if not 5 <= moy <= 25:
+            b.err(f"{moy:.1f} kg d'azote par hectare en moyenne, attendu entre 5 et 25")
+        if abs(moy - d["milieux"][0]) > 0.03 * moy:
+            b.err(f"la moyenne des mailles ({moy:.1f} kg) s'écarte de celle du pays ({d['milieux'][0]} kg)")
+        if abs(sum(x["bois"] for x in deps) - d["bois"]) > 0.03 * d["bois"]:
+            b.err("la somme des bois des départements s'écarte du total")
+        ans = d["annee"] - d["debut"] + 1
+        if any(len(d["serie"][k]) != ans or min(d["serie"][k]) <= 0 for k in ("nh", "no", "so")):
+            b.err(f"série incomplète : {ans} années attendues")
     elif name == "pesticides-air":
         lieux = d["lieux"]
         b.info["rows"] = len(lieux)

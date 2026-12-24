@@ -11,6 +11,8 @@ export type VueCreditee = {
   atmo: boolean;
   /** Ammoniac agricole en bâche gonflée */
   nh3?: boolean;
+  /** Azote déposé sur les bois, en lichens */
+  azote?: boolean;
   /** Feux de forêt, fumée calculée et particules mesurées */
   feux?: boolean;
   /** Mer de brume : son relief vient des tuiles d'altitude, quel que soit le fond */
@@ -79,7 +81,7 @@ export const SOURCES_TERRITOIRE: Record<TerrKey, SourceId[]> = {
 export function sourcesCarte(v: VueCreditee): SourceId[] {
   const s: SourceId[] = [];
   for (const m of v.modes) {
-    if (m === "air") s.push(...(v.sat ? (["no2_sat"] as const) : v.atmo ? (["atmo"] as const) : v.nh3 ? (["ammoniac"] as const) : v.feux ? (["feux", "fumee", "stations"] as const) : (["air", "stations"] as const)));
+    if (m === "air") s.push(...(v.sat ? (["no2_sat"] as const) : v.atmo ? (["atmo"] as const) : v.nh3 ? (["ammoniac"] as const) : v.azote ? (["azote", "azoteStations", "corine"] as const) : v.feux ? (["feux", "fumee", "stations"] as const) : (["air", "stations"] as const)));
     else if (m === "eau") s.push(EAU_HUBEAU.includes(v.waterKey) ? "eau" : "sise");
     else if (m === "rivieres") {
       s.push(v.nappes ? "nappes" : "rivieres");

@@ -68,6 +68,7 @@ def problemes_fichiers(path):
 # sur sa propre branche.
 FICHIERS = {
     "data-ammoniac.yml": ["ammoniac"],
+    "data-azote.yml": ["azote"],
     "data-algues.yml": ["algues", "algues_grille"],
     "data-artif.yml": ["artif", "artif-communes"],
     "data-chlordecone-nitrates.yml": ["chlordecone", "nitrates_zv"],

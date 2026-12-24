@@ -1,7 +1,7 @@
 // Sources des données et licences : une seule liste, lue par l'API, les cartes intégrables, la page /licences et les exports.
 // Chaque réponse de l'API et chaque intégration rappelle les sources qu'elle utilise et leurs conditions de réutilisation.
 
-export type LicenceId = "lo2" | "lo1" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "ccomptes" | "terrain" | "domaine-public" | "non-precisee";
+export type LicenceId = "lo2" | "lo1" | "odbl" | "cc-by-4" | "copernicus" | "copernicus-terres" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "ccomptes" | "terrain" | "domaine-public" | "non-precisee";
 
 export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations: string }> = {
   lo2: {
@@ -29,6 +29,11 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
     nom: "Licence des données Copernicus (règlement UE 1159/2013)",
     url: "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
     obligations: "Accès libre et gratuit. Mentionner « Contient des données Copernicus Sentinel modifiées » et l'année des images.",
+  },
+  "copernicus-terres": {
+    nom: "Données du service Terres de Copernicus (règlement UE 1159/2013)",
+    url: "https://land.copernicus.eu/en/data-policy",
+    obligations: "Accès libre et gratuit. Citer la source, signaler les données adaptées ou modifiées, ne pas laisser croire à une caution de l'Union européenne.",
   },
   hydrosheds: {
     nom: "Licence HydroSHEDS",
@@ -116,6 +121,9 @@ export type SourceId =
   | "radio"
   | "atmo"
   | "ammoniac"
+  | "azote"
+  | "azoteStations"
+  | "corine"
   | "pesticidesAir"
   | "feux"
   | "fumee"
@@ -418,6 +426,27 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.ceip.at/the-emep-grid/gridded-emissions/nh3",
     licence: "cc-by-4",
     mention: "EMEP/CEIP, émissions d'ammoniac",
+  },
+  azote: {
+    titre: "Dépôts d'azote et de soufre calculés par le modèle EMEP MSC-W",
+    producteur: "Institut météorologique norvégien (MET Norway), programme EMEP",
+    url: "https://www.emep.int/mscw/mscw_moddata.html",
+    licence: "cc-by-4",
+    mention: "MET Norway, modèle EMEP",
+  },
+  azoteStations: {
+    titre: "Azote mesuré dans la pluie, stations françaises EMEP/MERA (base EBAS)",
+    producteur: "NILU (base EBAS), réseau EMEP/MERA",
+    url: "https://ebas.nilu.no",
+    licence: "cc-by-4",
+    mention: "EBAS (NILU), pluies EMEP/MERA",
+  },
+  corine: {
+    titre: "Occupation du sol CORINE Land Cover 2018",
+    producteur: "Agence européenne pour l'environnement, programme Copernicus",
+    url: "https://land.copernicus.eu/en/products/corine-land-cover/clc2018",
+    licence: "copernicus-terres",
+    mention: "CORINE Land Cover 2018",
   },
   pesticidesAir: {
     titre: "Pesticides mesurés dans l'air ambiant (base PhytAtmo)",

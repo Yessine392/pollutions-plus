@@ -1,0 +1,37 @@
+name: "Données (azote qui retombe sur les bois)"
+
+on:
+  schedule:
+    - cron: "25 5 24 * *" # le 24 de chaque mois (un millésime par an, publié vers la fin de l'été, deux ans après)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_azote.py", "scripts/azote_fixe.json", ".github/workflows/data-azote.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_azote.py
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: python scripts/check_data.py --fix --only azote
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/azote.json
+          git diff --cached --quiet || git commit -m "Données azote déposé : mise à jour $(date +%Y-%m-%d)"
+          for essai in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep $((essai * 5))
+          done
+          exit 1
