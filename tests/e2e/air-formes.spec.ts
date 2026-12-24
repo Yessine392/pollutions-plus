@@ -64,3 +64,14 @@ test("pollens : la saison en fleurs, un pollen mis en avant, la fiche d'une fleu
   await expect(page).toHaveURL(/lat=/);
   expect(errors).toEqual([]);
 });
+
+test("pollens au clavier : le viseur lit une fleur, Entrée ouvre sa saison", async ({ page }) => {
+  await open(page, "/?vue=air&p=pollens", { air: true });
+  await attendre(page, ["sol", "fleurs"]);
+  const toile = page.locator(".maplibregl-canvas");
+  await toile.focus();
+  await page.keyboard.press("n");
+  await expect(page.locator(".maplibregl-map [role=status]").filter({ hasText: /pollens|semaine du/i })).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".pp-popup", { hasText: "Pollens, saison" })).toBeVisible();
+});

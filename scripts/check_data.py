@@ -101,7 +101,8 @@ SPECS: dict[str, dict] = {
     },
     "industrie": {
         "keys": ["source", "annee", "unites", "columns", "rows"],
-        "columns": ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas"],
+        "columns": ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas",
+                    "nair", "neau", "nstation", "metaux_station", "pfas_station", "top"],
         "min_rows": 1500,
         "values": {k: (1e12, None) for k in ("co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas")},
         "max_age": MENSUEL,
@@ -163,6 +164,8 @@ SPECS: dict[str, dict] = {
     },
     "nitrates_zv": {"keys": ["type", "source", "updated", "km2", "features"], "max_age": MENSUEL},
     "radon": {"keys": ["source", "updated", "v"], "max_age": MENSUEL},
+    # Toutes les communes et leurs anciens codes (scripts/build_communes.py)
+    "communes": {"keys": ["source", "updated", "v", "anciens"], "max_age": MENSUEL},
     # Artificialisation des sols (scripts/build_artif.py) : millésimes annuels, collecte mensuelle
     "artif": {"keys": ["source", "updated", "periode", "columns", "france", "v"], "max_age": MENSUEL},
     "artif-communes": {"keys": ["source", "updated", "annees", "columns", "france", "dep", "v"], "max_age": MENSUEL},
@@ -193,7 +196,7 @@ SPECS: dict[str, dict] = {
     # Contrôle sanitaire complet (scripts/build_sise.py) : conformité par commune et TFA
     "sise": {
         "keys": ["source", "updated", "period", "tfa_repere", "columns", "france", "rows"],
-        "columns": ["code", "nom", "lon", "lat", "n", "nc_bact", "nc_pc", "derniere", "derniere_nc", "tfa_max", "tfa_last", "tfa_date", "tfa_n", "params_nc"],
+        "columns": ["code", "nom", "lon", "lat", "n", "nc_bact", "nc_pc", "derniere", "derniere_nc", "tfa_max", "tfa_last", "tfa_date", "tfa_n", "params_nc", "derog"],
         "min_rows": 20000,
         # TFA : 13 µg/L mesurés à Moussac (Gard) en 2025 ; exceptionnel au-delà de 30
         "values": {"tfa_max": (10000, 30), "tfa_last": (10000, 30)},
@@ -448,6 +451,13 @@ def check_other(name: str, d: dict, b: Bilan):
         b.info["rows"] = len(d.get("troncons", []))
         if len(d.get("fleuves", [])) < 20:
             b.err(f"{len(d.get('fleuves', []))} cours d'eau seulement")
+    elif name == "communes":
+        v = d.get("v", {})
+        b.info["rows"] = len(v)
+        if len(v) < 34000:
+            b.err(f"{len(v)} communes seulement")
+        if any(new not in v for new in d.get("anciens", {}).values()):
+            b.err("ancien code dirigé vers une commune absente de la liste")
     elif name in ("casias", "radon"):
         v = d.get("v", {})
         b.info["rows"] = len(v)

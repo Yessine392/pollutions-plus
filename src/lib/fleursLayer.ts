@@ -193,6 +193,14 @@ export class FleursLayer implements CustomLayerInterface {
     this.map?.triggerRepaint();
   }
 
+  /** Place (lon, lat) des fleurs visibles à ce zoom, pour le viseur du clavier. */
+  centres(): [number, number][] {
+    if (!this.visible || !this.d || !this.map) return [];
+    const { d } = this;
+    const km = rayons(this.map.getZoom());
+    return d.points.filter((p, i) => km[p[2]] > 0 && pointLu(d, i)).map(([lon, lat]) => [lon, lat]);
+  }
+
   /** Fleur sous un point de la carte, et semaine du pétale visé (null : le cœur). */
   sous(lon: number, lat: number): { p: number; semaine: number | null } | null {
     if (!this.visible || !this.d || !this.map) return null;
