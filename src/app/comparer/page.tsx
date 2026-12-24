@@ -143,7 +143,7 @@ export default function Page({ searchParams }: PageProps<"/comparer">) {
         <SiteNav current="/comparer" />
         <h1 className="pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">Comparer des communes</h1>
         <p className="mt-3 max-w-2xl text-white/60">
-          Jusqu&apos;à quatre communes côte à côte : l&apos;indice, ses cinq notes et les mesures qui les fondent.
+          Jusqu&apos;à quatre communes côte à côte : l&apos;indice, ses notes d&apos;eau et d&apos;air et les mesures qui les fondent.
         </p>
         <Suspense fallback={<p className="mt-6 text-white/50">Chargement…</p>}>
           <Content searchParams={searchParams} />

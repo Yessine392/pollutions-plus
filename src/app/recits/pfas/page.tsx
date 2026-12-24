@@ -142,7 +142,7 @@ export default async function Page() {
         <>
           <H>Et les industriels ?</H>
           <P>
-            Le registre national des émissions polluantes ne compte que {n(d.indPfas)} site{d.indPfas > 1 ? "s" : ""} déclarant un rejet de PFAS.
+            Le registre national des émissions polluantes ne compte que {n(d.indPfas)} site{d.indPfas > 1 ? "s" : ""} déclarant un rejet de PFAS{d.indAnnee ? ` en ${d.indAnnee}` : ""}.
             L&apos;obligation de mesurer et de déclarer ces rejets est récente : l&apos;absence de déclaration ne veut pas dire absence de rejet.
           </P>
           {d.depsOver.length > 0 && (
