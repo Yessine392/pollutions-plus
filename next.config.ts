@@ -69,11 +69,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/data/geo/communes/:path*",
+        source: "/data/geo/:couche(communes|nappes)/:path*",
         headers: [
           { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
           { key: "Content-Type", value: "application/x-protobuf" },
-          // fichiers déjà compressés par scripts/build_communes_tiles.py
+          // fichiers déjà compressés par scripts/build_communes_tiles.py et build_nappes_tuiles.py
           { key: "Content-Encoding", value: "gzip" },
         ],
       },

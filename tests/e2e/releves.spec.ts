@@ -89,6 +89,31 @@ test("nappes : un point de mesure ouvre ses trois polluants", async ({ page, req
   expect(errors).toEqual([]);
 });
 
+test("nappes nommées : un clic ouvre la fiche de la nappe, puis celle d'un de ses points", async ({ page }) => {
+  const errors = await open(page, "/?vue=nappes");
+  const lieu: [number, number] = [4.3, 49.05]; // Craie de Champagne
+  await aller(page, lieu, 6.5);
+  await expectDrawn(page, ["masses-eau"]); // avant leur dessin, un clic ouvre la fiche du lieu
+  const fiche = await cliquer(page, lieu);
+  await expect(fiche).toContainText("Nappe d'eau souterraine");
+  await expect(fiche.getByRole("heading", { level: 2 })).toContainText("Champagne");
+  await expect(fiche).toContainText("points de mesure");
+  await expect(fiche).toContainText("plus profonde");
+  await expect(page).toHaveURL(/releve=masse/);
+  await fiche.getByRole("listitem").first().getByRole("button").click();
+  await expect(fiche).toContainText("Point d'eau souterraine");
+  expect(errors).toEqual([]);
+});
+
+test("puits : de loin, un clic ouvre la fiche du point médian", async ({ page, request }) => {
+  const d = (await (await request.get("/data/rendus/puits-no3.json")).json()) as Points;
+  const [nom, lon, lat, , , , code] = d.rows.find((r) => Number(r[4]) > 3)!;
+  const errors = await open(page, "/?vue=nappes&echelle=puits");
+  await aller(page, [Number(lon), Number(lat)], 7);
+  const fiche = await cliquer(page, [Number(lon), Number(lat)]);
+  await expect(fiche, String(nom)).toContainText(`avec son code : ${code}`);
+  expect(errors).toEqual([]);
+});
 for (const plat of [false, true])
   test(`stations d'épuration : un clic ouvre l'avis de l'État${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
     const d: Points = await (await request.get("/data/steu.json")).json();

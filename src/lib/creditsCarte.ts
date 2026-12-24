@@ -17,6 +17,8 @@ export type VueCreditee = {
   brume?: boolean;
   waterKey: string;
   nappes: boolean;
+  /** Nappes dans leurs contours officiels */
+  nappesNommees?: boolean;
   /** Rivières qui s'écoulent (tracé HydroRIVERS) ou grands fleuves (tracé Natural Earth) */
   trace: "reseau" | "fleuves" | null;
   terrKey: TerrKey;
@@ -81,6 +83,7 @@ export function sourcesCarte(v: VueCreditee): SourceId[] {
     else if (m === "eau") s.push(EAU_HUBEAU.includes(v.waterKey) ? "eau" : "sise");
     else if (m === "rivieres") {
       s.push(v.nappes ? "nappes" : "rivieres");
+      if (v.nappes && v.nappesNommees) s.push("contoursNappes");
       if (!v.nappes && v.trace) s.push(v.trace === "reseau" ? "reseau" : "traceFleuves");
     } else if (m === "industrie" && v.dechets) s.push("dechets");
     else if (m === "industrie") {

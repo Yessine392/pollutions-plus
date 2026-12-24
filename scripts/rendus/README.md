@@ -24,6 +24,8 @@ aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 | `zones.py` | `zones/`, `zones-sombre/` | `nitrates_zv.json` |
 | `rivieres.py` | `rivieres-no3/`, `rivieres-gly/`, `rivieres-ampa/` | `carte/reseau.json`, `carte/rivieres-*.json` |
 | `nappes.py` | `nappes-{no3,ades,pfas}/` et leur version foncée `-sombre/` | `nappes.json` |
+| `puits.py` | `puits-{no3,ades,pfas}/`, `-sombre/`, et `puits-*.json` (place, médiane et point médian de chaque puits) | `nappes.json` |
+| `masses.py` | `masses-{no3,ades,pfas}/` et `-sombre/` : une étendue d'eau par nappe | `nappes.json`, `geo/nappes.json` |
 | `pesticides.py sombre` | `pesticides-sombre/` | `pesticides.json` |
 | `rivieres.py sombre` | `rivieres-no3-sombre/`, etc. | comme en clair |
 | `papier.py` | `papier/`, le fond en relief de toutes les vues | relief seul |
@@ -55,6 +57,12 @@ vers le nord de leur hauteur × tan 30°. La hauteur et la couleur suivent la m�
 Les nappes sont creusées, vues exactement à la verticale. Profondeur : moyenne locale des points de mesure, par
 paliers. Perles : points dont le maximum dépasse le repère. Les nitrates vont jusqu'au zoom 8, les deux autres jusqu'au
 zoom 7 (`RENDUS_PX_KM=2.6`), leurs formes sont larges.
+
+Puits et nappes nommées se calculent à part, douze images en parallèle (`data-rendus-nappes.yml`) :
+`python puits.py no3 papier`, `python masses.py pfas sombre`, etc. Un puits est plein quand la médiane de ses points
+atteint le repère, et déborde au-delà ; il réunit les points d'une maille de 17,5 km. Une nappe a la couleur de la médiane
+de ses points de mesure, trois au moins. On voit la première nappe sous le sol (horizon 1 du Sandre) ; un point peut capter
+une nappe plus profonde, il compte alors pour celle-là. De près : `vuePuits` et `nappesNommees.ts`.
 
 Les billes suivent la même règle (27°). Une bille par accident, posée au plus bas près de son lieu, les plus
 graves en dernier ; un gros tas déborde donc jusqu'à une cinquantaine de kilomètres.

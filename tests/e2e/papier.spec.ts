@@ -114,18 +114,27 @@ for (const [vue, couche] of [["nitrates", "no3"], ["glyphosate", "gly"]])
     expect(r.headers()["content-type"]).toContain("image/webp");
   });
 
-test("nappes creusées par défaut, l'ancien champ au choix, un rendu par polluant", async ({ page }) => {
+test("nappes nommées par défaut, puits, nappes creusées et champ au choix, un rendu par polluant", async ({ page }) => {
   const errors = await open(page, "/?vue=nappes");
-  await expect(page.getByRole("button", { name: "Creusée", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const choisir = (name: string) => page.locator(".pp-seg").getByRole("button", { name, exact: true });
+  await expect(choisir("Nappes")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => visible(page, "rendu-masses-no3")).toBe(true);
+  await expect.poll(() => visible(page, "masses-noms")).toBe(true);
+  await choisir("Puits").click();
+  await expect.poll(() => visible(page, "rendu-puits-no3")).toBe(true);
+  expect(await visible(page, "rendu-masses-no3")).toBe(false);
+  expect(await visible(page, "masses-eau")).toBe(false);
+  await expect(page).toHaveURL(/echelle=puits/);
+  await choisir("Creusée").click();
   await expect.poll(() => visible(page, "rendu-nappes-no3")).toBe(true);
   await page.getByRole("button", { name: "Champ", exact: true }).click();
   await expect.poll(() => visible(page, "rendu-nappes-no3")).toBe(false);
   await expect(page).toHaveURL(/echelle=champ/);
-  await page.getByRole("button", { name: "Creusée", exact: true }).click();
+  await choisir("Nappes").click();
   await expect(page).not.toHaveURL(/echelle=/);
   await page.getByRole("button", { name: /PFAS/ }).first().click();
-  await expect.poll(() => visible(page, "rendu-nappes-pfas")).toBe(true);
-  for (const id of ["nappes-no3", "nappes-no3-sombre", "nappes-ades", "nappes-ades-sombre", "nappes-pfas", "nappes-pfas-sombre"]) {
+  await expect.poll(() => visible(page, "rendu-masses-pfas")).toBe(true);
+  for (const id of ["nappes", "puits", "masses"].flatMap((g) => ["no3", "ades", "pfas"].flatMap((p) => [`${g}-${p}`, `${g}-${p}-sombre`]))) {
     const r = await page.request.get(`/data/rendus/${id}/6/32/22.webp`);
     expect(r.headers()["content-type"], id).toContain("image/webp");
   }

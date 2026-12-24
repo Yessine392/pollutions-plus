@@ -125,6 +125,7 @@ export type SourceId =
   | "relief"
   | "reliefPres"
   | "zonesNitrates"
+  | "contoursNappes"
   | "codesPostaux"
   | "traceFleuves";
 
@@ -475,6 +476,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/zones-vulnerables-metropole",
     licence: "lo2",
     mention: "Sandre, zones vulnérables aux nitrates",
+  },
+  contoursNappes: {
+    titre: "Contours et noms des nappes",
+    producteur: "Sandre, masses d'eau souterraine (rapportage 2022)",
+    url: "https://services.sandre.eaufrance.fr/telechargement/geo/MDO/MasseDEau/vrap_2022",
+    licence: "lo2",
+    mention: "Sandre, masses d'eau souterraine",
   },
   codesPostaux: {
     titre: "Base officielle des codes postaux",

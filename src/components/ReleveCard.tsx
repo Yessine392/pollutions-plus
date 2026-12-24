@@ -8,7 +8,10 @@ import {
   type FichierBaignade,
   type Prelevement,
   type Releve,
+  lireCleMasse,
   memeEndroit,
+  nappesDessous,
+  pointsMasse,
   type SiteBaignade,
   type Tableau,
   type Trouve,
@@ -25,6 +28,8 @@ import {
   qualifier,
   titresEn,
 } from "@/lib/releves";
+import { MINI_POINTS, teinteEau, type Masses } from "@/lib/nappesNommees";
+import type { NappeKey } from "@/lib/papier";
 import type { Ammoniac, Bache } from "@/lib/ammoniac";
 import AmmoniacFiche from "./carte/AmmoniacFiche";
 import { type NaviresData, densite, densiteFr, rang, teinteNavires, tonnesFr, total, tropBas } from "@/lib/navires";
@@ -313,6 +318,82 @@ function Eaux({ d, r, cles, actif, enCours }: { d: Tableau; r: Tableau["rows"][n
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Une nappe entière : ses points de mesure rangés sur une même échelle, puis ce qui se trouve dessous. */
+function Nappe({ masses, code, lon, lat, complet, actif, onReleve }: { masses: Masses; code: string; /** null : aucun endroit cliqué */ lon: number | null; lat: number; complet: Tableau | null | "erreur"; actif: NappeKey; onReleve: (r: Releve) => void }) {
+  const bilans = masses.v[code][4];
+  const k = RIVER[actif];
+  const chiffre = (c: RiverKey, v: number) => (v ? `${fmt(v, isMg(c) ? 1 : 3)} ${RIVER[c].unit}` : "non quantifié");
+  const dessous = useFichier<GeoJSON.FeatureCollection>(lon != null ? "/data/geo/nappes-dessous.json" : null);
+  const sous = useMemo(() => (lon != null && dessous && dessous !== "erreur" ? nappesDessous(dessous, lon, lat).filter((n) => n.code !== code) : []), [dessous, lon, lat, code]);
+  const pts = useMemo(() => (complet && complet !== "erreur" ? pointsMasse(complet, code, actif) : []), [complet, code, actif]);
+  const haut = Math.max(k.ref * 1.5, pts[0]?.moy ?? 0);
+  return (
+    <>
+      <section>
+        <Titre n="01" sur={`${k.short} · moyenne de chaque point`}>
+          {pts.length ? `${pts.length} point${pts.length > 1 ? "s" : ""} de mesure` : complet === null ? "Lecture des points…" : "Aucun point de mesure"}
+        </Titre>
+        {pts.length > 0 && (
+          <>
+            <div className="relative h-9" role="img" aria-label={`De ${chiffre(actif, pts[pts.length - 1].moy)} à ${chiffre(actif, pts[0].moy)}, repère ${k.refLabel}`}>
+              <span className="absolute inset-x-0 top-1/2 border-t border-white/15" />
+              <span className="absolute inset-y-0 border-l border-dashed border-white/60" style={{ left: `${(k.ref / haut) * 97}%` }} />
+              {pts.map((p) => (
+                <span key={p.cle} className="absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full ring-1 ring-black/30" style={{ left: `${(p.moy / haut) * 97}%`, background: teinteEau(actif, p.moy) }} />
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] text-white/45">Pointillés : le repère, {k.refLabel}. De 0 à {chiffre(actif, haut)}.</p>
+            <ol className="mt-3 space-y-1 text-sm">
+              {pts.slice(0, 5).map((p) => (
+                <li key={p.cle}>
+                  <button type="button" onClick={() => onReleve({ quoi: "nappe", cle: p.cle })} className="flex w-full items-baseline justify-between gap-3 rounded-lg px-1 py-1 text-left hover:bg-white/10">
+                    <span className="min-w-0 truncate text-white/85">{nomPropre(p.nom)}</span>
+                    <span className="pp-num shrink-0 text-white/75">{chiffre(actif, p.moy)}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {pts.length > 5 && <p className="mt-1 text-[11px] text-white/45">Les cinq points les plus chargés. Cliquer : la fiche du point.</p>}
+          </>
+        )}
+      </section>
+      <section>
+        <Titre n="02" sur="Les autres polluants suivis">
+          Médiane de la nappe
+        </Titre>
+        <ul className="space-y-1.5 text-sm">
+          {riverKeys("nap")
+            .filter((c) => c !== actif)
+            .map((c) => {
+              const [m, n] = bilans[c] ?? [null, 0];
+              return (
+                <li key={c} className="flex items-baseline justify-between gap-3">
+                  <span className="text-white/85">{RIVER[c].short}</span>
+                  <span className="pp-num text-white/75">{m != null ? chiffre(c, m) : n ? "pas assez de points" : "pas d'analyse"}</span>
+                </li>
+              );
+            })}
+        </ul>
+      </section>
+      {sous.length > 0 && (
+        <section>
+          <Titre n="03" sur="À l'endroit cliqué">
+            {sous.length > 1 ? `${sous.length} nappes plus profondes` : "Une nappe plus profonde"}
+          </Titre>
+          <ol className="space-y-1.5 text-xs leading-relaxed text-white/70">
+            {sous.map((n) => (
+              <li key={`${n.code}${n.horizon}`} className="border-l-2 border-white/20 pl-2">
+                {n.nom}
+              </li>
+            ))}
+          </ol>
+          <p className="mt-2 text-[11px] text-white/45">La carte montre la première nappe sous le sol ; celles-ci sont dessous, dans l&apos;ordre.</p>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -1092,6 +1173,7 @@ export default function ReleveCard({
   trouve,
   terr,
   eaux,
+  masses,
   nh3,
   air,
   rivKey,
@@ -1106,6 +1188,7 @@ export default function ReleveCard({
   trouve: Trouve;
   terr: TerrLayers;
   eaux: Tableau | null;
+  masses: Masses | null;
   nh3: { d: Ammoniac; bache: Bache } | null;
   air?: PesticidesAir | null;
   rivKey: RiverKey;
@@ -1120,7 +1203,7 @@ export default function ReleveCard({
   const bain = quoi === "baignade" && terr.baignade ? ligneBaignade(terr.baignade, ligne) : null;
   const detail = useFichier<FichierBaignade>(bain ? fichierBaignade(cle) : null);
   // la carte ne charge que le polluant affiché : la fiche demande le fichier complet du milieu
-  const complet = useFichier<Tableau>(quoi === "nappe" ? "/data/nappes.json" : quoi === "riviere" ? "/data/rivieres.json" : null);
+  const complet = useFichier<Tableau>(quoi === "nappe" || quoi === "masse" ? "/data/nappes.json" : quoi === "riviere" ? "/data/rivieres.json" : null);
   const radioDirect = useFichier<RadioDirect>(quoi === "radio" ? `/api/radioactivite/${cle}` : null);
   const boutons = (commune: Place) => (
     <div className="mt-3 flex flex-wrap gap-1.5">
@@ -1580,6 +1663,39 @@ export default function ReleveCard({
       >
         <Chlordecone d={d} i={ligne} />
         <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">Source : {d.source}. Point {cle}.</p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "masse" && masses) {
+    const { code, lon: x } = lireCleMasse(cle);
+    const k = rivKey as NappeKey;
+    const [mediane, n, auDessus] = masses.v[code][4][k] ?? [null, 0, 0];
+    return (
+      <Volet
+        surtitre="Nappe d'eau souterraine"
+        titre={nom}
+        onClose={onClose}
+        entete={
+          <>
+            <Etat couleur={teinteEau(k, mediane)}>
+              {mediane == null ? (
+                `Moins de ${MINI_POINTS} points de mesure : pas de médiane`
+              ) : (
+                <>
+                  Médiane : <strong>{mediane ? `${fmt(mediane, isMg(rivKey) ? 1 : 3)} ${RIVER[rivKey].unit}` : "non quantifié"}</strong>
+                  {auDessus ? `, ${auDessus} point${auDessus > 1 ? "s" : ""} sur ${n} au-dessus du repère` : ", aucun point au-dessus du repère"}
+                </>
+              )}
+            </Etat>
+            {boutons(ici)}
+          </>
+        }
+      >
+        <Nappe key={cle} masses={masses} code={code} lon={x == null ? null : lon} lat={lat} complet={complet} actif={k} onReleve={onReleve} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Contours : {masses.source}, code <span className="pp-num select-all text-white/70">{code}</span>. Mesures : Hub&apos;Eau (ADES), 24 derniers mois. Un point est rattaché à la nappe qu&apos;il capte, qui peut être plus profonde que celle du dessus.
+        </p>
       </Volet>
     );
   }

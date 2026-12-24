@@ -1,0 +1,71 @@
+name: "Rendus de la carte (puits et nappes nommées)"
+
+# Douze images (deux cartes, trois polluants, clair et foncé), calculées en parallèle puis réunies en un commit.
+# À part de data-rendus.yml, qui remplit déjà presque ses six heures.
+on:
+  schedule:
+    - cron: "0 5 21 1,4,7,10 *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rendus-nappes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rendu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      matrix:
+        carte: [puits, masses]
+        polluant: [no3, ades, pfas]
+        theme: [papier, sombre]
+    env:
+      RENDUS_TMP: /tmp/rendus
+      # atrazine et PFAS s'arrêtent au zoom 7, comme les nappes creusées
+      RENDUS_PX_KM: ${{ matrix.polluant == 'no3' && '4.5' || '2.6' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: sudo apt-get update && sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6
+      - run: pip install bpy skia-python numpy scipy shapely pyproj pillow
+      - working-directory: scripts/rendus
+        run: |
+          rm -rf ../../public/data/rendus/{puits,masses}-*
+          python preparer.py communes altitude
+          python ${{ matrix.carte }}.py ${{ matrix.polluant }} ${{ matrix.theme }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.carte }}-${{ matrix.polluant }}-${{ matrix.theme }}
+          path: |
+            public/data/rendus/puits-*
+            public/data/rendus/masses-*
+          retention-days: 3
+
+  commit:
+    needs: rendu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf public/data/rendus/{puits,masses}-*
+      - uses: actions/download-artifact@v4
+        with:
+          path: public/data/rendus
+          merge-multiple: true
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/rendus
+          git diff --cached --quiet && exit 0
+          git commit -m "Rendus des puits et des nappes nommées : mise à jour $(date +%Y-%m-%d)"
+          for i in 1 2 3; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep 10
+          done
+          exit 1

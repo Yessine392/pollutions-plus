@@ -93,7 +93,7 @@ SPECS: dict[str, dict] = {
     },
     "nappes": {
         "keys": ["updated", "debut", "source", "columns", "rows"],
-        "columns": ["code", "nom", "lon", "lat"] + [f"{k}_{s}" for k in NAP for s in ("max", "moy", "n", "nq", "date")],
+        "columns": ["code", "nom", "lon", "lat"] + [f"{k}_{s}" for k in NAP for s in ("max", "moy", "n", "nq", "date")] + ["masses"],
         "min_rows": 5000,
         "values": {f"{k}_{s}": NAP[k] for k in NAP for s in ("max", "moy")},
         "dates": [f"{k}_date" for k in NAP],

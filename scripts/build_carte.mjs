@@ -10,6 +10,8 @@
 //   gouttes d'eau, qui les montre ensemble) ; null : pas analysé.
 // - creux-<polluant>.json : la profondeur des nappes creusées (moyenne locale des points de mesure, même calcul que
 //   scripts/rendus/nappes.py) sur une grille de 3,3 km, dessinée en direct quand on approche.
+// - masses.json : les nappes par leur nom (geo/nappes-noms.json), avec pour chaque polluant la médiane de leurs points de
+//   mesure, leur nombre et combien dépassent le repère en moyenne ; même règle que scripts/rendus/masses.py.
 // - autour/<x>_<y>.json : ce qui se trouve à proximité d'une adresse, par cases d'un demi-degré (scripts/autour.mjs).
 // - plateaux-radon.json : contour des ensembles de communes en potentiel radon 2 et 3, pour leur falaise vue de près.
 // - reseau.json : le réseau hydrographique détaillé (geo/reseau.json, HydroRIVERS) avec, pour chaque
@@ -533,6 +535,26 @@ export function champNappes(d, cle, premier, nx = 360) {
   return { nx, ny, emprise, max: round(max, 5), v: Buffer.from(q.buffer).toString("base64") };
 }
 
+const REPERES_NAPPES = { nno3: 50, ades: 0.1, npfas: 0.1 };
+const MINI_POINTS = 3; // en dessous, la nappe n'a pas de médiane (ni de couleur)
+/** Bilan de chaque nappe : { code: [nom, lon, lat, rayon_km, { polluant: [médiane, points, au-dessus du repère] }] }. */
+export function bilanNappes(d, noms) {
+  const iM = d.columns.indexOf("masses");
+  if (iM < 0) throw new Error("colonne masses absente");
+  const v = Object.fromEntries(Object.entries(noms.v).map(([code, l]) => [code, [...l, {}]]));
+  for (const [k, repere] of Object.entries(REPERES_NAPPES)) {
+    const iMoy = d.columns.indexOf(`${k}_moy`);
+    const valeurs = new Map();
+    for (const r of d.rows) if (r[iMoy] != null) for (const code of String(r[iM] ?? "").split(" ")) if (v[code]) valeurs.has(code) ? valeurs.get(code).push(r[iMoy]) : valeurs.set(code, [r[iMoy]]);
+    for (const [code, l] of valeurs) {
+      l.sort((a, b) => a - b);
+      const m = (l[(l.length - 1) >> 1] + l[l.length >> 1]) / 2;
+      v[code][4][k] = [l.length < MINI_POINTS ? null : round(m, 4), l.length, l.filter((x) => x > repere).length];
+    }
+  }
+  return { source: noms.source, updated: d.updated, debut: d.debut, v };
+}
+
 /**
  * Réunit des communes voisines : une limite partagée est parcourue deux fois, en sens opposés, et disparaît.
  * Rend des polygones GeoJSON (un contour, puis ses trous).
@@ -635,6 +657,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (const [k, premier] of Object.entries(PREMIER_PALIER)) sizes.push([`creux-${k}.json`, write(`creux-${k}.json`, champNappes(nappes, k, premier))]);
   } catch (e) {
     console.warn(`nappes creusées ignorées : ${e.message}`);
+  }
+  try {
+    sizes.push(["masses.json", write("masses.json", bilanNappes(read("nappes.json"), read("geo/nappes-noms.json")))]);
+  } catch (e) {
+    console.warn(`nappes nommées ignorées : ${e.message}`);
   }
   try {
     // une source absente ou illisible laisse les autres en place

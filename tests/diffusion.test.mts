@@ -62,6 +62,7 @@ test("la carte crédite ce qu'elle montre", () => {
   for (const id of ["industrie", "sols", "datacenters", "seveso", "accidents"] as const) assert.ok(ind.includes(id), id);
   assert.ok(sourcesCarte({ ...vue, modes: ["eau", "territoire"], waterKey: "tfa" }).includes("sise"));
   assert.ok(sourcesCarte({ ...vue, modes: ["rivieres"], trace: "reseau" }).includes("reseau"));
+  assert.ok(sourcesCarte({ ...vue, modes: ["rivieres"], nappes: true, nappesNommees: true }).includes("contoursNappes"));
   assert.match(creditsHtml(["air"]), /href="https:\/\/open-meteo\.com/); // lien exigé par Open-Meteo
 });
 

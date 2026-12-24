@@ -7,7 +7,7 @@ import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 import { CADRE, MAISON, planche } from "./maison.ts";
 import { FS_ULVE } from "./ulve.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "bassin" | "plaquette" | "maison" | "cristal" | "butte" | "cheminee" | "ballon" | "fil" | "ulve" | "image" | "lien" | "gerbe";
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "puits" | "plaquette" | "maison" | "cristal" | "butte" | "cheminee" | "ballon" | "fil" | "ulve" | "image" | "lien" | "gerbe";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après.
  * Maison : la hauteur est sa taille avant et après (0 à 1) ; à la place des couleurs, son numéro sur la planche et son
  * retard dans la vague d'apparition (0 à 1). */
@@ -38,7 +38,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 5 : maison, 6 : image, 7 : lien, 8 : plaquette, 9 : cristal, 10 : ulve, 12 : butte, 13 : cheminée, 14 : ballon, 15 : fil, 11 : gerbe
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : puits, 5 : maison, 6 : image, 7 : lien, 8 : plaquette, 9 : cristal, 10 : ulve, 12 : butte, 13 : cheminée, 14 : ballon, 15 : fil, 11 : gerbe
 uniform float u_ombre;
 uniform int u_vise;
 uniform float u_passage;
@@ -131,13 +131,17 @@ void main() {
     // boule : h est l'altitude de son centre
     if (u_ombre > 0.5) { bas = vec2(-r * 1.6); haut = vec2(r * 1.6 + h * 0.4); bas.y -= h * 0.4; }
     else { bas.y += h * 0.51; haut.y += h * 0.51; }
+  } else if (u_forme == 4) {
+    // puits : le volume descend sous le sol, seule la margelle déborde (et l'eau, quand il est plein)
+    bas = vec2(-r * 1.35 - 2.0, -r * 1.5 - 2.0); haut = vec2(r * 1.35 + 2.0, r * 1.5 + 2.0);
+    if (u_ombre > 0.5) { bas.y -= r * 0.4; haut.x += r * 0.5; }
   } else if (u_forme == 11) {
     // les traces du sol montent un peu plus haut qu'elles ne descendent, celles du ciel jusqu'à h
     haut.y = max(r * 1.25, h) + 2.0;
     if (u_ombre > 0.5) { haut.x += r * 0.14; bas.y -= r * 0.10; }
   } else haut.y += h;
   v_p = mix(bas, haut, q);
-  if (u_ombre > 0.5 && u_forme != 1 && u_forme != 14 && u_forme != 10 && u_forme != 11) {
+  if (u_ombre > 0.5 && u_forme != 1 && u_forme != 4 && u_forme != 14 && u_forme != 10 && u_forme != 11) {
     // l'ombre est une bande couchée vers le sud-est : un rectangle dans son sens, sans coins vides à peindre
     const vec2 SENS = vec2(0.857493, -0.514496);
     float l = max(r * 1.15 + 1.0, r + 2.0);
@@ -285,6 +289,71 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
+/** Bord extérieur de la margelle, en rayons du puits (scripts/rendus/puits.py) */
+export const MARGELLE = 1.22;
+// Puits : un cylindre creusé, vu de biais. La hauteur est sa profondeur à l'écran ; l'eau (part portée par l'angle)
+// monte du fond, 0, jusqu'au bord, 1 : le repère. Au-delà, elle déborde en dôme.
+const FS_PUITS = `${COMMUN}
+const float M = ${MARGELLE};
+const vec2 LUM = vec2(-0.72, 0.69);
+void main() {
+  float r = v_f.x, prof = v_f.z, part = v_f.y;
+  float R = r * M;
+  float plein = step(1.0, part);
+  if (u_ombre > 0.5) {
+    vec2 q = v_p - vec2(0.30, -0.26) * r * (1.0 + 0.5 * plein);
+    ombre((1.0 - smoothstep(R * 0.82, R * 1.22, length(q))) * mix(0.34, 0.62, u_sombre));
+    return;
+  }
+  vec3 pierre = mix(vec3(0.985, 0.970, 0.935), vec3(0.545, 0.615, 0.735), u_sombre);
+  float l = length(v_p);
+  vec3 c; float a;
+  if (plein > 0.5) {
+    // l'eau couvre la margelle et bombe
+    vec2 q = (v_p - vec2(0.0, 0.10 * R)) / (R * vec2(1.05, 1.12));
+    float d = length(q);
+    a = clamp((1.0 - d) * R + 0.5, 0.0, 1.0);
+    if (a <= 0.0) discard;
+    vec3 n = normalize(vec3(q * 1.25, sqrt(max(0.05, 1.0 - d * d))));
+    vec3 lum = normalize(vec3(LUM * 0.8, 0.75));
+    c = v_teinte * (0.62 + 0.52 * max(0.0, dot(n, lum)) + 0.12 * u_sombre);
+    c += 0.10 * smoothstep(0.75, 1.0, d) * max(0.0, dot(q, LUM));
+    c = mix(c, vec3(1.0), 0.75 * smoothstep(0.17, 0.05, length((q - vec2(-0.30, 0.38)) * vec2(1.0, 1.5))));
+  } else {
+    // margelle : le tour extérieur, plus bas, puis le dessus
+    float bas = length(v_p + vec2(0.0, 0.16 * r));
+    a = clamp(R - min(l, bas) + 0.5, 0.0, 1.0);
+    if (a <= 0.0) discard;
+    c = pierre * mix(0.70, 0.52, u_sombre);
+    float dessus = clamp(R - l + 0.5, 0.0, 1.0);
+    float bord = (l - r) / (R - r);
+    vec2 n = v_p / max(l, 1e-3);
+    float biseau = smoothstep(0.62, 1.0, bord) - smoothstep(0.38, 0.0, bord);
+    c = mix(c, clamp(pierre * (0.97 + 0.13 * biseau * dot(n, LUM)), 0.0, 1.0), dessus);
+    float trou = clamp(r - l + 0.5, 0.0, 1.0);
+    if (trou > 0.0) {
+      // la paroi du nord, de plus en plus sombre, avec ses assises de pierre
+      float vide = prof * (1.0 - part);
+      float haut = sqrt(max(0.0, r * r - v_p.x * v_p.x));
+      float d = clamp((haut - v_p.y) / max(prof, 1.0), 0.0, 1.0);
+      vec3 mur = pierre * mix(0.78, 0.30, sqrt(d)) * (0.92 + 0.16 * dot(vec2(v_p.x / r, 0.0), -LUM));
+      float assise = abs(fract(d * 6.0) - 0.5);
+      mur *= 1.0 - 0.16 * smoothstep(0.38, 0.5, assise) * smoothstep(13.0, 26.0, r);
+      // l'eau, au fond ; l'ombre de la margelle y tombe du nord-ouest
+      vec2 e = v_p + vec2(0.0, vide);
+      float surf = clamp(r - length(e) + 0.5, 0.0, 1.0);
+      float ombree = smoothstep(r * 0.92, r * 1.08, length(v_p - vec2(0.34, -0.20) * (vide + 0.25 * r)));
+      vec3 eau = v_teinte * mix(1.04, 0.74, ombree) * mix(1.0, 0.86, 1.0 - part);
+      eau += 0.12 * smoothstep(r * 0.80, r * 0.97, length(e)) * (1.0 - v_teinte);
+      vec2 k = (e - vec2(0.20, -0.42) * r) / (r * vec2(0.34, 0.10));
+      eau = mix(eau, vec3(1.0), 0.42 * smoothstep(1.0, 0.3, length(k)));
+      c = mix(c, mix(mur, eau, surf), trou);
+    }
+  }
+  c = mix(c, vec3(1.0), 0.20 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
 // Ballon de baudruche, penché vers son attache : la moitié du haut est ronde, celle du bas s'effile jusqu'au nœud
 const FS_BALLON = `${COMMUN}
 void main() {
@@ -643,8 +712,8 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, plaquette: FS_PLAQUETTE, maison: FS_MAISON, image: FS_IMAGE, lien: FS_LIEN, cristal: FS_CRISTAL, butte: FS_BUTTE, cheminee: FS_CHEMINEE, ballon: FS_BALLON, fil: FS_FIL, ulve: COMMUN + FS_ULVE, gerbe: FS_GERBE };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, plaquette: 8, maison: 5, image: 6, lien: 7, cristal: 9, butte: 12, cheminee: 13, ballon: 14, fil: 15, ulve: 10, gerbe: 11 };
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, puits: FS_PUITS, plaquette: FS_PLAQUETTE, maison: FS_MAISON, image: FS_IMAGE, lien: FS_LIEN, cristal: FS_CRISTAL, butte: FS_BUTTE, cheminee: FS_CHEMINEE, ballon: FS_BALLON, fil: FS_FIL, ulve: COMMUN + FS_ULVE, gerbe: FS_GERBE };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, puits: 4, plaquette: 8, maison: 5, image: 6, lien: 7, cristal: 9, butte: 12, cheminee: 13, ballon: 14, fil: 15, ulve: 10, gerbe: 11 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour", "u_cadre", "u_planche", "u_passage", "u_cases"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
@@ -748,7 +817,7 @@ export class VolumeLayer implements CustomLayerInterface {
           if (Math.hypot(dx - sx * haut * part, dy - sy * haut * part) <= r * (1 - 0.7 * Math.max(0, part - 0.7) / 0.3)) return { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
           continue;
         }
-        if (Math.abs(dx) > (lot.forme === "ballon" ? r * 1.1 : r)) continue;
+        if (Math.abs(dx) > (lot.forme === "ballon" ? r * 1.1 : lot.forme === "puits" ? r * MARGELLE : r)) continue;
         if (lot.forme === "gerbe") {
           const d = Math.min(Math.hypot(dx, dy), Math.abs(dx) < r * 0.25 && dy > 0 && dy < haut ? Math.abs(dx) : Infinity);
           if (d < Math.min(ecart, r * 0.7)) {
@@ -758,7 +827,7 @@ export class VolumeLayer implements CustomLayerInterface {
           continue;
         }
         const pris =
-          image ? Math.hypot(dx, dy) <= r : lot.forme === "ballon" ? Math.hypot(dx, dy) <= r * 1.1 : lot.forme === "maison" ? dy > -r * 0.9 && dy < r * 1.05 : lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : lot.forme === "plaquette" ? Math.abs(dy - haut) <= r * 0.46 : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
+          image ? Math.hypot(dx, dy) <= r : lot.forme === "ballon" ? Math.hypot(dx, dy) <= r * 1.1 : lot.forme === "puits" ? Math.hypot(dx, dy) <= r * MARGELLE : lot.forme === "maison" ? dy > -r * 0.9 && dy < r * 1.05 : lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : lot.forme === "plaquette" ? Math.abs(dy - haut) <= r * 0.46 : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
         if (pris) return { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
       }
     }
