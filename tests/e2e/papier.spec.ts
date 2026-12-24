@@ -54,6 +54,7 @@ const VOLUMES = [
   { p: "baignade", rendu: "baignade", titre: "Un collier de perles", site: "LAC D'AYDAT" },
   { p: "littoral", rendu: "littoral", titre: "Le littoral en éprouvettes", site: "Comprian" },
   { p: "steu", rendu: "steu", titre: "Que rejettent nos stations d'épuration ?", site: "AURILLAC (SOULEYRIE N°2)" },
+  { p: "mines", rendu: "mines", titre: "Ce que la mine a laissé" },
   { p: "nitrates", rendu: "zones", titre: "La terre sous surveillance" },
 ];
 for (const { p, rendu, titre, site } of VOLUMES)

@@ -76,6 +76,18 @@ function Parts({ p }: { p: NonNullable<CartoucheData["parts"]> }) {
 
 function Paliers({ l }: { l: NonNullable<CartoucheData["legende"]> }) {
   const p = l.paliers!;
+  // des familles, pas des marches : au-delà de sept, chaque nom à côté de sa couleur
+  if (p.length > 7 && p.every((x) => x.mot && !x.seuil))
+    return (
+      <ul className="mt-3 grid w-[288px] max-w-full grid-cols-3 gap-x-3 gap-y-1.5">
+        {p.map((x) => (
+          <li key={x.mot} className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-white/80">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-[2px] ring-1 ring-black/20" style={{ background: x.couleur }} aria-hidden="true" />
+            {x.mot}
+          </li>
+        ))}
+      </ul>
+    );
   return (
     <div className="pp-paliers mt-3 max-w-full" style={{ width: p.length > 4 ? 288 : 236 }}>
       <div className="flex gap-[3px]">

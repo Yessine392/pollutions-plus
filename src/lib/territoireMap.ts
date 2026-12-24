@@ -4,12 +4,12 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
-import { espece, ligneBaignade } from "./releves.ts";
-import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { espece, ligneBaignade, titresEn, trouverMine } from "./releves.ts";
+import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
-const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", ...BRUIT_KEYS]; // couches sans aplat communal
+const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "mines-points"];
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "mines", ...BRUIT_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -212,6 +212,45 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
   ajouterSteu(map, pointsBefore);
+  ajouterMines(map, beforeId, pointsBefore);
+}
+
+/** Anciennes mines : le contour des titres expirés, puis un disque par secteur classé et par site d'uranium. */
+function ajouterMines(map: maplibregl.Map, avant: string | undefined, pointsAvant: string | undefined) {
+  const vide: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+  map.addSource("mines-titres", { type: "geojson", data: vide, tolerance: 0.2 });
+  map.addSource("mines-points", { type: "geojson", data: vide });
+  const masque = { visibility: "none" } as const;
+  map.addLayer({ id: "mines-fill", type: "fill", source: "mines-titres", layout: masque, paint: {} }, avant);
+  map.addLayer({ id: "mines-bord", type: "line", source: "mines-titres", layout: { ...masque, "line-join": "round" }, paint: {} }, avant);
+  map.addLayer(
+    {
+      id: "mines-points",
+      type: "circle",
+      source: "mines-points",
+      // l'uranium dessous, puis les secteurs, du risque le plus faible au plus fort
+      layout: { ...masque, "circle-sort-key": ["get", "t"] },
+      paint: {
+        "circle-color": teinteMinerai(),
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["+", 1.6, ["*", 1.5, ["get", "t"]]], 10, ["+", 4.5, ["*", 3, ["get", "t"]]]] as unknown as maplibregl.ExpressionSpecification,
+        "circle-stroke-color": encrePapier() ? "#fffdf8" : "#0a0f1c",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 10, 1.6],
+      },
+    },
+    pointsAvant,
+  );
+  creuserMines(map, false);
+}
+const teinteMinerai = () => ["match", ["get", "k"], ...MINERAIS.flatMap((m, i) => [i, m.color]), MINERAIS[0].color] as unknown as maplibregl.ExpressionSpecification;
+/** Sous les cristaux, le contour d'un titre est une cavité sombre ; à plat, un aplat à la couleur du minerai. */
+export function creuserMines(map: maplibregl.Map, volume: boolean) {
+  if (!map.getLayer("mines-fill")) return;
+  const papier = encrePapier();
+  map.setPaintProperty("mines-fill", "fill-color", volume ? (papier ? "#4a403b" : "#0a0e18") : teinteMinerai());
+  map.setPaintProperty("mines-fill", "fill-opacity", volume ? ["interpolate", ["linear"], ["zoom"], 9, 0.85, 11, 0.6, 13, 0.3] : ["interpolate", ["linear"], ["zoom"], 8, 0.85, 12, 0.45]);
+  map.setPaintProperty("mines-bord", "line-color", volume ? (papier ? "#fffaf0" : "#8b97b4") : teinteMinerai());
+  map.setPaintProperty("mines-bord", "line-opacity", volume ? ["interpolate", ["linear"], ["zoom"], 9, 0.5, 12, 0.9] : 1);
+  map.setPaintProperty("mines-bord", "line-width", ["interpolate", ["linear"], ["zoom"], 5, volume ? 0.4 : 0.8, 12, 1.6]);
 }
 
 /** Stations d'épuration : un disque par station, d'aire et de couleur parlantes, sous les bassins en volume. */
@@ -438,7 +477,13 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const i = Number(e.features?.[0]?.properties?.i);
     if (d?.rows[i]) show(e, steuHtml(d, i));
   });
-  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch", "steu"])
+  map.on("mousemove", ["mines-fill", "mines-points"], (e) => {
+    if (pied(e.point)) return void popup.remove();
+    const d = get().data.mines;
+    const cle = d && mineSous(d, e.features ?? [], e.lngLat);
+    if (d && cle) show(e, mineHtml(d, cle));
+  });
+  for (const l of ["mines-fill", "mines-points", "baignade", "sis", "chlord", "zv-fill", "rocch", "steu"])
     map.on("mouseleave", l, () => {
       map.getCanvas().style.cursor = "";
       popup.remove();
@@ -466,6 +511,34 @@ export function steuHtml(d: SteuData, i: number) {
     ligne(s.charge ? `Reçoit jusqu'à la pollution de ${fmtN(s.charge)} habitants` : `Taille : ${fmtN(s.capacite)} équivalents-habitants`) +
     LIGNE_FICHE
   );
+}
+
+/** La fiche de mine sous le pointeur : un secteur ou un site d'uranium d'abord, sinon le plus petit titre. */
+export function mineSous(d: MinesData, f: maplibregl.MapGeoJSONFeature[], ici: { lng: number; lat: number }): string | null {
+  const points = f.filter((x) => x.layer.id === "mines-points").sort((a, b) => Number(b.properties.t) - Number(a.properties.t));
+  if (points[0]) return String(points[0].properties.cle);
+  if (!f.some((x) => x.layer.id === "mines-fill")) return null;
+  // de loin, le contour dessiné est simplifié : le titre le plus proche du sommet de la pile fait foi
+  const i = titresEn(d, ici.lng, ici.lat)[0] ?? Number(f[0].properties.i);
+  return `t:${d.titres.rows[i][0]}`;
+}
+
+/** Bulle d'un secteur de déchets miniers, d'un site d'uranium ou d'un titre minier. */
+export function mineHtml(d: MinesData, cle: string): string {
+  const t = trouverMine(d, cle);
+  if (!t) return "";
+  const ligne = (s: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${s}</div>`;
+  const tete = (k: number, sur: string) => `<div style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.75"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${MINERAIS[k].color}"></span>${sur}</div><div style="font-weight:600">${esc(t.nom)}</div>`;
+  if (cle[0] === "s") {
+    const s = d.secteurs.rows[t.ligne];
+    return tete(s[8], "Déchets miniers") + ligne(`${esc(s[7])} · vers ${esc(s[4])}`) + ligne(`Classe <b>${s[9]}</b> : ${CLASSES_MINE[s[9]].label}`) + LIGNE_FICHE;
+  }
+  if (cle[0] === "u") {
+    const u = d.uranium.rows[t.ligne];
+    return tete(8, "Uranium") + ligne(esc(u[4])) + ligne(d.uranium.types[u[6]]) + LIGNE_FICHE;
+  }
+  const r = d.titres.rows[t.ligne];
+  return tete(r[2], "Titre minier expiré") + ligne(`${esc(r[3].slice(0, 3).map((i) => d.substances[i]).join(", "))} · ${fmtN(r[6], r[6] < 10 ? 1 : 0)} km²`) + ligne(r[5] ? `Expiré en ${r[5]}` : "Expiré") + LIGNE_FICHE;
 }
 
 /** Bulle d'un point ROCCH : métaux réglementés face au maximum autorisé, puis les autres familles mesurées. */
@@ -529,6 +602,7 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
   for (const l of ["chlord", "chlord-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "chlordecone" ? "visible" : "none");
   for (const l of ["rocch", "rocch-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "littoral" ? "visible" : "none");
   map.setLayoutProperty("steu", "visibility", st.active && st.key === "steu" ? "visible" : "none");
+  for (const l of ["mines-fill", "mines-bord", "mines-points"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "mines" ? "visible" : "none");
   for (const k of BRUIT_KEYS) if (map.getLayer(`bruit-${k}`)) map.setLayoutProperty(`bruit-${k}`, "visibility", st.active && st.key === k ? "visible" : "none");
   if (!st.active) return;
   const seen = done.get(map) ?? new Set<object>();
@@ -577,6 +651,22 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
         const s = ligneSteu(ep, i);
         return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { i, e: steuEtat(s), t: Math.cbrt(s.charge ?? s.capacite) } };
       }),
+    });
+  }
+  const mi = st.data.mines;
+  if (mi && !seen.has(mi)) {
+    seen.add(mi);
+    (map.getSource("mines-titres") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: contoursMines(mi).map((coordinates, i) => ({ type: "Feature", geometry: { type: "MultiPolygon", coordinates }, properties: { i, k: mi.titres.rows[i][2] } })),
+    });
+    const point = (lon: number, lat: number, properties: Record<string, string | number>): GeoJSON.Feature => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties });
+    (map.getSource("mines-points") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: [
+        ...mi.uranium.rows.map((u) => point(u[2], u[3], { cle: `u:${u[0]}`, k: 8, t: u[6] >= 2 ? 1 : 0 })),
+        ...mi.secteurs.rows.map((s) => point(s[2], s[3], { cle: `s:${s[0]}`, k: s[8], t: 1 + CLASSES_MINE[s[9]].rang })),
+      ],
     });
   }
   if (fills) {

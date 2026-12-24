@@ -1,0 +1,34 @@
+name: "Données (anciennes mines : titres expirés, déchets miniers, uranium)"
+
+on:
+  schedule:
+    - cron: "10 5 18 * *" # le 18 de chaque mois
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_mines.py", "scripts/mines/**", ".github/workflows/data-mines.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install shapely pyproj
+      - run: python scripts/build_mines.py
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: python scripts/check_data.py --fix --only mines
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/mines.json
+          git diff --cached --quiet || git commit -m "Données anciennes mines : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push

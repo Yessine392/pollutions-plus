@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/licences" },
 };
 
-const ORDRE: LicenceId[] = ["lo2", "odbl", "copernicus", "cc-by-4", "hydrosheds", "barpi", "assainissement", "carto"];
+const ORDRE: LicenceId[] = ["lo2", "odbl", "copernicus", "cc-by-4", "hydrosheds", "barpi", "assainissement", "non-precisee", "carto"];
 
 export default function Page() {
   const ids = Object.keys(SOURCES) as SourceId[];

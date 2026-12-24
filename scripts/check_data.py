@@ -216,6 +216,8 @@ SPECS: dict[str, dict] = {
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
     },
+    # Anciennes mines (scripts/build_mines.py) : titres expirés, déchets miniers classés, sites d'uranium
+    "mines": {"keys": ["source", "updated", "km2", "part", "substances", "titres", "secteurs", "uranium"], "max_age": MENSUEL},
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
@@ -497,6 +499,19 @@ def check_other(name: str, d: dict, b: Bilan):
         km2 = d.get("km2", 0)
         if not 100000 <= km2 <= 450000:
             b.err(f"surface incohérente : {km2} km² (la métropole en compte 544 000)")
+    elif name == "mines":
+        t, s, u = (d.get(k, {}).get("rows", []) for k in ("titres", "secteurs", "uranium"))
+        b.info["rows"] = len(t)
+        if not 2500 <= len(t) <= 4000:
+            b.err(f"{len(t)} titres miniers (2 912 en décembre 2026)")
+        if len(s) != 45 or len(u) != 254:
+            b.err(f"{len(s)} secteurs et {len(u)} sites d'uranium au lieu de 45 et 254")
+        if not 15000 <= d.get("km2", 0) <= 25000:
+            b.err(f"surface incohérente : {d.get('km2')} km²")
+        hors = [x[1] for x in s + u if not en_france(x[2], x[3])]
+        hors += [x[1] for x in t if not en_france(x[10][0][0][0] / 1e4, x[10][0][0][1] / 1e4)]
+        if hors:
+            b.err(f"hors de France : {hors[:3]}")
     elif name == "geo/reseau":
         tr = d.get("troncons", [])
         b.info["rows"] = len(tr)

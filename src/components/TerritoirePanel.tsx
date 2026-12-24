@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
-import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -221,6 +221,19 @@ export default function TerritoirePanel({
           .sort((a, b) => (b.s.charge ?? 0) - (a.s.charge ?? 0))
           .slice(0, 6)
           .map(({ s }) => ({ key: s.code, label: s.commune, value: `${fmt(s.charge ?? 0)} EH`, color: STEU_ETATS[2].color, releve: { quoi: "steu", cle: s.code } as Releve })),
+      };
+    }
+    if (terrKey === "mines" && data.mines) {
+      const { titres, secteurs, uranium, part } = data.mines;
+      const graves = secteurs.rows.filter((s) => CLASSES_MINE[s[9]].rang >= 2);
+      return {
+        big: fmt(graves.length),
+        text: `secteurs de déchets miniers au risque potentiel élevé ou très élevé, sur ${secteurs.rows.length} publiés. Dans ${graves.filter((s) => s[11]).length} d'entre eux, l'état des milieux a été étudié sur place. S'y ajoutent ${fmt(uranium.rows.length)} anciens sites d'uranium et ${fmt(titres.rows.length)} titres miniers expirés, sur ${part.toLocaleString("fr-FR")} % du pays.`,
+        topTitle: "Risque potentiel très élevé (classe E)",
+        top: secteurs.rows
+          .filter((s) => s[9] === "E")
+          .sort((a, b) => a[1].localeCompare(b[1], "fr"))
+          .map((s) => ({ key: s[0], label: s[1], value: `${s[7].toLowerCase()} · ${s[6]}`, color: MINERAIS[s[8]].color, releve: { quoi: "mines", cle: `s:${s[0]}` } as Releve })),
       };
     }
     if (terrKey === "baignade" && data.baignade) {
@@ -439,6 +452,24 @@ export default function TerritoirePanel({
           ne sont pas dessinées : le portail de l&apos;État dit leurs données bien moins fiables. Données :{" "}
           <a className="underline decoration-white/20 hover:text-white/70" href={data.steu.url} target="_blank" rel="noreferrer">
             portail national de l&apos;assainissement collectif
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "mines" && data.mines && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur un cristal pour sa fiche. L&apos;État publie son classement sans coordonnées : chaque secteur est posé sur le titre minier
+          ou la commune du même nom, à quelques kilomètres près. Les bassins de charbon n&apos;ont pas reçu de classe. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://camino.beta.gouv.fr" target="_blank" rel="noreferrer">
+            Camino
+          </a>
+          ,{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://www.ecologie.gouv.fr/gestion-lapres-mine" target="_blank" rel="noreferrer">
+            ministère chargé de l&apos;écologie
+          </a>{" "}
+          (état {data.mines.secteurs.etat}) et{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://mimausabdd.asnr.fr" target="_blank" rel="noreferrer">
+            ASNR, MIMAUSA
           </a>
           .
         </p>

@@ -22,8 +22,9 @@ import {
   mesureEau,
   pageBaignade,
   qualifier,
+  titresEn,
 } from "@/lib/releves";
-import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type TerrLayers, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
+import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type MinesData, type TerrLayers, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
 import type { Site } from "@/lib/vueSite";
 import Volet, { Titre } from "./carte/Volet";
 import type { Place } from "./PollutionMap";
@@ -422,6 +423,99 @@ function Station({ d, s }: { d: SteuData; s: Steu }) {
   );
 }
 
+const listeFr = (l: string[]) => (l.length < 2 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")} et ${l.at(-1)}`);
+const TYPES_TITRE = ["Concession", "Permis d'exploitation", "Autorisation d'exploitation"];
+
+/** Les titres expirés à cet endroit : une ligne par mine, cliquable. */
+function TitresIci({ d, n, lon, lat, sauf, onReleve }: { d: MinesData; n: string; lon: number; lat: number; sauf?: number; onReleve: (r: Releve) => void }) {
+  const l = useMemo(() => titresEn(d, lon, lat).filter((i) => i !== sauf), [d, lon, lat, sauf]);
+  if (!l.length) return null;
+  return (
+    <section>
+      <Titre n={n} sur="Au même endroit">
+        {l.length > 1 ? `${l.length} ${sauf == null ? "" : "autres "}titres miniers expirés` : `Un ${sauf == null ? "" : "autre "}titre minier expiré`}
+      </Titre>
+      <ul className="space-y-1.5 text-sm">
+        {l.slice(0, 6).map((i) => {
+          const t = d.titres.rows[i];
+          return (
+            <li key={t[0]} className="flex items-baseline gap-2">
+              <span className="h-2 w-2 shrink-0 rounded-[2px] ring-1 ring-black/20" style={{ background: MINERAIS[t[2]].color }} aria-hidden="true" />
+              <button type="button" className={`${lien} min-w-0 truncate text-left text-white/90`} onClick={() => onReleve({ quoi: "mines", cle: `t:${t[0]}` })}>
+                {t[1]}
+              </button>
+              <span className="ml-auto shrink-0 text-xs text-white/50">
+                {t[4]} – {t[5]}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Secteur({ d, i }: { d: MinesData; i: number }) {
+  const s = d.secteurs.rows[i];
+  const { rang } = CLASSES_MINE[s[9]];
+  return (
+    <>
+      <section>
+        <Titre n="01" sur={`Classement de l'État · ${d.secteurs.etat}`}>
+          Classe {s[9]} : {CLASSES_MINE[s[9]].label}
+        </Titre>
+        <div className="flex gap-1" aria-hidden="true">
+          {(["C-", "C+", "D", "E"] as const).map((c, k) => (
+            <span key={c} className="flex-1 text-center text-[11px] text-white/60">
+              <span className={`mb-1 block h-1.5 rounded-full ${k <= rang ? "" : "bg-white/10"}`} style={k <= rang ? { background: MINERAIS[s[8]].color } : undefined} />
+              {c}
+            </span>
+          ))}
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-white/70">
+          C&apos;est un risque possible pour la population et l&apos;environnement, estimé dépôt par dépôt sur dossier et sur visite. Ce n&apos;est pas une pollution mesurée. Le secteur prend la classe de son pire dépôt.
+        </p>
+      </section>
+      <section>
+        <Titre n="02" sur="Où en est-on ?">
+          {s[11] ? "Les milieux ont été étudiés sur place" : "Suivi du secteur"}
+        </Titre>
+        <p className="text-sm leading-relaxed text-white/80">{s[12]}.</p>
+        {s[0] === "la-croix-de-pallieres" && (
+          <p className="mt-2 text-xs leading-relaxed text-white/70">
+            Ici, des mesures existent aussi chez les habitants : dans l&apos;étude de Santé publique France (juillet 2018) autour de cette mine et de celle de Carnoulès, près d&apos;un quart des volontaires avaient plus d&apos;arsenic que la population générale.
+          </p>
+        )}
+      </section>
+    </>
+  );
+}
+
+function TitreMinier({ d, i }: { d: MinesData; i: number }) {
+  const t = d.titres.rows[i];
+  const communes = t[7];
+  return (
+    <section>
+      <Titre n="01" sur={TYPES_TITRE[t[9]]}>
+        {t[4] ? `De ${t[4]} à ${t[5]}` : `Jusqu'en ${t[5]}`}
+      </Titre>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <dt className="text-white/50">Minerais</dt>
+        <dd className="text-white/90">{listeFr(t[3].map((k) => d.substances[k]))}</dd>
+        <dt className="text-white/50">Surface</dt>
+        <dd className="text-white/90">{t[6].toLocaleString("fr-FR", { maximumFractionDigits: t[6] < 10 ? 1 : 0 })} km²</dd>
+        <dt className="text-white/50">Communes</dt>
+        <dd className="text-white/90">
+          {communes.length > 8 ? `${communes.slice(0, 8).join(", ")} et ${communes.length - 8} autres` : listeFr(communes)}
+        </dd>
+      </dl>
+      <p className="mt-3 text-xs leading-relaxed text-white/70">
+        Ce titre donnait le droit d&apos;exploiter dans ce contour. Il ne prouve ni que l&apos;on y a creusé, ni que le sol est pollué, et sa date de fin est administrative : l&apos;extraction a pu cesser bien avant.
+      </p>
+    </section>
+  );
+}
+
 export default function ReleveCard({
   releve,
   trouve,
@@ -568,6 +662,55 @@ export default function ReleveCard({
             portail national de l&apos;assainissement collectif
           </a>
           , ministère chargé de l&apos;écologie, station {cle}.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "mines" && terr.mines) {
+    const d = terr.mines;
+    const s = cle[0] === "s" ? d.secteurs.rows[ligne] : null;
+    const u = cle[0] === "u" ? d.uranium.rows[ligne] : null;
+    const t = cle[0] === "t" ? d.titres.rows[ligne] : null;
+    const k = s ? s[8] : u ? 8 : t![2];
+    const source = s
+      ? { url: "https://www.ecologie.gouv.fr/gestion-lapres-mine", nom: "inventaire des déchets miniers", suite: `, ministère chargé de l'écologie, état ${d.secteurs.etat}. Il est publié sans coordonnées : le repère est posé sur ${s[13] === "titre" ? "le titre minier" : "la commune"} du même nom, à quelques kilomètres près.` }
+      : u
+        ? { url: "https://mimausabdd.asnr.fr", nom: "base MIMAUSA", suite: `, ASNR, site ${u[0]}, relevée le ${jour(d.uranium.releve)}.` }
+        : { url: `https://camino.beta.gouv.fr/titres/${t![0]}`, nom: "cadastre minier Camino", suite: `, relevé le ${jour(d.updated)}.` };
+    return (
+      <Volet
+        surtitre={s ? "Déchets miniers" : u ? "Ancien site d'uranium" : "Titre minier expiré"}
+        titre={nomPropre(nom)}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">{s ? `Vers ${s[4]} (${s[6]})` : u ? u[4] : listeFr(t![8])}</p>
+            <Etat couleur={MINERAIS[k].color}>{s ? s[7] : u ? d.uranium.types[u[6]].replace(/^./, (c) => c.toUpperCase()) : MINERAIS[k].label.replace(/^./, (c) => c.toUpperCase())}</Etat>
+            {boutons(s && s[5] ? { label: s[4], lat, lon, citycode: s[5] } : u ? { label: u[4], lat, lon, citycode: u[5] } : ici)}
+          </>
+        }
+      >
+        {s && <Secteur d={d} i={ligne} />}
+        {u && (
+          <section>
+            <Titre n="01" sur="Ce que dit la base de l'ASNR">
+              {u[6] >= 2 ? "Des résidus de traitement y sont stockés" : u[6] === 1 ? "Des eaux y sont traitées" : "Un site d'extraction ou d'exploration"}
+            </Titre>
+            <p className="text-xs leading-relaxed text-white/70">
+              {u[6] >= 2 ? "Ces résidus, restés après l'extraction de l'uranium du minerai, gardent une radioactivité durable. " : ""}
+              La base recense les sites, elle ne donne pas ici de mesure de radioactivité.
+            </p>
+          </section>
+        )}
+        {t && <TitreMinier d={d} i={ligne} />}
+        <TitresIci d={d} n={s ? "03" : "02"} lon={lon} lat={lat} sauf={t ? ligne : undefined} onReleve={onReleve} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={source.url} target="_blank" rel="noreferrer">
+            {source.nom}
+          </a>
+          {source.suite}
         </p>
       </Volet>
     );
