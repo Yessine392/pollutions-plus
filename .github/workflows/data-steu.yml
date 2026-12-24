@@ -1,9 +1,12 @@
 name: "Données (stations d'épuration : conformité des rejets)"
 
 on:
+  schedule:
+    - cron: "10 5 16 * *" # le 16 de chaque mois (un millésime par an, publié en cours d'année suivante)
+  workflow_dispatch:
   push:
-    branches: ["claude/project-thread-hgg2z8"]
-    paths: [".github/workflows/data-steu.yml", "scripts/build_steu.py"]
+    branches: [main]
+    paths: ["scripts/build_steu.py", ".github/workflows/data-steu.yml"]
 
 permissions:
   contents: write
@@ -18,11 +21,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: python scripts/build_steu.py
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: python scripts/check_data.py --fix --only steu
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"
           git config user.email "actions@users.noreply.github.com"
           git add public/data/steu.json
           git diff --cached --quiet || git commit -m "Données stations d'épuration : mise à jour $(date +%Y-%m-%d)"
-          git pull --rebase origin "$GITHUB_REF_NAME"
+          git pull --rebase origin main
           git push

@@ -11,7 +11,8 @@ rejet, et l'avis annuel de l'État sur deux points :
   - équipement : la station a-t-elle les traitements que la réglementation lui impose ?
   - performance : l'eau rejetée a-t-elle respecté les limites de l'année ?
 « Oui », « Non », ou rien quand l'État ne s'est pas prononcé : une case vide n'est jamais comptée
-comme conforme. Le portail prévient que les stations de moins de 2 000 EH sont bien moins fiables.
+comme conforme. Le portail prévient que les données des stations de moins de 2 000 EH sont bien moins
+fiables : elles sont comptées (`petites`), pas publiées une par une.
 Depuis 2023 l'indicateur est la conformité réglementaire (toutes les prescriptions) ; avant, la
 conformité nationale : les années antérieures ne sont donc pas reprises.
 
@@ -36,6 +37,7 @@ SITE = "https://assainissement.developpement-durable.gouv.fr"
 SOURCE = "Ministère chargé de l'écologie, portail de l'assainissement collectif (base ERU)"
 UA = {"User-Agent": "pollutions-plus-data-build"}
 ABERRANT = 10  # charge reçue de plus de dix fois la taille de la station : erreur de saisie, écartée
+TAILLE_MIN = 2000  # EH
 PREMIERE = 2023  # première année de la conformité réglementaire
 
 csv.field_size_limit(1 << 24)
@@ -168,8 +170,11 @@ def main():
     st = ranger(brut)
     resume(brut, st)
     avant = ranger(collecte(annee - 1)) if annee > PREMIERE else {}
-    lignes_out, sans_place, ecartes = [], 0, []
+    lignes_out, sans_place, petites, ecartes = [], 0, 0, []
     for code, r in sorted(st.items()):
+        if (nombre(r["capacite"]) or 0) < TAILLE_MIN:
+            petites += 1
+            continue
         lat, lon = nombre(r["lat"]), nombre(r["lon"])
         if not lat or not lon:
             sans_place += 1
@@ -190,14 +195,14 @@ def main():
                 r["cause"], r["milieu"], r["cours"], rejet,
             ]
         )
-    if len(lignes_out) < 15000:
+    if len(lignes_out) < 3500 or petites < 12000:
         raise RuntimeError(f"{len(lignes_out)} stations seulement : export incomplet, rien n'est écrit")
     OUT.write_text(
         json.dumps(
             {
                 "source": SOURCE, "url": SITE + "/pages/data/basededonneesteu.php", "annee": annee,
-                "generated": date.today().isoformat(), "sans_place": sans_place, "charges_ecartees": ecartes,
-                "colonnes": ["code", "nom", "commune", "insee", "lat", "lon", "capacite", "charge", "equip", "perf", "perf_avant",
+                "updated": date.today().isoformat(), "petites": petites, "sans_place": sans_place, "charges_ecartees": ecartes,
+                "columns": ["code", "nom", "commune", "insee", "lat", "lon", "capacite", "charge", "equip", "perf", "perf_avant",
                              "dbo", "dco", "azote", "phosphore", "collecte", "cause", "milieu", "cours", "rejet"],
                 "rows": lignes_out,
             },
