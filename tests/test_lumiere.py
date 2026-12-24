@@ -45,6 +45,9 @@ class Lumiere(unittest.TestCase):
         self.assertEqual(bl.PRATIQUES[bl.pratique("ER")], "E")
         self.assertEqual(bl.PRATIQUES[bl.pratique("DR")], "R")
         self.assertEqual(bl.PRATIQUES[bl.pratique("AD")], "A")
+        # rallumée après la dernière extinction : abandon ; éteinte de nouveau ensuite : extinction
+        self.assertEqual(bl.PRATIQUES[bl.pratique("AER", "2022-11", "2025-01")], "A")
+        self.assertEqual(bl.PRATIQUES[bl.pratique("AE", "2017-12, 2020-11, 2022-11", "2021-07")], "E")
         self.assertEqual(bl.PRATIQUES[bl.pratique("HT")], "HT")
         self.assertEqual(bl.PRATIQUES[bl.pratique("X")], "X")
         self.assertEqual(bl.PRATIQUES[bl.pratique(None)], "HT")
@@ -71,6 +74,8 @@ class Lumiere(unittest.TestCase):
         # mois manquants ignorés dans la moyenne annuelle
         self.assertEqual(det["v"]["2A004"][2][6], 14.0)
         self.assertEqual(d["france"]["pratiques"]["E"], 1)
+        # Paris (extinction partielle) ne compte pas dans les habitants des communes qui éteignent
+        self.assertEqual(d["france"]["pop_extinction"], 5893)
         self.assertEqual(d["france"]["top_extinction"][0][:2], ["50082", "Bricquebec"])
         self.assertEqual(d["france"]["top_extinction"][0][3], "2018-12")
         self.assertEqual(det["v"]["50082"][4], "2018-12, 2022-11")

@@ -1413,7 +1413,10 @@ export default function App() {
         if (enVolume) codage = `Chaque colonne couvre 45 km² ; sa hauteur et sa couleur suivent les kilos de pesticides achetés par km². En approchant, elle se partage en colonnes plus fines, à la valeur de leur commune.${fin}`;
         const rows = [...pest.rows].sort((p, q) => q[1] - p[1]);
         const surface = rows.reduce((s, r) => s + r[5], 0);
-        const kg = pest.total?.[0] ?? rows.reduce((s, r) => s + r[2], 0);
+        // Les groupes à plusieurs codes postaux reprennent des kilos déjà comptés seuls : la part du dixième se
+        // calcule sur la somme des mêmes lignes, pas sur le total national.
+        const lignes = rows.reduce((s, r) => s + r[2], 0);
+        const kg = pest.total?.[0] ?? lignes;
         let [km2, cumul] = [0, 0];
         for (const r of rows) {
           if (km2 > surface / 10) break;
@@ -1423,7 +1426,7 @@ export default function App() {
         chiffre = {
           valeur: `${Math.round(kg / 1e6)} 000 t`,
           unite: "de substances actives achetées",
-          contexte: `dont ${Math.round((cumul / kg) * 100)} % sur le dixième du territoire le plus chargé.`,
+          contexte: `dont ${Math.round((cumul / lignes) * 100)} % sur le dixième du territoire le plus chargé.`,
         };
         if (enVolume)
           legende = {

@@ -155,6 +155,6 @@ export async function recitPfas() {
   const centre = foyer.length
     ? ([foyer.reduce((a, p) => a + p.lon, 0) / foyer.length, foyer.reduce((a, p) => a + p.lat, 0) / foyer.length] as [number, number])
     : null;
-  return { pts, nap, testees, detectees, over, napOver, napN: nap.length, pires: pires.slice(0, 12), indPfas, depsOver, centre, foyer: foyer.length };
+  return { pts, nap, testees, detectees, over, napOver, napN: nap.length, pires: pires.slice(0, 12), indPfas, indAnnee: (ind as { annee?: number } | null)?.annee ?? null, depsOver, centre, foyer: foyer.length };
 }
 
