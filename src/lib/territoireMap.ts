@@ -232,7 +232,6 @@ function ajouterMines(map: maplibregl.Map, avant: string | undefined, pointsAvan
       layout: { ...masque, "circle-sort-key": ["get", "t"] },
       paint: {
         "circle-color": teinteMinerai(),
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["+", 1.6, ["*", 1.5, ["get", "t"]]], 10, ["+", 4.5, ["*", 3, ["get", "t"]]]] as unknown as maplibregl.ExpressionSpecification,
         "circle-stroke-color": encrePapier() ? "#fffdf8" : "#0a0f1c",
         "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 10, 1.6],
       },
@@ -242,6 +241,8 @@ function ajouterMines(map: maplibregl.Map, avant: string | undefined, pointsAvan
   creuserMines(map, false);
 }
 const teinteMinerai = () => ["match", ["get", "k"], ...MINERAIS.flatMap((m, i) => [i, m.color]), MINERAIS[0].color] as unknown as maplibregl.ExpressionSpecification;
+/** Rayon (km) des gerbes et des bouquets du rendu, par rang de point (scripts/rendus/mines.py). */
+const EMPREINTE = [4, 8, 8, 13, 19];
 /** Sous les cristaux, le contour d'un titre est une cavité sombre ; à plat, un aplat à la couleur du minerai. */
 export function creuserMines(map: maplibregl.Map, volume: boolean) {
   if (!map.getLayer("mines-fill")) return;
@@ -250,6 +251,15 @@ export function creuserMines(map: maplibregl.Map, volume: boolean) {
   map.setPaintProperty("mines-fill", "fill-opacity", volume ? ["interpolate", ["linear"], ["zoom"], 9, 0.85, 11, 0.6, 13, 0.3] : ["interpolate", ["linear"], ["zoom"], 8, 0.85, 12, 0.45]);
   map.setPaintProperty("mines-bord", "line-color", volume ? (papier ? "#fffaf0" : "#8b97b4") : teinteMinerai());
   map.setPaintProperty("mines-bord", "line-opacity", volume ? ["interpolate", ["linear"], ["zoom"], 9, 0.5, 12, 0.9] : 1);
+  // de loin, le disque invisible couvre toute la gerbe peinte dans l'image ; de près, les cristaux répondent eux-mêmes
+  const gerbe = (z: number) => ["*", ["at", ["get", "t"], ["literal", EMPREINTE]], (512 * 2 ** z) / (40075 * Math.cos((46.5 * Math.PI) / 180))];
+  map.setPaintProperty(
+    "mines-points",
+    "circle-radius",
+    (volume
+      ? ["interpolate", ["exponential", 2], ["zoom"], 3, gerbe(3), 7.9, gerbe(7.9), 8, 5]
+      : ["interpolate", ["linear"], ["zoom"], 4, ["+", 1.6, ["*", 1.5, ["get", "t"]]], 10, ["+", 4.5, ["*", 3, ["get", "t"]]]]) as unknown as maplibregl.ExpressionSpecification,
+  );
   map.setPaintProperty("mines-bord", "line-width", ["interpolate", ["linear"], ["zoom"], 5, volume ? 0.4 : 0.8, 12, 1.6]);
 }
 
@@ -515,7 +525,12 @@ export function steuHtml(d: SteuData, i: number) {
 
 /** La fiche de mine sous le pointeur : un secteur ou un site d'uranium d'abord, sinon le plus petit titre. */
 export function mineSous(d: MinesData, f: maplibregl.MapGeoJSONFeature[], ici: { lng: number; lat: number }): string | null {
-  const points = f.filter((x) => x.layer.id === "mines-points").sort((a, b) => Number(b.properties.t) - Number(a.properties.t));
+  // plusieurs gerbes se chevauchent : la plus proche de son cœur, à sa taille
+  const ecart = (x: maplibregl.MapGeoJSONFeature) => {
+    const [lon, lat] = (x.geometry as GeoJSON.Point).coordinates;
+    return Math.hypot((lon - ici.lng) * 0.69, lat - ici.lat) / EMPREINTE[Number(x.properties.t)];
+  };
+  const points = f.filter((x) => x.layer.id === "mines-points").sort((a, b) => ecart(a) - ecart(b));
   if (points[0]) return String(points[0].properties.cle);
   if (!f.some((x) => x.layer.id === "mines-fill")) return null;
   // de loin, le contour dessiné est simplifié : le titre le plus proche du sommet de la pile fait foi
