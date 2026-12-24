@@ -39,9 +39,11 @@ import { type AutourCarte, cadrerAutour, dansLeCercle, dessinerAutour, infobulle
 import type { Site } from "@/lib/vueSite";
 import type { Annot } from "@/lib/annotations";
 import { PLAST_ACC, PLAST_CATS, PLAST_COLOR, PLAST_FEU, PLAST_LABEL, plastAccidentHTML, plastAccidentsGeoJSON, plastiqueGeoJSON, plastiqueHTML, type PlastCat, type PlastiqueData } from "@/lib/plastique";
-import { ACC_RAMP, ARIA_FICHE, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsGeoJSON, sevesoGeoJSON, sevesoHTML } from "@/lib/seveso";
+import { ACC_RAMP, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsGeoJSON, ficheAria, sevesoGeoJSON, sevesoHTML } from "@/lib/seveso";
 import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, radioHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
 import { syncPlateaux } from "@/lib/plateaux";
+import { adapterFinesse } from "@/lib/finesse";
+import { couleurCommune } from "@/lib/tableCommunes";
 import { VolumeLayer } from "@/lib/volumeLayer";
 import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueNappes, vuePesticides, vueRadio, vueSteu, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
@@ -77,7 +79,6 @@ const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
 
 // Tuiles communales du site : le code INSEE devient un nombre (2A004 → 200004, 2B004 → 201004),
 // même règle que scripts/build_communes_tiles.py
-const comIdNum = (code: string) => Number(code.replace("2A", "200").replace("2B", "201"));
 function comCode(f: maplibregl.MapGeoJSONFeature): string {
   if (f.properties?.code_insee) return String(f.properties.code_insee);
   const n = Number(f.id);
@@ -139,7 +140,9 @@ function monterVilles(map: MLMap, sur: string): () => void {
   };
 }
 /** Couches de la vue Industrie, de la plus basse à la plus haute. */
-const SITES = ["sols", "industrie-glow", "industrie", "datacenters-glow", "datacenters", "accidents", "billes", "plast-acc", "plastique", "seveso-halo", "seveso"];
+const SITES = ["sols", "industrie-glow", "industrie", "datacenters-glow", "datacenters", "accidents", "accidents-grands", "accidents-noms", "billes", "plast-acc", "plastique", "seveso-halo", "seveso"];
+/** Accidents ARIA : tous en points, les plus connus avec un anneau et leur nom */
+const ACCIDENTS = ["accidents", "accidents-grands"];
 /** De près, les billes se dressent devant les sites, qui restent à leur pied ; sans elles, les sites reviennent au-dessus de tout. */
 function rangerSites(map: MLMap, enBilles: boolean) {
   const ordre = map.getLayersOrder();
@@ -998,6 +1001,7 @@ export default function PollutionMap({
     }
     mapRef.current = map;
     (window as unknown as { __carte?: MLMap }).__carte = map; // pratique pour le débogage dans la console
+    adapterFinesse(map);
     if (windCanvasRef.current) windRef.current = new WindLayer(map, windCanvasRef.current);
     plumeRef.current = new PlumeLayer(map, encrePapier());
     if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
@@ -1406,7 +1410,7 @@ export default function PollutionMap({
         comPopup.remove();
       });
       map.on("click", comLayers, (e) => {
-        if (onSiteRef.current && map.queryRenderedFeatures(e.point, { layers: ["industrie", "seveso", "accidents", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l)) }).length) return;
+        if (onSiteRef.current && map.queryRenderedFeatures(e.point, { layers: ["industrie", "seveso", ...ACCIDENTS, "sols", "datacenters", "sis"].filter((l) => map.getLayer(l)) }).length) return;
         const f = e.features?.[0];
         if (!f) return;
         const code = comCode(f);
@@ -1968,6 +1972,7 @@ export default function PollutionMap({
       });
 
       // Accidents liés à un site Seveso (ARIA) : éclats sous les sites, couleur et taille selon la gravité
+      const policeAcc = firstSymbol ? (map.getLayoutProperty(firstSymbol.id, "text-font") as string[] | undefined) : undefined;
       map.addSource("accidents", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({
         id: "accidents",
@@ -1982,8 +1987,43 @@ export default function PollutionMap({
           "circle-blur": 0.15,
         },
       });
+      // Les grands accidents (AZF, Feyzin…) gardent leur nom et un anneau, que leur âge pâlirait trop vus de loin
+      const nommes: maplibregl.FilterSpecification = ["!=", ["get", "grand"], ""];
+      map.addLayer({
+        id: "accidents-grands",
+        type: "circle",
+        source: "accidents",
+        filter: nommes,
+        paint: {
+          "circle-color": ["interpolate", ["linear"], ["get", "gravite"], 0, ACC_RAMP[0], 1, ACC_RAMP[1], 2, ACC_RAMP[2], 3, ACC_RAMP[3], 4, ACC_RAMP[4]],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3.5, 9, 7, 13, 11],
+          "circle-stroke-color": papier ? "#2a1a28" : "#ffffff",
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 2],
+        },
+      });
+      map.addLayer({
+        id: "accidents-noms",
+        type: "symbol",
+        source: "accidents",
+        filter: nommes,
+        minzoom: 5.4,
+        layout: {
+          "text-field": ["get", "grand"],
+          "text-font": Array.isArray(policeAcc) ? policeAcc : ["Open Sans Regular"],
+          "text-size": 11.5,
+          "text-variable-anchor": ["top", "bottom", "left", "right"],
+          "text-radial-offset": 1.3,
+          "text-max-width": 9,
+          "symbol-sort-key": ["-", 0, ["get", "humain"]],
+        },
+        paint: {
+          "text-color": papier ? "#2a1a28" : "#ffffff",
+          "text-halo-color": papier ? "rgba(250,246,240,0.9)" : "rgba(8,12,20,0.85)",
+          "text-halo-width": 1.4,
+        },
+      });
       const accPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10, maxWidth: "320px" });
-      map.on("mousemove", "accidents", (e) => {
+      map.on("mousemove", ACCIDENTS, (e) => {
         if (map.queryRenderedFeatures(e.point, { layers: ["seveso"] }).length) return;
         map.getCanvas().style.cursor = "pointer";
         const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
@@ -2000,7 +2040,7 @@ export default function PollutionMap({
         map.getCanvas().style.cursor = "";
         accPopup.remove();
       });
-      map.on("mouseleave", "accidents", () => {
+      map.on("mouseleave", ACCIDENTS, () => {
         map.getCanvas().style.cursor = "";
         accPopup.remove();
       });
@@ -2239,25 +2279,25 @@ export default function PollutionMap({
         // accident ARIA : sa fiche officielle s'ouvre dans un nouvel onglet
         const bille = map.getLayer("billes") && map.getLayoutProperty("billes", "visibility") !== "none" ? map.queryRenderedFeatures(e.point, { layers: ["billes"] })[0] : undefined;
         if (bille) {
-          window.open(ARIA_FICHE.replace("{}", String(bille.properties?.aria)), "_blank", "noopener");
+          window.open(ficheAria(bille.properties?.aria, bille.properties?.fiche), "_blank", "noopener");
           return;
         }
         const pres = presRef.current?.sous(e.point);
-        const aria = (pres?.cle as Record<string, unknown> | undefined)?.aria;
-        if (aria) {
-          window.open(ARIA_FICHE.replace("{}", String(aria)), "_blank", "noopener");
+        const tas = pres?.cle as Record<string, unknown> | undefined;
+        if (tas?.aria) {
+          window.open(ficheAria(tas.aria, tas.fiche), "_blank", "noopener");
           return;
         }
         const accLayer = map.getLayer("accidents") && map.getLayoutProperty("accidents", "visibility") !== "none";
-        const acc = accLayer ? map.queryRenderedFeatures(e.point, { layers: ["accidents"] })[0] : undefined;
+        const acc = accLayer ? map.queryRenderedFeatures(e.point, { layers: ACCIDENTS })[0] : undefined;
         if (acc && !map.queryRenderedFeatures(e.point, { layers: ["seveso"] }).length) {
-          window.open(ARIA_FICHE.replace("{}", String(acc.properties?.aria)), "_blank", "noopener");
+          window.open(ficheAria(acc.properties?.aria, acc.properties?.fiche), "_blank", "noopener");
           return;
         }
         const plAccOn = map.getLayer("plast-acc") && map.getLayoutProperty("plast-acc", "visibility") !== "none";
         const plAcc = plAccOn ? map.queryRenderedFeatures(e.point, { layers: ["plast-acc"] })[0] : undefined;
         if (plAcc && !map.queryRenderedFeatures(e.point, { layers: ["seveso", "plastique"].filter((l) => map.getLayer(l)) }).length) {
-          window.open(ARIA_FICHE.replace("{}", String(plAcc.properties?.aria)), "_blank", "noopener");
+          window.open(ficheAria(plAcc.properties?.aria, plAcc.properties?.fiche), "_blank", "noopener");
           return;
         }
         const siteLayers = ["seveso", "industrie", "plastique", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
@@ -2684,7 +2724,8 @@ export default function PollutionMap({
       map.setLayoutProperty(id, "visibility", on("industrie") && stateRef.current.showDc ? "visible" : "none");
     for (const id of ["seveso", "seveso-halo"])
       map.setLayoutProperty(id, "visibility", on("industrie") && stateRef.current.showSeveso ? "visible" : "none");
-    map.setLayoutProperty("accidents", "visibility", on("industrie") && stateRef.current.showAccidents ? "visible" : "none");
+    for (const id of [...ACCIDENTS, "accidents-noms"])
+      map.setLayoutProperty(id, "visibility", on("industrie") && stateRef.current.showAccidents ? "visible" : "none");
     map.setLayoutProperty("plastique", "visibility", on("industrie") && stateRef.current.showPlast ? "visible" : "none");
     map.setLayoutProperty("plast-acc", "visibility", on("industrie") && stateRef.current.showPlastAcc ? "visible" : "none");
     // les billes portent la carte à tous les zooms ; les sites reviennent de près, à leur pied
@@ -2693,7 +2734,7 @@ export default function PollutionMap({
     for (const l of ["industrie", "industrie-glow", "sols", "datacenters", "datacenters-glow", "seveso", "seveso-halo", "accidents", "plastique", "plast-acc"])
       if (map.getLayer(l)) map.setLayerZoomRange(l, enBilles ? ZOOM_RENDU - 0.4 : 0, 24);
     // les accidents et les rejets, eux, laissent toute la place aux tas de billes, à tous les zooms
-    if (enBilles) for (const l of ["industrie", "industrie-glow", "accidents"]) map.setLayoutProperty(l, "visibility", "none");
+    if (enBilles) for (const l of ["industrie", "industrie-glow", ...ACCIDENTS, "accidents-noms"]) map.setLayoutProperty(l, "visibility", "none");
     rangerSites(map, enBilles);
     if (enBilles) chargerBilles();
   }
@@ -2908,19 +2949,9 @@ export default function PollutionMap({
       while (j < bounds.length - 1 && ratio > bounds[j]) j++;
       classes[j].push(r[0] as string);
     }
-    // tuiles du site : identifiant numérique ; tuiles IGN : code INSEE en propriété
-    const byId: unknown[] = ["match", ["id"]];
-    const byCode: unknown[] = ["match", ["get", "code_insee"]];
-    classes.forEach((codes, j) => {
-      if (!codes.length) return;
-      const col = mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2);
-      byId.push(codes.map(comIdNum), col);
-      byCode.push(codes, col);
-    });
-    byId.push("rgba(255,255,255,0.03)");
-    byCode.push("rgba(255,255,255,0.03)");
-    map.setPaintProperty("com-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
-    map.setPaintProperty("com-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
+    const couleurs = bounds.map((_, j) => mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
+    for (const [couche, cle] of [["com-fill-fr", "id"], ["com-fill", "code_insee"]] as const)
+      map.setPaintProperty(couche, "fill-color", couleurCommune(classes, couleurs, "rgba(255,255,255,0.03)", cle));
   }
 
   function syncRubans() {

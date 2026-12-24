@@ -129,6 +129,7 @@ export function plastAccidentsGeoJSON(d: Table, now = Date.now()): GeoJSON.Featu
         activite: r[i.activite],
         evenements: r[i.evenements],
         surSite: r[i.aiot] ? 1 : 0,
+        fiche: r[i.fiche] ?? "",
       },
     });
   }

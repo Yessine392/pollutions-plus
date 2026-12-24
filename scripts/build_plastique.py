@@ -194,6 +194,7 @@ def plastique_accidents(rows, sites, comm) -> tuple[list[list], dict]:
             titre.replace("?", "’").strip()[:140],
             (r.get("NAF Code") or "").strip()[:80],
             ", ".join(dict.fromkeys(evts))[:60],
+            bs.fiche_aria(num, r.get("URL")),
         ])
     out.sort(key=lambda x: x[1], reverse=True)
     stats["total"] = len(out)
@@ -234,7 +235,7 @@ def main():
             "methode": "Accidents d'installations classées en France dont le titre cite une matière plastique, ou survenus dans une usine de plastiques (code NAF). "
             "ARIA ne localise qu'à la commune.",
             "stats": astats,
-            "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "incendie", "gravite", "humain", "environnement", "titre", "activite", "evenements"],
+            "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "incendie", "gravite", "humain", "environnement", "titre", "activite", "evenements", "fiche"],
             "rows": acc,
         },
     }
