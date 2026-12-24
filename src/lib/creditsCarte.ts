@@ -9,6 +9,8 @@ export type VueCreditee = {
   sat: boolean;
   /** Indice ATMO officiel en jetons */
   atmo: boolean;
+  /** Feux de forêt, fumée calculée et particules mesurées */
+  feux?: boolean;
   /** Mer de brume : son relief vient des tuiles d'altitude, quel que soit le fond */
   brume?: boolean;
   waterKey: string;
@@ -38,8 +40,10 @@ export const SOURCES_TERRITOIRE: Record<TerrKey, SourceId[]> = {
   nitrates: ["zonesNitrates"],
   chlordecone: ["rivieres", "nappes", "eau"],
   littoral: ["rocch"],
+  plages: ["plages"],
   ges: ["ges"],
   steu: ["steu"],
+  navires: ["navires"],
   radio: ["radio"],
   medicaments: ["rivieres"],
   mines: ["camino", "ddie", "mimausa"],
@@ -71,7 +75,7 @@ export const SOURCES_TERRITOIRE: Record<TerrKey, SourceId[]> = {
 export function sourcesCarte(v: VueCreditee): SourceId[] {
   const s: SourceId[] = [];
   for (const m of v.modes) {
-    if (m === "air") s.push(...(v.sat ? (["no2_sat"] as const) : v.atmo ? (["atmo"] as const) : (["air", "stations"] as const)));
+    if (m === "air") s.push(...(v.sat ? (["no2_sat"] as const) : v.atmo ? (["atmo"] as const) : v.feux ? (["feux", "fumee", "stations"] as const) : (["air", "stations"] as const)));
     else if (m === "eau") s.push(EAU_HUBEAU.includes(v.waterKey) ? "eau" : "sise");
     else if (m === "rivieres") {
       s.push(v.nappes ? "nappes" : "rivieres");

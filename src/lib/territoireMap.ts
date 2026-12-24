@@ -3,7 +3,8 @@
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import type { Groupe } from "./maison.ts";
-import { colonnesLisibles } from "./papier.ts";
+import { colonneEn, colonnesLisibles } from "./papier.ts";
+import { PLAGES_CLASSES, lignePlage, plageClass, type PlagesData } from "./plages.ts";
 import { encrePapier } from "./pollutants.ts";
 import { epciParCommune, fmtTonnes, GES_SECTEURS, partsGes, somme, type GesData, type GesDep, type GesEpci } from "./ges.ts";
 import { cernerApprox, positionHTML } from "./positions.ts";
@@ -15,8 +16,8 @@ import { encre } from "./theme.ts";
 import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, BRUIT_KEYS, BRUIT_TUILES, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ALGUES_MILIEUX, ligneAlgues, type AlguesData, type AlguesGrille, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, RADIO_RAMPE, ligneRadio, radioSol, type RadioData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv, type LigneNiveau, type NiveauData, ligneNiveau, niveauClasse, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, NIVEAU_NO2 } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
-const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "medic", "mines-points", "algues", "radio"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "medicaments", "mines", "algues", "radio", ...BRUIT_KEYS, ...METAUX_KEYS]; // couches sans aplat communal
+const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "plages", "medic", "mines-points", "algues", "radio"];
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "navires", "plages", "medicaments", "mines", "algues", "radio", ...BRUIT_KEYS, ...METAUX_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -242,6 +243,7 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
   ajouterSteu(map, pointsBefore);
+  ajouterPlages(map, pointsBefore);
   ajouterMedic(map, pointsBefore);
   ajouterMines(map, beforeId, pointsBefore);
   ajouterAlgues(map, pointsBefore);
@@ -295,6 +297,31 @@ export function creuserMines(map: maplibregl.Map, volume: boolean) {
   );
   map.setPaintProperty("mines-bord", "line-width", ["interpolate", ["linear"], ["zoom"], 5, volume ? 0.4 : 0.8, 12, 1.6]);
 }
+
+/** Plages suivies : un disque par plage, à sa place exacte. Sous les objets flottants, il ne garde que le repère. */
+function ajouterPlages(map: maplibregl.Map, avant: string | undefined) {
+  map.addSource("plages", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer(
+    {
+      id: "plages",
+      type: "circle",
+      source: "plages",
+      layout: { visibility: "none", "circle-sort-key": ["get", "v"] },
+      paint: {
+        "circle-color": ["match", ["get", "c"], ...PLAGES_CLASSES.slice(1).flatMap((c, i) => [i + 1, c.color]), PLAGES_CLASSES[0].color] as unknown as maplibregl.ExpressionSpecification,
+        "circle-radius": rayonPlages(false),
+        "circle-stroke-color": encrePapier() ? "rgba(255,253,248,0.95)" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 10, 1.6],
+      },
+    },
+    avant,
+  );
+}
+/** L'aire suit le nombre de déchets ; en volume, ce sont les objets qui le disent et le disque reste petit. */
+const rayonPlages = (repere: boolean) =>
+  (repere ? ["interpolate", ["linear"], ["zoom"], 4, 1.8, 8, 4, 12, 7] : ["interpolate", ["linear"], ["zoom"], 4, ["+", 2, ["*", 0.22, ["sqrt", ["get", "v"]]]], 10, ["+", 6, ["*", 0.5, ["sqrt", ["get", "v"]]]]]) as unknown as maplibregl.ExpressionSpecification;
+/** Adapte les disques des plages à la présence des objets flottants. */
+export const reperesPlages = (map: maplibregl.Map, repere: boolean) => void (map.getLayer("plages") && map.setPaintProperty("plages", "circle-radius", rayonPlages(repere)));
 
 /** Algues vertes : à l'embouchure, un disque d'aire proportionnelle à la surface échouée, sous les feuilles en volume. */
 function ajouterAlgues(map: maplibregl.Map, avant: string | undefined) {
@@ -636,6 +663,13 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const i = Number(e.features?.[0]?.properties?.i);
     if (d?.rows[i]) show(e, steuHtml(d, i));
   });
+  map.on("mousemove", "plages", (e) => {
+    // un objet flottant sous le pointeur a déjà sa bulle
+    if (pied(e.point) || colonneEn(map, e.lngLat.lng, e.lngLat.lat)) return void popup.remove();
+    const d = get().data.plages;
+    const i = Number(e.features?.[0]?.properties?.i);
+    if (d?.rows[i]) show(e, plageHtml(d, i));
+  });
   map.on("mousemove", "medic", (e) => {
     if (pied(e.point)) return void popup.remove();
     const d = get().data.medicaments;
@@ -660,7 +694,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const i = Number(e.features?.[0]?.properties?.i);
     if (d?.rows[i]) show(e, radioHtml(d, i));
   });
-  for (const l of ["mines-fill", "mines-points", "baignade", "sis", "chlord", "zv-fill", "rocch", "steu", "medic", "algues", "radio"])
+  for (const l of ["mines-fill", "mines-points", "baignade", "sis", "chlord", "zv-fill", "rocch", "steu", "plages", "medic", "algues", "radio"])
     map.on("mouseleave", l, () => {
       map.getCanvas().style.cursor = "";
       popup.remove();
@@ -689,6 +723,18 @@ export function baignadeHtml(d: PointsData, i: number) {
   const q = BAIGNADE_Q[qualite] ?? BAIGNADE_Q[0];
   const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
   return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité${d.classement ? ` ${d.classement}` : ""} : <b style="color:${encre(q.color)}">${q.label}</b>`)}${LIGNE_FICHE}`;
+}
+
+/** Bulle d'une plage suivie. */
+export function plageHtml(d: PlagesData, i: number) {
+  const p = lignePlage(d, i);
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  return (
+    `<div style="font-weight:600">${esc(p.nom)}</div>${ligne(esc(p.commune))}` +
+    `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${PLAGES_CLASSES[plageClass(p.mediane)].color}"></span> <b>${fmtN(Math.round(p.mediane))}</b> déchets pour 100 m, relevé médian</div>` +
+    ligne(`Valeur seuil européenne : ${d.seuil}`) +
+    LIGNE_FICHE
+  );
 }
 
 /** Bulle d'une station d'épuration. */
@@ -886,6 +932,7 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean;
   for (const l of ["zv-fill", "zv-line"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "nitrates" ? "visible" : "none");
   for (const l of ["chlord", "chlord-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "chlordecone" ? "visible" : "none");
   for (const l of ["rocch", "rocch-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "littoral" ? "visible" : "none");
+  map.setLayoutProperty("plages", "visibility", st.active && st.key === "plages" ? "visible" : "none");
   map.setLayoutProperty("steu", "visibility", st.active && st.key === "steu" ? "visible" : "none");
   map.setLayoutProperty("medic", "visibility", st.active && st.key === "medicaments" ? "visible" : "none");
   for (const l of ["mines-fill", "mines-bord", "mines-points"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "mines" ? "visible" : "none");
@@ -949,6 +996,17 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean;
       features: ep.rows.map((_, i) => {
         const s = ligneSteu(ep, i);
         return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { i, e: steuEtat(s), t: Math.cbrt(s.charge ?? s.capacite) } };
+      }),
+    });
+  }
+  const pl = st.data.plages;
+  if (pl && !seen.has(pl)) {
+    seen.add(pl);
+    (map.getSource("plages") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: pl.rows.map((_, i) => {
+        const p = lignePlage(pl, i);
+        return { type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { i, c: plageClass(p.mediane), v: p.mediane } };
       }),
     });
   }
