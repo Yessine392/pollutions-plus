@@ -85,8 +85,10 @@ export async function mockExternal(target, root = ".") {
   // le modèle dans la maille du lieu : une série plate, reconnaissable dans la fiche
   await target.route(/\/api\/air\/lieu\?/, (r) => {
     const { times } = airGrid();
-    const plat = (v) => times.map(() => v);
-    return r.fulfill({ json: { source: "test", times, values: { pm2_5: plat(11), pm10: plat(18), nitrogen_dioxide: plat(33), ozone: plat(44) } } });
+    const plat = (v) => times.map(() => Array(16).fill(v));
+    const q = new URL(r.request().url()).searchParams;
+    const [lats, lons] = ["lat", "lon"].map((k) => [-1, 0, 1, 2].map((i) => +q.get(k) + i * 0.1));
+    return r.fulfill({ json: { source: "test", times, lats, lons, values: { pm2_5: plat(11), pm10: plat(18), nitrogen_dioxide: plat(33), ozone: plat(44) } } });
   });
   await target.route(/\/api\/stations$/, (r) => r.fulfill({ body: st, contentType: "application/json" }));
 }

@@ -20,7 +20,7 @@ function load(name: string): Promise<Table | null> {
   return memo.get(name)!;
 }
 
-function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+export function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const R = 6371;
   const dLat = ((b.lat - a.lat) * Math.PI) / 180;
   const dLon = ((b.lon - a.lon) * Math.PI) / 180;
@@ -49,6 +49,10 @@ export type CommuneSummary = {
   industrie: { nom: string; activite: string; d: number; co2: number; top: [string, string, number][] }[];
   sols: { nom: string; statut: string; d: number; polluants: string[] }[];
   riviere: { nom: string; d: number; no3: number | null; gly: number | null; ampa: number | null; periode: string | null } | null;
+  /** comptes entiers : les listes ci-dessus et ci-dessous sont coupées pour l'affichage */
+  industrieN: number;
+  solsN: number;
+  sevesoN: { haut: number; bas: number };
   /** sols pollués de la commune situés à plus de 3 km de son centre (grandes communes) */
   solsLoin: { nom: string; statut: string; d: number }[];
   /** contrôle sanitaire complet de l'eau (conclusions de l'ARS) ; null si aucun prélèvement publié */
@@ -211,6 +215,9 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
     solsLoin,
     sise: await communeSise(insee),
     riviere,
+    industrieN: industrie.length,
+    solsN: solsNear.length,
+    sevesoN: { haut: seveso.filter((x) => x.seuil === "haut").length, bas: seveso.filter((x) => x.seuil !== "haut").length },
     datacenters,
     seveso: seveso.slice(0, 10),
     accidents: accidents.slice(0, 6),

@@ -1526,6 +1526,13 @@ main:is([data-atmo], [data-moulins]) .pp-annot-txt {
   background: color-mix(in srgb, var(--pp-bg) 90%, transparent);
 }
 
+/* papier : le lien d'évitement n'a de sens qu'à l'écran */
+@media print {
+  .pp-skip {
+    display: none !important;
+  }
+}
+
 /* Bulle d'une fleur de pollens : lien vers la fiche du lieu */
 .pp-fleur-lieu {
   margin-top: 8px;

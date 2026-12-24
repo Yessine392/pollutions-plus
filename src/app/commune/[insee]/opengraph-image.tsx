@@ -29,7 +29,7 @@ export default async function Image({ params }: { params: Promise<{ insee: strin
     }
     tiles.sort((a, b) => Number(b.alert) - Number(a.alert));
     tiles.splice(2);
-    tiles.push({ v: String(s.industrie.length), l: "sites industriels déclarant des rejets à 10 km", alert: false });
+    tiles.push({ v: String(s.industrieN), l: "sites industriels déclarant des rejets à 10 km", alert: false });
   }
   const color = x ? GRADE_COLORS[x.grade] : "#5eead4";
   const metro = s && !s.code.startsWith("97");
