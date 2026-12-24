@@ -926,6 +926,11 @@ export default function App() {
     };
   }, [playing, airGrid, nowIdx]);
 
+  const solsClos = useMemo(() => {
+    const i = sols?.columns.indexOf("statut") ?? -1;
+    return i < 0 ? 0 : (sols?.rows ?? []).filter((r) => (r[i] as unknown as string) === "Clôturée").length;
+  }, [sols]);
+
   const waterStats = useMemo(() => {
     if (!eau?.rows.length) return null;
     const c = eau.columns;
@@ -3261,8 +3266,8 @@ export default function App() {
                     className={`h-3 w-3 shrink-0 rounded-full border border-black/60 ${showSols ? "bg-[#e0a96d]" : "bg-white/20"}`}
                   />
                   <span className="flex-1 text-white/75">
-                    <strong className="text-white">{sols.rows.length.toLocaleString("fr-FR")}</strong> sites et sols pollués suivis
-                    par l&apos;État (ex-BASOL)
+                    <strong className="text-white">{sols.rows.length.toLocaleString("fr-FR")}</strong> sites et sols pollués connus de
+                    l&apos;État (ex-BASOL), dont {solsClos.toLocaleString("fr-FR")} à l&apos;instruction clôturée
                   </span>
                   <span className="text-white/40">{showSols ? "masquer" : "afficher"}</span>
                 </button>
