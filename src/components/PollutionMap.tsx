@@ -53,12 +53,12 @@ import { encre } from "@/lib/theme";
 import { AIDE_CLAVIER, clavierCarte } from "@/lib/clavierCarte";
 import { MetauxLayer } from "@/lib/metauxLayer";
 import { METAUX, couleeSous, coulees, type Coulee } from "@/lib/metaux";
-import { metauxHtml, addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, LIGNE_FICHE, syncTerritoire, maisonHtml } from "@/lib/territoireMap";
+import { metauxHtml, addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, creuserMines, mineHtml, mineSous, LIGNE_FICHE, syncTerritoire, maisonHtml } from "@/lib/territoireMap";
 import { syncPlateaux } from "@/lib/plateaux";
 import { adapterFinesse } from "@/lib/finesse";
 import { couleurCommune } from "@/lib/tableCommunes";
 import { VolumeLayer } from "@/lib/volumeLayer";
-import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueMaisons, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
+import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueMaisons, vueMines, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
 import { STYLE_CARTO } from "@/lib/carto";
 import { sourcesCarte } from "@/lib/creditsCarte";
@@ -327,7 +327,7 @@ type Props = {
 };
 
 /** Couches du territoire dessinées en volume, sur fond clair comme sur fond foncé */
-const TERR_RENDU: Record<Exclude<(typeof EN_VOLUME)[number], "niveau">, RenduId> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu" };
+const TERR_RENDU: Record<Exclude<(typeof EN_VOLUME)[number], "niveau">, RenduId> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu", mines: "mines" };
 
 // Strates de l'air : trois feuilles par palier de la légende ; la couleur est celle du milieu de la feuille
 function stratesAir(k: AirKey): Strates {
@@ -1032,6 +1032,10 @@ export default function PollutionMap({
       if (f.layer.id === "rocch" && d.rocch && !isAbsent(d.rocch)) return { quoi: "littoral", cle: d.rocch.rows[i][0] };
       if (f.layer.id === "chlord" && d.chlordecone && !isAbsent(d.chlordecone)) return { quoi: "chlordecone", cle: d.chlordecone.rows[i][0] };
       if (f.layer.id === "steu" && d.steu) return { quoi: "steu", cle: ligneSteu(d.steu, i).code };
+    }
+    if (d.mines && map.getLayer("mines-fill") && map.getLayoutProperty("mines-fill", "visibility") !== "none") {
+      const cle = mineSous(d.mines, map.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: ["mines-points", "mines-fill"] }), e.lngLat);
+      if (cle) return { quoi: "mines", cle };
     }
     const point = colonneEn(map, e.lngLat.lng, e.lngLat.lat)?.point;
     if (point?.quoi === "baignade") return { quoi: "baignade", cle: cleBaignade(point.insee, point.nom) };
@@ -2330,7 +2334,7 @@ export default function PollutionMap({
             : st.airGrid && ((st.mode === "air" && st.scale === "points") || st.calques.includes("air"))
               ? sampleGridSmooth(st.airGrid, st.airKey, st.timeIdx, e.lngLat.lat, e.lngLat.lng)
               : null;
-        const sous = st.calques.length ? ["stations", "eau-dots", "riv-dots", "industrie", "sols", "baignade", "sis", "chlord", "steu"].filter((l) => map.getLayer(l)) : ["stations"];
+        const sous = st.calques.length ? ["stations", "eau-dots", "riv-dots", "industrie", "sols", "baignade", "sis", "chlord", "steu", "mines-points"].filter((l) => map.getLayer(l)) : ["stations"];
         if (v == null || map.queryRenderedFeatures(e.point, { layers: sous }).length) {
           el.style.opacity = "0";
           return;
@@ -2696,6 +2700,8 @@ export default function PollutionMap({
               ? [d.niveau_vie, () => vueMaisons(d.niveau_vie!, (g) => maisonHtml(d.niveau_vie!, g))]
             : rendu === "steu"
               ? [d.steu, () => vueSteu(d.steu!, (i) => steuHtml(d.steu!, i))]
+            : rendu === "mines"
+              ? [d.mines, () => vueMines(d.mines!, (cle) => mineHtml(d.mines!, cle))]
             : rendu === "billes"
               ? [st.accidents?.rows ? st.accidents : null, () => vueBilles(accidentsGeoJSON(st.accidents!), accidentHTML)]
               : nappe
@@ -2716,6 +2722,8 @@ export default function PollutionMap({
     for (const id of ["baignade", "baignade-glow"]) cacher(id, rendu === "baignade");
     for (const id of ["rocch", "rocch-glow"]) cacher(id, rendu === "littoral");
     cacher("steu", rendu === "steu");
+    cacher("mines-points", rendu === "mines");
+    creuserMines(map, rendu === "mines");
     // sur une image (satellite, cartes anciennes), le bloc s'efface toujours de près : on a choisi ce fond pour le voir
     const site = f.fond === "papier" || f.fond === "sombre";
     creuxRef.current?.setRendu(nappe && site && !f.hab.relief3d ? 1 : 0, true);

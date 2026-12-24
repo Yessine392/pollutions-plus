@@ -9,7 +9,7 @@ import type { Map as MLMap } from "maplibre-gl";
 import { margesTelephone } from "./panneau.ts";
 
 /** Couches de points que le viseur accroche ; les autres (communes, bassins…) se lisent sous le viseur. */
-const POINTS = ["stations", "eau-dots", "riv-dots", "seveso", "accidents", "industrie", "plastique", "plast-acc", "sols", "sis", "datacenters", "baignade", "steu", "rocch", "chlord", "billes"];
+const POINTS = ["stations", "eau-dots", "riv-dots", "seveso", "accidents", "industrie", "plastique", "plast-acc", "sols", "sis", "datacenters", "baignade", "steu", "mines-points", "rocch", "chlord", "billes"];
 /** Distance (px) à laquelle le viseur se cale tout seul sur un point */
 const ACCROCHE = 70;
 

@@ -1,11 +1,11 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
-// du littoral, station d'épuration, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
+// du littoral, station d'épuration, ancienne mine, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
-import { type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN, NIVEAU_MOTS, NIVEAU_NO2, ligneNiveau, niveauBornes, niveauClasse } from "./territoire.ts";
+import { contoursMines, type MinesData, type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN, NIVEAU_MOTS, NIVEAU_NO2, ligneNiveau, niveauBornes, niveauClasse } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "nappe" | "riviere" | "metaux";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "mines" | "nappe" | "riviere" | "metaux";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "nappe", "riviere", "metaux"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "mines", "nappe", "riviere", "metaux"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -97,6 +97,7 @@ export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }
     const l = b.rows[ligne];
     return l ? { nom: String(l[n]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
   }
+  if (r.quoi === "mines") return terr.mines ? trouverMine(terr.mines, r.cle) : null;
   const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : r.quoi === "metaux" ? terr.metaux : d.eaux;
   if (!t || isAbsent(t)) return null;
   const [x, y] = [t.columns.indexOf("lon"), t.columns.indexOf("lat")];
@@ -104,6 +105,40 @@ export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }
   const ligne = rows.findIndex((l) => l[0] === r.cle);
   const l = rows[ligne];
   return l ? { nom: String(l[1]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
+}
+
+/** Une fiche de mine : secteur classé « s:… », site d'uranium « u:… » ou titre minier « t:… ». */
+export function trouverMine(d: MinesData, cle: string): Trouve | null {
+  const [genre, id] = [cle[0], cle.slice(2)];
+  if (genre === "t") {
+    const ligne = d.titres.rows.findIndex((t) => t[0] === id);
+    if (ligne < 0) return null;
+    const [lon, lat] = milieu(contoursMines(d)[ligne][0][0]);
+    return { nom: d.titres.rows[ligne][1], lon, lat, ligne };
+  }
+  const rows = genre === "s" ? d.secteurs.rows : d.uranium.rows;
+  const ligne = rows.findIndex((l) => l[0] === id);
+  const l = rows[ligne];
+  return l ? { nom: l[1], lon: l[2], lat: l[3], ligne } : null;
+}
+/** Centre de gravité d'un anneau fermé, en degrés. */
+function milieu(a: GeoJSON.Position[]): [number, number] {
+  let [s, x, y] = [0, 0, 0];
+  const [ox, oy] = a[0];
+  for (let i = 1; i < a.length; i++) {
+    const [px, py, qx, qy] = [a[i - 1][0] - ox, a[i - 1][1] - oy, a[i][0] - ox, a[i][1] - oy];
+    const c = px * qy - qx * py;
+    s += c;
+    x += (px + qx) * c;
+    y += (py + qy) * c;
+  }
+  return s ? [ox + x / (3 * s), oy + y / (3 * s)] : [ox, oy];
+}
+const dansTitre = (polys: GeoJSON.Position[][][], x: number, y: number) => polys.some(([bord, ...trous]) => dansAnneau(x, y, bord) && !trous.some((t) => dansAnneau(x, y, t)));
+/** Titres qui contiennent ce point, du plus petit au plus grand (lignes du fichier). */
+export function titresEn(d: MinesData, lon: number, lat: number): number[] {
+  const c = contoursMines(d);
+  return c.flatMap((polys, i) => (dansTitre(polys, lon, lat) ? [i] : [])).reverse();
 }
 
 export const ligneBaignade = (d: PointsData, i: number) => Object.fromEntries(d.columns.map((c, k) => [c, d.rows[i][k]])) as Record<"nom" | "commune" | "insee" | "eau", string> & { qualite: number };

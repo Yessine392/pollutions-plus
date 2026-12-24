@@ -1528,7 +1528,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1674,6 +1674,20 @@ export default function App() {
           valeur: non.toLocaleString("fr-FR"),
           unite: `stations non conformes en ${d.annee}`,
           contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
+        };
+      } else if (terrKey === "mines" && terrData.mines) {
+        const d = terrData.mines;
+        const graves = d.secteurs.rows.filter((s) => s[9] === "D" || s[9] === "E");
+        titre = enVolume ? "Ce que la mine a laissé" : "Les anciennes mines";
+        ligne = `Titres expirés, déchets classés · état ${d.secteurs.etat}`;
+        if (enVolume) {
+          codage = `La roche s'ouvre dans le contour de chaque titre minier expiré, remplie des cristaux de son minerai. Les grandes gerbes sont les secteurs de déchets miniers classés par l'État, plus longues quand le risque possible est plus élevé ; le vert acide, les anciens sites d'uranium. Un risque possible n'est pas une pollution mesurée.${fin}`;
+          legende = { stops: [], gauche: "", droite: "", paliers: paliersAPlat("mines", terrData)! };
+        }
+        chiffre = {
+          valeur: String(graves.length),
+          unite: "secteurs de déchets miniers à risque potentiel élevé",
+          contexte: `sur ${d.secteurs.rows.length} classés ; l'état des milieux a été étudié sur place dans ${graves.filter((s) => s[11]).length}. Autour, ${d.titres.rows.length.toLocaleString("fr-FR")} titres miniers expirés couvrent ${d.part.toLocaleString("fr-FR")} % du pays.`,
         };
       } else if (terrKey === "niveau" && terrData.niveau_vie) {
         const d = terrData.niveau_vie;
@@ -3471,7 +3485,10 @@ export default function App() {
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
               par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
               2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
-              jamais comptée comme conforme. Niveau de vie : médiane de chaque commune (Insee, Filosofi), rapprochée du NO₂ de fond
+              jamais comptée comme conforme. Anciennes mines : titres miniers expirés du cadastre minier Camino, secteurs de déchets
+              miniers classés par l&apos;État (inventaire de la directive 2006/21/CE, état 2024, placé à quelques kilomètres près) et
+              sites d&apos;uranium de la base MIMAUSA de l&apos;ASNR. Ce classement dit un risque possible, pas une pollution mesurée.
+              Niveau de vie : médiane de chaque commune (Insee, Filosofi), rapprochée du NO₂ de fond
               (Ineris) et de la distance entre la mairie et le site Seveso le plus proche. Les cinq groupes comptent chacun un
               cinquième des habitants ; une commune mêle des habitants modestes et aisés, et un lien ne prouve pas une cause.
             </p>

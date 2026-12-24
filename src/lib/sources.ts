@@ -1,7 +1,7 @@
 // Sources des données et licences : une seule liste, lue par l'API, les cartes intégrables, la page /licences et les exports.
 // Chaque réponse de l'API et chaque intégration rappelle les sources qu'elle utilise et leurs conditions de réutilisation.
 
-export type LicenceId = "lo2" | "lo1" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "terrain" | "domaine-public";
+export type LicenceId = "lo2" | "lo1" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "terrain" | "domaine-public" | "non-precisee";
 
 export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations: string }> = {
   lo2: {
@@ -57,6 +57,11 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
     url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
     obligations: "Réutilisation libre à condition de citer la source et la date des données.",
   },
+  "non-precisee": {
+    nom: "Document public, licence non précisée",
+    url: "https://www.ecologie.gouv.fr/gestion-lapres-mine",
+    obligations: "Tableau publié par le ministère sans licence indiquée : citer la source et la date.",
+  },
   carto: {
     nom: "Conditions d'usage CARTO et OpenStreetMap",
     url: "https://carto.com/attributions",
@@ -92,6 +97,9 @@ export type SourceId =
   | "rocch"
   | "metaux"
   | "steu"
+  | "camino"
+  | "ddie"
+  | "mimausa"
   | "niveauVie"
   | "airCommunes"
   | "atmo"
@@ -295,6 +303,27 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
     licence: "assainissement",
     mention: "Ministère chargé de l'écologie, assainissement collectif",
+  },
+  camino: {
+    titre: "Titres miniers expirés : contours, minerais et dates",
+    producteur: "Camino, cadastre minier numérique (ministères chargés des mines)",
+    url: "https://camino.beta.gouv.fr",
+    licence: "lo2",
+    mention: "Camino, cadastre minier",
+  },
+  ddie: {
+    titre: "Déchets miniers : secteurs classés selon le risque possible (état 2024)",
+    producteur: "Ministère chargé de l'écologie, inventaire de la directive 2006/21/CE établi par Geoderis",
+    url: "https://www.ecologie.gouv.fr/gestion-lapres-mine",
+    licence: "non-precisee",
+    mention: "Ministère chargé de l'écologie, inventaire des déchets miniers 2024",
+  },
+  mimausa: {
+    titre: "Anciens sites miniers d'uranium",
+    producteur: "Autorité de sûreté nucléaire et de radioprotection (ASNR), base MIMAUSA",
+    url: "https://mimausabdd.asnr.fr",
+    licence: "lo2",
+    mention: "ASNR, MIMAUSA",
   },
   niveauVie: {
     titre: "Niveau de vie médian par commune (Filosofi) et grille de densité",

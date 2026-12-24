@@ -4,7 +4,7 @@
 import { MAISON } from "./maison.ts";
 import { couleurCommune } from "./tableCommunes.ts";
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "niveau" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "mines" | "niveau" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
 export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
 export type BruitKey = "bruit" | "bruit-nuit" | "bruit-rail" | "bruit-rail-nuit";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
@@ -124,6 +124,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
       "Ce que l'État pense des eaux rendues aux rivières et à la mer par les stations de 2 000 équivalents-habitants et plus. « Non conforme » peut signaler un rejet trop chargé, mais aussi un suivi incomplet.",
     files: ["steu"],
   },
+  mines: {
+    label: "Anciennes mines",
+    short: "Mines",
+    blurb:
+      "Charbon, fer, plomb, or, uranium : les titres miniers aujourd'hui expirés, et ce que l'extraction a pu laisser. Un titre donnait le droit d'exploiter, il ne prouve ni que l'on a creusé ni que le sol est pollué. Les grands repères sont les 45 secteurs de déchets miniers classés par l'État selon le risque possible, pas selon une pollution mesurée.",
+    files: ["mines"],
+  },
   niveau: {
     label: "Niveau de vie et pollution",
     short: "Niveau de vie",
@@ -223,7 +230,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "niveau"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "mines", "niveau"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -406,7 +413,63 @@ export const STEU_ETATS: { label: string; mot: string; color: string }[] = [
 ];
 export const steuEtat = (s: Pick<Steu, "perf" | "perf_avant">) => (s.perf == null ? 3 : s.perf ? 0 : s.perf_avant === 0 ? 2 : 1);
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "bruit" | "metaux" | "niveau_vie";
+/** Anciennes mines (scripts/build_mines.py) : titres miniers expirés, secteurs de déchets miniers classés, sites d'uranium. */
+export type TitreMinier = [id: string, nom: string, famille: number, substances: number[], debut: number | null, fin: number | null, km2: number, communes: string[], departements: string[], type: 0 | 1 | 2, contour: number[][][]];
+export type ClasseMine = "E" | "D" | "C+" | "C-";
+export type SecteurMinier = [cle: string, nom: string, lon: number, lat: number, commune: string, insee: string, dep: string, substances: string, famille: number, classe: ClasseMine, stabilite: string, etude: 0 | 1, etat: string, lieu: "titre" | "commune"];
+export type SiteUranium = [code: string, nom: string, lon: number, lat: number, commune: string, insee: string, type: 0 | 1 | 2 | 3];
+export type MinesData = {
+  source: string;
+  updated: string;
+  /** surface couverte par les titres, sans compter deux fois les recouvrements, et sa part de la métropole (%) */
+  km2: number;
+  part: number;
+  substances: string[];
+  titres: { columns: string[]; rows: TitreMinier[] };
+  secteurs: { etat: number; columns: string[]; rows: SecteurMinier[] };
+  uranium: { releve: string; types: string[]; columns: string[]; rows: SiteUranium[] };
+};
+/** Familles de minerais, dans l'ordre de FAMILLES (scripts/build_mines.py) ; couleurs de scripts/rendus/mines.py. */
+export const MINERAIS: { label: string; mot: string; color: string }[] = [
+  { label: "charbon et bitumes", mot: "charbon", color: "#7A839A" },
+  { label: "fer", mot: "fer", color: "#D24E33" },
+  { label: "plomb, zinc, argent", mot: "plomb, zinc", color: "#A5B9CF" },
+  { label: "cuivre", mot: "cuivre", color: "#2CC0BC" },
+  { label: "or, étain, tungstène et autres métaux", mot: "or, métaux", color: "#F2BE3F" },
+  { label: "fluorine et barytine", mot: "fluorine", color: "#A06AE6" },
+  { label: "sel et potasse", mot: "sel", color: "#F5C8C2" },
+  { label: "bauxite", mot: "bauxite", color: "#F08E52" },
+  { label: "uranium", mot: "uranium", color: "#C6F02C" },
+];
+/** Le classement de l'État (de A à E, seuls ces quatre rangs sont publiés) : un risque possible pour la population et
+ * l'environnement, déduit de scores par dépôt (Geoderis, rapport 2014/057DE), pas une mesure. */
+export const CLASSES_MINE: Record<ClasseMine, { rang: number; label: string }> = {
+  E: { rang: 3, label: "risque potentiel très élevé" },
+  D: { rang: 2, label: "risque potentiel élevé" },
+  "C+": { rang: 1, label: "risque possible, sans risque grave identifié" },
+  "C-": { rang: 0, label: "risque potentiel modéré" },
+};
+const contoursLus = new WeakMap<MinesData, GeoJSON.Position[][][][]>();
+/** Contours des titres en degrés, dans l'ordre des lignes (écarts en dix-millièmes de degré dans le fichier). */
+export function contoursMines(d: MinesData): GeoJSON.Position[][][][] {
+  let c = contoursLus.get(d);
+  if (!c) {
+    c = d.titres.rows.map((t) =>
+      t[10].map((poly) =>
+        poly.map((e) => {
+          const r: GeoJSON.Position[] = [];
+          for (let k = 0, x = 0, y = 0; k < e.length; k += 2) r.push([(x += e[k]) / 1e4, (y += e[k + 1]) / 1e4]);
+          r.push(r[0]);
+          return r;
+        }),
+      ),
+    );
+    contoursLus.set(d, c);
+  }
+  return c;
+}
+
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "mines" | "bruit" | "metaux" | "niveau_vie";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "bruit", "metaux"];
@@ -493,6 +556,7 @@ export type TerrLayers = Partial<{
   metaux: MetauxData | Absent;
   bruit: BruitData | Absent;
   steu: SteuData;
+  mines: MinesData;
   niveau_vie: NiveauData;
 }>;
 
@@ -523,6 +587,10 @@ export function encresTerritoire(papier: boolean) {
   const qualites = papier ? ["#8d8778", "#c81e3c", "#e0a01c", "#2f9fab", "#1e66b4"] : ["#f4f1ea", "#ff3f62", "#f0b030", "#54dccb", "#3e9bf0"];
   qualites.forEach((c, q) => (BAIGNADE_Q[q].color = c));
   (papier ? ["#2391A8", "#D9962B", "#5E2713", "#CFC8B8"] : ["#2E94B4", "#F5B23F", "#F0503A", "#7F8A9C"]).forEach((c, i) => (STEU_ETATS[i].color = c));
+  (papier
+    ? ["#2A2A32", "#A03A24", "#7F95AA", "#1A8F92", "#D9A52E", "#7E46BE", "#E3A39B", "#DD7E42", "#93C400"]
+    : ["#7A839A", "#D24E33", "#A5B9CF", "#2CC0BC", "#F2BE3F", "#A06AE6", "#F5C8C2", "#F08E52", "#C6F02C"]
+  ).forEach((c, i) => (MINERAIS[i].color = c));
 }
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
@@ -727,6 +795,7 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "baignade") return [0, 1, 2, 3, 4].map((q) => ({ couleur: BAIGNADE_Q[q].color, mot: ["à classer", "insuf\u00adfisante", "suffisante", "bonne", "excellente"][q], seuil: "" }));
   if (key === "littoral") return ROCCH_CLASSES.slice(0, 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" }));
   if (key === "steu") return STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" }));
+  if (key === "mines") return MINERAIS.map((m) => ({ couleur: m.color, mot: m.mot, seuil: "" }));
   if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
   if (key === "niveau") return NIVEAU_COULEURS.map((couleur, k) => ({ couleur, mot: NIVEAU_MOTS[k], seuil: "" }));
   const v = communeValues(key, d);
@@ -739,6 +808,7 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
   if (key === "steu") return STEU_ETATS.map((e) => ({ color: e.color, label: e.label }));
+  if (key === "mines") return MINERAIS.map((m) => ({ color: m.color, label: m.label }));
   if (isMetal(key)) return [];
   if (isBruit(key)) return bruitClasses(key).map((c) => ({ color: c.color, label: c.label })).reverse();
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));

@@ -257,6 +257,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "mines",
+    titre: "Anciennes mines",
+    quoi: "2 912 titres miniers expirés de métropole, 45 secteurs de déchets miniers classés par l'État et 254 anciens sites d'uranium",
+    source: "Camino (cadastre minier) ; ministère chargé de l'écologie ; ASNR, base MIMAUSA",
+    url: "https://camino.beta.gouv.fr",
+    licence: "Licence Ouverte 2.0 (titres, uranium) ; licence non précisée pour le classement des déchets",
+    rythme: "chaque mois, le 18, pour les titres ; le classement (état 2024) et l'uranium sont relevés à la main",
+    maxDays: 45,
+  },
+  {
     file: "niveau_vie",
     titre: "Niveau de vie et pollution",
     quoi: "niveau de vie médian de chaque commune de métropole, NO₂ de fond sur trois ans et distance de la mairie au site Seveso le plus proche",

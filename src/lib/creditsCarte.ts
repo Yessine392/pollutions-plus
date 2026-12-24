@@ -37,6 +37,7 @@ export const SOURCES_TERRITOIRE: Record<TerrKey, SourceId[]> = {
   chlordecone: ["rivieres", "nappes", "eau"],
   littoral: ["rocch"],
   steu: ["steu"],
+  mines: ["camino", "ddie", "mimausa"],
   niveau: ["niveauVie", "airCommunes", "seveso"],
   metaux: ["metaux"],
   "metaux-pb": ["metaux"],
