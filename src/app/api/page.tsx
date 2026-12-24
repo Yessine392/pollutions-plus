@@ -131,11 +131,7 @@ export default function Page() {
           </p>
           <p>
             <strong className="text-white">Limites.</strong> Pas de clé, 60 requêtes par minute au plus, et merci de mettre en cache de votre
-            côté : les données ne changent qu&apos;une fois par mois. Pour tout télécharger d&apos;un coup, les fichiers bruts sont aussi dans{" "}
-            <a href="https://github.com/yessine392/pollutions-plus/tree/main/public/data" className="underline decoration-white/30 hover:decoration-white">
-              le dépôt public
-            </a>
-            .
+            côté : les données ne changent qu&apos;une fois par mois.
           </p>
         </section>
       </div>

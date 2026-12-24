@@ -32,8 +32,8 @@ jobs:
           [ -z "$ONLY" ] || python scripts/check_data.py --fix --only "${ONLY%,}"
       - name: Commit
         run: |
-          git config user.name "pollutions-plus-bot"
-          git config user.email "actions@users.noreply.github.com"
+          git config user.name "Yessine392"
+          git config user.email "77491353+Yessine392@users.noreply.github.com"
           for f in chlordecone nitrates_zv; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
           git diff --cached --quiet || git commit -m "Données chlordécone et zones vulnérables : mise à jour $(date +%Y-%m-%d)"
           git pull --rebase origin main

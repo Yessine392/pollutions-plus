@@ -11,7 +11,7 @@ permissions: {}
 
 jobs:
   envoyer:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim # 1 cœur : trois fois moins cher quand le dépôt est privé
     timeout-minutes: 5
     steps:
       - name: Envoi

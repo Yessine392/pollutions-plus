@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Archive au jour le jour des données que les sources ouvertes ne gardent pas (ou pas longtemps).
 
-Le résultat vit sur la branche `historique` du dépôt (jamais déployée), lue par le site via
-raw.githubusercontent.com. Rien n'y est estimé : ce sont des moyennes de mesures réelles.
+Le résultat vit sur la branche `historique` du dépôt (jamais déployée) ; le workflow en recopie les séries
+de l'air dans archive/ sur main, lu par le site. Rien n'y est estimé : ce sont des moyennes de mesures réelles.
 
   air        stations officielles (LCSQA, flux E2 horaire « temps réel ») : moyenne journalière
              par station et polluant (NO2, PM10, PM2.5, O3) et maximum horaire d'ozone.
@@ -56,6 +56,9 @@ LONS = [round(GRID["lonMin"] + i * GRID["step"], 2) for i in range(round((GRID["
 # pour (jours/14) appels par lieu. On rattrape au plus CAMS_LOT jours par passage.
 CAMS_LOT = int(os.environ.get("HISTORIQUE_CAMS_LOT", "100"))
 CAMS_POINTS = 12
+# Un ou quelques jours : une requête compte un appel par lieu, quel que soit le nombre de lieux. De plus gros paquets
+# évitent d'attendre une minute à chacun des 41 petits quand l'adresse partagée de GitHub est déjà limitée.
+CAMS_POINTS_JOUR = 120
 
 INSTANTANES = [
     "eau", "stations", "rivieres", "rivieres_mois", "nappes", "industrie", "sols", "sis", "casias",
@@ -331,9 +334,10 @@ def part_cams(jours: int):
     # par point, par jour : liste d'heures
     acc = {v: [dict() for _ in points] for v in CAMS_VARS}
     poids = max(1.0, ((d1 - d0).days + 1) / 14)  # Open-Meteo compte au moins un appel par lieu
-    pause = CAMS_POINTS * poids / 8  # ~480 appels/minute au plus
-    for i in range(0, len(points), CAMS_POINTS):
-        chunk = points[i : i + CAMS_POINTS]
+    paquet = CAMS_POINTS_JOUR if poids == 1.0 else CAMS_POINTS
+    pause = paquet * poids / 8  # ~480 appels/minute au plus
+    for i in range(0, len(points), paquet):
+        chunk = points[i : i + paquet]
         t0 = time.time()
         res = cams_fetch(chunk, d0, d1)
         for j, r in enumerate(res):

@@ -40,8 +40,8 @@ jobs:
           [ ! -d public/data/baignade ] || python scripts/check_data.py --only baignade-releves
       - name: Commit
         run: |
-          git config user.name "pollutions-plus-bot"
-          git config user.email "actions@users.noreply.github.com"
+          git config user.name "Yessine392"
+          git config user.email "77491353+Yessine392@users.noreply.github.com"
           for f in radon casias sis baignade pesticides; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
           [ ! -d public/data/baignade ] || git add -A public/data/baignade
           git diff --cached --quiet || git commit -m "Données territoire : mise à jour $(date +%Y-%m-%d)"

@@ -26,8 +26,8 @@ jobs:
         run: python scripts/check_data.py --fix --only no2_sat
       - name: Commit
         run: |
-          git config user.name "pollutions-plus-bot"
-          git config user.email "actions@users.noreply.github.com"
+          git config user.name "Yessine392"
+          git config user.email "77491353+Yessine392@users.noreply.github.com"
           git add public/data/no2_sat.json
           git diff --cached --quiet || git commit -m "Données NO2 satellite : mise à jour $(date +%Y-%m-%d)"
           git pull --rebase -X theirs origin "$GITHUB_REF_NAME"

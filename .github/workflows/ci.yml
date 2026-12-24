@@ -1,12 +1,9 @@
 name: CI
 
-# Vérifie chaque pull request et chaque commit de code sur main, sans passer par Vercel :
+# Vérifie chaque pull request, sans passer par Vercel (pas de second passage sur main : dépôt privé, minutes comptées) :
 # types, lint, tests, contrôle des données, build complet du site et tests de bout en bout.
 on:
   pull_request:
-  push:
-    branches: [main]
-    paths-ignore: ["public/data/**"] # les collectes de données sont contrôlées dans leur propre workflow
   workflow_dispatch:
 
 permissions:

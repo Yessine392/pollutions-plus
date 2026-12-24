@@ -46,8 +46,8 @@ jobs:
           done
       - name: Commit
         run: |
-          git config user.name "pollutions-plus-bot"
-          git config user.email "actions@users.noreply.github.com"
+          git config user.name "Yessine392"
+          git config user.email "77491353+Yessine392@users.noreply.github.com"
           git add public/data/rendus
           git diff --cached --quiet && exit 0
           git commit -m "Rendus de la carte : mise à jour $(date +%Y-%m-%d)"
