@@ -39,6 +39,7 @@ export function sevesoGeoJSON(d: Table): GeoJSON.FeatureCollection {
         accidents: r[i.accidents] ?? 0,
         dernier: r[i.dernier] ?? "",
         aiot: r[i.aiot],
+        precis: r[i.precis] ?? 1,
       },
     })),
   };

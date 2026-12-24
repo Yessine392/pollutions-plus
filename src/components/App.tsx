@@ -2944,7 +2944,7 @@ export default function App() {
               )}
               <p className="text-[11px] text-white/40">
                 Surface des disques proportionnelle aux quantités annuelles déclarées. Seuls les gros sites ont l&apos;obligation de
-                déclarer.
+                déclarer. Un cercle en pointillés signale une position approximative : la bulle du site dit pourquoi.
               </p>
             </div>
           ) : (
