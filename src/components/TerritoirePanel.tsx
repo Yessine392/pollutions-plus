@@ -117,6 +117,7 @@ export default function TerritoirePanel({
       const a1 = l.annees[l.annees.length - 1];
       const nE = f.pratiques.E ?? 0;
       const nR = f.pratiques.R ?? 0;
+      const nA = f.pratiques.A ?? 0;
       const top = f.top_extinction.map(([code, nom, pop, d]) => ({
         key: code,
         label: d ? `${nom} (depuis ${d.slice(0, 4)})` : nom,
@@ -127,7 +128,7 @@ export default function TerritoirePanel({
       if (terrKey === "lumiere-ext")
         return {
           big: fmt(nE),
-          text: `communes éteignent tout leur éclairage public en cœur de nuit, et ${fmt(nR)} l'ont réduit ou rénové. ${fmt(Math.round(f.pop_extinction / 1e5) / 10)} millions d'habitants vivent dans une commune qui éteint. Changements détectés par satellite chaque mois depuis ${a0}.`,
+          text: `communes éteignent tout leur éclairage public en cœur de nuit, et ${fmt(nR)} l'ont réduit ou rénové. ${fmt(Math.round(f.pop_extinction / 1e5) / 10)} millions d'habitants vivent dans une commune qui éteint totalement.${nA > 0 ? ` ${fmt(nA)} communes ont rallumé après avoir éteint.` : ""} Changements détectés par satellite chaque mois depuis ${a0}.`,
           topTitle: "Grandes villes qui éteignent la nuit",
           top,
           lumYears,

@@ -154,6 +154,12 @@ def ecarter(cols, rows, annee, hist):
     return out
 
 
+def masse(kg):
+    """Kilos entiers au-dessus de 10 kg ; en dessous, au gramme près : les PFAS se déclarent en grammes,
+    et un arrondi au kilo les ferait passer pour une absence de rejet."""
+    return round(kg) if kg >= 10 else round(kg, 3)
+
+
 def latest_zip():
     year = dt.date.today().year
     for y in range(year, 2018, -1):
@@ -253,11 +259,11 @@ def main():
                 for pol, q in a[m].items():
                     if re.search(pat, pol, re.I):
                         tot += q
-            vals[key] = round(tot) if tot else 0
+            vals[key] = masse(tot)
         if not vals["co2"]:  # pas de total déclaré : fossile + biomasse
             vals["co2"] = round(sum(q for p, q in a["air"].items() if "CO2" in p and "total" not in p))
         top = sorted(((m, p, q) for m in a for p, q in a[m].items()), key=lambda t: -t[2])
-        top = [[m, p[:70], round(q, 1)] for m, p, q in top if "CO2" not in p][:8]
+        top = [[m, p[:70], round(q, 1) if q >= 1 else round(q, 4)] for m, p, q in top if "CO2" not in p][:8]
         rows.append([
             ident, s["nom"], s["commune"], s["activite"], s["pt"][0], s["pt"][1],
             *(vals[k] for k in ("co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas")),

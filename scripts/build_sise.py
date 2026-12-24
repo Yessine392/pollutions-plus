@@ -331,6 +331,8 @@ def build(zips, centres, date_min, date_max):
     top_tfa.sort(key=lambda x: -x[2])
     fr["communes"] = sum(1 for r in rows if r[4] > 0)
     fr["top_tfa"] = top_tfa[:15]
+    # la période se termine au dernier prélèvement publié, pas au jour de la collecte
+    date_max = max((r[7] for r in rows if r[7]), default=date_max)
     return {
         "updated": dt.date.today().isoformat(),
         "period": {"from": date_min, "to": date_max},
