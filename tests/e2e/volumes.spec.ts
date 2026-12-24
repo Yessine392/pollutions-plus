@@ -26,6 +26,10 @@ const VUES: { nom: string; url: string; centre: [number, number] }[] = [
   { nom: "niveau de vie", url: "/?vue=territoire&p=niveau", centre: [2.35, 48.9] },
   { nom: "algues vertes", url: "/?vue=territoire&p=algues", centre: [-2.75, 48.6] },
   { nom: "radioactivité", url: "/?vue=territoire&p=radio", centre: [-4.256, 48.455] },
+  { nom: "anciens sites", url: "/?vue=territoire&p=casias", centre: [5.03, 45.75] },
+  { nom: "extinction des lumières", url: "/?vue=territoire&p=lumiere-ext", centre: [4.83, 45.76] },
+  { nom: "sols pollués en gouttes", url: "/?vue=industrie&sites=buvard", centre: [4.85, 45.74] },
+  { nom: "plastique en briques", url: "/?vue=industrie&sites=briques", centre: [5.66, 46.25] },
 ];
 for (const { nom, url, centre } of VUES)
   test(`${nom} : les volumes restent de la région à la commune`, async ({ page }) => {

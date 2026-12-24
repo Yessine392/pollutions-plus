@@ -32,6 +32,11 @@ aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 | `papier.py` | `papier/`, le fond en relief de toutes les vues | relief seul |
 | `nuit.py` | `nuit/` | `lumiere.json` |
 | `niveau_vie.py` | `niveau-vie.json` : France déformée et maisons du récit `/recits/niveau-de-vie` (dessin : `village.ts`, `maison.ts`) | `niveau_vie.json` |
+| `rouille.py` | `rouille/`, `rouille-sombre/` (transparent là où aucun ancien site n'est recensé) ; avec `motifs` : `tole.webp`, `tole-sombre.webp`, les mêmes rouilles pour le dessin de près | `casias.json` |
+| `carton.py` | `carton/`, `carton-sombre/`, `carton.json` (place vraie, rayon et écart de chaque trou) | `lumiere.json`, `lumiere-communes.json` |
+| `tissu.py` | `tissu.webp` : à quelle commune revient chaque croisement de fils ; l'étoffe elle-même est tissée en direct (`tissuLayer.ts`) | contours des communes |
+| `buvard.py` | `buvard/`, `buvard-sombre/`, `buvard.json` (sites, familles et contour de chaque goutte) | `sols.json` |
+| `briques.py` | `briques/`, `briques-sombre/`, `briques.json` (compte et silhouette de chaque pile) | `plastique.json` |
 | `billes.py` | `billes/`, `billes-sombre/`, `billes.json` (place de chaque bille, pour l'infobulle) | `accidents.json`, `seveso.json` |
 
 `preparer.py communes` et `preparer.py relief` fabriquent les fichiers de travail (communes en grille,
@@ -44,6 +49,8 @@ altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
     python pesticides.py sombre && python rivieres.py sombre
     python nappes.py no3 && RENDUS_PX_KM=2.6 python nappes.py ades pfas
     for n in radon baignade littoral steu plages medicaments mines dechets algues radio zones; do python $n.py && RENDUS_THEME=sombre python $n.py; done
+    for n in briques carton buvard rouille; do python $n.py && RENDUS_THEME=sombre python $n.py; done
+    python rouille.py motifs && RENDUS_THEME=sombre python rouille.py motifs && python tissu.py
     python plages.py objets && RENDUS_THEME=sombre python plages.py objets
 
 Le mode foncé montre les mêmes cartes en noir : ses tuiles vont dans `<nom>-sombre/`, transparentes, et se
@@ -75,6 +82,12 @@ le total du pays est juste. L'infobulle donne les hectares exacts de la case.
 
 Ce que montrent ces cartes en clair et en foncé :
 
+- rouille : la part de tôle rouillée d'une commune suit ses anciens sites au km² ; la forme des taches est un dessin.
+- carton : la surface d'un trou est la lumière d'il y a dix ans, plafonnée pour quelques serres éclairées ; la part bouchée est
+  la baisse depuis. Les trous trop serrés s'écartent (médiane nulle, 50 km au plus autour de Paris) et reviennent de près.
+- étoffe : chaîne = pesticides achetés, trame = pesticides au robinet ; un fil large porte la moyenne de ce qu'il couvre.
+- buvard : une goutte par groupe de sites au polluant nommé, un anneau par famille, en surface proportionnelle au compte.
+- briques : une par site du plastique, une de plus par accident, empilées par case de 8 km.
 - radon : trois hauteurs de socle, une par classe officielle, sous le vrai relief amplifié. Un potentiel, pas une mesure.
 - baignade : une perle par site, écartée de ses voisines (2,6 km en médiane, 22 km au plus). En approchant, les
   points de la carte reprennent leur place exacte.
