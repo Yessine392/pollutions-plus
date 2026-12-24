@@ -37,6 +37,44 @@ export function Sens({ ancre, children }: { ancre: string; children: ReactNode }
   );
 }
 
+/** Une barre par année, la première et la dernière chiffrées. `repere` : ligne pointillée et son libellé. */
+export function Barres({ annees, valeurs, couleur, texte, titre, repere }: { annees: number[]; valeurs: number[]; couleur: (annee: number) => string; texte: (v: number) => string; titre: string; repere?: { v: number; label: string } }) {
+  const max = Math.max(...valeurs, repere?.v ?? 0);
+  const [L, H, haut] = [300, 92, 14];
+  const pas = L / valeurs.length;
+  const y = (v: number) => haut + H * (1 - v / max);
+  const fin = valeurs.length - 1;
+  return (
+    <figure className="mt-4">
+      <figcaption className="text-xs text-white/50">{titre}</figcaption>
+      <svg viewBox={`0 0 ${L} ${haut + H + 14}`} className="mt-2 w-full" role="img" aria-label={`${titre} : ${annees.map((a, i) => `${a}, ${texte(valeurs[i])}`).join(" ; ")}`}>
+        {valeurs.map((v, i) => (
+          <g key={annees[i]}>
+            <rect x={i * pas + 2} y={y(v)} width={pas - 4} height={H * (v / max)} rx={2} fill={couleur(annees[i])} />
+            <text x={(i + 0.5) * pas} y={haut + H + 11} fontSize={8.5} textAnchor="middle" fill="rgba(255,255,255,.45)">
+              {String(annees[i]).slice(2)}
+            </text>
+          </g>
+        ))}
+        {[0, fin].map((i) => (
+          <text key={i} x={i ? L - 2 : 2} y={y(Math.max(valeurs[i], valeurs[i ? fin - 1 : 0])) - 4} fontSize={10} fontWeight={600} textAnchor={i ? "end" : "start"} fill="#fff">
+            {texte(valeurs[i])}
+          </text>
+        ))}
+        {repere && (
+          <line x1={0} x2={L} y1={y(repere.v)} y2={y(repere.v)} stroke="#fff" strokeWidth={1.2} strokeDasharray="4 3" />
+        )}
+      </svg>
+      {repere && (
+        <p className="mt-1 flex items-center gap-2 text-xs text-white/60">
+          <span className="w-5 border-t border-dashed border-white" aria-hidden />
+          {repere.label}
+        </p>
+      )}
+    </figure>
+  );
+}
+
 /** Légende de couleurs. */
 export function Legende({ items }: { items: [string, string][] }) {
   return (

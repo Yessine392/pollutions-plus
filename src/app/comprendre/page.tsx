@@ -5,7 +5,7 @@ import { SiteNav } from "@/components/usages/SiteNav";
 
 const title = "Que signifie ce chiffre ? Les repères santé des pollutions · Pollutions+";
 const description =
-  "PFAS, nitrates, pesticides, dioxyde d'azote, radon, sols pollués, eaux de baignade : d'où viennent les seuils, ce qu'ils protègent, ce qu'ils ne disent pas, avec les sources officielles.";
+  "PFAS, nitrates, pesticides, dioxyde d'azote, radon, sols pollués, eaux de baignade, lumière la nuit, sols artificialisés : d'où viennent les seuils, ce qu'ils protègent, ce qu'ils ne disent pas, avec les sources officielles.";
 
 export const metadata: Metadata = {
   title,
@@ -247,6 +247,71 @@ const FICHES: Fiche[] = [
     ),
     liens: [{ href: "/?vue=territoire&p=baignade", label: "Carte des sites de baignade" }],
     sources: [{ href: "https://baignades.sante.gouv.fr", label: "Ministère de la Santé, baignades" }],
+  },
+  {
+    id: "lumiere",
+    nom: "Lumière la nuit",
+    tone: "text-yellow-200",
+    repere: (
+      <>
+        Il n&apos;existe pas de seuil à ne pas dépasser. Le site montre la lumière que chaque commune envoie vers le ciel, mesurée par le
+        satellite VIIRS en nanowatts par cm² et par stéradian : c&apos;est utile pour comparer des lieux et des années. L&apos;arrêté du
+        27 décembre 2018 encadre, lui, les horaires et les couleurs de l&apos;éclairage extérieur.
+      </>
+    ),
+    sante: (
+      <>
+        La lumière du soir et de la nuit, surtout quand elle est riche en bleu, dérègle l&apos;horloge biologique et le sommeil : l&apos;Anses
+        juge cet effet avéré. Elle perturbe aussi les animaux : 64 % des invertébrés et 28 % des vertébrés vivent au moins en partie la nuit.
+      </>
+    ),
+    limites: (
+      <>
+        Le satellite passe en cœur de nuit et ne voit pas la lumière bleue des LED blanches. Une baisse vue du ciel peut donc venir
+        d&apos;une extinction, mais aussi en partie d&apos;un changement d&apos;ampoules. L&apos;éclairage du soir lui échappe.
+      </>
+    ),
+    liens: [
+      { href: "/recits/nuit", label: "Récit : la nuit revient" },
+      { href: "/?vue=territoire&p=lumiere", label: "Carte de la lumière la nuit" },
+    ],
+    sources: [
+      { href: "https://www.cerema.fr/fr/actualites/extinction-eclairage-public-nouvelles-donnees-2024-2025", label: "Cerema, extinction de l'éclairage public" },
+      { href: "https://sante.gouv.fr/effets-sur-la-sante-de-lexposition-la-lumiere-bleue", label: "Ministère de la Santé, lumière bleue" },
+      { href: "https://www.trameverteetbleue.fr/vie-tvb/actualites/biodiversite-nocturne-et-trame-noire-dans-les-abc-resultats-de-lenquete", label: "Trame verte et bleue, biodiversité nocturne" },
+    ],
+  },
+  {
+    id: "artif",
+    nom: "Sols artificialisés",
+    tone: "text-orange-300",
+    repere: (
+      <>
+        La loi Climat et résilience de 2021 demande de <b>diviser par deux</b> la consommation d&apos;espaces naturels, agricoles et
+        forestiers entre 2021 et 2031, par rapport aux dix années précédentes, puis <b>zéro artificialisation nette en 2050</b>.
+      </>
+    ),
+    sante: (
+      <>
+        Un sol imperméable n&apos;absorbe plus la pluie, ce qui aggrave ruissellement et inondations. Il stocke moins de carbone, et la vie
+        qu&apos;il abritait disparaît.
+      </>
+    ),
+    limites: (
+      <>
+        Un espace « consommé » n&apos;est pas entièrement bétonné : le jardin d&apos;un lotissement en fait partie, une centrale solaire au
+        sol aussi. La part artificialisée et la part imperméable sont des mesures différentes, faites par l&apos;IGN à partir de photos
+        aériennes.
+      </>
+    ),
+    liens: [
+      { href: "/recits/sols", label: "Récit : des champs aux villes" },
+      { href: "/?vue=territoire&p=artif", label: "Carte des sols consommés" },
+    ],
+    sources: [
+      { href: "https://www.ecologie.gouv.fr/politiques-publiques/artificialisation-sols", label: "Ministère de la Transition écologique" },
+      { href: "https://artificialisation.developpement-durable.gouv.fr/", label: "Portail de l'artificialisation" },
+    ],
   },
   {
     id: "indice",

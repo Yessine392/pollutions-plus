@@ -6,7 +6,7 @@ import { recitPfas } from "@/lib/usages";
 
 const title = "Récits : les pollutions en France racontées par les données · Pollutions+";
 const description =
-  "Cinq récits en carte, tirés des données publiques : PFAS dans l'eau du robinet, nitrates, pesticides et vignobles, friches industrielles, dioxyde d'azote au-dessus des villes.";
+  "Sept récits en carte, tirés des données publiques : PFAS dans l'eau du robinet, nitrates, pesticides et vignobles, friches industrielles, dioxyde d'azote au-dessus des villes, lumière la nuit, champs qui deviennent villes.";
 
 export const metadata: Metadata = {
   title,
@@ -70,6 +70,26 @@ export default async function Page() {
       legende: "de NO₂ au-dessus de Paris qu'au-dessus de la Creuse",
       tone: "text-teal-300",
       glow: "from-teal-500/25",
+    },
+    {
+      href: "/recits/nuit",
+      eyebrow: "Nuit",
+      titre: "La nuit revient",
+      texte: "Des milliers de communes éteignent leurs rues en cœur de nuit. Vue du ciel, la France s'assombrit.",
+      chiffre: c.nuit.evol == null ? "La nuit" : `− ${n(Math.abs(c.nuit.evol))} %`,
+      legende: `de lumière vue par satellite en cœur de nuit depuis ${c.nuit.debut ?? "dix ans"}`,
+      tone: "text-yellow-200",
+      glow: "from-blue-500/30",
+    },
+    {
+      href: "/recits/sols",
+      eyebrow: "Sols",
+      titre: "Quand les champs deviennent villes",
+      texte: "Logements, entrepôts, routes : où la ville avance sur les champs et les forêts, même là où la population baisse.",
+      chiffre: c.sols.ha == null ? "Les sols" : `${n(c.sols.ha)} ha`,
+      legende: `de terres naturelles, agricoles ou forestières urbanisées depuis ${c.sols.debut ?? 2011}`,
+      tone: "text-orange-300",
+      glow: "from-orange-500/25",
     },
   ];
 

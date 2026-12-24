@@ -22,6 +22,8 @@ const PAGES: Record<string, string> = {
   "/recits/pesticides": "Récit : pesticides",
   "/recits/friches": "Récit : friches",
   "/recits/air-no2": "Récit : NO₂ des villes",
+  "/recits/nuit": "Récit : lumière la nuit",
+  "/recits/sols": "Récit : sols consommés",
   "/methode/indice": "Méthode de l'indice",
   ...Object.fromEntries(SECTIONS.flatMap((x) => x.liens.map((l) => [l.href, l.label]))),
 };

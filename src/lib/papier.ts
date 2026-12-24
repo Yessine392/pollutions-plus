@@ -23,7 +23,7 @@ type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
 export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "zones" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
 const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
-const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
+export const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
 /** Encre des rivières : rapport au repère → couleur (mêmes paliers que scripts/rendus/rivieres.py) */
 export const RIVIERE_PAPIER: [number, [number, number, number]][] = [

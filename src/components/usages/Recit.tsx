@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { Couche, Etape, Grille } from "@/lib/recit-types";
+import type { Couche, Etape, Grille, Rendu } from "@/lib/recit-types";
 
 const RecitMap = dynamic(() => import("./RecitMap"), { ssr: false });
 
@@ -12,7 +12,7 @@ export type Bloc = { etape: Etape; contenu: ReactNode };
  * Récit défilant : la carte reste fixe en arrière-plan, chaque bloc de texte qui passe au centre de l'écran
  * change les calques et le cadrage.
  */
-export function Recit({ blocs, couches, grille, accent = "bg-teal-300" }: { blocs: Bloc[]; couches: Couche[]; grille?: Grille; accent?: string }) {
+export function Recit({ blocs, couches, grille, rendus, accent = "bg-teal-300" }: { blocs: Bloc[]; couches: Couche[]; grille?: Grille; rendus?: Rendu[]; accent?: string }) {
   const [i, setI] = useState(0);
   const refs = useRef<(HTMLElement | null)[]>([]);
   useEffect(() => {
@@ -29,7 +29,7 @@ export function Recit({ blocs, couches, grille, accent = "bg-teal-300" }: { bloc
   return (
     <div className="relative">
       <div className="sticky top-0 h-dvh w-full">
-        <RecitMap etape={blocs[i].etape} couches={couches} grille={grille} />
+        <RecitMap etape={blocs[i].etape} couches={couches} grille={grille} rendus={rendus} />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0f17]/80 via-transparent to-transparent" />
         <div className="absolute bottom-4 right-4 flex gap-1.5" aria-hidden>
           {blocs.map((_, k) => (
@@ -45,7 +45,8 @@ export function Recit({ blocs, couches, grille, accent = "bg-teal-300" }: { bloc
             ref={(el) => {
               refs.current[k] = el;
             }}
-            className="flex min-h-dvh items-center px-5 sm:px-10"
+            // sous 1024 px, la carte passe seule entre deux textes : sinon le bloc cacherait le pays entier
+            className={`flex min-h-dvh items-end px-5 pb-24 sm:px-10 lg:items-center lg:py-0 ${k ? "pt-[72dvh]" : ""}`}
           >
             <div className={`max-w-md rounded-3xl bg-[#0b0f17]/85 p-6 ring-1 ring-white/10 backdrop-blur-md transition-opacity duration-500 sm:p-8 ${k === i ? "opacity-100" : "opacity-40"}`}>
               {b.contenu}
