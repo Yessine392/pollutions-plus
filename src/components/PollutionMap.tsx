@@ -3580,6 +3580,7 @@ export default function PollutionMap({
       nappes: RIVER[rivKey].milieu === "nap",
       trace: mode === "rivieres" && scale === "rubans" ? (reseau ? "reseau" : "fleuves") : null,
       terrKey,
+      dechets,
       sols: showSols,
       datacenters: showDc,
       seveso: !!showSeveso || !!billes,
