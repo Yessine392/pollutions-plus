@@ -267,6 +267,10 @@ html[data-theme="papier"] body {
     background: var(--pp-feuille) !important;
     box-shadow: 4px 8px 20px -10px rgba(60, 40, 50, 0.6) !important;
   }
+  .pp-echelle:not(:where([data-theme="sombre"] *)) {
+    background: var(--pp-feuille);
+    color: #2a1a28;
+  }
   .maplibregl-ctrl-group button .maplibregl-ctrl-icon:not(:where([data-theme="sombre"] *)),
   .maplibregl-ctrl-attrib-button:not(:where([data-theme="sombre"] *)) {
     filter: opacity(0.75);

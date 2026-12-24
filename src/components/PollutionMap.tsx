@@ -12,6 +12,7 @@ import { reprendreCadrage } from "@/lib/cadrage";
 import FondsPanel from "./FondsPanel";
 import { IconePleinEcran } from "./carte/PanneauBoutons";
 import { margeGauche, margesTelephone } from "@/lib/panneau";
+import { Echelle } from "@/lib/echelle";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -975,6 +976,12 @@ export default function PollutionMap({
           mention?.classList.remove("maplibregl-compact-show");
         }, 6000),
       );
+    // premier ajouté, donc tout en bas, juste au-dessus de la mention des sources
+    const zoomFrance = () => {
+      const vue = cadrage();
+      return ("bounds" in vue ? map.cameraForBounds(vue.bounds, vue.fitBoundsOptions)?.zoom : vue.zoom) ?? 5;
+    };
+    map.addControl(new Echelle(zoomFrance), "bottom-right");
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl({ onAdd: () => pleinHost, onRemove: () => pleinHost.remove() }, "bottom-right");
     // Choix du fond : un contrôle de la carte (empilé au-dessus du zoom), rempli par React via un portail

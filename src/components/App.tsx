@@ -1702,7 +1702,8 @@ export default function App() {
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
   const pUrl = mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey;
 
-  const friseVue = !anim && !fiche && (moisOn ? !!mois : mode === "air" && !!airGrid && !showSat && !atmoVu);
+  const friseOuverte = !anim && (moisOn ? !!mois : mode === "air" && !!airGrid && !showSat && !atmoVu);
+  const friseVue = friseOuverte && !fiche;
 
   return (
     <main
@@ -1717,6 +1718,7 @@ export default function App() {
       data-atmo={atmoVu ? "" : undefined}
       data-anim={anim ? "" : undefined}
       data-frise={friseVue ? "" : undefined}
+      data-frise-lieu={friseOuverte && fiche ? "" : undefined}
       data-lieu={fiche ? "" : undefined}
       data-tuiles={scale === "tiles" ? "" : undefined}
       className="pp-app relative h-dvh w-full overflow-hidden bg-[var(--pp-bg)] text-white"
@@ -1818,7 +1820,7 @@ export default function App() {
         </div>
       )}
       {profil && !fiche && !anim && !site && (
-        <div className={`pointer-events-none absolute inset-x-0 z-[3] flex justify-center p-3 sm:pl-[var(--pp-gauche)] sm:pr-5 max-sm:bottom-[var(--pp-bas)] ${(mode === "air" && airGrid) || moisOn ? "sm:bottom-[132px]" : "sm:bottom-2"}`}>
+        <div className={`pointer-events-none absolute inset-x-0 z-[3] flex justify-center p-3 sm:pl-[var(--pp-gauche)] sm:pr-5 lg:pr-[190px] max-sm:bottom-[var(--pp-bas)] ${(mode === "air" && airGrid) || moisOn ? "sm:bottom-[132px]" : "sm:bottom-2"}`}>
           <CoupePanel
             profil={profil}
             onFermer={() => {
@@ -2872,7 +2874,7 @@ export default function App() {
       {/* Frise temporelle (air) */}
       {moisOn && mois && !anim && (
         <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${fiche ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${fiche ? "hidden xl:flex xl:pr-[420px]" : "flex xl:pr-[190px]"}`}
         >
           <Frise
             serie={moisSerie}
@@ -2917,7 +2919,7 @@ export default function App() {
 
       {mode === "air" && airGrid && !anim && !showSat && !atmoVu && (
         <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${fiche ? "hidden xl:flex xl:pr-[420px]" : "flex"}`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${fiche ? "hidden xl:flex xl:pr-[420px]" : "flex xl:pr-[190px]"}`}
         >
           <Frise
             serie={airSerie}
