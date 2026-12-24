@@ -139,8 +139,11 @@ def main():
             a = agg.setdefault(cc, {"nom": noms[cc]})
             s = a.setdefault(key, [0.0, 0.0, "", 0])
             s[0] = max(s[0], v)
-            if d >= s[2]:
+            if d > s[2]:
                 s[1], s[2] = v, d
+            elif d == s[2]:
+                # plusieurs analyses le dernier jour (un réseau par quartier) : la plus défavorable, pas la dernière lue
+                s[1] = max(s[1], v)
             s[3] += 1
 
     out_rows = []

@@ -3,7 +3,10 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSwipe } from "@/lib/useSwipe";
-import { type AirGrid, expandZeros, sampleGridSmooth } from "@/lib/grid";
+import { type AirGrid, expandZeros, sampleGridSmooth, serieVille } from "@/lib/grid";
+import { dureeGuide, expositionGuide, libelleDureeGuide } from "@/lib/guideOms";
+import { trancheHoraire } from "@/lib/mesures";
+import { VILLES } from "@/lib/villes";
 import { type ZoneAir, calerHeures, noteOutremer, periodeEnRetard, stationsIci, zoneAirDe } from "@/lib/outremer";
 import {
   fmt,
@@ -42,6 +45,7 @@ import {
   storedPalette,
   waterGradientCss,
 } from "@/lib/pollutants";
+import { encreStation, versStation } from "@/lib/rejets";
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
 import { type CatAutour, RAYON_DEFAUT, autourDe, lireAutour, rayonDepuisParam } from "@/lib/autour";
@@ -66,6 +70,7 @@ import LegendeGouttes from "./carte/LegendeGouttes";
 import AtmoPanneau from "./carte/AtmoPanneau";
 import { ATMO_NOM, ATMO_PILE, dominante, jourAtmo, joursAMontrer, maillesDuJour, nomClasse, polluantsDuJour, teintesAtmo, type AtmoCarte as AtmoCarteData } from "@/lib/atmoCarte";
 import { ATMO_SOUS } from "@/lib/atmo";
+import { dateAria, dateTerritoire, periodeAnalyses } from "@/lib/fraicheur";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
 import { coursParNom } from "@/lib/cours";
 import CalquesPanel from "./CalquesPanel";
@@ -82,6 +87,7 @@ import SevesoToggles from "./SevesoToggles";
 import PlastiqueToggles from "./PlastiqueToggles";
 import { PLAST_CATS, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToParam, cleValide } from "@/lib/calques";
+import { usePiege } from "@/lib/usePiege";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 const SiteView = dynamic(() => import("./site/SiteView"), { ssr: false });
@@ -150,16 +156,6 @@ function rampWater(t: number): string {
 }
 
 // Les 30 plus grandes villes : sert au classement en direct de la vue Air
-const CITIES: [string, number, number][] = [
-  ["Paris", 48.857, 2.352], ["Marseille", 43.296, 5.37], ["Lyon", 45.764, 4.836], ["Toulouse", 43.605, 1.444],
-  ["Nice", 43.704, 7.266], ["Nantes", 47.218, -1.554], ["Montpellier", 43.611, 3.877], ["Strasbourg", 48.573, 7.752],
-  ["Bordeaux", 44.838, -0.579], ["Lille", 50.629, 3.057], ["Rennes", 48.117, -1.678], ["Reims", 49.258, 4.032],
-  ["Toulon", 43.125, 5.93], ["Saint-Étienne", 45.44, 4.387], ["Le Havre", 49.494, 0.108], ["Grenoble", 45.188, 5.725],
-  ["Dijon", 47.322, 5.041], ["Angers", 47.474, -0.554], ["Nîmes", 43.837, 4.36], ["Clermont-Ferrand", 45.778, 3.087],
-  ["Le Mans", 48.006, 0.2], ["Aix-en-Provence", 43.53, 5.447], ["Brest", 48.39, -4.486], ["Tours", 47.394, 0.685],
-  ["Amiens", 49.894, 2.296], ["Limoges", 45.834, 1.262], ["Annecy", 45.899, 6.129], ["Metz", 49.119, 6.176],
-  ["Perpignan", 42.689, 2.895], ["Rouen", 49.443, 1.1],
-];
 
 export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "Votre adresse, votre commune…", aide = false }: { onPick: (p: Place) => void; id?: string; autoFocus?: boolean; invite?: string; /** arrivée par « Autour de chez moi » : dit quoi faire */ aide?: boolean }) {
   const [locating, setLocating] = useState(false);
@@ -289,6 +285,17 @@ export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "
       )}
     </div>
   );
+}
+
+/** Onglets au clavier : les flèches, Début et Fin passent d'un onglet à l'autre, Entrée le choisit. */
+function flechesOnglets(e: React.KeyboardEvent<HTMLElement>) {
+  const onglets = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const i = onglets.indexOf(document.activeElement as HTMLElement);
+  const n = onglets.length;
+  const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+  if (i < 0 || j < 0) return;
+  e.preventDefault();
+  onglets[j].focus();
 }
 
 function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -602,31 +609,13 @@ export default function App() {
   };
   // Boîte « Sources et méthode » : focus à l'ouverture, Échap pour fermer, retour du focus au bouton
   const aboutRef = useRef<HTMLDivElement>(null);
+  usePiege(aboutRef, about);
   useEffect(() => {
     if (!about) return;
-    const back = document.activeElement as HTMLElement | null;
     aboutRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAbout(false);
-      if (e.key === "Tab" && aboutRef.current) {
-        const f = aboutRef.current.querySelectorAll<HTMLElement>("button, a[href], input");
-        if (!f.length) return;
-        const first = f[0];
-        const last = f[f.length - 1];
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === aboutRef.current)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setAbout(false);
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      back?.focus();
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [about]);
   // Échap désélectionne le cours d'eau choisi (la fiche d'un lieu a son propre Échap)
   const coursChoisi = !!coursSel && !place && !releve && !site;
@@ -843,7 +832,7 @@ export default function App() {
   const satTop = useMemo(
     () =>
       sat && showSat
-        ? CITIES.map(([nom, lat, lon]) => ({ nom, lat, lon, v: satAt(sat, lat, lon) ?? -1 }))
+        ? VILLES.map(([nom, lat, lon]) => ({ nom, lat, lon, v: satAt(sat, lat, lon) ?? -1 }))
             .filter((c) => c.v >= 0)
             .sort((a, b) => b.v - a.v)
             .slice(0, 5)
@@ -935,7 +924,8 @@ export default function App() {
       v: r[i] as number,
     }));
     const top10 = list.slice(0, 10).reduce((s, r) => s + (r[i] as number), 0);
-    return { n: list.length, total, top, share10: total ? top10 / total : 0, moitie: moitie(list.map((r) => r[i] as number)) };
+    const station = list.reduce((s, r) => s + versStation(c, r, indusKey), 0);
+    return { n: list.length, total, station, top, share10: total ? top10 / total : 0, moitie: moitie(list.map((r) => r[i] as number)) };
   }, [indus, indusKey]);
   // un pollen hors saison : tout le champ est à zéro sur toute la période
   const pollenVide = useMemo(
@@ -944,18 +934,25 @@ export default function App() {
   );
   const airTop = useMemo(() => {
     if (!airGrid || pollenVide) return [];
-    return CITIES.map(([nom, lat, lon]) => ({ nom, lat, lon, v: sampleGridSmooth(airGrid, airKey, timeIdx, lat, lon) ?? 0 }))
+    // expo : moyenne sur 24 h (8 h pour l'ozone) à partir de l'heure choisie, seule comparable au guide de l'OMS ;
+    // un seuil de pollen se lit sur le maximum du jour, l'heure affichée suffit
+    return VILLES.map(([nom, lat, lon], i) => {
+      const serie = serieVille(airGrid, airKey, i, lat, lon);
+      const v = serie[timeIdx] ?? 0;
+      return { nom, lat, lon, v, expo: AIR[airKey].pollen ? v : expositionGuide(serie, timeIdx, airKey) };
+    })
       .sort((a, b) => b.v - a.v)
       .slice(0, 5);
   }, [airGrid, airKey, timeIdx, pollenVide]);
   // Frise de l'air : moyenne des 30 grandes villes à chaque heure (la courbe sous le curseur)
   const airSerie = useMemo(() => {
     if (!airGrid || pollenVide) return [];
+    const series = VILLES.map(([, lat, lon], i) => serieVille(airGrid, airKey, i, lat, lon));
     return airGrid.times.map((_, t) => {
       let sum = 0;
       let n = 0;
-      for (const [, lat, lon] of CITIES) {
-        const v = sampleGridSmooth(airGrid, airKey, t, lat, lon);
+      for (const serie of series) {
+        const v = serie[t];
         if (v != null) {
           sum += v;
           n++;
@@ -1154,7 +1151,7 @@ export default function App() {
     } else if (mode === "air" && stations.length) {
       for (const st of stations) {
         const m = st.values[airKey];
-        if (m && m[0] > 0) cands.push({ lon: st.lon, lat: st.lat, v: m[0], nom: court(st.commune || st.nom), valeur: `${fmt(m[0], 0)} µg/m³`, note: "dernière heure, non validée" });
+        if (m && m[0] > 0) cands.push({ lon: st.lon, lat: st.lat, v: m[0], nom: court(st.commune || st.nom), valeur: `${fmt(m[0], 0)} µg/m³`, note: `${trancheHoraire(m[1])}, non validée` });
       }
     }
     return cands.length ? extremes(cands, 4) : null;
@@ -1168,7 +1165,7 @@ export default function App() {
     if (mode === "air" && airGrid) {
       const ak = AIR[airKey];
       const courbe = echantillons(a, b).map(([lon, lat]) => sampleGridSmooth(airGrid, airKey, timeIdx, lat, lon));
-      return { km, courbe, seuil: { v: ak.who, label: `valeur guide OMS ${ak.who} µg/m³` }, unite: "µg/m³", titre: `${ak.label}, ${formatHour(airGrid.times[timeIdx])}`, format: (v) => `${fmt(v, 0)} µg/m³` };
+      return { km, courbe, seuil: { v: ak.who, label: ak.pollen ? `exposition élevée ${ak.who} grains/m³` : `guide OMS ${ak.who} µg/m³ (${libelleDureeGuide(airKey)})` }, unite: airUnit(airKey), titre: `${ak.label}, ${formatHour(airGrid.times[timeIdx])}`, format: (v) => `${fmt(v, 0)} ${airUnit(airKey)}` };
     }
     if (ensemble && robinet) {
       const points = dansLeCouloir(a, b, robinet.rows, (r) => {
@@ -1284,12 +1281,12 @@ export default function App() {
       ligne = airGrid ? `Modèle CAMS · ${formatHour(airGrid.times[timeIdx])}` : "Prévision du modèle européen CAMS";
       codage = aplat
         ? `Chaque ${aplat} prend la couleur de la concentration moyenne prévue sur son sol.${hauteur}${fin}`
-        : `La couleur est la concentration prévue heure par heure, en ${airUnit(airKey)} ; les points cerclés de blanc sont les stations officielles.${fin}`;
+        : `La couleur est la concentration prévue heure par heure, en ${airUnit(airKey)} ; les points cerclés de blanc sont les mesures des stations officielles.${fin}`;
       if (airTop[0])
         chiffre = {
           valeur: String(Math.round(airTop[0].v)),
           unite: airUnit(airKey),
-          contexte: `à ${airTop[0].nom}, la grande ville la plus exposée à cette heure${airTop[0].v >= a.who ? `, ${fmt(airTop[0].v / a.who, 1)} fois le repère${a.pollen ? "" : " OMS"}` : ""}.`,
+          contexte: `à ${airTop[0].nom}, la grande ville la plus exposée à cette heure${(airTop[0].expo ?? 0) >= a.who ? `${a.pollen ? "," : ` ; en ${libelleDureeGuide(airKey)},`} ${fmt(airTop[0].expo! / a.who, 1)} fois le repère${a.pollen ? "" : " OMS"}` : ""}.`,
         };
       const hi = a.bands[a.bands.length - 1];
       legende = {
@@ -1300,7 +1297,8 @@ export default function App() {
         // paliers nommés, comme l'échelle UV de mapped.earth (faible → extrême) : six marches, de ¼ du repère à 8 fois
         paliers: a.bands.slice(0, -1).map((b, i) => ({
           couleur: `rgb(${[0, 1, 2].map((k) => Math.round((AIR_COLORS[i][k] + AIR_COLORS[i + 1][k]) / 2)).join(",")})`,
-          mot: ["très bon", "bon", "moyen", "dégradé", "mauvais", "très mauvais"][i],
+          // pas les mots de l'indice ATMO (« bon », « dégradé »…) : ses seuils officiels sont différents
+          mot: ["très faible", "faible", "modéré", "élevé", "très élevé", "extrême"][i],
           seuil: i === 0 ? "" : fmt(b, b < 10 ? 1 : 0),
         })),
         actif: airTop[0] ? (() => {
@@ -1626,7 +1624,23 @@ export default function App() {
           };
       }
     }
+    // de quand datent les données, quand la ligne ne le dit pas déjà
+    const date =
+      mode === "eau"
+        ? periodeAnalyses(ensemble ? robinet : eau, waterKey)
+        : mode === "rivieres"
+          ? moisOn && mois
+            ? null
+            : periodeAnalyses(rivData, rivKey)
+          : mode === "industrie"
+            ? billes && lesAccidents
+              ? dateAria(lesAccidents)
+              : indus && `Déclarations ${indus.annee}`
+            : mode === "territoire"
+              ? dateTerritoire(terrKey, terrData)
+              : null;
     return {
+      date,
       surtitre: atmoVu ? "Air · indice officiel" : surtitre,
       titre,
       ligne,
@@ -1637,7 +1651,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents, robinet, eau, rivData, indus]);
 
   const terrVue = mode === "territoire" || calques.includes("territoire");
   const releveTrouve = useMemo(() => {
@@ -2117,7 +2131,6 @@ export default function App() {
               type="button"
               {...panelSwipe.handlers}
               onClick={(e) => e.detail === 0 && setPanelOpen((o) => !o)}
-              aria-label={panelOpen ? "Replier les réglages" : "Déplier les réglages"}
               aria-expanded={panelOpen}
               aria-controls="pp-panel-details"
               className="min-w-0 flex-1 touch-none pb-1.5 pt-5 text-left"
@@ -2131,6 +2144,7 @@ export default function App() {
                   </>
                 )}
               </span>
+              <span className="sr-only"> {panelOpen ? "Replier les réglages" : "Déplier les réglages"}</span>
             </button>
             <button
               type="button"
@@ -2167,6 +2181,7 @@ export default function App() {
               )}
             </button>
           </div>
+          <p className="mb-1.5 truncate text-[10px] text-white/60 sm:hidden">{cartouche.date ?? cartouche.ligne}</p>
           {cartouche.legende && (
             <div className="mb-1 flex items-center gap-2 text-[10px] text-white/60 sm:hidden">
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.[0].mot ?? cartouche.legende.gauche}</span>
@@ -2178,7 +2193,7 @@ export default function App() {
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.at(-1)?.mot ?? cartouche.legende.droite}</span>
             </div>
           )}
-          <div className="pp-seg pp-vues grid grid-cols-6 gap-1 p-1" role="tablist" aria-label="Vue">
+          <div className="pp-seg pp-vues grid grid-cols-6 gap-1 p-1" role="tablist" aria-label="Vue" onKeyDown={flechesOnglets}>
             {(["air", "eau", "rivieres", "nappes", "industrie", "territoire"] as const).map((m) => {
               const active = m === "nappes" ? mode === "rivieres" && milieu === "nap" : m === "rivieres" ? mode === m && milieu === "riv" : mode === m;
               return (
@@ -2611,8 +2626,8 @@ export default function App() {
               {stations.length > 0 && (
                 <p className="flex items-center gap-2 text-[11px] text-white/55">
                   <span className="inline-block h-2.5 w-2.5 rounded-full border border-white/90 bg-teal-400" />
-                  {stations.filter((s) => s.values[airKey]).length} stations officielles · mesure de{" "}
-                  {stationsUpdated ? stationsUpdated.slice(11, 16) : "–"}
+                  {stations.filter((s) => s.values[airKey]).length} stations officielles · dernières mesures{" "}
+                  {stationsUpdated ? `${trancheHoraire(stationsUpdated)}, heure de Paris` : "–"}
                 </p>
               )}
               {airGrid?.wind && (
@@ -2637,7 +2652,7 @@ export default function App() {
                   <ol className="space-y-0.5">
                     {airTop.map((t, i) => {
                       const [r, g, b] = airColor(airKey, t.v);
-                      const x = t.v / AIR[airKey].who;
+                      const x = (t.expo ?? 0) / AIR[airKey].who;
                       return (
                         <li key={t.nom}>
                           <button
@@ -2647,7 +2662,11 @@ export default function App() {
                             <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
                             <span className="h-2 w-2 rounded-full" style={{ background: `rgb(${r},${g},${b})`, boxShadow: `0 0 8px rgb(${r},${g},${b})` }} />
                             <span className="flex-1 truncate text-white/80">{t.nom}</span>
-                            {x >= 1 && <span className="text-[10px] text-white/40">{fmt(x, 1)} × le repère{AIR[airKey].pollen ? "" : " OMS"}</span>}
+                            {x >= 1 && (
+                              <span className="text-[10px] text-white/40" title={a.pollen ? undefined : `${libelleDureeGuide(airKey)} à partir de l'heure affichée : ${fmt(t.expo, 0)} µg/m³`}>
+                                {fmt(x, 1)} × le repère{a.pollen ? "" : ` OMS (${dureeGuide(airKey)} h)`}
+                              </span>
+                            )}
                             <span className="pp-num text-white/90">{Math.round(t.v)} {airUnit(airKey)}</span>
                           </button>
                         </li>
@@ -2780,6 +2799,12 @@ export default function App() {
                     {indusStats.n > 20 &&
                       ` Les 10 plus gros en rejettent ${Math.round(indusStats.share10 * 100)} %.`}
                   </p>
+                  {indusStats.station > 0 && (
+                    <p data-testid="indus-station" className="mt-1.5 text-xs leading-relaxed text-white/70">
+                      <span aria-hidden className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full border-2 align-[-1px]" style={{ borderColor: encreStation(themeVu === "papier") }} />
+                      Dont {fmtMass(indusStats.station)} envoyés à une station d&apos;épuration, pas directement à la rivière.{scale === "points" && " Contour bleu : c'est le cas de plus de la moitié du rejet."}
+                    </p>
+                  )}
                 </div>
               )}
               <div>
@@ -3121,7 +3146,7 @@ export default function App() {
             playing={playing}
             onPlay={() => setPlaying((p) => !p)}
             date={formatHour(airGrid.times[timeIdx])}
-            etat={timeIdx < nowIdx ? "analyse" : timeIdx === nowIdx ? "maintenant" : "prévision"}
+            etat={timeIdx < nowIdx ? "modèle, passé" : timeIdx === nowIdx ? "maintenant" : "prévision"}
             valeur={`${Math.round(airSerie[timeIdx] ?? 0)} ${airUnit(airKey)} · moyenne des grandes villes`}
             reperes={[
               [0, "hier"],
@@ -3200,10 +3225,11 @@ export default function App() {
               </label>
             </fieldset>
             <p className="mb-3">
-              <strong className="text-white">Air.</strong> Prévisions et analyses horaires du service européen Copernicus (CAMS Europe, maille
-              d&apos;environ 10 km), récupérées via l&apos;API ouverte Open-Meteo. Couleurs selon les bornes de l&apos;indice européen de
-              l&apos;AEE ; fiches comparées aux valeurs guides de l&apos;OMS (2021). C&apos;est un modèle : il lisse les pics locaux
-              (rues, abords d&apos;usines).
+              <strong className="text-white">Air.</strong> Prévisions horaires du service européen Copernicus (CAMS Europe), récupérées via l&apos;API ouverte Open-Meteo.
+              Les fiches et les grandes villes lisent leur maille d&apos;environ 10 km ; la carte relie des points espacés de 50 à 80 km, et
+              atténue donc les villes et les vallées. Les couleurs vont du quart à huit fois la valeur guide de l&apos;OMS (2021), qui porte sur 24 h
+              (8 h pour l&apos;ozone). C&apos;est un modèle : il lisse les pics locaux (rues, abords d&apos;usines). Les stations donnent des
+              mesures officielles non encore validées ; une station muette depuis plus de 6 heures n&apos;est pas affichée.
             </p>
             <p className="mb-3">
               <strong className="text-white">Eau du robinet.</strong> Résultats du contrôle sanitaire réglementaire des ARS (base SISE-Eaux),
@@ -3274,7 +3300,8 @@ export default function App() {
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,
               Bassins, Départements, Régions et Tuiles sont des moyennes ou des parts de dépassement calculées sur les mesures, et
               un territoire avec trop peu de mesures reste gris. Les rubans de rivière relient les stations d&apos;un même cours
-              d&apos;eau : entre deux stations la couleur est interpolée, et le tracé (Natural Earth, domaine public) est simplifié.
+              d&apos;eau : entre deux stations la couleur est interpolée, et le tracé est simplifié (HydroRIVERS, © WWF ; Natural Earth
+              pour les grands fleuves).
               Les panaches industriels suivent le vent réel mais ne sont pas un modèle de dispersion. Contours : IGN Admin Express
               (communes), france-geojson d&apos;après l&apos;IGN (départements, régions), OpenStreetMap (parcs nationaux et régionaux,
               recensement incomplet).
@@ -3290,8 +3317,12 @@ export default function App() {
               : date de dernière mise à jour de chaque source, contrôles appliqués et éléments écartés.
             </p>
             <p className="text-white/50">
-              Données sous Licence Ouverte 2.0 (Hub&apos;Eau) et CC BY 4.0 (Copernicus, Open-Meteo). Fond de carte © CARTO, ©
-              OpenStreetMap. Adresses : Géoplateforme IGN.
+              Données publiques françaises sous Licence Ouverte, air prévu sous CC BY 4.0 (Copernicus CAMS, Open-Meteo), OpenStreetMap et
+              indice ATMO sous ODbL, accidents de la base ARIA (BARPI) réservés aux usages non commerciaux. Fond de carte © CARTO, © les
+              contributeurs d&apos;OpenStreetMap. Adresses : Géoplateforme IGN.{" "}
+              <a href="/licences" className="underline underline-offset-2 hover:text-white">
+                Toutes les sources et licences
+              </a>
             </p>
           </div>
         </div>

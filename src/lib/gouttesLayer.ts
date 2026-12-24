@@ -152,6 +152,16 @@ export class GouttesLayer implements CustomLayerInterface {
     return [512 * 2 ** z, pres, t * t * (3 - 2 * t)];
   }
 
+  /** Centre (lon, lat) des gouttes dessinées à ce zoom, pour les viser au clavier. */
+  centres(): [number, number][] {
+    if (!this.map || !this.visible) return [];
+    const [loin, pres, t] = this.echelle(this.map.getZoom());
+    return this.gouttes
+      .filter((g) => g.rLoin * loin * (1 - t) + g.rPres * pres * t >= 1)
+      .map((g) => [g.loin[0] + (g.pres[0] - g.loin[0]) * t, g.loin[1] + (g.pres[1] - g.loin[1]) * t])
+      .map(([x, y]) => [x * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI]);
+  }
+
   /** La goutte sous un point (Mercator, 0 à 1), celle du dessus d'abord ; `marge` en pixels. */
   toucher(x: number, y: number, marge = 2): Goutte | null {
     if (!this.map || !this.visible) return null;

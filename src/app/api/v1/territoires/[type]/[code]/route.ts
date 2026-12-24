@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { tropVite } from "@/lib/debit";
 import { apiError, apiJson, preflight } from "@/lib/api";
+import { TERRITOIRE_SOURCES } from "@/lib/sources";
 import { INDUS, type IndusKey, RIVER, type RiverKey, WATER, type WaterKey } from "@/lib/pollutants";
 import { communesOfDep, territoire } from "@/lib/server-data";
 
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/territoir
       communes_les_plus_touchees: t.topEau.map(([c, nom, k, max, ratio]) => ({ code: c, nom, parametre: k, max, fois_la_limite: ratio })),
       ...(type === "dep" ? { communes: communes.map((c) => ({ code: c.code, nom: c.nom, depasse_une_limite: c.over })) } : {}),
     },
-    ["eau", "rivieres", "nappes", "industrie", "sols", "datacenters"],
+    TERRITOIRE_SOURCES,
     { pretty: req.nextUrl.searchParams.has("pretty") },
   );
 }

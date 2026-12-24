@@ -3,6 +3,7 @@
 // et c'est le navigateur qui calcule les distances. L'adresse ou la position n'est jamais envoyée au site.
 import { distKm } from "./coupe.ts";
 import { RIVER, type RiverKey, fmt, fmtMass, isMg, riverKeys } from "./pollutants.ts";
+import { nomMilieu } from "./rejets.ts";
 import { PLAST_LABEL, type PlastCat } from "./plastique.ts";
 import { type Releve, cleBaignade, jour } from "./releves.ts";
 import { STEU_ETATS, steuEtat } from "./territoire.ts";
@@ -137,7 +138,7 @@ function decrire(cat: CatAutour, l: unknown[]): Detail {
       lignes: [
         ...(commune ? [data ? `Exploitant : ${commune}` : commune] : []),
         ...(activite ? [maj(activite)] : []),
-        ...(rejets?.length ? [`Rejets déclarés sur un an : ${rejets.map(([m, p, q]) => `${p.replace(/\s*\(.*$/, "")} ${fmtMass(q)} (${m})`).join(", ")}.`] : []),
+        ...(rejets?.length ? [`Rejets déclarés sur un an : ${rejets.map(([m, p, q]) => `${p.replace(/\s*\(.*$/, "")} ${fmtMass(q)} (${nomMilieu(m)})`).join(", ")}.`] : []),
         ...(accidents ? [`${accidents} accident${accidents > 1 ? "s" : ""} ou incident${accidents > 1 ? "s" : ""} dans la base ARIA.`] : []),
         ...(precis ? [] : ["Position approximative : le centre de la commune."]),
       ],
