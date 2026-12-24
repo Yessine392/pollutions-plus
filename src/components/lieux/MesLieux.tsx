@@ -10,6 +10,7 @@ import {
   alertesUrl,
   deplacer,
   desactiverNotifications,
+  essaiPush,
   marquerVues,
   notificationsSupported,
   pushInfo,
@@ -80,7 +81,7 @@ function Notifications() {
     // lu après le montage : la permission n'existe pas côté serveur
     queueMicrotask(() => setPerm(notificationsSupported() ? Notification.permission : "unsupported"));
   }, []);
-  const ios = typeof navigator !== "undefined" && /iPhone|iPad/.test(navigator.userAgent);
+  const ios = typeof navigator !== "undefined" && (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
   const standalone = typeof window !== "undefined" && window.matchMedia?.("(display-mode: standalone)").matches;
   const on = r.notif && perm === "granted";
 
@@ -101,23 +102,42 @@ function Notifications() {
       );
   };
 
+  const essayer = async () => {
+    setMsg("Envoi de l'essai…");
+    const e = await essaiPush();
+    setMsg(
+      e === "ok"
+        ? "Essai envoyé : la notification arrive dans quelques secondes. Sinon, vérifiez que les notifications de ce navigateur sont permises dans les réglages de l'appareil."
+        : e === "attendre"
+          ? "Un essai vient d'être envoyé : attendez une minute avant le suivant."
+          : "L'essai n'est pas parti. Désactivez puis réactivez les notifications.",
+    );
+  };
+
   return (
     <div className="rounded-3xl bg-white/[0.03] p-5 ring-1 ring-white/10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Notifications</h2>
           <p className="text-sm text-white/55">
-            {on ? "Activées sur cet appareil." : "Recevez une notification quand une alerte apparaît pour l'un de vos lieux."}
+            {on ? (r.push ? "Activées sur cet appareil, même site fermé." : serveur ? "Activées, mais seulement pendant vos visites : ce navigateur n'a pas pu s'abonner. Désactivez puis réactivez pour réessayer." : "Activées sur cet appareil.") : "Recevez une notification quand une alerte apparaît pour l'un de vos lieux."}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={toggle}
-          aria-pressed={on}
-          className={`rounded-full px-4 py-2 text-sm font-medium ${on ? "bg-white/10 text-white ring-1 ring-white/15 hover:bg-white/15" : "bg-teal-300 text-slate-950 hover:bg-teal-200"}`}
-        >
-          {on ? "Désactiver" : "Activer les notifications"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {on && r.push && (
+            <button type="button" onClick={essayer} className="rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white ring-1 ring-white/15 hover:bg-white/15">
+              Envoyer un essai
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={toggle}
+            aria-pressed={on}
+            className={`rounded-full px-4 py-2 text-sm font-medium ${on ? "bg-white/10 text-white ring-1 ring-white/15 hover:bg-white/15" : "bg-teal-300 text-slate-950 hover:bg-teal-200"}`}
+          >
+            {on ? "Désactiver" : "Activer les notifications"}
+          </button>
+        </div>
       </div>
       {msg && (
         <p role="status" className="mt-3 rounded-xl bg-amber-300/10 px-3 py-2 text-sm text-amber-100">
@@ -132,9 +152,9 @@ function Notifications() {
       <p className="mt-3 text-xs leading-relaxed text-white/45">
         {serveur ? (
           <>
-            Sans compte : Pollutions+ vérifie vos lieux toutes les deux heures et vous prévient même site fermé. Pour cela, le serveur garde
-            l&apos;adresse technique d&apos;abonnement fournie par votre navigateur et les codes des communes suivies, rien d&apos;autre ; tout est
-            effacé quand vous désactivez. Sur iPhone et iPad, installez d&apos;abord le site sur l&apos;écran d&apos;accueil.
+            Sans compte : une fois activées, Pollutions+ vérifie vos lieux cinq fois par jour, entre 7 h et 22 h, et vous prévient même site fermé.
+            Pour cela, le serveur garde l&apos;adresse technique d&apos;abonnement fournie par votre navigateur, les communes et types
+            d&apos;alertes choisis et les alertes déjà envoyées, rien d&apos;autre ; tout est effacé quand vous désactivez. Sur iPhone et iPad, installez d&apos;abord le site sur l&apos;écran d&apos;accueil.
           </>
         ) : (
           <>

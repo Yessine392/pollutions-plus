@@ -57,7 +57,7 @@ async function eauRows(codes: string[]): Promise<EauRow[]> {
 }
 
 /** Prévision horaire CAMS pour quelques points (une seule requête), gardée 1 h. */
-async function previsions(points: [number, number][]): Promise<Hourly[] | null> {
+async function previsions(points: [number, number][]): Promise<Hourly[]> {
   "use cache";
   cacheLife("hours");
   if (!points.length) return [];
@@ -69,15 +69,12 @@ async function previsions(points: [number, number][]): Promise<Hourly[] | null> 
     timezone: "Europe/Paris",
     forecast_days: "4",
   });
-  try {
-    const res = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${params}`);
-    if (!res.ok) return null;
-    const json = await res.json();
-    const list = Array.isArray(json) ? json : [json];
-    return list.map((x: { hourly: Hourly }) => x.hourly);
-  } catch {
-    return null;
-  }
+  // une panne lève une erreur : elle n'est donc pas gardée en cache comme le serait une réponse
+  const res = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${params}`, { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+  const json = await res.json();
+  const list = Array.isArray(json) ? json : [json];
+  return list.map((x: { hourly: Hourly }) => x.hourly);
 }
 
 /** Jour courant à Paris, AAAA-MM-JJ. */
@@ -90,7 +87,7 @@ export async function etatLieux(codes: string[], types: Types): Promise<{ lieux:
   const rows = await eauRows(codes);
   const needAir = types.air || types.pollens;
   // la prévision sert aussi au tableau de bord, même si l'on ne veut pas d'alerte pour l'air
-  const prev = await previsions(rows.map((r) => [r.lat, r.lon]));
+  const prev = await previsions(rows.map((r) => [r.lat, r.lon])).catch(() => null);
   const today = todayParis();
   const lieux = await Promise.all(
     rows.map(async (r, i) => {

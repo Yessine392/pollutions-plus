@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { abonnerPush, alertesUrl, getLieux, getReglages, notifierNouvelles, registerPeriodic, syncSw } from "@/lib/lieux";
+import { abonnerPush, alertesUrl, getLieux, getReglages, notifierNouvelles, pushAConfirmer, registerPeriodic, syncSw } from "@/lib/lieux";
 import type { Alerte } from "@/lib/alertes-core";
 
 const LAST = "pp-alertes-check";
@@ -21,7 +21,7 @@ export default function AlertWatcher() {
     if (!r.notif || !lieux.length || !("Notification" in window) || Notification.permission !== "granted") return;
     void registerPeriodic();
     // passe aux vraies notifications dès que le serveur les propose, et garde l'abonnement à jour
-    void abonnerPush();
+    if (pushAConfirmer()) void abonnerPush();
     // avec les vraies notifications, c'est le serveur qui prévient : pas de doublon local
     if (r.push) return;
     const last = Number(localStorage.getItem(LAST) ?? 0);
