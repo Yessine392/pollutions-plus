@@ -38,6 +38,7 @@ export const SOURCES_TERRITOIRE: Record<TerrKey, SourceId[]> = {
   nitrates: ["zonesNitrates"],
   chlordecone: ["rivieres", "nappes", "eau"],
   littoral: ["rocch"],
+  plages: ["plages"],
   ges: ["ges"],
   steu: ["steu"],
   medicaments: ["rivieres"],

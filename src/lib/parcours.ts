@@ -83,6 +83,7 @@ export function suites(vue: string, p: string): Lien[] {
       if (p === "baignade") return [L("/classements", "Classements")];
       if (p.startsWith("lumiere")) return [L("/recits/nuit", "Récit : la nuit revient"), L("/comprendre#lumiere", "Repères : la lumière la nuit")];
       if (p.startsWith("artif")) return [L("/recits/sols", "Récit : des champs aux villes"), L("/comprendre#artif", "Repères : les sols artificialisés")];
+      if (p === "plages") return [L("/tendances", "Tendances")];
       if (p === "steu") return [L("/visualisations/calendrier", "Calendrier des rivières"), L("/tendances", "Tendances")];
       if (p === "medicaments") return [L("/visualisations/calendrier", "Calendrier des rivières"), L("/recits/pfas", "Récit : les PFAS")];
       if (p === "mines") return [L("/recits/friches", "Récit : les friches"), L("/comprendre", "Repères santé")];
