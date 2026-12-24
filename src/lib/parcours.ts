@@ -78,6 +78,8 @@ export function suites(vue: string, p: string): Lien[] {
     case "territoire":
       if (p === "ges") return [L("/visualisations/fleuve", "Vingt ans de rejets"), L("/visualisations/mosaique", "La mosaïque des rejets"), L("/tendances", "Tendances")];
       if (p === "casias") return [L("/recits/friches", "Récit : les friches"), L("/visualisations/bulles", "Bulles par département")];
+      if (p.startsWith("lumiere")) return [L("/recits/nuit", "Récit : la nuit revient"), L("/comprendre#lumiere", "Repères : la lumière la nuit")];
+      if (p.startsWith("artif")) return [L("/recits/sols", "Récit : des champs aux villes"), L("/comprendre#artif", "Repères : les sols artificialisés")];
       if (p === "radon") return [L("/comprendre", "Repères santé : le radon")];
       if (p === "nitrates") return [L("/recits/nitrates", "Récit : les nitrates"), L("/tendances", "Tendances")];
       if (p === "baignade") return [L("/classements", "Classements")];
@@ -103,6 +105,8 @@ export const CARTE_DE: Record<string, { href: string; label: string }> = {
   "/recits/niveau-de-vie": { href: "/?vue=territoire&p=niveau", label: "Les maisons, commune par commune" },
   "/recits/friches": { href: "/?vue=territoire&p=casias", label: "Les anciens sites industriels" },
   "/recits/air-no2": { href: "/?vue=air&p=nitrogen_dioxide&sat=1", label: "Le NO₂, heure par heure" },
+  "/recits/nuit": { href: "/?vue=territoire&p=lumiere", label: "La lumière la nuit" },
+  "/recits/sols": { href: "/?vue=territoire&p=artif", label: "Les sols artificialisés" },
   "/visualisations/tuiles": { href: "/?vue=eau&p=no3&echelle=dep", label: "Les nitrates par département" },
   "/visualisations/cretes": { href: "/?vue=eau&p=no3&echelle=communes", label: "Le robinet, commune par commune" },
   "/visualisations/essaim": { href: "/?vue=industrie&p=co2", label: "Les sites industriels" },

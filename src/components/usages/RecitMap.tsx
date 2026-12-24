@@ -3,9 +3,10 @@
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
-import type { Couche, Etape, Grille, Pt } from "@/lib/recit-types";
-import { creditsHtml } from "@/lib/sources";
 import { STYLE_CARTO } from "@/lib/carto";
+import { EMPRISE, NUIT } from "@/lib/papier";
+import type { Couche, Etape, Grille, Pt, Rendu, Repere } from "@/lib/recit-types";
+import { creditsHtml, type SourceId } from "@/lib/sources";
 
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 
@@ -25,14 +26,16 @@ function colorExpr(c: Couche): maplibregl.ExpressionSpecification | string {
 }
 
 /** Carte fixe des récits : les calques et le cadrage changent avec l'étape lue. */
-export default function RecitMap({ etape, couches, grille }: { etape: Etape; couches: Couche[]; grille?: Grille }) {
+export default function RecitMap({ etape, couches, grille, rendus }: { etape: Etape; couches: Couche[]; grille?: Grille; rendus?: Rendu[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const ready = useRef(false);
   const last = useRef(etape);
+  const poses = useRef<maplibregl.Marker[]>([]);
 
   useEffect(() => {
     if (!ref.current) return;
+    const sources = [...(grille ? (["no2_sat"] as const) : []), ...(rendus ?? []).map((id) => SOURCE_RENDU[id])];
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
@@ -41,7 +44,7 @@ export default function RecitMap({ etape, couches, grille }: { etape: Etape; cou
         center: etape.vue.center,
         zoom: etape.vue.zoom - mobileShift(),
         interactive: false,
-        attributionControl: { compact: true, ...(grille ? { customAttribution: creditsHtml(["no2_sat"]) } : {}) },
+        attributionControl: { compact: true, ...(sources.length ? { customAttribution: creditsHtml(sources) } : {}) },
       });
     } catch {
       ref.current.innerHTML =
@@ -51,6 +54,7 @@ export default function RecitMap({ etape, couches, grille }: { etape: Etape; cou
     mapRef.current = map;
     let cancelled = false;
     map.on("load", async () => {
+      if (rendus?.length) poserRendus(map, rendus);
       // Grille satellite sous les points, sous les libellés du fond
       if (grille) {
         const img = await grilleImage(grille).catch(() => null);
@@ -106,6 +110,7 @@ export default function RecitMap({ etape, couches, grille }: { etape: Etape; cou
       }
       ready.current = true;
       apply(map, last.current, couches, false);
+      poses.current = etiqueter(map, last.current, poses.current);
     });
     return () => {
       cancelled = true;
@@ -118,7 +123,9 @@ export default function RecitMap({ etape, couches, grille }: { etape: Etape; cou
 
   useEffect(() => {
     last.current = etape;
-    if (mapRef.current && ready.current) apply(mapRef.current, etape, couches, true);
+    if (!mapRef.current || !ready.current) return;
+    apply(mapRef.current, etape, couches, true);
+    poses.current = etiqueter(mapRef.current, etape, poses.current);
   }, [etape, couches]);
 
   return (
@@ -141,13 +148,62 @@ function apply(map: maplibregl.Map, e: Etape, couches: Couche[], anim: boolean) 
     map.setPaintProperty(c.id, "circle-stroke-opacity", show ? 0.8 : 0);
     map.setPaintProperty(`${c.id}-halo`, "circle-opacity", show && e.halo === c.id ? 0.55 : 0);
   }
+  if (map.getLayer("rendu-fond")) {
+    map.setPaintProperty("rendu-fond", "background-opacity", e.rendu ? 1 : 0);
+    for (const id of RENDUS) if (map.getLayer(`rendu-${id}`)) map.setPaintProperty(`rendu-${id}`, "raster-opacity", e.rendu === id ? (e.force ?? 1) : 0);
+  }
   if (map.getLayer("grille")) map.setPaintProperty("grille", "raster-opacity", e.grille ? 0.85 : 0);
 }
 
-// Sur grand écran, le texte occupe la gauche : on centre la carte sur la partie visible
+// ── Cartes en volume ─────────────────────────────────────────────────────
+
+const RENDUS: Rendu[] = ["nuit", "artif-sombre"];
+const SOURCE_RENDU = { nuit: "lumiere", "artif-sombre": "artif" } as const satisfies Record<Rendu, SourceId>;
+
+/** Un fond uni, de la couleur du bord des rendus, puis les rendus : le fond de carte disparaît dessous, ses noms restent dessus. */
+function poserRendus(map: maplibregl.Map, rendus: Rendu[]) {
+  const noms = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+  const fondu = { duration: 900 };
+  map.addLayer({ id: "rendu-fond", type: "background", paint: { "background-color": NUIT, "background-opacity": 0, "background-opacity-transition": fondu } }, noms);
+  for (const id of rendus) {
+    map.addSource(`rendu-${id}`, { type: "raster", tiles: [`${window.location.origin}/data/rendus/${id}/{z}/{x}/{y}.webp`], tileSize: 512, minzoom: 3, maxzoom: 8, bounds: EMPRISE, attribution: "Rendu © Pollutions+" });
+    map.addLayer({ id: `rendu-${id}`, type: "raster", source: `rendu-${id}`, paint: { "raster-opacity": 0, "raster-opacity-transition": fondu, "raster-fade-duration": 200 } }, noms);
+  }
+}
+
+/** Remplace les étiquettes de l'étape précédente ; celles qui en recouvriraient une déjà posée sont laissées de côté. */
+function etiqueter(map: maplibregl.Map, e: Etape, avant: maplibregl.Marker[]) {
+  avant.forEach((m) => m.remove());
+  // places à l'arrivée du vol, en pixels
+  const monde = 512 * 2 ** (e.vue.zoom - mobileShift());
+  const place = ([lon, lat]: Repere) => [(lon / 360) * monde, (-mercY(lat) / (2 * Math.PI)) * monde];
+  const posees: Repere[] = [];
+  for (const r of e.reperes ?? []) {
+    const [x, y] = place(r);
+    if (posees.every((p) => Math.abs(place(p)[0] - x) > 80 || Math.abs(place(p)[1] - y) > 60)) posees.push(r);
+  }
+  return posees.map(([lon, lat, lieu, valeur]) => {
+    const el = document.createElement("div");
+    el.className = "pointer-events-none flex flex-col items-center text-center leading-tight";
+    const boite = document.createElement("div");
+    boite.className = "rounded-lg bg-[#080c18]/75 px-2 py-1 text-[11px] text-white/75 ring-1 ring-white/15";
+    const fort = document.createElement("b");
+    fort.className = "block text-sm tabular-nums text-white";
+    fort.textContent = valeur;
+    boite.append(fort, lieu);
+    const tige = document.createElement("div");
+    tige.className = "h-4 w-px bg-white/60";
+    el.append(boite, tige);
+    return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([lon, lat]).addTo(map);
+  });
+}
+
+// Sur grand écran, le texte occupe la gauche : on centre la carte sur la partie visible ; ailleurs, le texte monte
+// du bas, donc la carte se tient dans le haut de l'écran
 function cardPadding() {
   const w = window.innerWidth;
-  return { left: w >= 1024 ? Math.min(520, w * 0.4) : 0, top: 0, right: 0, bottom: 0 };
+  if (w >= 1024) return { left: Math.min(520, w * 0.4), top: 0, right: 0, bottom: 0 };
+  return { left: 0, top: 0, right: 0, bottom: window.innerHeight * 0.3 };
 }
 
 // Sur téléphone, on recule d'un cran pour que la France tienne en largeur

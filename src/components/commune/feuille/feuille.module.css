@@ -1,0 +1,120 @@
+/* Fiche commune imprimable : deux feuilles A4. Les tailles sont en mm et en points, comme sur le papier. */
+.page {
+  min-height: 100dvh;
+  padding: 24px 16px 48px;
+  background: var(--pp-bg);
+  color: var(--pp-text);
+}
+.outils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: 794px;
+  margin: 0 auto 20px;
+}
+.cadre {
+  max-width: 794px;
+  margin: 0 auto;
+}
+.feuilles {
+  width: 210mm;
+}
+
+.feuille {
+  /* papier blanc : l'encre du fond coûterait cher à l'impression */
+  --pp-bg: #fff;
+  --pp-bg-2: #fff;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 210mm;
+  height: 296.5mm;
+  padding: 11mm 13mm 9mm;
+  overflow: hidden;
+  background: #fff;
+  color: var(--color-white);
+  font-size: 9pt;
+  line-height: 1.4;
+  box-shadow: 0 12px 40px -18px rgba(30, 20, 30, 0.5);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.feuille + .feuille {
+  margin-top: 20px;
+}
+.page[data-une] .feuille + .feuille {
+  display: none;
+}
+
+.bandeau {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 2.4mm;
+  border-bottom: 1.2pt solid var(--color-white);
+  font-size: 8pt;
+}
+.marque {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 12pt;
+  font-weight: 700;
+}
+.titre {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+.h2 {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 13pt;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.15;
+}
+.note {
+  font-size: 7.4pt;
+  line-height: 1.35;
+  color: rgb(42 26 40 / 0.68);
+}
+.pied {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6mm;
+  margin-top: auto;
+  padding-top: 3mm;
+}
+.deuxLignes {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+@media print {
+  .page {
+    min-height: 0;
+    padding: 0;
+    background: #fff;
+  }
+  .outils {
+    display: none;
+  }
+  .cadre {
+    max-width: none;
+    margin: 0;
+  }
+  .feuilles {
+    zoom: 1 !important;
+  }
+  .feuille {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+  .feuille + .feuille {
+    margin-top: 0;
+    break-before: page;
+  }
+}

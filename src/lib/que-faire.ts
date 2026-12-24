@@ -93,7 +93,7 @@ export function prefectureUrl(dep: string, nom: string): string {
 
 export type QueFaireInput = {
   nom: string;
-  s: Pick<CommuneSummary, "eau" | "riviere" | "industrie" | "seveso" | "sols" | "accidentsN"> & Partial<Pick<CommuneSummary, "sise" | "solsLoin">>;
+  s: Pick<CommuneSummary, "eau" | "riviere" | "industrie" | "industrieN" | "seveso" | "sevesoN" | "sols" | "solsN" | "accidentsN"> & Partial<Pick<CommuneSummary, "sise" | "solsLoin">>;
   extra: Pick<CommuneExtra, "radon" | "casias" | "chlordecone" | "pesticides"> | null;
   dep: { code: string; nom: string } | null;
   reg: { code: string; nom: string } | null;
@@ -256,14 +256,14 @@ export function queFaire({ nom, s, extra, dep, reg }: QueFaireInput) {
   if (sevHaut.length)
     constats.push({
       ton: "vigilance",
-      titre: `${pl(sevHaut.length, "site")} Seveso seuil haut à moins de 10 km`,
+      titre: `${pl(s.sevesoN.haut, "site")} Seveso seuil haut à moins de 10 km`,
       detail: `Le plus proche : ${sevHaut[0].nom}, à ${km(Math.min(...sevHaut.map((x) => x.d)))}. Ces sites ont un plan d'urgence et des consignes pour les riverains.`,
       ancre: "seveso",
     });
   else if (s.industrie.length)
     constats.push({
       ton: "info",
-      titre: `${pl(s.industrie.length, "site industriel")} déclarant des rejets à moins de 10 km`,
+      titre: `${pl(s.industrieN, "site industriel")} déclarant des rejets à moins de 10 km`,
       detail: `Le plus proche : ${s.industrie[0].nom}, à ${km(s.industrie[0].d)}. Un site déclarant n'est pas forcément une source de risque pour la commune.`,
       ancre: "industrie",
     });
@@ -291,8 +291,8 @@ export function queFaire({ nom, s, extra, dep, reg }: QueFaireInput) {
   if (s.sols.length)
     constats.push({
       ton: "vigilance",
-      titre: `${pl(s.sols.length, "sol pollué")} recensé${s.sols.length > 1 ? "s" : ""} par l'État à moins de 3 km`,
-      detail: `Le plus proche : ${s.sols[0].nom}, à ${km(s.sols[0].d)}. L'État y suit une dépollution ou des restrictions d'usage.`,
+      titre: `${pl(s.solsN, "sol pollué")} recensé${s.solsN > 1 ? "s" : ""} par l'État à moins de 3 km`,
+      detail: `Le plus proche : ${s.sols[0].nom}, à ${km(s.sols[0].d)}. ${/cl[oô]tur/i.test(s.sols[0].statut) ? "Son dossier est clôturé, mais des restrictions d'usage peuvent rester." : /en cours/i.test(s.sols[0].statut) ? "L'État suit encore son dossier." : "L'état de son dossier n'est pas renseigné."}`,
       ancre: "sols",
     });
   const loin = s.solsLoin ?? [];

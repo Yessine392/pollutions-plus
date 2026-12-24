@@ -55,6 +55,21 @@ main[data-theme="papier"],
   --pp-nappes: 72 74 168;
   --pp-industrie: 134 46 146;
   --pp-territoire: 172 40 82;
+  /* dessins de la fiche commune : paliers de l'eau, gravité des accidents, sites, cours d'eau */
+  --pp-palier-nul: #ddd6ca;
+  --pp-palier-0: #b9c6cd;
+  --pp-palier-1: #5aa6cb;
+  --pp-palier-2: #ef983a;
+  --pp-palier-3: #c3203a;
+  --pp-grav-0: #b98a1e;
+  --pp-grav-1: #d9691b;
+  --pp-grav-2: #cf2347;
+  --pp-grav-3: #9a1fae;
+  --pp-grav-4: #4f1a86;
+  --pp-seveso-haut: #d81f35;
+  --pp-seveso-bas: #e59b12;
+  --pp-sol: #7b5a3a;
+  --pp-fil: #1f5a96;
   color-scheme: light;
   color: var(--pp-text);
 }
@@ -103,6 +118,20 @@ main[data-theme="sombre"],
   --pp-rivieres: 56 189 248;
   --pp-nappes: 129 140 248;
   --pp-industrie: 251 146 60;
+  --pp-palier-nul: #1c2436;
+  --pp-palier-0: #3b5068;
+  --pp-palier-1: #2b86b8;
+  --pp-palier-2: #fbbf24;
+  --pp-palier-3: #f43f5e;
+  --pp-grav-0: #fde68a;
+  --pp-grav-1: #fb923c;
+  --pp-grav-2: #f43f5e;
+  --pp-grav-3: #d946ef;
+  --pp-grav-4: #a066f0;
+  --pp-seveso-haut: #ff3b47;
+  --pp-seveso-bas: #fbbf24;
+  --pp-sol: #c9a27a;
+  --pp-fil: #7dd3fc;
   color-scheme: dark;
   color: var(--pp-text);
 }
