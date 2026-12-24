@@ -1764,6 +1764,7 @@ export default function App() {
         showPlastAcc={showPlastAcc}
         plastCats={plastCats}
         showWind={showWind}
+        vagues={showWind || showPlumes}
         showPlumes={showPlumes && !showSpikes && !billes}
         showSpikes={showSpikes && !billes}
         scale={scale}
@@ -3005,7 +3006,7 @@ export default function App() {
                 />
                 <span>
                   <span className="text-white">Couper les animations</span>
-                  <span className="block text-xs text-white/60">Particules de vent et panaches industriels.</span>
+                  <span className="block text-xs text-white/60">Particules de vent, panaches industriels et apparition des cartes en vague.</span>
                 </span>
               </label>
             </fieldset>
