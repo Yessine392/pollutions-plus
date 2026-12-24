@@ -93,6 +93,7 @@ test("nappes nommées : un clic ouvre la fiche de la nappe, puis celle d'un de s
   const errors = await open(page, "/?vue=nappes");
   const lieu: [number, number] = [4.3, 49.05]; // Craie de Champagne
   await aller(page, lieu, 6.5);
+  await expectDrawn(page, ["masses-eau"]); // avant leur dessin, un clic ouvre la fiche du lieu
   const fiche = await cliquer(page, lieu);
   await expect(fiche).toContainText("Nappe d'eau souterraine");
   await expect(fiche.getByRole("heading", { level: 2 })).toContainText("Champagne");
