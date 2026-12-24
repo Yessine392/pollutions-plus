@@ -63,6 +63,7 @@ import ThemeToggle from "./theme/ThemeToggle";
 import { CARTE_KEY, suites } from "@/lib/parcours";
 import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
+import { total } from "@/lib/navires";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
 import { OBJETS, bilanPlages } from "@/lib/plages";
@@ -1260,7 +1261,8 @@ export default function App() {
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
   // les rendus (colonnes, nuit) ne sont dessinés que sur les deux fonds du site
   const surFondDuSite = fond.fond === "papier" || fond.fond === "sombre";
-  const volumeOk = ((mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal))) || dechets) && surFondDuSite && !fond.hab.relief3d && !calques.includes("air");
+  // le filet des navires se dessine en direct, sur n'importe quel fond
+  const volumeOk = ((mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal))) || dechets) && !fond.hab.relief3d && ((mode === "territoire" && terrKey === "navires") || (surFondDuSite && !calques.includes("air")));
   const enVolume = volumeOk && !aPlat;
   // Air : chaque polluant a sa forme (vitrail, brume, fleurs) ; « à plat » : la carte en feuilles, commune à tous
   const formeOk = mode === "air" && scale === "points" && !showSat && !atmoVu && surFondDuSite && !fond.hab.relief3d && !calques.length && !zoneAir ? formeDe(airKey) : null;
@@ -1575,7 +1577,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "plages" ? "Ce que l'on ramasse sur 100 m" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "medicaments" ? "Résidus de médicaments · rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : terrKey === "algues" ? "Ce que les rivières nourrissent en mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "plages" ? "Ce que l'on ramasse sur 100 m" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "navires" ? "L'air au-dessus de la mer" : terrKey === "medicaments" ? "Résidus de médicaments · rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : terrKey === "algues" ? "Ce que les rivières nourrissent en mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1749,6 +1751,20 @@ export default function App() {
           valeur: non.toLocaleString("fr-FR"),
           unite: `stations non conformes en ${d.annee}`,
           contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
+        };
+      } else if (terrKey === "navires" && terrData.navires) {
+        const d = terrData.navires;
+        titre = enVolume ? "Le filet des navires" : "L'air au-dessus de la mer";
+        ligne = `NOx · tonnes par km² · estimation ${d.annee}`;
+        if (enVolume) {
+          codage = `Plus une corde est épaisse et sombre, plus les navires qui passent là rejettent d'oxydes d'azote. La ligne à flotteurs suit la limite des eaux françaises. En approchant, le filet se resserre jusqu'aux mailles de l'inventaire. La place des routes est celle de ${d.annee_routes}.${fin}`;
+          if (theme !== "papier") codage = codage.replace("épaisse et sombre", "épaisse et claire");
+          legende = { stops: [], gauche: "", droite: "", paliers: paliersAPlat("navires", terrData)! };
+        }
+        chiffre = {
+          valeur: `${(Math.round(total(d, "nox") / 1000) * 1000).toLocaleString("fr-FR")} t`,
+          unite: `d'oxydes d'azote en ${d.annee}`,
+          contexte: "dans les eaux de métropole : une estimation, pas une mesure.",
         };
       } else if (terrKey === "medicaments" && terrData.medicaments) {
         const d = terrData.medicaments;
@@ -3614,7 +3630,9 @@ export default function App() {
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
               par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
               2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
-              jamais comptée comme conforme. Déchets des plages : comptages de la surveillance officielle (Cedre et partenaires) sur 100 m,
+              jamais comptée comme conforme. Navires : émissions dans l&apos;air estimées par l&apos;inventaire européen EMEP/CEIP, par
+              maille de 0,1 degré, dans les eaux françaises de métropole (limites : Marine Regions). La place des routes date de 2019.
+              Déchets des plages : comptages de la surveillance officielle (Cedre et partenaires) sur 100 m,
               publiés par EMODnet Chemistry ; un échantillon d&apos;une soixantaine de plages de métropole.
               Médicaments dans les rivières : huit molécules cherchées dans tous les grands bassins (Hub&apos;Eau),
               comptées comme trouvées à partir du même seuil partout ; les analyses trop peu sensibles sont écartées, jamais lues comme des zéros.

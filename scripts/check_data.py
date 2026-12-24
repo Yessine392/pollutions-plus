@@ -246,6 +246,15 @@ SPECS: dict[str, dict] = {
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
     },
+    # Navires (scripts/build_navires.py, collecte annuelle) : tonnes par maille de 0,1°, estimées
+    "navires": {
+        "keys": ["source", "url", "updated", "annee", "annee_routes", "annees", "mers", "serie", "pm25", "limite", "columns", "rows"],
+        "columns": ["x", "y", "part", "mer", "nox", "sox", "pm25"],
+        "min_rows": 3900,
+        # la maille la plus chargée, dans le détroit du Pas de Calais, dépasse 1 000 t de NOx par an
+        "values": {"part": (1, None), "nox": (20000, 5000), "sox": (20000, 2000), "pm25": (5000, 500)},
+        "max_age": 400,
+    },
     # Médicaments dans les rivières (scripts/build_medicaments.py) : huit molécules, trois ans et plus
     "medicaments": {
         "keys": ["source", "updated", "debut", "fin", "molecules", "norme", "columns", "rows"],

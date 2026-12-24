@@ -77,6 +77,7 @@ FICHIERS = {
     "data-mines.yml": ["mines"],
     "data-metaux.yml": ["metaux"],
     "data-nappes.yml": ["nappes"],
+    "data-navires.yml": ["navires"],
     "data-niveau-vie.yml": ["niveau_vie"],
     "data-no2.yml": ["no2_sat"],
     "data-parcs.yml": ["parcs"],

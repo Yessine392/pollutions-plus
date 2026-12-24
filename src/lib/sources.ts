@@ -103,6 +103,7 @@ export type SourceId =
   | "ges"
   | "metaux"
   | "steu"
+  | "navires"
   | "plages"
   | "dechets"
   | "camino"
@@ -327,6 +328,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
     licence: "assainissement",
     mention: "Ministère chargé de l'écologie, assainissement collectif",
+  },
+  navires: {
+    titre: "Pollution de l'air par les navires, estimée par maille de 0,1°",
+    producteur: "EMEP/CEIP, inventaire européen des émissions ; limites en mer : Flanders Marine Institute, Marine Regions",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions",
+    licence: "cc-by-4",
+    mention: "EMEP/CEIP ; limites en mer : Marine Regions",
   },
   dechets: {
     titre: "Décharges et incinérateurs : méthane et CO₂ déclarés",

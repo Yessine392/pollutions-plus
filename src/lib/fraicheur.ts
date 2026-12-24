@@ -11,6 +11,7 @@ type Fichier = {
   derniere?: string | null;
   period?: { from: string; to: string };
   annee?: number;
+  annee_routes?: number;
   annees_air?: [number, number];
   annees?: (string | number)[];
   publie?: string;
@@ -86,6 +87,7 @@ export function dateTerritoire(k: TerrKey, donnees: Partial<Record<TerrFile, unk
     const m = f("artif")?.millesimes_ocs;
     return m ? `Photos aériennes ${m[0]}-${m[1]}` : null;
   }
+  if (k === "navires") return f("navires")?.annee_routes ? `Place des routes : ${f("navires")!.annee_routes}` : null;
   if (k === "lumiere-evol" || k === "lumiere-ext") {
     const a = f("lumiere")?.annees;
     return a?.length ? `Images ${a[0]}-${a[a.length - 1]}` : null;
