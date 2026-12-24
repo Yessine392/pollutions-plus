@@ -47,7 +47,7 @@ export function Recit({ blocs, couches, grille, accent = "bg-teal-300" }: { bloc
             }}
             className="flex min-h-dvh items-center px-5 sm:px-10"
           >
-            <div className={`max-w-md rounded-3xl bg-[#0b0f17]/85 p-6 ring-1 ring-white/10 backdrop-blur-md transition-opacity duration-500 sm:p-8 ${k === i ? "opacity-100" : "opacity-40"}`}>
+            <div className={`max-w-md rounded-3xl bg-[#0b0f17]/85 p-6 ring-1 ring-white/10 backdrop-blur-md transition-opacity duration-500 sm:p-8 ${k === i ? "opacity-100" : "opacity-[0.88]"}`}>
               {b.contenu}
             </div>
           </section>

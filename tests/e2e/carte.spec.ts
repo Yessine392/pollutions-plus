@@ -165,13 +165,18 @@ test("changer de polluant du robinet charge son fichier", async ({ page }) => {
 });
 
 test("recherche d'une commune : la fiche lieu s'ouvre", async ({ page }) => {
-  const errors = await open(page, "/");
+  const errors = await open(page, "/", { air: true });
   await page.getByPlaceholder("Votre adresse, votre commune…").fill("Lyon");
   // la fiche lieu lit le fichier complet des rivières (tous polluants)
   const rivieres = page.waitForResponse((r) => r.url().endsWith("/data/rivieres.json") && r.ok());
   await page.getByRole("option").first().click();
   await expect(page.getByRole("heading", { level: 2, name: /Lyon/ })).toBeVisible();
   await rivieres;
+  // l'air de la fiche vient de la maille du lieu (série factice à 33 µg/m³), pas de la grille lâche de la carte
+  await expect(page.getByText("maille du lieu")).toBeAttached();
+  await expect(page.getByText(/33 µg\/m³/).first()).toBeAttached();
+  // la station donne aussi sa moyenne, seule comparable au guide de l'OMS
+  await expect(page.getByText("24 h : 18", { exact: true })).toBeAttached();
   await page.getByRole("button", { name: "Fermer la fiche" }).click();
   await expect(page.getByRole("heading", { level: 2, name: /Lyon/ })).toBeHidden();
   expect(errors).toEqual([]);
@@ -187,4 +192,14 @@ test("MapLibre ne fait pas partie du JavaScript initial", async ({ page }) => {
     const js = await (await page.request.get(s)).text();
     expect(js, s).not.toContain("maplibregl-ctrl");
   }
+});
+
+test("industrie : la part envoyée en station d'épuration est dite à part du rejet direct", async ({ page }) => {
+  const errors = await open(page, "/?vue=industrie&p=metaux");
+  await expectDrawn(page, ["industrie"]);
+  await expect(page.getByTestId("indus-station")).toContainText("station d'épuration");
+  await page.goto("/?vue=industrie&p=co2");
+  await expectDrawn(page, ["industrie"]);
+  await expect(page.getByTestId("indus-station")).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

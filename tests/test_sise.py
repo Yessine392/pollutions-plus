@@ -16,6 +16,8 @@ PLV = (
     "075,075000228,75056,PARIS,,,,P2,2026-04-01,10h00,ok,,,,C,C,C,C\n"
     "075,075000228,75056,PARIS,,,,P3,2026-05-01,10h00,\"conforme, sauf bactéries\",,,,N,C,N,C\n"
     "030,030000111,30179,MOUSSAC,,,,P4,2026-06-01,10h00,ok,,,,C,N,C,C\n"
+    "030,030000111,30179,MOUSSAC,,,,P5,2026-06-02,10h00,derogation,,,,S,D,C,C\n"
+    "030,030000111,30179,MOUSSAC,,,,P6,2026-06-03,10h00,sans objet,,,,S,S,C,C\n"
     "030,030000111,30179,MOUSSAC,,,,P0,2020-06-01,10h00,ancien,,,,N,N,C,C\n"
 )
 RES = (
@@ -54,11 +56,13 @@ class TestSise(unittest.TestCase):
         self.assertEqual(paris["params_nc"], [["ESCHERICHIA COLI /100ML - MF", 1]])
         self.assertIsNone(paris["tfa_max"])
         # Moussac : le prélèvement de 2020 est hors fenêtre (ni conformité ni TFA à 99)
-        self.assertEqual((moussac["n"], moussac["nc_pc"]), (1, 1))
+        self.assertEqual((moussac["n"], moussac["nc_pc"]), (2, 1))
+        # sous dérogation : compté à part, ni conforme ni non conforme ; sans objet : ignoré
+        self.assertEqual((moussac["derog"], paris["derog"]), (1, 0))
         self.assertEqual((moussac["tfa_max"], moussac["tfa_n"], moussac["tfa_date"]), (13.0, 1, "2026-06-01"))
         self.assertEqual(moussac["params_nc"], [["SOMME DES 20 PFAS", 1]])
         f = d["france"]
-        self.assertEqual((f["communes"], f["plv"], f["tfa_communes"], f["tfa_repere"]), (2, 4, 1, 1))
+        self.assertEqual((f["communes"], f["plv"], f["tfa_communes"], f["tfa_repere"]), (2, 5, 1, 1))
         self.assertEqual(f["top_tfa"][0], ["30179", "Moussac", 13.0])
 
     def test_point_virgule(self):

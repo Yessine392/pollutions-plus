@@ -34,8 +34,8 @@ def get(path, params, tries=4):
                 return json.loads(r.read())
         except Exception as exc:  # noqa: BLE001
             if k == tries - 1:
-                print("échec :", url, exc)
-                return None
+                # une page perdue passerait pour « plus rien à lire » : on arrête, le fichier publié reste en place
+                raise SystemExit(f"échec : {url} ({exc}). On ne remplace rien") from exc
             time.sleep(3 * (k + 1))
 
 

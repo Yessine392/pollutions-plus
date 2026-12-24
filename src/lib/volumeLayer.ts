@@ -27,7 +27,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : plaquette
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 8 : plaquette
 uniform float u_ombre;
 uniform int u_vise;
 uniform vec2 u_tour;   // angle d'une face à la suivante : cosinus, sinus
@@ -39,7 +39,7 @@ flat out vec3 v_face;  // prisme : direction de la première face, demi-largeur
 void main() {
   float r = a_forme.x * u_ech.x;
   float h = mix(a_forme.z, a_forme.w, u_ech.z) * u_ech.y;
-  v_teinte = u_forme == 4 ? a_c1 : mix(a_c0, a_c1, u_ech.z);
+  v_teinte = u_forme == 8 ? a_c1 : mix(a_c0, a_c1, u_ech.z);
   v_c0 = a_c0;
   v_f = vec4(r, a_forme.y, h, gl_InstanceID == u_vise ? 1.0 : 0.0);
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
@@ -323,7 +323,7 @@ void main() {
 }`;
 
 const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, plaquette: FS_PLAQUETTE };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, plaquette: 4 };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, plaquette: 8 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
