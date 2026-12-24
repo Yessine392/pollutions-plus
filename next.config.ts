@@ -72,6 +72,15 @@ const nextConfig: NextConfig = {
           { key: "Content-Encoding", value: "gzip" },
         ],
       },
+      {
+        source: "/data/bruit/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
+          { key: "Content-Type", value: "application/x-protobuf" },
+          // fichiers déjà compressés par scripts/build_bruit.py
+          { key: "Content-Encoding", value: "gzip" },
+        ],
+      },
     ];
   },
 };

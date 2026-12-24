@@ -5,7 +5,7 @@ import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
 import { espece, ligneBaignade } from "./releves.ts";
-import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { BRUIT_KEYS, BRUIT_TUILES, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch"];
@@ -159,24 +159,28 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
 
-  // Bruit : images de l'Agence européenne pour l'environnement, une source par type de bruit. Une couche
-  // masquée ne demande aucune tuile : rien ne part vers le serveur tant que la couche n'est pas choisie.
+  // Bruit : tuiles vectorielles du site, une source par carte. Une couche masquée ne demande aucune tuile.
   for (const k of BRUIT_KEYS) {
+    const classes = bruitClasses(k);
+    const champ = k === "bruit-air" ? "zone" : "n";
+    const couleur = ["match", ["get", champ], ...classes.flatMap((c) => [c.cle, c.color]), "rgba(0,0,0,0)"] as unknown as maplibregl.ExpressionSpecification;
     map.addSource(`bruit-${k}`, {
-      type: "raster",
-      tiles: [bruitTiles(k)],
-      tileSize: 256,
+      type: "vector",
+      tiles: [`${window.location.origin}/data/bruit/${BRUIT_TUILES[k]}/{z}/{x}/{y}.pbf`],
       minzoom: 5,
-      maxzoom: 16,
-      attribution: "© Agence européenne pour l'environnement, cartes de bruit stratégiques",
+      maxzoom: 10,
+      attribution: k === "bruit-air" ? "DGAC, plans d'exposition au bruit" : "Cerema, cartes de bruit stratégiques 2022",
     });
     map.addLayer(
       {
         id: `bruit-${k}`,
-        type: "raster",
+        type: "fill",
         source: `bruit-${k}`,
-        layout: { visibility: "none" },
-        paint: { "raster-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.9, 13, 0.7], "raster-resampling": "nearest" },
+        "source-layer": "bruit",
+        minzoom: 5,
+        layout: { visibility: "none", "fill-sort-key": ["match", ["get", champ], ...classes.flatMap((c, i) => [c.cle, i]), 0] as unknown as maplibregl.ExpressionSpecification },
+        // de près, le plan ou la photo doit rester lisible sous la couleur
+        paint: { "fill-color": couleur, "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.92, 12, 0.72, 15, 0.55] },
       },
       beforeId,
     );
@@ -255,6 +259,19 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
   };
   const line = (s: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${s}</div>`;
+  for (const k of BRUIT_KEYS) {
+    map.on("mousemove", `bruit-${k}`, (e) => {
+      if (!get().active) return;
+      // là où deux bandes se touchent, la plus forte
+      const classes = bruitClasses(k);
+      const i = Math.max(...(e.features ?? []).map((f) => classes.findIndex((c) => c.cle === (f.properties.zone ?? f.properties.n))));
+      if (i >= 0) show(e, bruitHtml(k, i));
+    });
+    map.on("mouseleave", `bruit-${k}`, () => {
+      map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
+  }
   map.on("mousemove", ["tc-fill-fr", "tc-fill"], (e) => {
     const st = get();
     if (!st.active) return;
@@ -451,6 +468,17 @@ export function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
     metaux +
     (autres.length ? `<div style="opacity:.65;font-size:11px;margin-top:5px">Aussi mesurés : ${autres.length} autres contaminants${pfas.length ? `, dont ${pfas.length} PFAS` : ""}.</div>` : "") +
     LIGNE_FICHE
+  );
+}
+
+/** Bulle d'une carte de bruit : le niveau à cet endroit, comparé au repère de l'OMS. */
+function bruitHtml(k: BruitKey, i: number) {
+  const c = bruitClasses(k)[i];
+  const quoi = k === "bruit-air" ? "Avions · plan d'exposition au bruit" : `${k.startsWith("bruit-rail") ? "Trains" : "Routes"} · ${isBruitNuit(k) ? "la nuit, de 22 h à 6 h" : "moyenne sur 24 heures"}`;
+  return (
+    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.75">${quoi}</div>` +
+    `<div style="font-weight:600"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:${c.color}"></span>${c.label}</div>` +
+    (k === "bruit-air" ? "" : `<div style="opacity:.8;font-size:12px;margin-top:2px">Repère de l'OMS : ${BRUIT_OMS[k]} dB</div>`)
   );
 }
 

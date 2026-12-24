@@ -15,19 +15,29 @@ test("Robinet : la couche TFA, avec son repère plutôt qu'une limite", async ({
   expect(errors).toEqual([]);
 });
 
-test("Territoire : le bruit, quatre sources en images de l'Agence européenne", async ({ page }) => {
+test("Territoire : le bruit des routes, des trains et des avions, de jour et de nuit", async ({ page }) => {
   const errors = await open(page, "/?vue=territoire&p=bruit");
   await expect(page.getByRole("button", { name: "Bruit", exact: true })).toHaveAttribute("aria-pressed", "true");
-  const seg = page.getByRole("group", { name: "Source de bruit" });
-  for (const [bouton, id] of [["Trains", "bruit-rail"], ["Avions", "bruit-air"], ["Industrie", "bruit-ind"], ["Routes", "bruit"]] as const) {
-    await seg.getByRole("button", { name: bouton, exact: true }).click();
-    await expect
-      .poll(() => page.evaluate((l) => window.__carte?.getLayoutProperty(`bruit-${l}`, "visibility"), id))
-      .toBe("visible");
-  }
-  await expect(page.getByTestId("bruit-legende")).toContainText("75 dB");
-  await expect(page).toHaveURL(/p=bruit/);
+  const source = page.getByRole("group", { name: "Source de bruit" });
+  const periode = page.getByRole("group", { name: "Période" });
+  await expectDrawn(page, ["bruit-bruit"]);
+  await expect(page.getByText("55 à 60 dB")).toBeVisible();
+  await periode.getByRole("button", { name: "La nuit" }).click();
+  await expectDrawn(page, ["bruit-bruit-nuit"]);
+  await expect(page.getByText("50 à 55 dB")).toBeVisible();
+  // la nuit reste choisie en passant aux trains ; les avions n'ont pas de carte de nuit
+  await source.getByRole("button", { name: "Trains", exact: true }).click();
+  await expectDrawn(page, ["bruit-bruit-rail-nuit"]);
+  await expect(page).toHaveURL(/p=bruit-rail-nuit/);
+  await source.getByRole("button", { name: "Avions", exact: true }).click();
+  await expectDrawn(page, ["bruit-bruit-air"]);
+  await expect(periode).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("Territoire : l'ancien lien du bruit des industries ouvre les routes", async ({ page }) => {
+  await open(page, "/?vue=territoire&p=bruit-ind");
+  await expect(page.getByRole("group", { name: "Source de bruit" }).getByRole("button", { name: "Routes", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Territoire : les coquillages du littoral", async ({ page, request }) => {
@@ -48,10 +58,4 @@ test("fiche commune : la conformité du contrôle sanitaire quand elle est colle
   const sise = await request.get("/api/sise/69123");
   if (sise.ok()) await expect(page.getByTestId("commune-sise")).toContainText(/conforme|non-conformité/);
   else await expect(page.getByTestId("commune-sise")).toHaveCount(0);
-});
-
-test("Territoire : le panneau prévient quand les cartes de bruit ne répondent pas", async ({ page }) => {
-  await page.route("**/api/bruit/legende", (r) => r.fulfill({ status: 502, json: { error: "AEE 403" } }));
-  await open(page, "/?vue=territoire&p=bruit");
-  await expect(page.getByTestId("bruit-legende").getByRole("status")).toContainText("momentanément indisponibles");
 });

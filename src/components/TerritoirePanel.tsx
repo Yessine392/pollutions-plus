@@ -2,11 +2,11 @@
 
 import { type Releve, cleBaignade } from "@/lib/releves";
 import { margesTelephone } from "@/lib/panneau";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
-import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -285,12 +285,32 @@ export default function TerritoirePanel({
         </div>
       )}
       {isBruit(terrKey) && (
-        <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Source de bruit">
-          {BRUIT_KEYS.map((k) => (
-            <button key={k} onClick={() => setTerrKey(k)} data-active={terrKey === k} aria-pressed={terrKey === k} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
-              {TERR[k].short}
-            </button>
-          ))}
+        <div className="space-y-1.5">
+          <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Source de bruit">
+            {(["bruit", "bruit-rail", "bruit-air"] as const).map((k) => {
+              const on = terrKey.replace("-nuit", "") === k;
+              // la période choisie reste en passant des routes aux trains
+              const cible = isBruitNuit(terrKey) && k !== "bruit-air" ? (`${k}-nuit` as BruitKey) : k;
+              return (
+                <button key={k} onClick={() => !on && setTerrKey(cible)} data-active={on} aria-pressed={on} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
+                  {TERR[k].short}
+                </button>
+              );
+            })}
+          </div>
+          {terrKey !== "bruit-air" && (
+            <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Période">
+              {[false, true].map((nuit) => {
+                const on = isBruitNuit(terrKey) === nuit;
+                const base = terrKey.replace("-nuit", "") as "bruit" | "bruit-rail";
+                return (
+                  <button key={String(nuit)} onClick={() => setTerrKey(nuit ? `${base}-nuit` : base)} data-active={on} aria-pressed={on} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
+                    {nuit ? "La nuit" : "Sur 24 heures"}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
       {volume && (
@@ -306,7 +326,6 @@ export default function TerritoirePanel({
         </div>
       )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
-      {isBruit(terrKey) && <BruitLegende k={terrKey} />}
       {absent ? (
         <p className="text-xs leading-relaxed text-white/50">
           Nouvelle couche : les données arrivent avec la prochaine collecte automatique (le 12 du mois, ou dès la mise en ligne).
@@ -323,6 +342,7 @@ export default function TerritoirePanel({
           {"lumYears" in stat && stat.lumYears && <LumYears {...stat.lumYears} />}
         </div>
       )}
+      {isBruit(terrKey) && !absent && <BruitNote k={terrKey} />}
       {leg.length > 0 && (
         <ul className="space-y-1">
           {leg.map((l) => (
@@ -551,52 +571,19 @@ function BivLegend({ biv }: { biv: NonNullable<ReturnType<typeof bivariate>> }) 
   );
 }
 
-/** Légende des cartes de bruit : vignettes servies par l'Agence européenne (mêmes couleurs que l'image),
- * avec le repère de l'OMS pour la source choisie. */
-function BruitLegende({ k }: { k: (typeof BRUIT_KEYS)[number] }) {
-  const [items, setItems] = useState<{ label: string; src: string }[] | null>(null);
-  const [panne, setPanne] = useState(false);
-  useEffect(() => {
-    fetch("/api/bruit/legende")
-      .then((r) => {
-        // 502 : le serveur de l'Agence européenne, qui sert aussi les images de la carte, refuse ou ne répond pas
-        if (r.status === 502) setPanne(true);
-        return r.ok ? r.json() : null;
-      })
-      .then((d) => setItems(Array.isArray(d) && d.length ? d : []))
-      .catch(() => setItems([]));
-  }, []);
-  const oms = BRUIT_OMS[k];
+/** Ce que montre, et ne montre pas, la carte de bruit choisie. */
+function BruitNote({ k }: { k: BruitKey }) {
   return (
-    <div className="space-y-1.5" data-testid="bruit-legende">
-      {panne && (
-        <p role="status" className="rounded-xl bg-white/10 px-3 py-2 text-xs leading-relaxed text-white/80">
-          Cartes de bruit momentanément indisponibles : le serveur de l&apos;Agence européenne pour l&apos;environnement ne répond pas. Une carte sans
-          couleur ne veut pas dire qu&apos;il n&apos;y a pas de bruit.
-        </p>
+    <p className="text-[11px] leading-relaxed text-white/45" data-testid="bruit-note">
+      {k === "bruit-air" ? (
+        <>Seuls les aérodromes dotés d&apos;un plan d&apos;exposition au bruit apparaissent. Zoomez pour voir les limites exactes.</>
+      ) : (
+        <>
+          Repère de l&apos;OMS : {BRUIT_OMS[k]} dB. La carte ne commence qu&apos;à {isBruitNuit(k) ? 50 : 55} dB et ne couvre que les grands axes. Il manque les
+          autoroutes à péage, la métropole du Grand Paris et le bruit des industries : sans couleur ne veut pas dire silencieux. De loin, les
+          bandes sont élargies pour rester visibles ; leur vraie largeur apparaît en zoomant.
+        </>
       )}
-      <ul className="space-y-1">
-        {(items && items.length ? items : BRUIT_BANDES.map((label) => ({ label, src: "" })))
-          .slice()
-          .reverse()
-          .map((l) => (
-            <li key={l.label} className="flex items-center gap-2 text-[11px] text-white/65">
-              {l.src ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={l.src} alt="" width={20} height={10} className="h-2.5 w-5 shrink-0 rounded-sm object-cover ring-1 ring-white/10" />
-              ) : (
-                <span className="h-2.5 w-5 shrink-0 rounded-sm bg-white/10 ring-1 ring-white/10" />
-              )}
-              {l.label}
-            </li>
-          ))}
-      </ul>
-      <p className="text-[11px] leading-relaxed text-white/40">
-        {oms ? `Repère de l'OMS pour cette source : ${oms} dB. ` : ""}Les cartes ne commencent qu&apos;à 55 dB et ne couvrent que les grands axes, les
-        grands aéroports et les agglomérations de plus de 100 000 habitants : ailleurs, l&apos;absence de couleur ne veut pas dire silence. Zoomez
-        pour voir les rues. Cartes de bruit stratégiques de 2022 rapportées à l&apos;Union européenne, assemblées par l&apos;Agence européenne pour
-        l&apos;environnement (CC BY 4.0).
-      </p>
-    </div>
+    </p>
   );
 }

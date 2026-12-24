@@ -228,7 +228,9 @@ def tuiler(arg):
         if objets:
             octets += ecrire_tuile(dossier, z, x, y, objets)
             n += 1
-    return nom, z, n, octets
+    # Tuiles vides sous chaque tuile pleine : sans elles, la carte garderait à l'écran la tuile du zoom
+    # précédent, aux bandes élargies, là où il n'y a rien à dessiner.
+    return nom, z, n, octets, sorted(par_tuile)
 
 
 def aerodromes():
@@ -317,11 +319,19 @@ def main():
         for c in COUCHES:
             travaux.append((c, z, [(n, formes[c][n]) for n in sorted(formes[c], reverse=True)], "n"))
         travaux.append(("avion", z, [(k, peb[k]) for k in "ABCD" if k in peb], "zone"))
-    total = 0
+    total, enfants = 0, []
     with cf.ProcessPoolExecutor() as pool:
-        for nom, z, n, octets in pool.map(tuiler, travaux):
+        for nom, z, n, octets, pleines in pool.map(tuiler, travaux):
             total += octets
+            if z < ZMAX:
+                enfants += [(nom, z + 1, 2 * x + i, 2 * y + j) for x, y in pleines for i in (0, 1) for j in (0, 1)]
             print(f"{nom} z{z} : {n} tuiles, {octets / 1e6:.2f} Mo", flush=True)
+    vides = 0
+    for nom, z, x, y in enfants:
+        if not os.path.exists(os.path.join(OUT, nom, str(z), str(x), f"{y}.pbf")):
+            ecrire_tuile(os.path.join(OUT, nom), z, x, y, [])
+            vides += 1
+    print(f"{vides} tuiles vides")
     print(f"Total {total / 1e6:.1f} Mo")
 
     json.dump(
