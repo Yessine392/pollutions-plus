@@ -34,7 +34,7 @@ test("date de l'export ARIA", () => {
 });
 
 test("chaque carte du territoire dit de quand datent ses données", () => {
-  const dansLaLigne = ["pesticides", "artif", "littoral", "lumiere", "steu", "algues"]; // l'année est dans la ligne du cartouche
+  const dansLaLigne = ["pesticides", "artif", "littoral", "lumiere", "steu", "ges", "algues"]; // l'année est dans la ligne du cartouche
   for (const k of Object.keys(TERR) as TerrKey[]) {
     if (dansLaLigne.includes(k)) continue;
     const d = Object.fromEntries(TERR[k].files.filter((f: TerrFile) => existsSync(new URL(`../public/data/${f}.json`, import.meta.url))).map((f: TerrFile) => [f, lire(f)]));

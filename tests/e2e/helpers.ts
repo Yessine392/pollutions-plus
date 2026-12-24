@@ -6,6 +6,7 @@ type Carte = {
   loaded(): boolean;
   getLayer(id: string): { minzoom?: number } | undefined;
   getLayoutProperty(id: string, p: string): unknown;
+  getPaintProperty(id: string, p: string): unknown;
   getPitch(): number;
   getZoom(): number;
   isMoving(): boolean;
