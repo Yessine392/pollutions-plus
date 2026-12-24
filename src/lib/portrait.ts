@@ -88,6 +88,39 @@ export function billesParAnnee(acc: { date: string; gravite: number }[]): AnneeB
   return Array.from({ length: y1 - y0 + 1 }, (_, i) => ({ annee: y0 + i, g: (par.get(y0 + i) ?? []).sort((a, b) => a - b) }));
 }
 
+/** Première année dessinée : quelques accidents plus anciens (1794 à Paris) étireraient l'axe sur deux siècles. */
+export const DEBUT_BILLES = 1950;
+/** `ailleurs` : accidents majeurs sans lien avec un site Seveso actuel ; `avant` : accidents antérieurs à DEBUT_BILLES, non dessinés. */
+export type Accidents = { annees: AnneeBilles[]; n: number; ailleurs: number; avant: number };
+/** `lien` : colonne « cite » d'accidents.json, 0 ou 1 pour un accident lié à un site Seveso, 2 pour un accident majeur survenu ailleurs. */
+export function resumeAccidents(acc: { date: string; gravite: number; lien: number }[]): Accidents {
+  const dates = acc.filter((a) => a.date);
+  const vus = dates.filter((a) => Number(a.date.slice(0, 4)) >= DEBUT_BILLES);
+  return { annees: billesParAnnee(vus), n: vus.length, ailleurs: vus.filter((a) => a.lien === 2).length, avant: dates.length - vus.length };
+}
+const s = (n: number) => (n > 1 ? "s" : "");
+/** Dit d'où viennent les accidents dessinés, sans attribuer aux sites Seveso ceux qui n'en viennent pas. */
+export function phraseAccidents({ n, ailleurs, avant }: Accidents): string {
+  const nf = (v: number) => v.toLocaleString("fr-FR");
+  const lies = n - ailleurs;
+  const seveso = `${nf(lies)} accident${s(lies)} lié${s(lies)} aux sites Seveso`;
+  const majeurs = `${nf(ailleurs)} accident${s(ailleurs)} majeur${s(ailleurs)}`;
+  const quoi = !ailleurs ? seveso : !lies ? `${majeurs} hors des sites Seveso actuels` : `${seveso} et ${majeurs} survenu${s(ailleurs)} ailleurs`;
+  return `${quoi}, à moins de 10 km.${avant ? ` ${nf(avant)} autre${s(avant)}, avant ${DEBUT_BILLES}, ${avant > 1 ? "ne sont pas dessinés" : "n'est pas dessiné"}.` : ""}`;
+}
+
+/** Conclusions du contrôle sanitaire. `derog` : prélèvements au-dessus d'une limite, distribués sous dérogation ; null si le fichier
+ * ne les compte pas encore, et on ne peut alors pas affirmer que tout est conforme. */
+export function phraseControle(n: number, nc: number, derog: number | null): string | null {
+  const nf = (v: number) => v.toLocaleString("fr-FR");
+  if (!n) return null;
+  const sur = `sur ${nf(n)} prélèvement${s(n)}`;
+  const d = derog ? `${nf(derog)} au-dessus d'une limite, sous dérogation` : "";
+  if (nc) return `${nf(nc)} non-conformité${s(nc)}${d ? ` et ${d},` : ""} ${sur}.`;
+  if (d) return `${d}, ${sur}.`;
+  return derog == null ? null : `aucune non-conformité ${sur}.`;
+}
+
 /** Taille d'un bloc de terre, en hectares : ronde, pour que la plus haute colonne tienne en `max` blocs. */
 export function tailleBloc(haut: number, max = 8): number {
   for (const u of [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200]) if (haut / u <= max) return u;

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { communeArtif } from "@/lib/commune-artif";
 import { communeExtra } from "@/lib/commune-extra";
-import { accidentsParAnnee, carteDix, placesCommune } from "@/lib/commune-portrait";
+import { accidentsParAnnee, carteDix, derogations, placesCommune } from "@/lib/commune-portrait";
 import { depOf, indiceCommune } from "@/lib/indice";
 import { queFaire } from "@/lib/que-faire";
 import { communeContext, communeSise, communeSummary, eauUpdated } from "@/lib/server-data";
@@ -28,7 +28,7 @@ async function Contenu({ params }: { params: PageProps<"/commune/[insee]/imprime
   const [s, ctx] = await Promise.all([communeSummary(insee), communeContext(insee)]);
   if (!s) notFound();
   const dep = depOf(s.code);
-  const [x, extra, artif, dix, places, billes, sise, tend, maj] = await Promise.all([
+  const [x, extra, artif, dix, places, billes, sise, tend, maj, derog] = await Promise.all([
     indiceCommune(insee),
     communeExtra(insee, { lon: s.lon, lat: s.lat }),
     communeArtif(insee),
@@ -38,11 +38,12 @@ async function Contenu({ params }: { params: PageProps<"/commune/[insee]/imprime
     communeSise(insee),
     communeTendances(insee, { lon: s.lon, lat: s.lat }, [...new Set([dep, ...ctx.voisines.map((v) => depOf(v.code))])]),
     eauUpdated(),
+    derogations(insee),
   ]);
   const qf = queFaire({ nom: s.nom, s, extra, dep: ctx.dep, reg: ctx.reg });
   return (
     <Pages retour={`/commune/${s.code}`} nom={s.nom}>
-      <Feuille {...{ s, ctx, x, extra, artif, dix, places, billes, sise, tend, maj, qf }} />
+      <Feuille {...{ s, ctx, x, extra, artif, dix, places, billes, sise, derog, tend, maj, qf }} />
     </Pages>
   );
 }

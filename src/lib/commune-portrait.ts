@@ -10,14 +10,14 @@ import {
   RAYON_KM,
   U_KM,
   aNumeroter,
-  billesParAnnee,
   centCommunes,
   chemin,
   courbeDouce,
   palierEau,
   placerNoms,
   projeteur,
-  type AnneeBilles,
+  resumeAccidents,
+  type Accidents,
   type Cent,
   type Etiquette,
   type Palier,
@@ -184,16 +184,26 @@ export async function placesCommune(insee: string): Promise<Place[]> {
   });
 }
 
-/** Tous les accidents liés aux sites Seveso à moins de dix kilomètres, année par année. */
-export async function accidentsParAnnee(lon: number, lat: number): Promise<AnneeBilles[]> {
+/** Prélèvements distribués sous dérogation, au-dessus d'une limite chimique ; null si sise.json n'a pas (encore) cette colonne. */
+export async function derogations(insee: string): Promise<number | null> {
+  "use cache";
+  cacheLife("days");
+  const d = await loadData("sise");
+  const i = d?.columns.indexOf("derog") ?? -1;
+  const r = d?.rows.find((x) => x[0] === insee);
+  return i < 0 || !r ? null : ((r[i] as number) ?? 0);
+}
+
+/** Les accidents d'accidents.json à moins de dix kilomètres, année par année. */
+export async function accidentsParAnnee(lon: number, lat: number): Promise<Accidents> {
   "use cache";
   cacheLife("days");
   const acc = await loadData("accidents");
-  if (!acc) return [];
+  if (!acc) return resumeAccidents([]);
   const i = (k: string) => acc.columns.indexOf(k);
-  return billesParAnnee(
+  return resumeAccidents(
     acc.rows
       .filter((r) => km({ lon, lat }, { lon: r[i("lon")] as number, lat: r[i("lat")] as number }) < RAYON_KM)
-      .map((r) => ({ date: String(r[i("date")]), gravite: (r[i("gravite")] as number) || 0 })),
+      .map((r) => ({ date: String(r[i("date")]), gravite: (r[i("gravite")] as number) || 0, lien: Number(r[i("cite")]) || 0 })),
   );
 }

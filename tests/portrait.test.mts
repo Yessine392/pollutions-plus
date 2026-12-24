@@ -1,7 +1,7 @@
 // Dessins de la fiche commune : carte des dix kilomètres, cent communes, billes, blocs, code QR
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aNumeroter, billesParAnnee, centCommunes, chemin, courbeDouce, hauteurCent, palierEau, phraseCent, placerNoms, projeteur, tailleBloc, U_KM } from "../src/lib/portrait.ts";
+import { aNumeroter, billesParAnnee, centCommunes, chemin, courbeDouce, hauteurCent, palierEau, phraseAccidents, phraseCent, phraseControle, placerNoms, projeteur, resumeAccidents, tailleBloc, U_KM } from "../src/lib/portrait.ts";
 import { qrChemin } from "../src/lib/qr.ts";
 
 test("projection locale : dix kilomètres au nord, vers le haut", () => {
@@ -88,4 +88,25 @@ test("code QR : marge de quatre modules et repère d'angle", () => {
   const q = qrChemin("https://pollutions-plus.vercel.app/commune/01276");
   assert.equal((q.taille - 8 - 17) % 4, 0);
   assert.ok(q.d.startsWith("M4,4h7v1h-7z"));
+});
+
+test("accidents : ceux qui ne viennent pas d'un site Seveso ne lui sont pas attribués", () => {
+  const a = (annee: number, lien: number) => ({ date: `${annee}-06-01`, gravite: 1, lien });
+  const seveso = resumeAccidents([a(2001, 0), a(2004, 1)]);
+  assert.equal(phraseAccidents(seveso), "2 accidents liés aux sites Seveso, à moins de 10 km.");
+  const mixte = resumeAccidents([a(1794, 2), a(2001, 0), a(2004, 1), a(2005, 2)]);
+  assert.equal(phraseAccidents(mixte), "2 accidents liés aux sites Seveso et 1 accident majeur survenu ailleurs, à moins de 10 km. 1 autre, avant 1950, n'est pas dessiné.");
+  assert.equal(mixte.annees[0].annee, 2001, "l'axe ne remonte pas à 1794");
+  assert.equal(mixte.annees.reduce((n, x) => n + x.g.length, 0), mixte.n);
+  assert.equal(phraseAccidents(resumeAccidents([a(1997, 2), a(2001, 2)])), "2 accidents majeurs hors des sites Seveso actuels, à moins de 10 km.");
+  assert.deepEqual(resumeAccidents([]), { annees: [], n: 0, ailleurs: 0, avant: 0 });
+});
+
+test("contrôle sanitaire : « aucune non-conformité » seulement quand les dérogations sont connues et nulles", () => {
+  assert.equal(phraseControle(25, 0, 0), "aucune non-conformité sur 25 prélèvements.");
+  assert.equal(phraseControle(25, 0, null), null);
+  assert.equal(phraseControle(9, 0, 4), "4 au-dessus d'une limite, sous dérogation, sur 9 prélèvements.");
+  assert.equal(phraseControle(96, 17, null), "17 non-conformités sur 96 prélèvements.");
+  assert.equal(phraseControle(20, 1, 3), "1 non-conformité et 3 au-dessus d'une limite, sous dérogation, sur 20 prélèvements.");
+  assert.equal(phraseControle(0, 0, 0), null);
 });

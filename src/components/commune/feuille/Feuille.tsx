@@ -5,7 +5,7 @@ import type { CommuneExtra } from "@/lib/commune-extra";
 import type { CarteDix, Place } from "@/lib/commune-portrait";
 import { couverture, DOMAINS, GRADE_COLORS, type Indice } from "@/lib/indice-shared";
 import { WATER, type WaterKey, fmt } from "@/lib/pollutants";
-import { phraseCent, type AnneeBilles } from "@/lib/portrait";
+import { phraseAccidents, phraseCent, phraseControle, type Accidents } from "@/lib/portrait";
 import { qrChemin } from "@/lib/qr";
 import type { queFaire, Ton } from "@/lib/que-faire";
 import type { communeContext, CommuneSise, CommuneSummary } from "@/lib/server-data";
@@ -27,8 +27,9 @@ export type FeuilleProps = {
   artif: CommuneArtif | null;
   dix: CarteDix;
   places: Place[];
-  billes: AnneeBilles[];
+  billes: Accidents;
   sise: CommuneSise | null;
+  derog: number | null;
   tend: CommuneTendances | null;
   maj: string | null;
   qf: ReturnType<typeof queFaire>;
@@ -82,13 +83,12 @@ function courbes(t: CommuneTendances | null): Courbe[] {
   return c.filter((x) => x.v.filter((v) => v != null).length >= 3).slice(0, 3);
 }
 
-export function Feuille({ s, ctx, x, extra, artif, dix, places, billes, sise, tend, maj, qf }: FeuilleProps) {
+export function Feuille({ s, ctx, x, extra, artif, dix, places, billes, sise, derog, tend, maj, qf }: FeuilleProps) {
   const url = `${SITE}/commune/${s.code}`;
   const qr = qrChemin(url);
   const lieu = [ctx.dep?.nom, ctx.reg?.nom].filter((v, i, a) => v && a.indexOf(v) === i).join(", ");
-  const nc = sise ? sise.ncBact + sise.ncPc : 0;
+  const controle = sise && phraseControle(sise.n, sise.ncBact + sise.ncPc, derog);
   const lignes = courbes(tend);
-  const accidents = billes.reduce((n, a) => n + a.g.length, 0);
   const nature = artif?.annuel && artif.ha != null && artif.ha >= 0.5 ? artif : null;
   // l'air dépend du jour : sur le papier, il n'a pas sa place parmi les constats
   const constats = qf.constats.filter((c) => c.ancre !== "alertes").slice(0, 5);
@@ -162,7 +162,7 @@ export function Feuille({ s, ctx, x, extra, artif, dix, places, billes, sise, te
             </div>
             <p className={`${f.note} mt-[1.5mm]`}>
               Pire analyse sur 12 mois ; triangle : la dernière.
-              {sise && sise.n > 0 && ` Contrôle sanitaire complet\u00a0: ${nc ? `${nc} prélèvement${nc > 1 ? "s" : ""} non conforme${nc > 1 ? "s" : ""}` : "aucune non-conformité"} sur ${nf(sise.n)}.`}
+              {controle && ` Contrôle sanitaire complet\u00a0: ${controle}`}
             </p>
           </div>
           <div>
@@ -247,7 +247,7 @@ export function Feuille({ s, ctx, x, extra, artif, dix, places, billes, sise, te
             </div>
           )}
 
-          {(nature || accidents > 1 || extra.radon != null) && (
+          {(nature || billes.n > 1 || extra.radon != null) && (
             <div className="grid grid-cols-2 items-start gap-[8mm]">
               {nature && (
                 <div>
@@ -258,13 +258,13 @@ export function Feuille({ s, ctx, x, extra, artif, dix, places, billes, sise, te
                   <BlocsArtif a={nature} className="max-h-[36mm] w-full" />
                 </div>
               )}
-              {accidents > 1 ? (
+              {billes.n > 1 ? (
                 <div>
                   <h2 className={f.h2}>Un accident, une bille</h2>
-                  <p className={`${f.note} mb-[1mm] mt-[0.8mm]`}>{nf(accidents)} accidents liés aux sites Seveso à moins de 10 km.</p>
-                  <Billes a={billes} className="max-h-[29mm] w-full" h={210} />
+                  <p className={`${f.note} mb-[1mm] mt-[0.8mm]`}>{phraseAccidents(billes)}</p>
+                  <Billes a={billes.annees} className="max-h-[29mm] w-full" h={210} />
                   <div className="mt-[1mm] text-[7.4pt]">
-                    <LegendeBilles a={billes} />
+                    <LegendeBilles a={billes.annees} />
                   </div>
                 </div>
               ) : (

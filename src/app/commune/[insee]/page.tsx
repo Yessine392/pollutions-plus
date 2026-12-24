@@ -25,7 +25,7 @@ import { CommuneTendancesSection } from "@/components/tendances/CommuneTendances
 import { CommuneAlertes } from "@/components/lieux/CommuneAlertes";
 import { CommuneCarte } from "@/components/commune/CommuneCarte";
 import { accidentsParAnnee, carteDix, placesCommune } from "@/lib/commune-portrait";
-import { phraseCent } from "@/lib/portrait";
+import { phraseAccidents, phraseCent } from "@/lib/portrait";
 import { CarteDixKm, LegendeDix } from "@/components/commune/dessins/DixKm";
 import { CentCommunes } from "@/components/commune/dessins/CentCommunes";
 import { Billes, LegendeBilles } from "@/components/commune/dessins/Billes";
@@ -392,12 +392,13 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           )}
           {s.accidents.length > 0 && (
             <>
-              {billes.length > 1 && (
+              {billes.n > 1 && (
                 <div className="mt-6" data-testid="commune-billes">
-                  <h3 className="mb-2 text-sm font-medium text-white/80">Un accident, une bille</h3>
-                  <Billes a={billes} className="w-full" />
+                  <h3 className="text-sm font-medium text-white/80">Un accident, une bille</h3>
+                  <p className="mb-2 mt-0.5 text-xs text-white/55">{phraseAccidents(billes)}</p>
+                  <Billes a={billes.annees} className="w-full" />
                   <div className="mt-2 text-xs">
-                    <LegendeBilles a={billes} />
+                    <LegendeBilles a={billes.annees} />
                   </div>
                   <p className="mt-1.5 text-xs text-white/40">Avant 1992, la base ARIA ne recense que les accidents les plus marquants.</p>
                 </div>
