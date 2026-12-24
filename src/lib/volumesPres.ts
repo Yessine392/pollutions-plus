@@ -3,13 +3,16 @@
 import * as maplibregl from "maplibre-gl";
 import type { Map as MLMap } from "maplibre-gl";
 import { communeEn } from "./communesTuiles.ts";
+import { INCLINAISON, RAYON_CHEMINEE, couleursDechets, hauteurCheminee, ligneDechets, parPeriode, quantite, rayonButte, terrasses, type DechetsData } from "./dechets.ts";
 import { mercX, mercY } from "./flowLayer.ts";
 import { GES_SECTEURS, bouquet, mailleGes, rayonBallon, type GesData, type GesDep, type GesEpci } from "./ges.ts";
 import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLONNES, type NappeKey } from "./papier.ts";
+import { type Commune, type Groupe, numero, rassembler, tailleMaison } from "./maison.ts";
 import { encrePapier } from "./pollutants.ts";
 import { type Repere, kmParUnite, repereEn } from "./repere.ts";
 import { type Releve, cleBaignade, ligneBaignade } from "./releves.ts";
-import { BAIGNADE_Q, ROCCH_CLASSES, STEU_ETATS, comCode, ligneSteu, rocchClass, rocchRatio, type PointsData, type RocchData, type SteuData, steuEtat } from "./territoire.ts";
+import { type MinesData, BAIGNADE_Q, CLASSES_MINE, MINERAIS, NIVEAU_KM, NIVEAU_NO2, ROCCH_CLASSES, STEU_ETATS, comCode, ligneSteu, niveauClasse, rocchClass, rocchRatio, type PointsData, type RocchData, type NiveauData, type SteuData, steuEtat } from "./territoire.ts";
+import { NIVEAUX_SEMIS, PAS_SEMIS, contoursMercator, hasard, semerTitres } from "./mines.ts";
 import { type Lot, type VolumeLayer } from "./volumeLayer.ts";
 import { TRAMES, ZOOM_PRES, blocs, caseEn, casesDans, centreCase, croissance, empiler, empriseKm, grouper, hautPesticides, lisse, niveau, pxParKm, rgb, sondes, tassement, teinteRampe, type Trame } from "./volumes.ts";
 
@@ -35,13 +38,28 @@ type VuePoints = {
   lots(niveau: number): Lot[];
   /** les niveaux se ressemblent-ils ? (sinon la carte se recompose à chaque zoom entier) */
   parNiveau?: boolean;
-  /** dessinée en direct à tous les zooms, sans image calculée d'avance ; `niveau` : ce qui change en approchant */
-  partout?: { niveau(zoom: number): number; duree: number };
+  /** écart de zoom entre deux niveaux (1 par défaut) */
+  pas?: number;
+  /** niveau à ce zoom, quand les zooms entiers ne conviennent pas */
+  niveau?(zoom: number): number;
+  /** dessinée à tous les zooms : aucun rendu calculé d'avance ne la précède */
+  toujours?: boolean;
+  /** durée de l'apparition des volumes nouveaux à ce niveau, en ms */
+  duree?(premier: boolean): number;
   bulle?(cle: unknown): string;
   /** la fiche à ouvrir au clic sur ce volume */
   releve?(cle: unknown): Releve;
+  /** la commune à ouvrir au clic sur ce volume */
+  commune?(cle: unknown): { code: string; nom: string; lon: number; lat: number };
 };
-export type VuePres = VueCases | VuePoints;
+/** Des volumes semés dans des contours : recomposés pour la partie de la carte à l'écran */
+type VueSemis = Omit<VuePoints, "genre" | "lots" | "parNiveau"> & {
+  genre: "semis";
+  /** `ecran` : ouest, nord, est, sud en Mercator, marge comprise */
+  semer(niveau: number, ecran: [number, number, number, number]): Lot[];
+  niveaux: [number, number];
+};
+export type VuePres = VueCases | VuePoints | VueSemis;
 
 const opacite = (z: number) => lisse(ZOOM_PRES[0], 8, z);
 const TAN30 = Math.tan(Math.PI / 6);
@@ -138,7 +156,9 @@ export function vueGes(d: GesData, bulle: (r: GesDep | GesEpci) => string): VueP
   return {
     genre: "points",
     source: d,
-    partout: { niveau: (z) => (mailleGes(z) === "epci" ? 1 : 0), duree: 900 },
+    toujours: true,
+    niveau: (z) => (mailleGes(z) === "epci" ? 1 : 0),
+    duree: () => 900,
     bulle: (r) => bulle(r as GesDep | GesEpci),
     releve: (r) => ({ quoi: "ges", cle: (r as GesDep)[0] }),
     lots(n) {
@@ -189,6 +209,118 @@ export function vueSteu(d: SteuData, bulle: (i: number) => string): VuePoints {
     bulle: (c) => bulle(c as number),
     releve: (c) => ({ quoi: "steu", cle: ligneSteu(d, c as number).code }),
     lots: () => [{ forme: "bassin", echelle: taille(1.1), donnees: new Float64Array(l.flatMap((p) => p.d)), cles: l.map((p) => p.i) }],
+  };
+}
+
+/** Buttes et cheminées, aux tailles du rendu (scripts/rendus/dechets.py) à l'échelle du zoom 7,6, sur leur place exacte. */
+export function vueDechets(d: DechetsData, bulle: (i: number) => string): VuePoints {
+  const t = couleursDechets();
+  const [couches, corps] = [t.couches.map(rgb), rgb(t.corps)];
+  const px = pxParKm(ZOOM_PRES[0], kmParUnite(46.5)); // les images ont une seule échelle pour tout le pays
+  const sites = d.rows.map((_, i) => ({ i, s: ligneDechets(d, i), q: quantite(d, ligneDechets(d, i)) }));
+  const cheminees = sites.filter(({ s }) => s.sorte === "i").sort((a, b) => b.s.lat - a.s.lat);
+  const buttes: { i: number; d: number[] }[] = [];
+  // les petites buttes passent devant les grandes ; dans chacune, les couches se posent de bas en haut
+  for (const { i, s } of sites.filter((x) => x.s.sorte === "d").sort((a, b) => b.q - a.q)) {
+    const r = rayonButte(quantite(d, s)) * px;
+    for (const c of terrasses(parPeriode(d, s)))
+      buttes.push({ i, d: volume(mercX(s.lon), mercY(s.lat), r * c.r, Math.max(1, r * c.h * INCLINAISON), couches[c.periode], { dy: r * c.bas * INCLINAISON, angle: (i * 2.399963) % (2 * Math.PI) }) });
+  }
+  return {
+    genre: "points",
+    source: d,
+    bulle: (c) => bulle(c as number),
+    releve: (c) => ({ quoi: "dechets", cle: ligneDechets(d, c as number).id }),
+    lots: () => [
+      { forme: "butte", echelle: taille(1.1), donnees: new Float64Array(buttes.flatMap((b) => b.d)), cles: buttes.map((b) => b.i) },
+      {
+        forme: "cheminee",
+        echelle: (z) => ({ rayon: croissance(z, 1.1), haut: croissance(z, 1.1) * tassement(z, 0.7) }),
+        donnees: new Float64Array(cheminees.flatMap(({ s, q }) => volume(mercX(s.lon), mercY(s.lat), RAYON_CHEMINEE * 1.25 * px, hauteurCheminee(q) * px * INCLINAISON, corps))),
+        cles: cheminees.map((c) => c.i),
+      },
+    ],
+  };
+}
+
+const CUBES = [2, 5, 6]; // plomb (galène), fluorine, sel : des cubes ; les autres minerais, des pointes
+/** Longueur (px au zoom 7,6) des cristaux d'une gerbe, par rang de classe : celle du rendu. */
+const GERBE = [26, 26, 50, 75];
+const VERT = 8;
+/** Les anciennes mines : des druses dans le contour des titres, une gerbe par secteur classé, un bouquet par site d'uranium. */
+export function vueMines(d: MinesData, bulle: (cle: string) => string): VueSemis {
+  const teintes = MINERAIS.map((m) => rgb(m.color));
+  const nuance = (k: number, t: number): Rgb => teintes[k].map((v) => (t < 0.5 ? v * (0.72 + 0.56 * t) : v + (1 - v) * (t - 0.5) * 0.5)) as Rgb;
+  const contours = contoursMercator(d);
+
+  const fixes = (): Lot[] => {
+    const [plaques, clesP, pointes, clesU]: [number[], string[], number[], string[]] = [[], [], [], []];
+    for (const [code, , lon, lat, , , genre] of [...d.uranium.rows].sort((a, b) => b[3] - a[3])) {
+      const [x, y] = [mercX(lon), mercY(lat)];
+      const cle = `u:${code}`;
+      if (genre >= 2)
+        // stockage de résidus : une rosette de plaques, sous le bouquet
+        for (let i = 0; i < 6; i++) {
+          const [a, e] = [i * 2.4, i ? 9.5 : 0];
+          plaques.push(...volume(x, y, 9 - i * 0.5, 4 + (5 - i) * 0.8, nuance(VERT, 0.25 + 0.5 * hasard(i, code.length, 3)), { dx: e * Math.cos(a), dy: e * 0.8 * Math.sin(a), angle: a }));
+          clesP.push(cle);
+        }
+      for (const [i, a] of [-0.95, 0.9, -0.45, 0.42, 0.02].entries()) {
+        const t = hasard(Math.round(lon * 1e4), Math.round(lat * 1e4), i);
+        pointes.push(...volume(x, y, 2.6 + t, 11 + 5 * t + (i === 4 ? 4 : 0), nuance(VERT, 0.3 + 0.7 * t), { angle: a + 0.2 * (t - 0.5) }));
+        clesU.push(cle);
+      }
+    }
+    const [gerbes, clesG]: [number[], string[]] = [[], []];
+    for (const s of [...d.secteurs.rows].sort((a, b) => b[3] - a[3])) {
+      const L = GERBE[CLASSES_MINE[s[9]].rang];
+      const [x, y] = [mercX(s[2]), mercY(s[3])];
+      // du fond vers l'avant : l'éventail, puis les courts cristaux tournés vers nous
+      const brins = L > 30 ? [-1.35, 1.3, -0.98, 0.95, -0.62, 0.6, -0.28, 0.3, 0.02, -1.0, 1.05, -0.42, 0.4] : [-1.15, 1.1, -0.6, 0.62, 0.02, -0.9, 0.85, 0.1];
+      const avant = L > 30 ? 9 : 5;
+      brins.forEach((a, i) => {
+        const t = hasard(Math.round(s[2] * 1e4), Math.round(s[3] * 1e4), i);
+        const l = L * (i < avant ? 0.74 + 0.3 * Math.cos(a) : 0.5) * (0.88 + 0.24 * t);
+        gerbes.push(...volume(x, y, Math.max(3.4, L * (0.085 + 0.035 * t)), l, nuance(s[8], 0.15 + 0.85 * t), { angle: a + 0.12 * (t - 0.5), dx: Math.sin(a) * L * 0.05, dy: i < avant ? 0 : -L * 0.05 }));
+        clesG.push(`s:${s[0]}`);
+      });
+    }
+    return [
+      { forme: "prisme", faces: 6, echelle: taille(1.12), donnees: new Float64Array(plaques), cles: clesP },
+      { forme: "cristal", echelle: taille(1.12), donnees: new Float64Array(pointes), cles: clesU },
+      { forme: "cristal", echelle: taille(1.12), donnees: new Float64Array(gerbes), cles: clesG },
+    ];
+  };
+  let dessus: Lot[] | null = null;
+
+  return {
+    genre: "semis",
+    source: d,
+    niveaux: NIVEAUX_SEMIS,
+    bulle: (c) => bulle(c as string),
+    releve: (c) => ({ quoi: "mines", cle: c as string }),
+    semer(n, ecran) {
+      // par forme, puis selon l'âge : une pierre déjà là garde sa taille, une nouvelle pousse entre deux niveaux
+      const l = [0, 1, 2, 3].map(() => ({ d: [] as number[], cles: [] as string[] }));
+      for (const p of semerTitres(contours, n, ecran)) {
+        const t = d.titres.rows[p.titre];
+        const cube = CUBES.includes(t[2]);
+        const lot = l[(p.neuf ? 0 : 2) + (cube ? 0 : 1)];
+        for (let i = 0; i < 2; i++) {
+          const [a, b, c] = [1, 2, 3].map((k) => hasard(p.i, p.j, k + 7 * i));
+          const r = (cube ? 4.6 : 3.9) * (0.75 + 0.6 * a) * (i ? 0.72 : 1);
+          const o = i ? { dx: (b - 0.5) * PAS_SEMIS * 0.8, dy: -2 - c * 3 } : {};
+          lot.d.push(...volume(p.x, p.y, r, r * (cube ? 0.9 + 0.7 * c : 2.6 + 1.7 * c), nuance(t[2], b), { ...o, angle: cube ? a * Math.PI : (c - 0.5) * 2 }));
+          lot.cles.push(`t:${t[0]}`);
+        }
+      }
+      const pousse = (z: number) => croissance(z, 1.16) * lisse(n, n + 0.75, z);
+      dessus ??= fixes();
+      return [
+        ...l.map(({ d: x, cles }, i): Lot => ({ forme: i % 2 ? "cristal" : "prisme", faces: 4, echelle: i < 2 ? (z) => ({ rayon: pousse(z), haut: pousse(z) }) : taille(1.16), donnees: new Float64Array(x), cles })),
+        ...dessus,
+      ];
+    },
   };
 }
 
@@ -259,6 +391,50 @@ export function vueBilles(accidents: GeoJSON.FeatureCollection, bulle: (p: Recor
   };
 }
 
+type Boite = [number, number, number, number];
+const contient = (e: Boite, i: Boite) => i[0] >= e[0] && i[1] >= e[1] && i[2] <= e[2] && i[3] <= e[3];
+/** Un quart d'écran de marge : un petit déplacement ne recalcule rien. */
+const elargir = ([o, n, e, s]: Boite): Boite => [o - (e - o) * 0.25, n - (s - n) * 0.25, e + (e - o) * 0.25, s + (s - n) * 0.25];
+
+/** Une maison par commune, ou de loin pour la commune la plus peuplée et ses voisines. */
+export function vueMaisons(d: NiveauData, bulle: (g: Groupe) => string): VuePoints {
+  const [iLon, iLat, iPop, iNiv, iAir, iSev] = ["lon", "lat", "pop", "niveau", "no2", "seveso"].map((c) => d.columns.indexOf(c));
+  const nombre = (r: NiveauData["rows"][number], i: number) => r[i] as number;
+  const communes: Commune[] = d.rows
+    .map((r, i) => ({ i, x: mercX(nombre(r, iLon)), y: mercY(nombre(r, iLat)), pop: nombre(r, iPop), toit: niveauClasse(d, nombre(r, iNiv)), air: (nombre(r, iAir) ?? 0) > NIVEAU_NO2, usine: nombre(r, iSev) < NIVEAU_KM }))
+    .sort((a, b) => b.pop - a.pop);
+  const [ouest, est] = [mercX(-5), mercX(9.5)];
+  const faits = new Map<number, Groupe[]>();
+  let avant = new Set<number>();
+  return {
+    genre: "points",
+    source: d,
+    parNiveau: true,
+    pas: 0.5,
+    toujours: true,
+    duree: (premier) => (premier ? 1700 : 380),
+    bulle: (g) => bulle(g as Groupe),
+    commune: (g) => {
+      const r = d.rows[(g as Groupe).i];
+      return { code: String(r[0]), nom: String(r[1]), lon: nombre(r, iLon), lat: nombre(r, iLat) };
+    },
+    lots(n) {
+      // 17 px entre deux maisons au début du niveau ; de près, chaque commune a la sienne
+      const g = faits.get(n) ?? rassembler(communes, 17 / (512 * 2 ** n));
+      faits.set(n, g);
+      const premier = !avant.size;
+      const donnees = new Float64Array(
+        g.flatMap((m) => {
+          const retard = premier ? Math.max(0, Math.min(1, (m.x - ouest) / (est - ouest))) : 0;
+          return volume(m.x, m.y, tailleMaison(m.pop), 1, [numero(m), retard, 0], { h0: avant.has(m.i) ? 1 : 0 });
+        }),
+      );
+      avant = new Set(g.map((m) => m.i));
+      return [{ forme: "maison", echelle: (z) => ({ rayon: 1.2 ** (Math.max(z, 5) - 5.5), haut: 1 }), donnees, cles: g }];
+    },
+  };
+}
+
 export class VolumesPres {
   private readonly map: MLMap;
   private readonly couche: VolumeLayer;
@@ -267,7 +443,7 @@ export class VolumesPres {
   private niv = -1;
   private avant = -1; // niveau d'où viennent les colonnes pendant une transition
   private fin = 0;
-  private emprise: [number, number, number, number] | null = null;
+  private emprise: Boite | null = null;
   private repere: Repere | null = null;
   private demande = 0;
   private popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 14, maxWidth: "320px" });
@@ -294,7 +470,7 @@ export class VolumesPres {
         image = 0;
         const v = point && !map.isMoving() ? this.sous(point) : null;
         this.couche.viser(v);
-        const html = v && this.vue?.genre === "points" && v.cle !== undefined && this.vue.bulle ? this.vue.bulle(v.cle) : "";
+        const html = v && this.vue?.genre !== "cases" && v.cle !== undefined && this.vue?.bulle ? this.vue.bulle(v.cle) : "";
         if (!html || !point) return quitterBulle();
         this.survol = true;
         map.getCanvas().style.cursor = "pointer";
@@ -325,14 +501,18 @@ export class VolumesPres {
     this.demander();
   }
   get actif() {
-    return this.vue !== null && (this.partout !== undefined || this.map.getZoom() >= ZOOM_COLONNES);
+    return this.vue !== null && (this.toujours || this.map.getZoom() >= ZOOM_COLONNES);
   }
-  private get partout() {
-    return this.vue?.genre === "points" ? this.vue.partout : undefined;
+  private get toujours() {
+    return this.vue?.genre === "points" && !!this.vue.toujours;
+  }
+  /** Commune que représente un volume, s'il en représente une. */
+  commune(v: { cle?: unknown } | null) {
+    return v?.cle !== undefined && this.vue?.genre === "points" ? (this.vue.commune?.(v.cle) ?? null) : null;
   }
   /** Fiche que montre un volume, s'il en a une. */
   releve(v: { cle?: unknown } | null): Releve | null {
-    return v?.cle !== undefined && this.vue?.genre === "points" ? (this.vue.releve?.(v.cle) ?? null) : null;
+    return v?.cle !== undefined && this.vue && this.vue.genre !== "cases" ? (this.vue.releve?.(v.cle) ?? null) : null;
   }
   /** Volume sous un point de l'écran, avec l'endroit de la carte où il est posé. */
   sous(p: { x: number; y: number }) {
@@ -347,34 +527,41 @@ export class VolumesPres {
     });
   };
 
+  private ecran(): Boite {
+    const b = this.map.getBounds();
+    return [mercX(b.getWest()), mercY(b.getNorth()), mercX(b.getEast()), mercY(b.getSouth())];
+  }
+
   private composer() {
     const { vue, map } = this;
     if (!vue) return;
     const z = map.getZoom();
-    if (vue.genre === "points" && vue.partout) {
-      const n = vue.partout.niveau(z);
+    if (z < ZOOM_PRES[0] - 0.2 && !this.toujours) return;
+    if (vue.genre === "points") {
+      const pas = vue.pas ?? 1;
+      const n = vue.niveau ? vue.niveau(z) : vue.parNiveau ? Math.floor(z / pas) * pas : 0;
       if (n === this.niv) return;
+      const premier = this.niv < 0;
       this.niv = n;
-      this.couche.setLots(vue.lots(n), () => 1, vue.partout.duree);
+      this.couche.setLots(vue.lots(n), vue.toujours ? () => 1 : opacite, vue.duree?.(premier) ?? 0);
       return;
     }
-    if (z < ZOOM_PRES[0] - 0.2) return;
-    if (vue.genre === "points") {
-      const n = vue.parNiveau ? Math.floor(z) : 0;
-      if (n === this.niv) return;
+    if (vue.genre === "semis") {
+      const n = Math.max(vue.niveaux[0], Math.min(vue.niveaux[1], Math.floor(z)));
+      const ecran = this.ecran();
+      if (n === this.niv && this.emprise && contient(this.emprise, ecran)) return;
       this.niv = n;
-      this.couche.setLots(vue.lots(n), opacite, 0);
+      this.emprise = elargir(ecran);
+      this.couche.setLots(vue.semer(n, this.emprise), opacite, 0);
       return;
     }
     const c = map.getCenter();
     const repere = repereEn(c.lng, c.lat);
     const pxKm = pxParKm(z, kmParUnite(c.lat));
     const n = niveau(vue.trame, pxKm);
-    const b = map.getBounds();
-    const ecran: [number, number, number, number] = [mercX(b.getWest()), mercY(b.getNorth()), mercX(b.getEast()), mercY(b.getSouth())];
+    const ecran = this.ecran();
     const meme = repere.id === this.repere?.id && n === this.niv;
-    const e = this.emprise;
-    if (meme && e && ecran[0] >= e[0] && ecran[1] >= e[1] && ecran[2] <= e[2] && ecran[3] <= e[3]) return;
+    if (meme && this.emprise && contient(this.emprise, ecran)) return;
     const change = n !== this.niv && this.niv >= 0 && repere.id === this.repere?.id;
     if (repere.id !== this.repere?.id) this.lus.clear();
     if (change) {
@@ -383,9 +570,7 @@ export class VolumesPres {
     } else if (performance.now() > this.fin) this.avant = -1;
     this.repere = repere;
     this.niv = n;
-    // un quart d'écran de marge : un petit déplacement ne recalcule rien
-    const [mx, my] = [(ecran[2] - ecran[0]) * 0.25, (ecran[3] - ecran[1]) * 0.25];
-    const large: typeof ecran = [ecran[0] - mx, ecran[1] - my, ecran[2] + mx, ecran[3] + my];
+    const large = elargir(ecran);
     if (this.lus.size > 60_000) this.lus.clear();
     const { donnees, complet } = this.dresser(vue, repere, n, empriseKm(repere, large, vue.trame.largeur / 2 ** n, 130 / pxKm));
     // des tuiles de communes manquent encore : elles rappelleront

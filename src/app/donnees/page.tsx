@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
 import { DataAge, LiveStations } from "@/components/DataAge";
+import { derniereMesure } from "@/lib/fraicheur";
 
 export const metadata: Metadata = {
   title: "État des données : sources, fraîcheur et contrôles · Pollutions+",
@@ -33,6 +34,16 @@ const JEUX: Jeu[] = [
     url: "https://hubeau.eaufrance.fr/page/api-qualite-eau-potable",
     licence: "Licence Ouverte 2.0",
     rythme: "chaque mois, le 5",
+    maxDays: 45,
+  },
+  {
+    file: "tendances/france",
+    titre: "Tendances de long terme",
+    quoi: "moyennes annuelles par département : eau du robinet, rivières, nappes, air et rejets industriels",
+    source: "Hub'Eau, LCSQA et IREP (Géorisques)",
+    url: "https://hubeau.eaufrance.fr/",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 8",
     maxDays: 45,
   },
   {
@@ -151,7 +162,7 @@ const JEUX: Jeu[] = [
     quoi: "catégorie de potentiel radon de chaque commune (1 à 3)",
     source: "IRSN (ASNR), via data.gouv.fr",
     url: "https://www.data.gouv.fr/datasets/connaitre-le-potentiel-radon-de-ma-commune",
-    licence: "Licence Ouverte 2.0",
+    licence: "Licence Ouverte",
     rythme: "chaque mois, le 10 (cartographie de 2019)",
     maxDays: 45,
   },
@@ -160,8 +171,8 @@ const JEUX: Jeu[] = [
     titre: "Eaux de baignade",
     quoi: "dernier classement sanitaire des sites de baignade surveillés, et chaque prélèvement de leurs quatre dernières saisons",
     source: "Ministère de la Santé (ARS), via data.gouv.fr",
-    url: "https://www.data.gouv.fr/datasets/qualite-des-sites-de-baignade-1",
-    licence: "Licence Ouverte 2.0",
+    url: "https://www.data.gouv.fr/datasets/donnees-de-rapportage-de-la-saison-balneaire-1",
+    licence: "Licence Ouverte",
     rythme: "chaque mois, le 10 (classement annuel)",
     maxDays: 45,
   },
@@ -236,6 +247,16 @@ const JEUX: Jeu[] = [
     maxDays: 900,
   },
   {
+    file: "metaux",
+    titre: "Métaux mesurés dans les sols",
+    quoi: "cuivre, plomb, cadmium, mercure, arsenic, zinc, nickel et chrome dans la terre, un prélèvement tous les 16 km en métropole entre 2000 et 2009, avec la borne haute habituelle de chaque région",
+    source: "Gis Sol, réseau de mesures de la qualité des sols (RMQS), INRAE Info&Sols (DOI 10.15454/QSXKGA et 10.15454/UEZXBY)",
+    url: "https://geodata.inrae.fr/geonetwork/srv/api/records/26f6c739-8601-5849-94b5-f5fb06cb79ed",
+    licence: "Licence Ouverte 2.0",
+    rythme: "deux fois par an, en janvier et en juillet (une seule campagne publiée)",
+    maxDays: 250,
+  },
+  {
     file: "steu",
     titre: "Stations d'épuration",
     quoi: "avis annuel de l'État sur les rejets, l'équipement et la collecte des stations de 2 000 équivalents-habitants et plus, avec la pollution reçue et le point de rejet",
@@ -244,6 +265,36 @@ const JEUX: Jeu[] = [
     licence: "Réutilisation libre, source et date à citer",
     rythme: "chaque mois, le 16 (un millésime par an)",
     maxDays: 45,
+  },
+  {
+    file: "dechets",
+    titre: "Décharges et incinérateurs",
+    quoi: "méthane déclaré par les décharges et CO₂ déclaré par les incinérateurs, site par site et année par année depuis 2003",
+    source: "Géorisques, registre des émissions polluantes (IREP)",
+    url: "https://www.georisques.gouv.fr/risques/registre-des-emissions-polluantes",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 18 (déclarations annuelles)",
+    maxDays: 45,
+  },
+  {
+    file: "mines",
+    titre: "Anciennes mines",
+    quoi: "2 912 titres miniers expirés de métropole, 45 secteurs de déchets miniers classés par l'État et 254 anciens sites d'uranium",
+    source: "Camino (cadastre minier) ; ministère chargé de l'écologie ; ASNR, base MIMAUSA",
+    url: "https://camino.beta.gouv.fr",
+    licence: "Licence Ouverte 2.0 (titres, uranium) ; licence non précisée pour le classement des déchets",
+    rythme: "chaque mois, le 18, pour les titres ; le classement (état 2024) et l'uranium sont relevés à la main",
+    maxDays: 45,
+  },
+  {
+    file: "niveau_vie",
+    titre: "Niveau de vie et pollution",
+    quoi: "niveau de vie médian de chaque commune de métropole, NO₂ de fond sur trois ans et distance de la mairie au site Seveso le plus proche",
+    source: "Insee (Filosofi), Ineris et Ecolab, Géorisques",
+    url: "https://www.insee.fr/fr/metadonnees/source/serie/s1172",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque trimestre (un millésime par an)",
+    maxDays: 130,
   },
   {
     file: "seveso",
@@ -267,8 +318,8 @@ const JEUX: Jeu[] = [
   },
   {
     file: "accidents",
-    titre: "Accidents liés aux sites Seveso",
-    quoi: "accidents d'installations classées en France rattachés à un site Seveso (cité dans le résumé, ou même commune et même activité)",
+    titre: "Accidents industriels",
+    quoi: "accidents d'installations classées en France rattachés à un site Seveso (cité dans le résumé, ou même commune et même activité), et accidents industriels aux conséquences très graves survenus ailleurs, comme AZF",
     source: "BARPI, base ARIA (export intégral sur data.gouv.fr)",
     url: "https://www.aria.developpement-durable.gouv.fr/",
     licence: "Usage non commercial, citer le BARPI",
@@ -289,14 +340,6 @@ const JEUX: Jeu[] = [
 
 type Etat = Jeu & { updated: string | null; lignes: number | null; ecartes: number; derniere: string | null; periode: string | null };
 
-function derniereDate(d: { columns?: string[]; rows?: unknown[][] }): string | null {
-  if (!d.columns || !d.rows) return null;
-  const idx = d.columns.map((c, i) => (c.endsWith("_date") ? i : -1)).filter((i) => i >= 0);
-  let best = "";
-  for (const r of d.rows) for (const i of idx) if (typeof r[i] === "string" && (r[i] as string) > best) best = r[i] as string;
-  return best || null;
-}
-
 async function etats(): Promise<Etat[]> {
   "use cache";
   cacheLife("days");
@@ -309,13 +352,19 @@ async function etats(): Promise<Etat[]> {
         if (d.period?.from) periode = `${d.period.from} → ${d.period.to}`;
         else if (d.debut && d.fin) periode = `${d.debut} → ${d.fin}`;
         else if (d.debut) periode = `depuis le ${d.debut}`;
-        else if (d.annee) periode = `déclarations ${d.annee}`;
+        else if (d.annee) periode = j.file === "pesticides" ? `achats ${d.annee}` : `déclarations ${d.annee}`;
+        else if (j.file === "radon") periode = "classement publié en 2019";
+        else if (d.publie) periode = `classement publié le ${jour(d.publie)}`;
+        else if (Array.isArray(d.periode)) periode = `${d.periode[0]} → ${d.periode[1] - 1}`;
+        else if (Array.isArray(d.annees)) periode = `${d.annees[0]} → ${d.annees.at(-1)}`;
+        else if (j.file === "tendances/france") periode = `jusqu'en ${d.annee_partielle ?? "–"} (dernière année incomplète)`;
+        else if (Array.isArray(d.jours)) periode = d.jours.map((x: { date: string }) => jour(x.date)).join(", ");
         return {
           ...j,
           updated: typeof d.updated === "string" ? d.updated : null,
           lignes,
           ecartes: d.controle?.hors_territoire ?? 0,
-          derniere: derniereDate(d) ?? (typeof d.fin === "string" ? d.fin : null),
+          derniere: derniereMesure(d) ?? (typeof d.fin === "string" ? d.fin : null),
           periode,
         };
       } catch {
@@ -361,7 +410,7 @@ export default async function Page() {
             </div>
             <p className="mt-1 text-sm text-white/60">{j.quoi}</p>
             <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-white/45">Mis à jour</dt>
+              <dt className="text-white/45">Collecté le</dt>
               <dd className="tabular-nums">{jour(j.updated)}</dd>
               {j.derniere && (
                 <>
@@ -412,6 +461,12 @@ export default async function Page() {
           Les valeurs exceptionnelles, par exemple des nitrates au-dessus de 150 mg/L dans une rivière, ne sont pas retirées : elles sont
           parfois réelles (pollution ponctuelle) et parfois des erreurs de saisie. Elles sont signalées pour vérification mais restent
           affichées telles que publiées par la source. Aucune valeur n&apos;est corrigée ni inventée.
+        </p>
+        <p>
+          La position des usines, des sols pollués et des eaux de baignade est comparée au contour de la commune déclarée et, pour les
+          usines, à un second registre officiel. Un point mal placé n&apos;est déplacé que si un registre officiel ou l&apos;adresse déclarée
+          donne mieux. Quand rien ne permet de trancher, un cercle en pointillés entoure le point de près et sa bulle dit pourquoi la
+          position est approximative.
         </p>
         <p>
           Chaque jour, une veille automatique vérifie que les collectes mensuelles ont bien tourné et que les flux en direct répondent. En

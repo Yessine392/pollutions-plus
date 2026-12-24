@@ -11,11 +11,13 @@ import datetime as dt
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+DATA = WORKFLOWS.parent.parent / "public" / "data"
 SOI = "veille.yml"  # la veille ne se surveille pas elle-même : son échec se voit dans l'onglet Actions
 
 
@@ -53,7 +55,58 @@ def problemes_fichiers(path):
     for name, b in rapport.get("datasets", {}).items():
         for e in b.get("errors", []):
             out.append(f"`{name}` : {e}")
+        for e in b.get("a_l_arret", []):
+            out.append(f"`{name}` : {e}")
     return out
+
+
+# Fichiers que chaque collecte réécrit, date « updated » comprise, à chaque passage réussi. Plusieurs collectes
+# continuent après une source en panne (continue-on-error) et finissent en vert : seule la date du fichier le trahit.
+# data-atmo n'y est pas : elle peut finir sans rien écrire, faute de journée complète (check_data.py la surveille).
+# data-pollens non plus : rien à écrire hors saison (check_data.py compte les semaines manquantes). data-air-fin écrit
+# sur sa propre branche.
+FICHIERS = {
+    "data-artif.yml": ["artif", "artif-communes"],
+    "data-chlordecone-nitrates.yml": ["chlordecone", "nitrates_zv"],
+    "data-dechets.yml": ["dechets"],
+    "data-eau.yml": ["eau", "stations"],
+    "data-industrie.yml": ["industrie", "sols", "datacenters"],
+    "data-lumiere.yml": ["lumiere", "lumiere-communes"],
+    "data-mines.yml": ["mines"],
+    "data-metaux.yml": ["metaux"],
+    "data-nappes.yml": ["nappes"],
+    "data-niveau-vie.yml": ["niveau_vie"],
+    "data-no2.yml": ["no2_sat"],
+    "data-parcs.yml": ["parcs"],
+    "data-plastique.yml": ["plastique"],
+    "data-reseau.yml": ["geo/reseau"],
+    "data-rivieres.yml": ["rivieres"],
+    "data-rocch.yml": ["rocch"],
+    "data-seveso.yml": ["seveso", "accidents"],
+    "data-sise.yml": ["sise"],
+    "data-steu.yml": ["steu"],
+    "data-tendances.yml": ["tendances/france"],
+    "data-territoire.yml": ["radon", "casias", "sis", "baignade", "pesticides"],
+}
+
+
+def date_fichier(nom, dossier=DATA):
+    try:
+        return str(json.loads((dossier / f"{nom}.json").read_text(encoding="utf-8")).get("updated") or "")[:10]
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def fichiers_inchanges(wf, label, run, date=date_fichier):
+    """Collecte finie en vert, mais dont un fichier n'a pas été réécrit : une source a échoué en silence."""
+    jour = (run.get("created_at") or "")[:10]
+    if run.get("conclusion") != "success" or run.get("event") == "workflow_dispatch":
+        return []  # lancée à la main, une collecte peut ne porter que sur quelques couches
+    rates = [f for f in FICHIERS.get(wf, []) if date(f) < jour]
+    if not rates:
+        return []
+    noms = ", ".join(f"`{f}` (du {date(f) or 'jour inconnu'})" for f in rates)
+    return [f"{label} (`{wf}`) : exécution du {jour} finie sans erreur, mais fichier non renouvelé : {noms}. Une source a sans doute échoué : {run.get('html_url')}"]
 
 
 def problemes_collectes():
@@ -73,6 +126,8 @@ def problemes_collectes():
         if runs and runs[0].get("conclusion") not in ("success", "skipped"):
             r = runs[0]
             out.append(f"{label} (`{wf}`) : dernière exécution en échec ({r.get('conclusion')}, {r.get('created_at', '')[:10]}) : {r.get('html_url')}")
+        elif runs:
+            out += fichiers_inchanges(wf, label, runs[0])
     return out
 
 
@@ -99,17 +154,40 @@ def problemes_site():
     except Exception as exc:  # noqa: BLE001
         out.append(f"`/api/stations` ne répond pas ({exc})")
     try:
-        get(site + "/api/bruit/legende")
-    except Exception as exc:  # noqa: BLE001
-        out.append(f"Cartes de bruit : le serveur de l'Agence européenne pour l'environnement ne répond pas ({exc}). La couche Bruit du site est vide.")
-    try:
-        _, raw = get(site + "/api/air", timeout=120)
+        _, raw = get(site + "/api/air", timeout=200)
         d = json.loads(raw)
         if "error" in d or not d.get("times"):
             out.append(f"`/api/air` : pas de prévision ({d.get('error', 'grille vide')})")
     except Exception as exc:  # noqa: BLE001
         out.append(f"`/api/air` ne répond pas ({exc})")
+    for zone in ZONES_AIR:
+        chemin = f"/api/air?zone={zone}"
+        try:
+            _, raw = get(site + chemin, timeout=200)
+            manque = trous_air(json.loads(raw))
+            if manque:
+                out.append(f"`{chemin}` : {manque}")
+        except urllib.error.HTTPError as exc:
+            # le site explique son échec dans le corps de la réponse (source en panne, quota dépassé…)
+            out.append(f"`{chemin}` répond {exc.code} ({exc.read(300).decode('utf-8', 'replace')})")
+        except Exception as exc:  # noqa: BLE001
+            out.append(f"`{chemin}` ne répond pas ({exc})")
     return out
+
+
+ZONES_AIR = ("antilles", "guyane", "reunion", "mayotte")  # celles de src/lib/outremer.ts
+
+
+def trous_air(d):
+    """Ce qui manque à une prévision d'air outre-mer (heures, polluants ou vent), chaîne vide si tout y est."""
+    if "error" in d or not d.get("times"):
+        return f"pas de prévision ({d.get('error', 'grille vide')})"
+    def vide(series):
+        return not any(v is not None for heure in series or [] for v in heure)
+    vides = [k for k, series in (d.get("values") or {}).items() if vide(series)]
+    if not d.get("values") or vides:
+        return f"polluants sans valeur ({', '.join(vides) or 'tous'})"
+    return "pas de vent" if vide((d.get("wind") or {}).get("u")) else ""
 
 
 SEUIL_ERREURS = 20  # erreurs côté navigateur en 24 h au-delà desquelles on prévient

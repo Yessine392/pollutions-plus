@@ -14,6 +14,7 @@ import math
 import re
 import statistics
 import unicodedata
+import urllib.error
 import urllib.request
 import zipfile
 from collections import defaultdict
@@ -33,6 +34,25 @@ KEYS = {
     "metaux": (r"^(mercure|plomb|cadmium|arsenic|nickel|chrome)\b", None),
     "pfas": (r"PFOS|PFOA|perfluorooct|PFAS|PFHx|acide perfluoro", None),
 }
+
+
+# « eau » : rejet direct dans la rivière ou la mer. « station » : le registre l'appelle « Eau (indirect) »,
+# l'effluent passe d'abord par une station d'épuration. Les confondre ferait croire que tout part à la rivière.
+MILIEUX = ("air", "eau", "station", "sol")
+
+
+def milieu_de(libelle):
+    """Libellé du registre (« Air », « Eau (direct) », « Eau (indirect) », « Sol ») → milieu, ou None."""
+    m = norm(libelle)
+    if "eau" in m:
+        return "station" if "indirect" in m else "eau"
+    return "air" if "air" in m else "sol" if "sol" in m else None
+
+
+def est_station(nom, activite):
+    """Le site est lui-même une station d'épuration urbaine. Une centaine déclarent, dont un quart en
+    « indirect » : l'eau qu'elles rendent est déjà traitée et n'en rejoint pas une autre, on la compte en « eau »."""
+    return bool(re.search(r"eaux_urbaines_residuaires|assainissement", norm(f"{activite} {nom}")))
 
 
 def get(url, timeout=300):
@@ -168,7 +188,11 @@ def latest_zip():
             data = get(url)
             print("IREP :", url, len(data), "octets")
             return y, data
-        except Exception as exc:  # noqa: BLE001
+        except urllib.error.HTTPError as exc:
+            # seul un 404 dit que l'année n'est pas publiée ; sur une panne, descendre à l'année
+            # d'avant publierait des données plus anciennes sans le dire
+            if exc.code != 404:
+                raise
             print("absent :", url, exc)
     raise SystemExit("aucun millésime IREP trouvé")
 
@@ -227,16 +251,17 @@ def main():
     ycol = "annee_emission"
     years = [int(r[ycol]) for r in ems if r.get(ycol, "").isdigit()]
     ymax = max(years) if years else year
-    agg = defaultdict(lambda: {"air": {}, "eau": {}, "sol": {}})
+    agg = defaultdict(lambda: {m: {} for m in MILIEUX})
     for r in ems:
         if r.get(ycol) and r[ycol].isdigit() and int(r[ycol]) != ymax:
             continue
         ident = r.get("identifiant")
         if ident not in sites:
             continue
-        milieu = norm(r.get("milieu"))
-        m = "air" if "air" in milieu else "eau" if "eau" in milieu else "sol" if "sol" in milieu else None
+        m = milieu_de(r.get("milieu"))
         q = num(r.get("quantite"))
+        if m == "station" and est_station(sites[ident]["nom"], sites[ident]["activite"]):
+            m = "eau"
         if not m or q is None or q <= 0:
             continue
         unit = norm(r.get("unite", "kg_an"))
@@ -248,14 +273,14 @@ def main():
     pols = sorted({p for a in agg.values() for m in a.values() for p in m})
     print("substances PFAS/fluorées :", [p for p in pols if re.search(r"fluor|PF", p, re.I)])
     cols = ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas",
-            "nair", "neau", "top"]
+            "nair", "neau", "nstation", "metaux_station", "pfas_station", "top"]
     rows = []
     for ident, a in agg.items():
         s = sites[ident]
         vals = {}
         for key, (pat, milieu) in KEYS.items():
             tot = 0.0
-            for m in ([milieu] if milieu else ["air", "eau", "sol"]):
+            for m in ([milieu] if milieu else MILIEUX):
                 for pol, q in a[m].items():
                     if re.search(pat, pol, re.I):
                         tot += q
@@ -267,7 +292,9 @@ def main():
         rows.append([
             ident, s["nom"], s["commune"], s["activite"], s["pt"][0], s["pt"][1],
             *(vals[k] for k in ("co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas")),
-            len(a["air"]), len(a["eau"]), top,
+            len(a["air"]), len(a["eau"]), len(a["station"]),
+            *(masse(sum(q for p, q in a["station"].items() if re.search(KEYS[k][0], p, re.I))) for k in ("metaux", "pfas")),
+            top,
         ])
     ecartes = ecarter(cols, rows, ymax, historiques())
     rows.sort(key=lambda r: -(r[6] or 0))

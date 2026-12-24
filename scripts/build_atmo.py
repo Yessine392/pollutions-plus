@@ -23,6 +23,7 @@ import urllib.request
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 OUT = Path(__file__).resolve().parent.parent / "public" / "data" / "atmo.json"
 UA = {"User-Agent": "pollutions-plus-data-build", "Accept": "application/json"}
@@ -161,7 +162,8 @@ def resumer(date: str, jour: dict[str, tuple[int, ...]], mailles, communes: dict
 
 
 def main() -> None:
-    aujourdhui = dt.date.today().isoformat()
+    # le jour de Paris : la collecte de nuit passe avant minuit UTC, quand il est déjà demain en France
+    aujourdhui = dt.datetime.now(ZoneInfo("Europe/Paris")).date().isoformat()
     communes = [c for c in lire(GEO) if c.get("centre")]
     deps = {d["code"]: d["nom"] for d in lire(DEPS)}
     jours = {d: v for d, v in par_commune(lignes(), communes).items() if d >= aujourdhui and len(v) >= MIN_COMMUNES}

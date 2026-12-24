@@ -64,7 +64,7 @@ test("à plat : chaque commune prend la valeur de son intercommunalité, ancienn
   const vides = codes.filter((c) => !v.has(c));
   // restent les communes absorbées sans statut de commune déléguée : le contour existe, le code n'est plus publié
   assert.ok(vides.length < 100, `${vides.length} communes sans valeur`);
-  assert.equal(classify("ges", v)!.colors.length, 6);
+  assert.equal(classify("ges", v, terr)!.colors.length, 6);
   const r = epciParCommune(d).get("69123")!;
   const l = lectureCommune("ges", terr, "69123", { lon: 4.8, lat: 45.7 })!;
   assert.ok(l.lignes[0].startsWith(r[1]));

@@ -46,6 +46,8 @@ for (const [url, couche, tuiles] of [
   ["/?vue=territoire&p=baignade", "rendu-baignade", "baignade-sombre"],
   ["/?vue=territoire&p=littoral", "rendu-littoral", "littoral-sombre"],
   ["/?vue=territoire&p=steu", "rendu-steu", "steu-sombre"],
+  ["/?vue=industrie&dechets=1", "rendu-dechets", "dechets-sombre"],
+  ["/?vue=territoire&p=mines", "rendu-mines", "mines-sombre"],
   ["/?vue=territoire&p=nitrates", "rendu-zones", "zones-sombre"],
   ["/?vue=rivieres&p=no3", "rendu-rivieres-no3", "rivieres-no3-sombre"],
   ["/?vue=territoire&p=lumiere", "rendu-nuit", "nuit"],

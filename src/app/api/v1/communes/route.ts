@@ -2,16 +2,15 @@ import type { NextRequest } from "next/server";
 import { tropVite } from "@/lib/debit";
 import { cacheLife } from "next/cache";
 import { apiError, apiJson, fold, preflight } from "@/lib/api";
-import { loadData, depOf } from "@/lib/indice";
+import { communes as toutes } from "@/lib/communes";
+import { depOf } from "@/lib/indice";
 
 type Row = { code: string; nom: string; cle: string; lon: number; lat: number };
 
 async function index(): Promise<Row[]> {
   "use cache";
   cacheLife("days");
-  const eau = await loadData("eau");
-  if (!eau) return [];
-  return eau.rows.map((r) => ({ code: r[0] as string, nom: r[1] as string, cle: fold(r[1] as string), lon: r[2] as number, lat: r[3] as number }));
+  return Object.entries((await toutes()).v).map(([code, [nom, lon, lat]]) => ({ code, nom, cle: fold(nom), lon, lat }));
 }
 
 // Recherche de communes : /api/v1/communes?q=saint-etienne · ?dep=42 · ?limit=20

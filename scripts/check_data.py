@@ -22,6 +22,7 @@ et on ajoute la date « updated » aux fichiers qui n'en ont pas.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import json
 import subprocess
@@ -58,6 +59,8 @@ def en_france(lon, lat) -> bool:
 EAU = {"pfas": (1000, 1.0), "no3": (1000, 100), "pest": (1000, 5)}
 RIV = {"no3": (1000, 150), "gly": (1000, 10), "ampa": (1000, 10)}
 NAP = {"nno3": (1000, 200), "ades": (1000, 1), "npfas": (1000, 2)}
+
+METAUX = ["cu", "pb", "cd", "hg", "as", "zn", "ni", "cr"]
 
 MENSUEL, HEBDO = 45, 14  # âge maximal (jours) avant de considérer un fichier comme périmé
 
@@ -100,7 +103,8 @@ SPECS: dict[str, dict] = {
     },
     "industrie": {
         "keys": ["source", "annee", "unites", "columns", "rows"],
-        "columns": ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas"],
+        "columns": ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas",
+                    "nair", "neau", "nstation", "metaux_station", "pfas_station", "top"],
         "min_rows": 1500,
         "values": {k: (1e12, None) for k in ("co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas")},
         "max_age": MENSUEL,
@@ -120,10 +124,14 @@ SPECS: dict[str, dict] = {
     "no2_sat": {"keys": ["source", "updated", "debut", "fin", "unite", "lats", "lons", "values"], "max_age": HEBDO},
     # trois passages par jour, mais une journée n'est publiée qu'une fois presque toutes les régions présentes
     "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
+    # rien de nouveau hors saison (d'octobre à février) : la fraîcheur est vérifiée semaine par semaine plus bas
+    "pollens": {"keys": ["source", "updated", "annee", "debut", "semaines", "especes", "seuils", "points", "niveaux", "jours"], "max_age": 400},
     "territoires": {"keys": ["dep"], "max_age": MENSUEL},
     "rivieres_mois": {"keys": ["months", "refs", "fr", "dep"], "max_age": MENSUEL},
     "rubans": {"keys": ["source", "fleuves", "troncons"], "max_age": MENSUEL},
     "parcs": {"keys": ["source", "parcs"], "max_age": MENSUEL},
+    # tuiles dans public/data/bruit, vérifiées chaque mois mais recalculées seulement si la source change
+    "bruit": {"keys": ["source", "updated", "empreinte", "zmin", "zmax", "departements", "km2"], "max_age": MENSUEL},
     # Vue Territoire (scripts/build_territoire.py). Pour une couche dont la première collecte n'a pas encore
     # tourné, ajouter « "nouveau": True » (fichier absent = avertissement), à retirer ensuite.
     "baignade": {
@@ -160,6 +168,8 @@ SPECS: dict[str, dict] = {
     },
     "nitrates_zv": {"keys": ["type", "source", "updated", "km2", "features"], "max_age": MENSUEL},
     "radon": {"keys": ["source", "updated", "v"], "max_age": MENSUEL},
+    # Toutes les communes et leurs anciens codes (scripts/build_communes.py)
+    "communes": {"keys": ["source", "updated", "v", "anciens"], "max_age": MENSUEL},
     # Artificialisation des sols (scripts/build_artif.py) : millésimes annuels, collecte mensuelle
     "artif": {"keys": ["source", "updated", "periode", "columns", "france", "v"], "max_age": MENSUEL},
     "artif-communes": {"keys": ["source", "updated", "annees", "columns", "france", "dep", "v"], "max_age": MENSUEL},
@@ -175,7 +185,7 @@ SPECS: dict[str, dict] = {
     },
     "accidents": {
         "keys": ["source", "updated", "fiche", "licence", "columns", "rows"],
-        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements"],
+        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements", "fiche"],
         "min_rows": 300,
         "values": {"gravite": (6, None), "humain": (6, None), "environnement": (6, None), "matieres": (6, None)},
         "max_age": MENSUEL,
@@ -190,13 +200,14 @@ SPECS: dict[str, dict] = {
     # Contrôle sanitaire complet (scripts/build_sise.py) : conformité par commune et TFA
     "sise": {
         "keys": ["source", "updated", "period", "tfa_repere", "columns", "france", "rows"],
-        "columns": ["code", "nom", "lon", "lat", "n", "nc_bact", "nc_pc", "derniere", "derniere_nc", "tfa_max", "tfa_last", "tfa_date", "tfa_n", "params_nc"],
+        "columns": ["code", "nom", "lon", "lat", "n", "nc_bact", "nc_pc", "derniere", "derniere_nc", "tfa_max", "tfa_last", "tfa_date", "tfa_n", "params_nc", "derog"],
         "min_rows": 20000,
         # TFA : 13 µg/L mesurés à Moussac (Gard) en 2025 ; exceptionnel au-delà de 30
         "values": {"tfa_max": (10000, 30), "tfa_last": (10000, 30)},
         "dates": ["derniere", "tfa_date"],
         "date_max_age": 450,
         "max_age": MENSUEL,
+        "recent_within": 120,
     },
     # Contaminants des coquillages (scripts/build_rocch.py) : Ifremer, un fichier par année
     "rocch": {
@@ -209,6 +220,15 @@ SPECS: dict[str, dict] = {
     },
     # Gaz à effet de serre (scripts/build_ges.py) : une édition de l'inventaire tous les deux ou trois ans
     "ges": {"keys": ["source", "updated", "annee", "ballon", "diametre", "dep", "epci"], "max_age": 900},
+    # Métaux des sols (scripts/build_metaux.py) : campagne unique 2000-2009, rien n'y est jamais « périmé »
+    "metaux": {
+        "keys": ["source", "url", "updated", "campagne", "unite", "columns", "rows"],
+        "columns": ["id", "nom", "lon", "lat", "col", "lig"] + [f"{m}_{k}" for m in METAUX for k in ("surf", "seuil", "prof")],
+        "min_rows": 2000,
+        # maxima de la campagne : chrome 3 098 et nickel 1 565 mg/kg sur les roches vertes de Corse et des Alpes
+        "values": {f"{m}_{k}": (100000, None) for m in METAUX for k in ("surf", "seuil", "prof")},
+        "max_age": 800,
+    },
     # Stations d'épuration (scripts/build_steu.py) : avis annuel de l'État, 2 000 équivalents-habitants et plus
     "steu": {
         "keys": ["source", "url", "annee", "updated", "petites", "columns", "rows"],
@@ -217,6 +237,23 @@ SPECS: dict[str, dict] = {
         # la plus grande, Seine aval à Achères, tourne autour de six millions d'équivalents-habitants
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
+    },
+    # Décharges et incinérateurs (scripts/build_dechets.py) : rejets déclarés au registre IREP
+    "dechets": {
+        "keys": ["source", "url", "annee", "annees", "periodes", "updated", "seuil_ch4", "ch4_france", "columns", "rows"],
+        "columns": ["id", "sorte", "nom", "commune", "insee", "lon", "lat", "centre_commune", "ch4", "co2", "bio", "reunis"],
+        "min_rows": 320,
+        "max_age": MENSUEL,
+    },
+    # Anciennes mines (scripts/build_mines.py) : titres expirés, déchets miniers classés, sites d'uranium
+    "mines": {"keys": ["source", "updated", "km2", "part", "substances", "titres", "secteurs", "uranium"], "max_age": MENSUEL},
+    # Niveau de vie, air et sites Seveso par commune (scripts/build_niveau_vie.py) : un millésime Insee par an
+    "niveau_vie": {
+        "keys": ["source", "url", "updated", "annee", "annees_air", "sites", "sans_niveau", "population", "bornes", "columns", "rows", "villes"],
+        "columns": ["insee", "nom", "lon", "lat", "pop", "niveau", "no2", "seveso", "ville"],
+        "min_rows": 30000,
+        "values": {"pop": (6e5, None), "niveau": (90000, 65000), "no2": (80, 40), "seveso": (400, 200)},
+        "max_age": 130,
     },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
@@ -247,6 +284,11 @@ class Bilan:
 
     def warn(self, msg: str):
         self.warnings.append(msg)
+
+    def arret(self, msg: str):
+        """La collecte tourne mais ne ramène plus rien de neuf : simple avertissement ici, signalé par la veille."""
+        self.warn(msg)
+        self.info.setdefault("a_l_arret", []).append(msg)
 
     def as_dict(self):
         return {"ok": not self.errors, "errors": self.errors, "warnings": self.warnings, **self.info}
@@ -396,7 +438,7 @@ def check_table(d: dict, spec: dict, b: Bilan, fix: bool, rel: str) -> bool:
         b.info["derniere_mesure"] = newest.isoformat()
         lag = (today() - newest).days
         if spec.get("recent_within") and lag > spec["recent_within"]:
-            b.warn(f"mesure la plus récente vieille de {lag} jours : la source ne se met peut-être plus à jour")
+            b.arret(f"mesure la plus récente vieille de {lag} jours : la source ne se met peut-être plus à jour")
     return changed
 
 
@@ -421,7 +463,25 @@ def check_no2(d: dict, b: Bilan):
     if fin:
         b.info["derniere_mesure"] = fin.isoformat()
         if (today() - fin).days > 30:
-            b.warn(f"dernière orbite vieille de {(today() - fin).days} jours")
+            b.arret(f"dernière orbite vieille de {(today() - fin).days} jours : la source ne se met peut-être plus à jour")
+
+
+def check_niveau_vie(d: dict, b: Bilan):
+    """Cinq groupes d'habitants de même taille, et presque personne laissé de côté."""
+    bornes, rows = d.get("bornes", []), d.get("rows", [])
+    if len(bornes) != 4 or bornes != sorted(bornes):
+        return b.err(f"bornes des groupes de niveau de vie inattendues : {bornes}")
+    i, j = d["columns"].index("pop"), d["columns"].index("niveau")
+    pop = [0] * 5
+    for r in rows:
+        pop[sum(r[j] > x for x in bornes)] += r[i]
+    total = sum(pop)
+    if any(abs(p / total - 0.2) > 0.01 for p in pop):
+        b.err(f"groupes de niveau de vie inégaux : {pop}")
+    if len(d.get("villes", [])) != 3:
+        b.err("Paris, Lyon et Marseille entiers attendus")
+    if not 6e7 < total + d.get("sans_niveau", 0) < 7e7 or d.get("sans_niveau", 0) > 0.02 * total:
+        b.err(f"{total} habitants, {d.get('sans_niveau')} sans niveau de vie : collecte incomplète")
 
 
 def check_other(name: str, d: dict, b: Bilan):
@@ -441,6 +501,13 @@ def check_other(name: str, d: dict, b: Bilan):
         b.info["rows"] = len(d.get("troncons", []))
         if len(d.get("fleuves", [])) < 20:
             b.err(f"{len(d.get('fleuves', []))} cours d'eau seulement")
+    elif name == "communes":
+        v = d.get("v", {})
+        b.info["rows"] = len(v)
+        if len(v) < 34000:
+            b.err(f"{len(v)} communes seulement")
+        if any(new not in v for new in d.get("anciens", {}).values()):
+            b.err("ancien code dirigé vers une commune absente de la liste")
     elif name in ("casias", "radon"):
         v = d.get("v", {})
         b.info["rows"] = len(v)
@@ -499,6 +566,19 @@ def check_other(name: str, d: dict, b: Bilan):
         km2 = d.get("km2", 0)
         if not 100000 <= km2 <= 450000:
             b.err(f"surface incohérente : {km2} km² (la métropole en compte 544 000)")
+    elif name == "mines":
+        t, s, u = (d.get(k, {}).get("rows", []) for k in ("titres", "secteurs", "uranium"))
+        b.info["rows"] = len(t)
+        if not 2500 <= len(t) <= 4000:
+            b.err(f"{len(t)} titres miniers (2 912 en décembre 2026)")
+        if len(s) != 45 or len(u) != 254:
+            b.err(f"{len(s)} secteurs et {len(u)} sites d'uranium au lieu de 45 et 254")
+        if not 15000 <= d.get("km2", 0) <= 25000:
+            b.err(f"surface incohérente : {d.get('km2')} km²")
+        hors = [x[1] for x in s + u if not en_france(x[2], x[3])]
+        hors += [x[1] for x in t if not en_france(x[10][0][0][0] / 1e4, x[10][0][0][1] / 1e4)]
+        if hors:
+            b.err(f"hors de France : {hors[:3]}")
     elif name == "geo/reseau":
         tr = d.get("troncons", [])
         b.info["rows"] = len(tr)
@@ -548,6 +628,40 @@ def check_other(name: str, d: dict, b: Bilan):
                 b.err(f"{j.get('date')} : {len(m)} classes pour {n} mailles, ou classe inconnue")
             if j.get("communes", 0) < 25000 or sum(j.get("classes", [])) != j.get("communes"):
                 b.err(f"{j.get('date')} : {j.get('communes')} communes, ou comptes incohérents")
+    elif name == "pollens":
+        pts, ne, ns = d["points"], len(d["especes"]), d["semaines"]
+        niveaux, jours = (base64.b64decode(d[k]) for k in ("niveaux", "jours"))
+        n = len(pts)
+        b.info["rows"] = n
+        if n < 1000:
+            b.err(f"{n} fleurs seulement (1 201 attendues)")
+        if len(niveaux) != n * ne * ns or len(jours) != n * ne * ns:
+            b.err("tableaux incohérents avec le nombre de points")
+            return
+        if any(not en_france(p[0], p[1]) for p in pts):
+            b.err("des points hors de France")
+        if max(jours) > 7:
+            b.err("plus de sept jours dans une semaine")
+        # semaines entièrement passées depuis plus de trois semaines : elles doivent être lues presque partout
+        dues = min(ns, max(0, (today() - parse_date(d["debut"])).days // 7 - 3))
+        trous = sum(niveaux[p * ne * ns + s] == 255 for p in range(n) for s in range(dues))
+        if trous > 0.02 * n * dues:
+            b.warn(f"{trous / (n * dues):.0%} des semaines passées restent à lire")
+        if dues == ns and max(v for v in niveaux if v != 255) < 60:
+            b.err("aucun pollen sur toute une saison")
+    elif name == "bruit":
+        b.info["rows"] = len(d["departements"].get("route-jour", []))
+        for couche in ("route-jour", "route-nuit"):
+            if len(d["departements"].get(couche, [])) < 85:
+                b.err(f"{couche} : {len(d['departements'].get(couche, []))} départements seulement")
+        for couche, par in d["km2"].items():
+            v = [par[n] for n in sorted(par, key=int)]
+            if not v or v[0] <= 0 or any(b2 > a for a, b2 in zip(v, v[1:])):
+                b.err(f"{couche} : surfaces absentes ou qui augmentent avec le niveau ({v})")
+        for couche in ("route-jour", "route-nuit", "rail-jour", "rail-nuit"):
+            for z in range(d["zmin"], d["zmax"] + 1):
+                if not any((DATA / "bruit" / couche / str(z)).glob("*/*.pbf")):
+                    b.err(f"{couche} : aucune tuile au zoom {z}")
     elif name == "parcs":
         b.info["rows"] = len(d.get("parcs", []))
         if len(d.get("parcs", [])) < 40:
@@ -579,6 +693,8 @@ def check_dataset(name: str, fix: bool, stale_is_error: bool) -> Bilan:
     changed = False
     if "columns" in d and "v" not in d:  # artif, lumiere : colonnes décrites, valeurs par commune dans v
         changed = check_table(d, spec, b, fix, rel)
+        if name == "niveau_vie":
+            check_niveau_vie(d, b)
     elif name == "no2_sat":
         check_no2(d, b)
     else:

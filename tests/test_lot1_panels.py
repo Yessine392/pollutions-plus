@@ -1,7 +1,9 @@
 """Tests des correctifs du lot 1 (sans réseau) : collecte de l'eau sans troncature, veille de tous
 les workflows, signalement des erreurs du site. python -m unittest discover -s tests"""
 import datetime as dt
+import json
 import sys
+import tempfile
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -78,6 +80,31 @@ class Veille(unittest.TestCase):
         self.assertEqual(set(c), fichiers)
         self.assertGreaterEqual(len(c), 17)
         self.assertEqual(c["data-eau.yml"], "Données (eau du robinet, stations air)")
+
+    def test_fichiers_suivis_existent(self):
+        self.assertEqual(set(veille.FICHIERS) - set(veille.collectes()), set())
+        for noms in veille.FICHIERS.values():
+            for n in noms:
+                self.assertRegex(veille.date_fichier(n), r"^20\d\d-\d\d-\d\d$", n)
+
+    def test_collecte_verte_mais_fichier_ancien(self):
+        run = {"conclusion": "success", "event": "schedule", "created_at": "2027-01-07T05:40:00Z", "html_url": "u"}
+        dates = {"seveso": "2026-12-19", "accidents": "2027-01-07"}
+        out = veille.fichiers_inchanges("data-seveso.yml", "Seveso", run, dates.get)
+        self.assertEqual(len(out), 1)
+        self.assertIn("`seveso` (du 2026-12-19)", out[0])
+        self.assertNotIn("accidents", out[0])
+        dates["seveso"] = "2027-01-08"  # finie après minuit
+        self.assertEqual(veille.fichiers_inchanges("data-seveso.yml", "Seveso", run, dates.get), [])
+        self.assertEqual(veille.fichiers_inchanges("data-seveso.yml", "Seveso", {**run, "event": "workflow_dispatch"}, lambda f: ""), [])
+
+    def test_source_a_l_arret_signalee(self):
+        b = check_data.Bilan("eau")
+        b.arret("mesure la plus récente vieille de 200 jours")
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "r.json"
+            p.write_text(json.dumps({"datasets": {"eau": b.as_dict()}}), encoding="utf-8")
+            self.assertEqual(veille.problemes_fichiers(p), ["`eau` : mesure la plus récente vieille de 200 jours"])
 
     def test_erreurs_du_site(self):
         calme = {"actif": True, "erreurs": {"dernieres24h": 3, "liste": [{"origine": "client", "n": 3, "page": "/", "message": "x"}]}}
