@@ -50,7 +50,7 @@ import { poserOmbrage, poserSocle, surSocle } from "@/lib/socle";
 import { placerAnnots } from "@/lib/placerAnnots";
 import { type ReseauCarte, decodeTrace, reseauPaths, rubansPaths, widthFromDischarge } from "@/lib/rivers";
 import { coursDuReseau, coursSelection, emprise, nomCours } from "@/lib/cours";
-import { BRETAGNE, type EN_VOLUME, isVolume, communeValues, isAbsent, isLum, isMetal, ligneAlgues, ligneSteu, ligneRadio, type TerrLayers, type TerrKey } from "@/lib/territoire";
+import { BRETAGNE, type EN_VOLUME, isVolume, communeValues, isAbsent, isLum, isMetal, ligneAlgues, ligneSteu, ligneRadio, TERR, type TerrLayers, type TerrKey } from "@/lib/territoire";
 import { type AutourCarte, cadrerAutour, dansLeCercle, dessinerAutour, infobulleAutour, pointSous } from "@/lib/autourMap";
 import type { Site } from "@/lib/vueSite";
 import type { Annot } from "@/lib/annotations";
@@ -66,6 +66,7 @@ import { METAUX, couleeSous, coulees, type Coulee } from "@/lib/metaux";
 import { metauxHtml, addTerritoireLayers, bindTerritoirePopups, communeSous, gesHtml, rocchHtml, baignadeHtml, steuHtml, reperesPlages, creuserMines, mineHtml, mineSous, alguesHtml, caseAlguesHtml, radioHtml, LIGNE_FICHE, LIGNE_FICHE_GES, syncTerritoire, medicHtml, maisonHtml } from "@/lib/territoireMap";
 import { ligneMedic } from "@/lib/medicaments";
 import { syncPlateaux } from "@/lib/plateaux";
+import { VagueLayer } from "@/lib/vagueLayer";
 import { adapterFinesse } from "@/lib/finesse";
 import { couleurCommune } from "@/lib/tableCommunes";
 import { VolumeLayer } from "@/lib/volumeLayer";
@@ -322,6 +323,8 @@ type Props = {
   showPlastAcc?: boolean;
   plastCats?: PlastCat[];
   showWind: boolean;
+  /** apparition des cartes en vague (coupée avec les autres animations) */
+  vagues?: boolean;
   scale: Scale;
   terrVals: TerrVals | null;
   showPlumes: boolean;
@@ -917,6 +920,7 @@ export default function PollutionMap({
   showPlastAcc = false,
   plastCats = PLAST_CATS,
   showWind,
+  vagues = true,
   scale,
   terrVals,
   showPlumes,
@@ -998,6 +1002,9 @@ export default function PollutionMap({
   const moulinsRef = useRef<MoulinsLayer | null>(null);
   const creuxRef = useRef<StrateLayer | null>(null);
   const presRef = useRef<VolumesPres | null>(null);
+  const vagueRef = useRef<VagueLayer | null>(null);
+  const vaguesRef = useRef(vagues);
+  vaguesRef.current = vagues;
   const beforeRef = useRef<string | undefined>(undefined);
   const villesRef = useRef<(() => void) | null>(null);
   const onAtmoFailRef = useRef(onAtmoFail);
@@ -1292,6 +1299,11 @@ export default function PollutionMap({
       // Socle en relief, sous toutes les données
       poserSocle(map, beforeAir);
       poserPapier(map, beforeAir);
+      // apparition en vague : cette couche-ci relève le fond nu, sa jumelle se pose tout en haut
+      const base = new Set(layers.map((l) => ("source" in l ? l.source : "")));
+      const vague = new VagueLayer(() => cartePrete(map, base), () => vaguesRef.current);
+      vagueRef.current = vague;
+      map.addLayer(vague.fond, beforeAir);
       const papier = encrePapier();
 
       // Champ de l'air en image : ne sert plus qu'avec le relief 3D, où l'image se drape sur le terrain
@@ -2802,6 +2814,8 @@ export default function PollutionMap({
       readyRef.current = true;
       syncFond();
       syncAll();
+      map.addLayer(vague.dessus);
+      vague.ouvrir();
       if (reliefVuRef.current) syncInclinaison();
     });
 
@@ -2848,6 +2862,39 @@ export default function PollutionMap({
       map.remove();
     };
   }, []);
+
+  // La carte demandée est-elle là, données et tuiles ? (areTilesLoaded() compte aussi le fond et des sources vides)
+  function cartePrete(map: MLMap, base: Set<string>) {
+    const st = stateRef.current;
+    const rendu = renduVoulu(st, fondRef.current);
+    // un rendu en tuiles se suffit ; un volume dessiné en direct attend ses données
+    const enTuiles = !!rendu && !!map.getLayer(`rendu-${rendu}`);
+    const la = {
+      air: st.showSat ? st.sat : st.forme === "fleurs" ? st.pollens : (st.nh3 ?? st.moulins ?? st.feux ?? st.atmo ?? st.airGrid),
+      eau: st.scale === "gouttes" ? st.robinet : st.eau,
+      rivieres: st.scale === "rubans" ? (st.reseau ?? st.rubans) : st.riv,
+      industrie: st.dechets ? enTuiles || st.terrData.dechets : st.indus,
+      territoire: enTuiles || TERR[st.terrKey].files.every((f) => st.terrData[f]),
+    }[st.mode];
+    if (!la) return false;
+    const z = map.getZoom();
+    const vues = new Set<string>();
+    for (const id of map.getLayersOrder()) {
+      const l = map.getLayer(id);
+      if (!l || !l.source || base.has(l.source) || l.source === "air-values" || l.source === "anim-dep" || (l.minzoom ?? 0) > z || (l.maxzoom ?? 24) <= z) continue;
+      if (map.getLayoutProperty(id, "visibility") !== "none") vues.add(l.source);
+    }
+    return [...vues].every((s) => map.isSourceLoaded(s));
+  }
+  // Une autre carte : la vague part de celle qui est à l'écran. Placé avant les mises à jour ci-dessous, donc
+  // avant que la carte ne change. L'heure, la date et les réglages de détail ne déclenchent rien.
+  const cleCarte = [mode, scale, { air: `${airKey}${showSat}${!!atmo}${!!nh3}${!!moulins}${!!feux}${!!feux && feuxPlat}${forme}${forme === "fleurs" ? pollenSel : ""}`, eau: `${waterKey}${ensemble}`, rivieres: rivKey, industrie: `${indusKey}${billes}${dechets}${dechets && aPlat}`, territoire: `${terrKey}${aPlat}` }[mode]].join("|");
+  const cleVueRef = useRef(cleCarte);
+  useEffect(() => {
+    if (cleVueRef.current === cleCarte) return;
+    cleVueRef.current = cleCarte;
+    if (readyRef.current) vagueRef.current?.partir();
+  }, [cleCarte]);
 
   function syncFond() {
     const map = mapRef.current;
