@@ -257,8 +257,8 @@ const JEUX: Jeu[] = [
   },
   {
     file: "accidents",
-    titre: "Accidents liés aux sites Seveso",
-    quoi: "accidents d'installations classées en France rattachés à un site Seveso (cité dans le résumé, ou même commune et même activité)",
+    titre: "Accidents industriels",
+    quoi: "accidents d'installations classées en France rattachés à un site Seveso (cité dans le résumé, ou même commune et même activité), et accidents industriels aux conséquences très graves survenus ailleurs, comme AZF",
     source: "BARPI, base ARIA (export intégral sur data.gouv.fr)",
     url: "https://www.aria.developpement-durable.gouv.fr/",
     licence: "Usage non commercial, citer le BARPI",
