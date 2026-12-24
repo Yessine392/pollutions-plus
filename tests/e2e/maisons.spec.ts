@@ -35,6 +35,8 @@ for (const theme of ["papier", "sombre"])
 test("maisons : à plat, la carte se colore par commune", async ({ page }) => {
   const errors = await open(page, "/?vue=territoire&p=niveau&plat=1");
   await expect.poll(() => page.evaluate(() => (window.__carte?.getLayer("tc-fill-fr") ? window.__carte.queryRenderedFeatures({ layers: ["tc-fill-fr"] }).length : 0)), { timeout: 30_000 }).toBeGreaterThan(1000);
+  // les couleurs attendent les données : la carte ne doit pas rester grise une fois le fichier arrivé
+  await expect.poll(() => page.evaluate(() => Array.isArray(window.__carte!.getPaintProperty("tc-fill-fr", "fill-color")))).toBe(true);
   expect(errors).toEqual([]);
 });
 

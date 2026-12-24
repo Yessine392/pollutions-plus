@@ -35,10 +35,12 @@ uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : maiso
 uniform float u_ombre;
 uniform int u_vise;
 uniform vec4 u_cadre;  // maison : cadre de son image, en rayons
+uniform vec2 u_tour;   // angle d'une face à la suivante : cosinus, sinus
 out vec2 v_p;
 out vec2 v_uv;         // maison : place dans son image
 flat out vec3 v_teinte;
 flat out vec4 v_f;     // rayon, angle, hauteur, éclairci
+flat out vec3 v_face;  // prisme : direction de la première face, demi-largeur
 void main() {
   float r = a_forme.x * u_ech.x;
   float h = mix(a_forme.z, a_forme.w, u_ech.z) * u_ech.y;
@@ -48,6 +50,7 @@ void main() {
   v_uv = q;
   if (r < 0.3 || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   gl_Position = u_matrix * vec4(a_place.xy, 0.0, 1.0);
+  v_face = vec3(0.0);
   if (u_forme == 4) {
     // chaque maison pousse depuis son pied, à son tour
     float t = clamp(u_ech.z * (1.0 + a_c0.y * 2.0) - a_c0.y * 2.0, 0.0, 1.0);
@@ -58,14 +61,29 @@ void main() {
     gl_Position.xy += v_p * 2.0 / u_ecran * gl_Position.w;
     return;
   }
+  if (u_forme == 0) {
+    vec2 f = vec2(cos(a_forme.y), sin(a_forme.y));
+    v_face = vec3(f, 0.0);
+    float demi = sqrt(0.5 + 0.5 * u_tour.x);               // cosinus et sinus du demi-angle : un coin
+    vec2 coin = mat2(demi, u_tour.y / (2.0 * demi), -u_tour.y / (2.0 * demi), demi) * f;
+    for (int i = 0; i < 6; i++) {
+      v_face.z = max(v_face.z, abs(coin.x) * r);
+      coin = mat2(u_tour.x, u_tour.y, -u_tour.y, u_tour.x) * coin;
+    }
+  }
   vec2 bas = vec2(-r - 2.0), haut = vec2(r + 2.0);
   if (u_forme == 1) {
     // boule : h est l'altitude de son centre
     if (u_ombre > 0.5) { bas = vec2(-r * 1.6); haut = vec2(r * 1.6 + h * 0.4); bas.y -= h * 0.4; }
     else { bas.y += h * 0.51; haut.y += h * 0.51; }
-  } else if (u_ombre > 0.5) { haut.x += h * 0.6; bas.y -= h * 0.36; }
-  else haut.y += h;
+  } else haut.y += h;
   v_p = mix(bas, haut, q);
+  if (u_ombre > 0.5 && u_forme != 1) {
+    // l'ombre est une bande couchée vers le sud-est : un rectangle dans son sens, sans coins vides à peindre
+    const vec2 SENS = vec2(0.857493, -0.514496);
+    float l = max(r * 1.15 + 1.0, r + 2.0);
+    v_p = SENS * mix(-l, l + h * 0.699714, q.x) + vec2(-SENS.y, SENS.x) * mix(-l, l, q.y);
+  }
   gl_Position.xy += (v_p + a_place.zw * u_ech.x) * 2.0 / u_ecran * gl_Position.w;
 }`;
 
@@ -85,22 +103,22 @@ float balaye(vec2 p, vec2 b) { return length(p - b * clamp(dot(p, b) / max(dot(b
 
 const FS_PRISME = `${COMMUN}
 uniform int u_faces;
+uniform vec2 u_tour;
+flat in vec3 v_face;
 void main() {
   float r = v_f.x, h = v_f.z;
   if (u_ombre > 0.5) {
     ombre((1.0 - smoothstep(r * 0.6, r * 1.1, balaye(v_p, vec2(0.6, -0.36) * h))) * mix(0.22, 0.42, u_sombre));
     return;
   }
-  float pas = 6.2831853 / float(u_faces);
-  float d = r * cos(pas * 0.5);
+  float d = r * sqrt(0.5 + 0.5 * u_tour.x);
   // le volume vu de biais est la base balayée vers le haut : ses faces du sud gardent leur place, celles du
   // nord montent avec le sommet, et deux verticales le ferment à l'est et à l'ouest
-  float dessus = -1e4, bord = -1e4, sol = -1e4, large = 0.0;
+  float dessus = -1e4, bord = -1e4, sol = -1e4;
   vec2 nd = vec2(0.0, 1.0), nm = vec2(0.0, -1.0);
   vec2 t = v_p - vec2(0.0, h);
+  vec2 n = v_face.xy;
   for (int i = 0; i < u_faces; i++) {
-    float a = v_f.y + pas * float(i);
-    vec2 n = vec2(cos(a), sin(a));
     float e = dot(n, t) - d;
     if (e > dessus) { dessus = e; nd = n; }
     if (n.y < -0.02) {
@@ -108,9 +126,9 @@ void main() {
       float y = (d - n.x * v_p.x) / n.y; // bas de cette face, à cette abscisse
       if (y > sol) { sol = y; nm = n; }
     } else if (n.y > 0.02) bord = max(bord, e);
-    large = max(large, abs(cos(a + pas * 0.5)) * r);
+    n = mat2(u_tour.x, u_tour.y, -u_tour.y, u_tour.x) * n;
   }
-  bord = max(bord, abs(v_p.x) - large);
+  bord = max(bord, abs(v_p.x) - v_face.z);
   float a = clamp(0.5 - bord, 0.0, 1.0);
   if (a <= 0.0) discard;
   float haut = clamp(0.5 - dessus, 0.0, 1.0);
@@ -266,7 +284,7 @@ void main() {
 
 const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, maison: FS_MAISON };
 const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, maison: 4 };
-const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_cadre", "u_planche"] as const;
+const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour", "u_cadre", "u_planche"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
 
@@ -465,6 +483,8 @@ export class VolumeLayer implements CustomLayerInterface {
         gl.uniform1i(loc.u_planche, 0);
         gl.uniform4f(loc.u_cadre, CADRE.x0, CADRE.y0, CADRE.x1, CADRE.y1);
       }
+      const tour = (2 * Math.PI) / (l.faces ?? 6);
+      gl.uniform2f(loc.u_tour, Math.cos(tour), Math.sin(tour));
       for (const ombre of l.forme === "maison" ? [0] : [1, 0]) {
         gl.uniform1f(loc.u_ombre, ombre);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, l.n);
