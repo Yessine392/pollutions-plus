@@ -3,7 +3,7 @@
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, Map as MLMap } from "maplibre-gl";
 import { FiletLayer } from "./filetLayer.ts";
-import { SEUILS_NAVIRES, type NaviresData, carre, mailleEn, naviresGeoJSON, naviresHtml } from "./navires.ts";
+import { SEUILS_NAVIRES, type NaviresData, carre, centreMaille, mailleEn, naviresGeoJSON, naviresHtml } from "./navires.ts";
 import { encrePapier } from "./pollutants.ts";
 import { NAVIRES_COULEURS } from "./territoire.ts";
 
@@ -16,6 +16,8 @@ export type VueNavires = {
   montrer: (vue: "filet" | "plat" | null, d: NaviresData | undefined, surFondDuSite: boolean) => void;
   /** Maille sous un point de l'écran, en mer seulement ; -1 sinon */
   sous: (p: { x: number; y: number }) => number;
+  /** Milieu des mailles, pour le viseur du clavier ; vide si la couche est éteinte */
+  centres: () => [number, number][];
 };
 
 /** À appeler après le voile de la France détachée : la mer française reste au-dessus. */
@@ -117,5 +119,5 @@ export function poserNavires(map: MLMap): VueNavires {
     });
   });
   map.on("mouseout", quitter);
-  return { montrer, sous };
+  return { montrer, sous, centres: () => (voulu[0] && voulu[1] ? voulu[1].rows.map(centreMaille) : []) };
 }

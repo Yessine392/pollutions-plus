@@ -2,7 +2,13 @@ name: Données (indice ATMO officiel)
 
 on:
   schedule:
-    # chaque région publie à son heure : trois passages, sans effet si rien de neuf n'est complet
+    # data.gouv.fr relit l'indice une fois par jour, vers 23 h 20 UTC : la journée qui commence y est déjà.
+    # GitHub lance souvent ces passages avec des heures de retard et en saute : plusieurs dans la nuit,
+    # puis trois de secours. Sans effet si rien de neuf n'est complet.
+    - cron: "40 23 * * *"
+    - cron: "10 1 * * *"
+    - cron: "40 2 * * *"
+    - cron: "10 4 * * *"
     - cron: "15 7 * * *"
     - cron: "15 11 * * *"
     - cron: "45 14 * * *"

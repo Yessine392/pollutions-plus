@@ -180,7 +180,7 @@ export default async function Page() {
             />
           </div>
           <Sources>
-            Sources : Copernicus Sentinel-5P (TROPOMI), NO₂ troposphérique ; registre français des émissions polluantes (IREP, Géorisques) ;
+            Sources : NO₂ troposphérique, contient des données Copernicus Sentinel-5P (TROPOMI) modifiées ; registre français des émissions polluantes (IREP, Géorisques) ;
             Santé publique France (évaluation 2021) ; OMS, lignes directrices 2021 ; directive (UE) 2024/2881.
           </Sources>
           <Suite sauf="/recits/air-no2" />
