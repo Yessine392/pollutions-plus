@@ -118,9 +118,9 @@ export default async function Page() {
           </p>
           <p className="mt-3 text-xs text-white/45">
             Les autres paramètres du contrôle sanitaire (bactéries, métaux, chaque pesticide pris séparément) ne sont pas notés un par un. Mais
-            quand les non-conformités déclarées par l&apos;ARS dépassent 5 % des prélèvements sur 12 mois, la note de l&apos;eau ne peut pas être
-            meilleure que D. En dessous, elles sont affichées sur la fiche de la commune sans changer la note. Dans un village où l&apos;eau est
-            peu contrôlée, un seul prélèvement non conforme peut suffire à passer ce seuil.
+            quand les non-conformités déclarées par l&apos;ARS dépassent 5 % des prélèvements sur 12 mois, et qu&apos;il y en a au moins deux, la note de l&apos;eau ne peut pas être
+            meilleure que D. En dessous, elles sont affichées sur la fiche de la commune sans changer la note. Un écart isolé ne
+            suffit donc pas, même dans un village où l&apos;eau est peu contrôlée.
           </p>
         </section>
 

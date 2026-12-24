@@ -21,7 +21,7 @@ export const DOMAINS: Record<DomainKey, { label: string; court: string; how: str
   eau: {
     label: "Eau du robinet",
     court: "Eau",
-    how: "Contrôle sanitaire des ARS sur 12 mois : PFAS (somme de 20), nitrates, total des pesticides. Chaque paramètre est rapporté à sa limite de qualité ; la note est celle du paramètre le plus défavorable. Elle ne dépasse pas D quand plus de 5 % des prélèvements ont été jugés non conformes par l'ARS, tous paramètres confondus.",
+    how: "Contrôle sanitaire des ARS sur 12 mois : PFAS (somme de 20), nitrates, total des pesticides. Chaque paramètre est rapporté à sa limite de qualité ; la note est celle du paramètre le plus défavorable. Elle ne dépasse pas D quand l'ARS a relevé au moins deux non-conformités et plus de 5 % des prélèvements, tous paramètres confondus.",
     paliers: {
       A: "Toujours sous le quart de la limite (ou rien de détecté)",
       B: "Toujours sous la moitié de la limite",
@@ -131,11 +131,13 @@ export function eauPalier(max: number, last: number, limit: number): { grade: Gr
 
 /** Au-delà de ce taux de non-conformités (bactéries et chimie, conclusions de l'ARS), l'eau ne peut pas avoir mieux que D. */
 export const NC_PLAFOND = 0.05;
+/** Et il en faut au moins deux : dans un village peu contrôlé, un seul prélèvement dépasse déjà 5 %. */
+export const NC_MIN = 2;
 
-/** Niveau plancher imposé par les non-conformités : null si le taux reste sous le seuil, sinon dans la bande D, d'autant plus bas que le taux est élevé. */
+/** Niveau plancher imposé par les non-conformités : null si le taux reste sous le seuil ou si l'écart est isolé, sinon dans la bande D, d'autant plus bas que le taux est élevé. */
 export function niveauNonConforme(nc: number, n: number): number | null {
   const taux = n > 0 ? nc / n : 0;
-  return taux > NC_PLAFOND ? 3 + Math.min(0.999, taux - NC_PLAFOND) : null;
+  return nc >= NC_MIN && taux > NC_PLAFOND ? 3 + Math.min(0.999, taux - NC_PLAFOND) : null;
 }
 
 /** Air, moyenne annuelle en µg/m³ : A ≤ OMS 2021, B ≤ valeur limite UE 2030, C ≤ cible intermédiaire OMS, D ≤ valeur limite actuelle, E au-delà. */

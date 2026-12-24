@@ -16,6 +16,7 @@ test("eau : paliers sur la limite de qualité et la dernière analyse", () => {
 test("eau : au-delà de 5 % de non-conformités selon l'ARS, pas mieux que D", () => {
   assert.equal(niveauNonConforme(5, 100), null); // pile 5 % : pas au-delà
   assert.equal(niveauNonConforme(1, 880), null); // Paris
+  assert.equal(niveauNonConforme(1, 8), null); // écart isolé dans un village peu contrôlé
   assert.equal(niveauNonConforme(0, 0), null);
   for (const [nc, n] of [[6, 100], [3, 25], [10, 10], [12, 10]]) assert.equal(scoreGrade(niveauScore(niveauNonConforme(nc, n)!)), "D");
 });
