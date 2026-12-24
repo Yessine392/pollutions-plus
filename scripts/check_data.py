@@ -124,6 +124,8 @@ SPECS: dict[str, dict] = {
     "rivieres_mois": {"keys": ["months", "refs", "fr", "dep"], "max_age": MENSUEL},
     "rubans": {"keys": ["source", "fleuves", "troncons"], "max_age": MENSUEL},
     "parcs": {"keys": ["source", "parcs"], "max_age": MENSUEL},
+    # tuiles dans public/data/bruit, vérifiées chaque mois mais recalculées seulement si la source change
+    "bruit": {"keys": ["source", "updated", "empreinte", "zmin", "zmax", "departements", "km2", "aerodromes"], "max_age": MENSUEL},
     # Vue Territoire (scripts/build_territoire.py). Pour une couche dont la première collecte n'a pas encore
     # tourné, ajouter « "nouveau": True » (fichier absent = avertissement), à retirer ensuite.
     "baignade": {
@@ -534,6 +536,19 @@ def check_other(name: str, d: dict, b: Bilan):
                 b.err(f"{j.get('date')} : {len(m)} classes pour {n} mailles, ou classe inconnue")
             if j.get("communes", 0) < 25000 or sum(j.get("classes", [])) != j.get("communes"):
                 b.err(f"{j.get('date')} : {j.get('communes')} communes, ou comptes incohérents")
+    elif name == "bruit":
+        b.info["rows"] = len(d["departements"].get("route-jour", []))
+        for couche in ("route-jour", "route-nuit"):
+            if len(d["departements"].get(couche, [])) < 85:
+                b.err(f"{couche} : {len(d['departements'].get(couche, []))} départements seulement")
+        for couche, par in d["km2"].items():
+            v = [par[n] for n in sorted(par, key=int)]
+            if not v or v[0] <= 0 or any(b2 > a for a, b2 in zip(v, v[1:])):
+                b.err(f"{couche} : surfaces absentes ou qui augmentent avec le niveau ({v})")
+        for couche in ("route-jour", "route-nuit", "rail-jour", "rail-nuit", "avion"):
+            for z in range(d["zmin"], d["zmax"] + 1):
+                if not any((DATA / "bruit" / couche / str(z)).glob("*/*.pbf")):
+                    b.err(f"{couche} : aucune tuile au zoom {z}")
     elif name == "parcs":
         b.info["rows"] = len(d.get("parcs", []))
         if len(d.get("parcs", [])) < 40:
