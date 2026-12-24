@@ -61,6 +61,7 @@ import PanneauBoutons from "./carte/PanneauBoutons";
 import { BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
+import { ATTENTION, LIMITE, PEU, encreCordes } from "@/lib/cordes";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
 import LegendeGouttes from "./carte/LegendeGouttes";
 import AtmoPanneau from "./carte/AtmoPanneau";
@@ -486,6 +487,7 @@ export default function App() {
   // nappes creusées : un bloc opaque, qui cacherait une couche posée sur tout le pays
   const creuxOk = mode === "rivieres" && milieu === "nap" && !calques.some((c) => c === "air" || c === "territoire");
   const [sansGouttes, setSansGouttes] = useState(false); // la carte graphique ne sait pas les dessiner
+  const [sansCordes, setSansCordes] = useState(false); // même chose pour les cordes des ondes : la carte passe à plat
   const gouttesOk = mode === "eau" && !sansGouttes;
   const defaultScale: Scale = gouttesOk ? "gouttes" : creuxOk ? "creux" : champOk ? "champ" : mode === "rivieres" ? "rubans" : "points";
   const wanted = scaleSel ?? defaultScale;
@@ -1205,7 +1207,7 @@ export default function App() {
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
   // les rendus (colonnes, nuit) ne sont dessinés que sur les deux fonds du site
   const surFondDuSite = fond.fond === "papier" || fond.fond === "sombre";
-  const volumeOk = mode === "territoire" && isVolume(terrKey) && surFondDuSite && !fond.hab.relief3d && !calques.includes("air");
+  const volumeOk = mode === "territoire" && isVolume(terrKey) && surFondDuSite && !fond.hab.relief3d && !calques.includes("air") && !(terrKey === "ondes" && sansCordes);
   const enVolume = volumeOk && !aPlat;
   const cartouche = useMemo<CartoucheData>(() => {
     void encres;
@@ -1443,7 +1445,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "ondes" ? "Exposition mesurée sur le terrain" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1575,6 +1577,26 @@ export default function App() {
           unite: `stations non conformes en ${d.annee}`,
           contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
         };
+      } else if (terrKey === "ondes" && terrData.ondes) {
+        const d = terrData.ondes;
+        const encre = encreCordes(theme === "papier");
+        titre = enVolume ? "La France en cordes vibrantes" : "Les ondes mesurées près de chez nous";
+        ligne = `Ondes des antennes · mesures de ${d.debut.slice(0, 4)} à ${d.updated.slice(0, 4)}`;
+        codage = enVolume
+          ? `Plus une corde s'écarte, plus la mesure la plus forte de son secteur est haute : à ${LIMITE} V/m, la plus basse des limites légales, elle toucherait sa voisine. La couleur dit la part des mesures à 1 V/m et plus. Corde nue : aucune mesure, pas « aucune onde ». En approchant, les cordes se resserrent.${fin}`
+          : `Un disque par endroit mesuré, à un kilomètre près ; sa couleur est la mesure la plus forte.${fin}`;
+        if (enVolume)
+          legende = {
+            stops: [],
+            gauche: "",
+            droite: "",
+            paliers: [`moins de ${PEU} mesures`, "moins de 20 %", "20 à 40 %", "40 à 60 %", "60 % et plus"].map((mot, i) => ({ couleur: encre.classes[i], mot, seuil: "" })),
+          };
+        chiffre = {
+          valeur: `${Math.round((d.sous6 / d.n) * 100)} %`,
+          unite: `des mesures sont sous ${ATTENTION} V/m`,
+          contexte: `sur ${d.n.toLocaleString("fr-FR")}, outre-mer compris. Les limites légales vont de ${LIMITE} à 87 V/m selon la fréquence.`,
+        };
       } else if (terrKey === "nitrates" && terrData.nitrates_zv && !isAbsent(terrData.nitrates_zv)) {
         const { km2 } = terrData.nitrates_zv;
         titre = "La terre sous surveillance";
@@ -1642,8 +1664,8 @@ export default function App() {
   }, [releve, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData]);
   const fiche = !!place || !!releveTrouve;
   // la fiche d'un point suit ses seules coordonnées : des données qui finissent de charger ne relancent pas le vol
-  const { lon: lonReleve, lat: latReleve } = releveTrouve ?? {};
-  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve]);
+  const { lon: lonReleve, lat: latReleve, zoom: zoomReleve } = releveTrouve ?? {};
+  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve, zoom: zoomReleve }), [place, lonReleve, latReleve, zoomReleve]);
   const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
   const fermerReleve = useCallback(() => {
     setReleve(null);
@@ -1857,6 +1879,7 @@ export default function App() {
         robinet={robinet}
         ensemble={ensemble}
         onSansGouttes={() => setSansGouttes(true)}
+        onSansCordes={() => setSansCordes(true)}
         place={place}
         onPick={onPick}
         onUnpick={() => {
@@ -1906,7 +1929,7 @@ export default function App() {
         onAtmoFail={() => setSansAtmo(true)}
         terrKey={terrKey}
         terrData={terrData}
-        aPlat={aPlat}
+        aPlat={aPlat || (terrKey === "ondes" && sansCordes)}
         terrVals={terrVals}
         calques={calquesModes}
         fond={fond}
@@ -3246,7 +3269,9 @@ export default function App() {
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
               par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
               2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
-              jamais comptée comme conforme.
+              jamais comptée comme conforme. Ondes des antennes : mesures des cinq dernières années publiées par l&apos;ANFR sur
+              Cartoradio, regroupées par endroits d&apos;un kilomètre environ, sans adresse. Elles sont faites là où quelqu&apos;un les a
+              demandées : elles ne décrivent pas l&apos;exposition moyenne du pays.
             </p>
             <p className="mb-3">
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,

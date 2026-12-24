@@ -2,7 +2,10 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | ArtifKey | LumKey | BruitKey | BivKey;
+import { MOTS_PALIERS, PALIERS, couleursPaliers, type OndesData } from "./cordes.ts";
+import { encrePapier } from "./pollutants.ts";
+
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "ondes" | ArtifKey | LumKey | BruitKey | BivKey;
 export type BruitKey = "bruit" | "bruit-rail" | "bruit-air" | "bruit-ind";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
@@ -64,6 +67,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Ce que l'État pense des eaux rendues aux rivières et à la mer par les stations de 2 000 équivalents-habitants et plus. « Non conforme » peut signaler un rejet trop chargé, mais aussi un suivi incomplet.",
     files: ["steu"],
+  },
+  ondes: {
+    label: "Ondes des antennes",
+    short: "Ondes",
+    blurb:
+      "Force des ondes radio mesurée sur place par des laboratoires accrédités, en volts par mètre : téléphonie, radio, télévision, réseaux. La loi fixe des limites de 28 à 87 V/m selon la fréquence. La carte montre des niveaux mesurés, pas un risque pour la santé.",
+    files: ["ondes"],
   },
   bruit: {
     label: "Bruit des routes",
@@ -157,7 +167,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "ondes"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -271,7 +281,7 @@ export const STEU_ETATS: { label: string; mot: string; color: string }[] = [
 ];
 export const steuEtat = (s: Pick<Steu, "perf" | "perf_avant">) => (s.perf == null ? 3 : s.perf ? 0 : s.perf_avant === 0 ? 2 : 1);
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "ondes";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch"];
@@ -354,6 +364,7 @@ export type TerrLayers = Partial<{
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
   steu: SteuData;
+  ondes: OndesData;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -599,6 +610,7 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "baignade") return [0, 1, 2, 3, 4].map((q) => ({ couleur: BAIGNADE_Q[q].color, mot: ["à classer", "insuf\u00adfisante", "suffisante", "bonne", "excellente"][q], seuil: "" }));
   if (key === "littoral") return ROCCH_CLASSES.slice(0, 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" }));
   if (key === "steu") return STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" }));
+  if (key === "ondes") return couleursPaliers(encrePapier()).map((couleur, i) => ({ couleur, mot: "", seuil: i ? `${PALIERS[i]} V/m` : "" }));
   if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
   const v = communeValues(key, d);
   const c = v && classify(key, v);
@@ -610,6 +622,7 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
   if (key === "steu") return STEU_ETATS.map((e) => ({ color: e.color, label: e.label }));
+  if (key === "ondes") return couleursPaliers(encrePapier()).map((color, i) => ({ color, label: MOTS_PALIERS[i] })).reverse();
   if (isBruit(key)) return [];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));

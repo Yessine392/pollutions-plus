@@ -105,3 +105,38 @@ for (const plat of [false, true])
     await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(/aurillac/i, { timeout: 30_000 });
     expect(errors).toEqual([]);
   });
+
+for (const plat of [false, true])
+  test(`ondes des antennes : un clic ouvre les mesures du secteur${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
+    const d: Points = await (await request.get("/data/ondes.json")).json();
+    const errors = await open(page, `/?vue=territoire&p=ondes${plat ? "&plat=1" : ""}`);
+    const [lon, lat] = d.rows.find((l) => Math.hypot(Number(l[0]) - 4.85, Number(l[1]) - 45.75) < 0.02)!.map(Number);
+    await aller(page, [lon, lat], 10);
+    if (plat) await expectDrawn(page, ["ondes"]);
+    else expect(await visible(page, "ondes")).toBe("none");
+    const fiche = await cliquer(page, [lon, lat]);
+    await expect(fiche).toContainText("Ondes des antennes");
+    await expect(fiche).toContainText("la plus basse des limites légales");
+    await expect(page).toHaveURL(/releve=ondes/);
+    const titre = await fiche.getByRole("heading", { level: 2 }).innerText();
+    await page.reload();
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(titre, { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });
+
+for (const theme of ["papier", "sombre"])
+  test(`ondes des antennes : les cordes se dessinent, fond ${theme}, de loin comme de près`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem("pp-theme", t), theme);
+    const errors = await open(page, "/?vue=territoire&p=ondes");
+    const dessinees = () =>
+      page.evaluate(() => {
+        const c = (window.__carte?.getLayer("cordes") as unknown as { implementation?: { visible: boolean; drawn: boolean; state: string } } | undefined)?.implementation;
+        return c ? `${c.visible} ${c.drawn} ${c.state}` : null;
+      });
+    await expect.poll(dessinees, { timeout: 30_000 }).toBe("true true ok");
+    for (const z of [8, 12]) {
+      await aller(page, [2.35, 48.85], z);
+      await expect.poll(dessinees).toBe("true true ok");
+    }
+    expect(errors).toEqual([]);
+  });

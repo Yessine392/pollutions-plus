@@ -1,7 +1,7 @@
 // Sources des données et licences : une seule liste, lue par l'API, les cartes intégrables, la page /licences et les exports.
 // Chaque réponse de l'API et chaque intégration rappelle les sources qu'elle utilise et leurs conditions de réutilisation.
 
-export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "terrain";
+export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "cartoradio" | "terrain";
 
 export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations: string }> = {
   lo2: {
@@ -47,6 +47,11 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
     url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
     obligations: "Réutilisation libre à condition de citer la source et la date des données.",
   },
+  cartoradio: {
+    nom: "Conditions d'usage de Cartoradio (ANFR)",
+    url: "https://www.cartoradio.fr",
+    obligations: "Reproduction permise sans altération, sans publicité, en citant l'ANFR et la date de mise à jour, avec un lien vers le site. Ce n'est pas une licence ouverte.",
+  },
   carto: {
     nom: "Conditions d'usage CARTO et OpenStreetMap",
     url: "https://carto.com/attributions",
@@ -81,6 +86,7 @@ export type SourceId =
   | "bruit"
   | "rocch"
   | "steu"
+  | "ondes"
   | "atmo"
   | "contours"
   | "reseau"
@@ -271,6 +277,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
     licence: "assainissement",
     mention: "Ministère chargé de l'écologie, assainissement collectif",
+  },
+  ondes: {
+    titre: "Mesures d'exposition aux ondes radio (Cartoradio)",
+    producteur: "Agence nationale des fréquences (ANFR)",
+    url: "https://www.cartoradio.fr",
+    licence: "cartoradio",
+    mention: "ANFR, Cartoradio",
   },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",

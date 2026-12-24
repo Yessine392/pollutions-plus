@@ -236,6 +236,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "ondes",
+    titre: "Ondes des antennes",
+    quoi: "exposition mesurée sur place par des laboratoires accrédités pendant les cinq dernières années, regroupée par endroits d'un kilomètre environ, sans adresse",
+    source: "Agence nationale des fréquences (ANFR), Cartoradio",
+    url: "https://www.cartoradio.fr",
+    licence: "Conditions de Cartoradio : ANFR et date à citer, sans altération ni publicité",
+    rythme: "chaque mois, le 18",
+    maxDays: 45,
+  },
+  {
     file: "seveso",
     titre: "Établissements Seveso",
     quoi: "sites à risque d'accident majeur, seuil haut et seuil bas, avec leur position et leur état",

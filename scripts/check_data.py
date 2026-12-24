@@ -216,6 +216,14 @@ SPECS: dict[str, dict] = {
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
     },
+    # Ondes des antennes (scripts/build_ondes.py) : ANFR, cases de 0,01 degré ; 87 V/m est la plus haute limite légale
+    "ondes": {
+        "keys": ["source", "url", "updated", "debut", "detail", "n", "sous1", "sous6", "detaillees", "non_conformes", "villes", "columns", "rows"],
+        "columns": ["lon", "lat", "n", "n1", "max", "nc"],
+        "min_rows": 6000,
+        "values": {"max": (200, 87)},
+        "max_age": MENSUEL,
+    },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »

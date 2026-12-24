@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
+import { ATTENTION, cleEn, couleursPaliers, lireNiveau, palier, secteurDe } from "@/lib/cordes";
 import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
@@ -221,6 +222,24 @@ export default function TerritoirePanel({
           .sort((a, b) => (b.s.charge ?? 0) - (a.s.charge ?? 0))
           .slice(0, 6)
           .map(({ s }) => ({ key: s.code, label: s.commune, value: `${fmt(s.charge ?? 0)} EH`, color: STEU_ETATS[2].color, releve: { quoi: "steu", cle: s.code } as Releve })),
+      };
+    }
+    if (terrKey === "ondes" && data.ondes) {
+      const d = data.ondes;
+      // les secteurs de 9 km les plus forts : assez serrés pour nommer une ville
+      const forts = new Map<string, number>();
+      for (const [lon, lat, , , max] of d.rows) {
+        const cle = max >= d.detail && cleEn(lon, lat, 2);
+        if (cle) forts.set(cle, Math.max(max, forts.get(cle) ?? 0));
+      }
+      return {
+        big: `${Math.round((d.sous6 / d.n) * 100)} %`,
+        text: `des ${fmt(d.n)} mesures faites depuis ${d.debut.slice(0, 4)} sont sous ${ATTENTION} V/m, le niveau où l'ANFR fait détailler la mesure. ${fmt(d.sous1)} sont sous 1 V/m. Au-dessus de ${d.detail} V/m, ${fmt(d.non_conformes)} mesures sur ${fmt(d.detaillees)} ont été jugées non conformes par le laboratoire.`,
+        topTitle: "Les mesures les plus fortes",
+        top: [...forts]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 6)
+          .map(([cle, max]) => ({ key: cle, label: secteurDe(d, cle)!.nom, value: lireNiveau(max, d.detail), color: couleursPaliers(encrePapier())[palier(max)], releve: { quoi: "ondes", cle } as Releve })),
       };
     }
     if (terrKey === "baignade" && data.baignade) {
@@ -439,6 +458,17 @@ export default function TerritoirePanel({
           ne sont pas dessinées : le portail de l&apos;État dit leurs données bien moins fiables. Données :{" "}
           <a className="underline decoration-white/20 hover:text-white/70" href={data.steu.url} target="_blank" rel="noreferrer">
             portail national de l&apos;assainissement collectif
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "ondes" && data.ondes && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur une corde ou un disque pour les mesures du secteur. Elles sont faites là où un habitant, une commune ou l&apos;ANFR les a
+          demandées, souvent près d&apos;une antenne : elles ne décrivent pas l&apos;exposition moyenne. Les endroits sont arrondis à un
+          kilomètre et aucune adresse n&apos;est reprise. Données de l&apos;ANFR au {data.ondes.updated.split("-").reverse().join("/")}, à retrouver mesure par mesure sur{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.ondes.url} target="_blank" rel="noreferrer">
+            Cartoradio
           </a>
           .
         </p>
