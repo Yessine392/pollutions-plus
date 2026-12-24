@@ -1,7 +1,9 @@
 import { connection } from "next/server";
 import { LATS, LONS, type AirGrid } from "@/lib/grid";
+import { ZONES_AIR, type ZoneAir, grilleZone } from "@/lib/outremer";
 
 // Prévisions CAMS Europe (Copernicus, ~10 km) via l'API ouverte Open-Meteo.
+// Outre-mer (?zone=reunion…), hors du modèle européen : CAMS mondial (~45 km), sans pollens.
 // La réponse est mise en cache 3 h par le CDN.
 const VARS = [
   "pm2_5",
@@ -16,16 +18,17 @@ const VARS = [
   "mugwort_pollen",
   "ragweed_pollen",
 ] as const;
+const VARS_MONDE = VARS.filter((v) => !v.endsWith("_pollen"));
 const CHUNK = 120; // 486 points au total, sous la limite de 600 appels/min d'Open-Meteo
 
 type OMResponse = { hourly: { time: string[] } & Record<string, (number | null)[]> };
 
-async function fetchChunk(points: [number, number][]): Promise<OMResponse[]> {
+async function fetchChunk(points: [number, number][], monde: boolean): Promise<OMResponse[]> {
   const params = new URLSearchParams({
     latitude: points.map((p) => p[0]).join(","),
     longitude: points.map((p) => p[1]).join(","),
-    hourly: VARS.join(","),
-    domains: "cams_europe",
+    hourly: (monde ? VARS_MONDE : VARS).join(","),
+    domains: monde ? "cams_global" : "cams_europe",
     timezone: "Europe/Paris",
     past_days: "1",
     forecast_days: "3",
@@ -36,13 +39,13 @@ async function fetchChunk(points: [number, number][]): Promise<OMResponse[]> {
   return Array.isArray(json) ? json : [json];
 }
 
-// Vent à 10 m (modèle météo Open-Meteo) sur un point de grille sur deux : il sert à animer les particules
+// Vent à 10 m (modèle météo Open-Meteo), un point de grille sur deux en métropole : il sert à animer les particules
 const W_LATS = LATS.filter((_, i) => i % 2 === 0);
 const W_LONS = LONS.filter((_, i) => i % 2 === 0);
 
-async function fetchWind(times: string[]): Promise<AirGrid["wind"]> {
+async function fetchWind(times: string[], lats: number[], lons: number[]): Promise<AirGrid["wind"]> {
   const pts: [number, number][] = [];
-  for (const lat of W_LATS) for (const lon of W_LONS) pts.push([lat, lon]);
+  for (const lat of lats) for (const lon of lons) pts.push([lat, lon]);
   const params = new URLSearchParams({
     latitude: pts.map((p) => p[0]).join(","),
     longitude: pts.map((p) => p[1]).join(","),
@@ -67,27 +70,30 @@ async function fetchWind(times: string[]): Promise<AirGrid["wind"]> {
         return Math.round(-sp * sign((dir * Math.PI) / 180) * 10) / 10;
       }),
     );
-  return { lats: W_LATS, lons: W_LONS, u: comp(Math.sin), v: comp(Math.cos) };
+  return { lats, lons, u: comp(Math.sin), v: comp(Math.cos) };
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   await connection();
+  const zone = new URL(req.url).searchParams.get("zone");
+  if (zone && !Object.hasOwn(ZONES_AIR, zone)) return Response.json({ error: "zone inconnue" }, { status: 400 });
+  const { lats, lons } = zone ? grilleZone(zone as ZoneAir) : { lats: LATS, lons: LONS };
   const points: [number, number][] = [];
-  for (const lat of LATS) for (const lon of LONS) points.push([lat, lon]);
+  for (const lat of lats) for (const lon of lons) points.push([lat, lon]);
 
   try {
     const chunks: [number, number][][] = [];
     for (let i = 0; i < points.length; i += CHUNK) chunks.push(points.slice(i, i + CHUNK));
-    const results = (await Promise.all(chunks.map(fetchChunk))).flat();
+    const results = (await Promise.all(chunks.map((c) => fetchChunk(c, !!zone)))).flat();
     const times = results[0].hourly.time;
-    const wind = await fetchWind(times).catch((e) => {
+    const wind = await fetchWind(times, zone ? lats : W_LATS, zone ? lons : W_LONS).catch((e) => {
       console.error(e);
       return undefined;
     });
 
     const values: AirGrid["values"] = {};
     const zeros: string[] = [];
-    for (const v of VARS) {
+    for (const v of zone ? VARS_MONDE : VARS) {
       const series = times.map((_, t) =>
         results.map((r) => {
           const x = r.hourly[v]?.[t];
@@ -100,11 +106,11 @@ export async function GET() {
     }
 
     const body: AirGrid = {
-      source: "Copernicus CAMS Europe via Open-Meteo (CC BY 4.0)",
+      source: zone ? "Copernicus CAMS mondial via Open-Meteo (CC BY 4.0)" : "Copernicus CAMS Europe via Open-Meteo (CC BY 4.0)",
       generatedAt: new Date().toISOString(),
       times,
-      lats: LATS,
-      lons: LONS,
+      lats,
+      lons,
       values,
       wind,
       zeros,

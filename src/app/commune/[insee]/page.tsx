@@ -219,7 +219,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                   key={k}
                   label={RIVER[k].short}
                   value={v == null ? "–" : v > 0 ? `${fmt(v, k === "no3" ? 0 : 2)} ${RIVER[k].unit}` : "non quantifié"}
-                  sub="pire valeur sur 24 mois"
+                  sub={`pire valeur sur ${s.riviere!.periode ?? "24 mois"}`}
                   alert={(v ?? 0) > RIVER[k].ref}
                 />
               );

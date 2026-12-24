@@ -88,3 +88,20 @@ test("nappes : un point de mesure ouvre ses trois polluants", async ({ page, req
   await expect(fiche).toContainText(`avec son code : ${r[0]}`);
   expect(errors).toEqual([]);
 });
+
+for (const plat of [false, true])
+  test(`stations d'épuration : un clic ouvre l'avis de l'État${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
+    const d: Points = await (await request.get("/data/steu.json")).json();
+    const errors = await open(page, `/?vue=territoire&p=steu${plat ? "&plat=1" : ""}`);
+    const r = d.rows.find((l) => l[0] === "0515012V006")!;
+    const [x, y] = ["lon", "lat"].map((c) => Number(r[d.columns.indexOf(c)]));
+    await aller(page, [x, y], 10);
+    const fiche = await cliquer(page, [x, y], plat ? 0 : 3);
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(/aurillac/i);
+    await expect(fiche).toContainText("non conforme deux années de suite");
+    await expect(fiche).toContainText("Phosphore");
+    await expect(page).toHaveURL(/releve=steu/);
+    await page.reload();
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(/aurillac/i, { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });

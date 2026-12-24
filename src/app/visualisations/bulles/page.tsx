@@ -3,7 +3,7 @@ import Bulles from "@/components/viz/Bulles";
 import { VizShell } from "@/components/viz/VizShell";
 import { DEP_METRICS, VIEW, depMetrics, depShapes } from "@/lib/depviz";
 
-const title = "Les départements en bulles : pesticides, friches, rejets industriels · Pollutions+";
+const title = "Les départements en bulles : pesticides, anciens sites, rejets industriels · Pollutions+";
 const description = "La carte de France se transforme en cercles proportionnels : pesticides achetés, anciens sites industriels, CO₂ et NOx de l'industrie, communes hors limite au robinet.";
 export const metadata: Metadata = { title, description, alternates: { canonical: "/visualisations/bulles" }, openGraph: { title, description, url: "/visualisations/bulles" } };
 

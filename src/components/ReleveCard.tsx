@@ -1,5 +1,6 @@
 "use client";
 // Fiche d'un point de mesure cliqué sur la carte : ce qu'on y a relevé, face aux limites, avec la source.
+import { periodeStation } from "@/lib/outremer";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { type RiverKey, RIVER, fmt, isMg, riverKeys } from "@/lib/pollutants";
 import {
@@ -22,7 +23,7 @@ import {
   pageBaignade,
   qualifier,
 } from "@/lib/releves";
-import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type TerrLayers, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
+import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type TerrLayers, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
 import type { Site } from "@/lib/vueSite";
 import Volet, { Titre } from "./carte/Volet";
 import type { Place } from "./PollutionMap";
@@ -276,7 +277,7 @@ function Eaux({ d, r, cles, actif, enCours }: { d: Tableau; r: Tableau["rows"][n
   const chiffre = (k: RiverKey, v: number) => `${fmt(v, isMg(k) ? 1 : 3)} ${RIVER[k].unit}`;
   return (
     <section>
-      <Titre n="01" sur={`Analyses depuis ${d.debut ? jour(d.debut).slice(3) : "24 mois"}`}>
+      <Titre n="01" sur={periodeStation(d, String(r[0]), +r[d.columns.indexOf("lon")]!, +r[d.columns.indexOf("lat")]!) ?? `Analyses depuis ${d.debut ? jour(d.debut).slice(3) : "24 mois"}`}>
         La pire valeur, face au repère
       </Titre>
       <ul className="space-y-4 text-sm">
@@ -338,6 +339,86 @@ function Chlordecone({ d, i }: { d: ChlordData; i: number }) {
       </ul>
       <p className="mt-2 text-[11px] text-white/45">Barres : maximum de l&apos;année. Pointillés : {ug(d.limite)}. Hauteurs resserrées pour garder les petites valeurs visibles.</p>
     </section>
+  );
+}
+
+const AVIS = (v: 0 | 1 | null) => (v == null ? { mot: "sans avis", color: STEU_ETATS[3].color } : v ? { mot: "conforme", color: STEU_ETATS[0].color } : { mot: "non conforme", color: STEU_ETATS[1].color });
+/** Le portail remplit parfois le bassin versant avec le nom d'une agence de l'eau : il ne dit alors rien du rejet. */
+const AGENCE = /^(adour|artois|loire-bretagne|rhin-meuse|rhone-med|rmc$|seine-normandie)/i;
+
+function LigneAvis({ nom, v }: { nom: string; v: 0 | 1 | null }) {
+  return (
+    <li className="flex items-baseline justify-between gap-3">
+      <span className="min-w-0 text-white/80">{nom}</span>
+      <span className="flex shrink-0 items-center gap-1.5 text-white/90">
+        <span className="h-2 w-2 rounded-full ring-1 ring-black/20" style={{ background: AVIS(v).color }} aria-hidden="true" />
+        {AVIS(v).mot}
+      </span>
+    </li>
+  );
+}
+
+function Station({ d, s }: { d: SteuData; s: Steu }) {
+  const ecartee = d.charges_ecartees.some(([c]) => c === s.code);
+  const part = s.charge ? s.charge / s.capacite : null;
+  const details = ([["Matière organique (DBO5)", s.dbo], ["Matière organique (DCO)", s.dco], ["Azote", s.azote], ["Phosphore", s.phosphore]] as const).filter(([, v]) => v != null);
+  return (
+    <>
+      <section>
+        <Titre n="01" sur={`Avis de l'État en ${d.annee}`}>
+          L&apos;eau rejetée, l&apos;équipement, les égouts
+        </Titre>
+        <ul className="space-y-1.5 text-sm">
+          <LigneAvis nom={`Rejets en ${d.annee}`} v={s.perf} />
+          <LigneAvis nom={`Rejets en ${d.annee - 1}`} v={s.perf_avant} />
+          <LigneAvis nom="Équipement de traitement" v={s.equip} />
+          <LigneAvis nom="Collecte des eaux usées" v={s.collecte} />
+        </ul>
+        {details.length > 0 && (
+          <>
+            <p className="mb-1 mt-3 text-[11px] text-white/45">Rejets de {d.annee}, polluant par polluant</p>
+            <ul className="space-y-1.5 text-xs">
+              {details.map(([nom, v]) => (
+                <LigneAvis key={nom} nom={nom} v={v} />
+              ))}
+            </ul>
+          </>
+        )}
+        {s.cause && <p className="mt-3 text-xs leading-relaxed text-white/70">Motif publié : {s.cause.charAt(0).toLowerCase() + s.cause.slice(1)}.</p>}
+        {s.perf === 0 && (
+          <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+            « Non conforme » ne veut pas toujours dire que l&apos;eau rejetée était trop chargée : un suivi incomplet compte aussi.
+            {!s.cause && " Ici, aucun motif n'est publié."}
+          </p>
+        )}
+      </section>
+      <section>
+        <Titre n="02" sur="Ce qu'elle reçoit">
+          {s.charge ? `Jusqu'à la pollution de ${fmt(s.charge)} habitants` : "Pollution reçue non publiée"}
+        </Titre>
+        {part != null && <Jauge part={part / 1.5} couleur={STEU_ETATS[part > 1 ? 1 : 0].color} reperes={[1 / 1.5]} />}
+        <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+          {part != null
+            ? `Soit ${Math.round(part * 100)} % de sa taille (${fmt(s.capacite)} équivalents-habitants, le trait), à la charge la plus forte de l'année. Les usines raccordées comptent dans ce total.`
+            : `Taille : ${fmt(s.capacite)} équivalents-habitants.${ecartee ? " La valeur publiée dépasse dix fois cette taille : nous l'avons écartée comme une erreur." : ""}`}
+        </p>
+      </section>
+      {(s.milieu || s.rejet) && (
+        <section>
+          <Titre n="03" sur="Où va l'eau traitée">
+            {s.milieu || "Milieu non précisé"}
+          </Titre>
+          <p className="text-xs leading-relaxed text-white/70">
+            {s.cours && !AGENCE.test(s.cours) ? `Bassin versant indiqué : ${s.cours}. ` : ""}
+            {s.rejet && (
+              <>
+                Point de rejet déclaré : <span className="pp-num select-all">{s.rejet.map((v) => v.toFixed(4)).join(", ")}</span>.
+              </>
+            )}
+          </p>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -456,6 +537,37 @@ export default function ReleveCard({
             Ifremer, réseau ROCCH
           </a>
           , point {cle}. Dernière mesure publiée de chaque contaminant.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "steu" && terr.steu) {
+    const d = terr.steu;
+    const s = ligneSteu(d, ligne);
+    const e = STEU_ETATS[steuEtat(s)];
+    return (
+      <Volet
+        surtitre="Station d'épuration"
+        titre={nomPropre(nom)}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">{s.commune}</p>
+            <Etat couleur={e.color}>
+              Rejets en {d.annee} : <strong>{e.label}</strong>
+            </Etat>
+            {boutons({ label: s.commune, lat, lon, citycode: s.insee })}
+          </>
+        }
+      >
+        <Station d={d} s={s} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            portail national de l&apos;assainissement collectif
+          </a>
+          , ministère chargé de l&apos;écologie, station {cle}.
         </p>
       </Volet>
     );

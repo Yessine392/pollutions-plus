@@ -33,6 +33,17 @@ export function airGrid(now = new Date()) {
   return { source: "test", generatedAt: now.toISOString(), times, lats, lons, values, wind, zeros };
 }
 
+/** Réponse de /api/air?zone=… : mêmes heures, grille de 0,4° de l'emprise demandée (ouest, sud, est, nord). */
+export function airZone([o, s, e, n], now = new Date()) {
+  const { times } = airGrid(now);
+  const suite = (a, b) => Array.from({ length: Math.round((b - a) / 0.4) + 1 }, (_, i) => +(a + i * 0.4).toFixed(2));
+  const lats = suite(s, n);
+  const lons = suite(o, e);
+  const champ = (base) => times.map(() => lats.flatMap((_, j) => lons.map((_, i) => +(base * (0.4 + i / lons.length + j / (2 * lats.length))).toFixed(1))));
+  const plat = (v) => times.map(() => Array(lats.length * lons.length).fill(v));
+  return { source: "test", generatedAt: now.toISOString(), times, lats, lons, values: { pm2_5: champ(10), pm10: champ(18), nitrogen_dioxide: champ(24), ozone: champ(50) }, wind: { lats, lons, u: plat(-5), v: plat(1) }, zeros: [] };
+}
+
 export function stationsLive(root = ".") {
   const meta = JSON.parse(readFileSync(`${root}/public/data/stations.json`, "utf8"));
   const t = new Date().toISOString().slice(0, 13) + ":00";
