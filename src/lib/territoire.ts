@@ -4,9 +4,10 @@
 import { MAISON } from "./maison.ts";
 import { couleurCommune } from "./tableCommunes.ts";
 
+import { epciParCommune, somme, type GesData } from "./ges.ts";
 import type { DechetsData } from "./dechets.ts";
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "mines" | "niveau" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
+export type TerrKey = "ges" | "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "mines" | "niveau" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
 export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
 export type BruitKey = "bruit" | "bruit-nuit" | "bruit-rail" | "bruit-rail-nuit";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
@@ -20,6 +21,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Kilos de substances actives achetés par les agriculteurs et les professionnels, rapportés à la surface des communes de leur code postal. Le lieu d'achat n'est pas forcément le lieu d'épandage, mais il dessine les grands bassins agricoles.",
     files: ["pesticides"],
+  },
+  ges: {
+    label: "Gaz à effet de serre",
+    short: "Gaz à effet de serre",
+    blurb:
+      "Ce que chaque territoire émet en un an, tous gaz comptés en équivalent CO₂ : transports, industrie, logements et bureaux, agriculture, déchets, énergie. C'est une estimation, pas une mesure : le Citepa répartit le total national selon les routes, les emplois, les cheptels ou les logements, et seuls les grands sites industriels y entrent avec leurs émissions déclarées. L'électricité est comptée là où on la consomme.",
+    files: ["ges"],
   },
   casias: {
     label: "Anciens sites industriels",
@@ -232,7 +240,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "mines", "niveau"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["ges", "pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "mines", "niveau"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -471,7 +479,7 @@ export function contoursMines(d: MinesData): GeoJSON.Position[][][][] {
   return c;
 }
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "mines" | "bruit" | "metaux" | "niveau_vie";
+export type TerrFile = "ges" | "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "mines" | "bruit" | "metaux" | "niveau_vie";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "bruit", "metaux"];
@@ -544,6 +552,7 @@ export const LUM_COL: Record<LumKey, number> = { lumiere: 0, "lumiere-evol": 1, 
 export const FOOT_HA = 0.714;
 export type TerrLayers = Partial<{
   pesticides: PestData;
+  ges: GesData | Absent;
   casias: CasiasData;
   /** total : nombre de secteurs, un secteur ayant une ligne par commune */
   sis: PointsData & { total?: number };
@@ -636,6 +645,9 @@ export function communeValues(key: TerrKey, d: TerrLayers): Map<string, number> 
   if (key === "pesticides") {
     if (!d.pesticides) return null;
     for (const [, kgKm2, , , , , coms] of d.pesticides.rows) for (const c of coms) m.set(c, kgKm2);
+  } else if (key === "ges") {
+    if (!d.ges || isAbsent(d.ges)) return null;
+    for (const [c, r] of epciParCommune(d.ges)) if (r[8] > 0) m.set(c, somme(r[7]) / r[8]);
   } else if (key === "casias") {
     if (!d.casias) return null;
     for (const [c, [n, , km2]] of Object.entries(d.casias.v)) m.set(c, km2 > 0 ? n / km2 : 0);
@@ -830,8 +842,8 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
       label: j === 0 ? `ciel noir, moins de ${fmtN(LUM_BREAKS[0], 2)}` : j === LUM_BREAKS.length ? `halo urbain, plus de ${fmtN(LUM_BREAKS[j - 1])} nW/cm²/sr` : `${fmtN(LUM_BREAKS[j - 1], 2)} à ${fmtN(LUM_BREAKS[j], 2)}`,
     })).reverse();
   if (!c) return [];
-  const unit = key === "pesticides" ? "kg/km²" : isArtif(key) ? "% de la commune" : "sites/km²";
-  const d = key === "pesticides" ? 0 : key === "artif" ? 2 : isArtif(key) ? 1 : 2;
+  const unit = key === "ges" ? "t/km²" : key === "pesticides" ? "kg/km²" : isArtif(key) ? "% de la commune" : "sites/km²";
+  const d = key === "pesticides" || key === "ges" ? 0 : key === "artif" ? 2 : isArtif(key) ? 1 : 2;
   return c.colors
     .map((color, j) => ({
       color,

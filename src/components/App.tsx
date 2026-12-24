@@ -65,6 +65,7 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
+import { somme, totauxGes, ZOOM_EPCI } from "@/lib/ges";
 import { METAUX, bilanMetal, deMetal, fmtTeneur } from "@/lib/metaux";
 import { isMetal, BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey, partsNiveau } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
@@ -539,6 +540,8 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
   // point de mesure cliqué sur la carte (eau de baignade, coquillages, nappe…) : sa fiche remplace celle du lieu
+  /** carte en ballons : bouquets par intercommunalité (de près) ou par département */
+  const [gesPres, setGesPres] = useState(false);
   const [releve, setReleve] = useState<Releve | null>(null);
   // grand accident choisi dans la liste de la vue Industrie (n° ARIA) : la carte y vole, son récit s'ouvre
   const [grand, setGrand] = useState<number | null>(null);
@@ -1295,6 +1298,7 @@ export default function App() {
     let legende: CartoucheData["legende"] = null;
     let parts: CartoucheData["parts"] = null;
     let gouttes: CartoucheData["gouttes"] = null;
+    let ballon: number | undefined;
     let maisons: CartoucheData["maisons"] = null;
     if (atmoVu) {
       const { classe, part } = dominante(atmoVu);
@@ -1601,6 +1605,20 @@ export default function App() {
             droite: "",
             paliers: pal.couleurs.map((couleur, i) => ({ couleur, mot: "", seuil: i ? pal.seuils[i].toLocaleString("fr-FR") : "" })),
           };
+      } else if (terrKey === "ges" && terrData.ges && !isAbsent(terrData.ges)) {
+        const g = terrData.ges;
+        const totaux = totauxGes(g);
+        titre = !enVolume ? "Ce que la France envoie dans l'air" : gesPres ? "Un ballon, cinquante mille tonnes" : "Un ballon, un demi-million de tonnes";
+        ligne = `${!enVolume ? "Estimation" : gesPres ? "Par intercommunalité · estimation" : "Par département · estimation"} ${g.annee}${enVolume ? "" : " · t par km²"}`;
+        if (enVolume) {
+          codage = `Un bouquet par département : chaque ballon vaut ${g.ballon.dep.toLocaleString("fr-FR")} tonnes de gaz à effet de serre en un an, sa couleur dit l'activité. En approchant, un bouquet par intercommunalité, à ${g.ballon.epci.toLocaleString("fr-FR")} tonnes le ballon.${fin}`;
+          ballon = gesPres ? g.ballon.epci : g.ballon.dep;
+        }
+        chiffre = {
+          valeur: `${Math.round(somme(totaux) / 1e6)} Mt`,
+          unite: `en ${g.annee}, outre-mer compris`,
+          contexte: `dont ${Math.round((100 * totaux[0]) / somme(totaux))} % pour les transports. C'est une estimation, pas une mesure ; Mayotte manque dans les données publiées.`,
+        };
       } else if (terrKey === "artif" && artif && !isAbsent(artif)) {
         // métropole seule, comme le dessin ; Paris : 105,4 km²
         const ha = Object.entries(artif.v).reduce((s, [c, r]) => s + (c.startsWith("97") ? 0 : (r[0] ?? 0)), 0);
@@ -1821,11 +1839,12 @@ export default function App() {
       chiffre,
       legende,
       gouttes,
+      ballon,
       maisons,
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, forme, pollens, pollenSel, saison, moisOn, mois, moisIdx, encres, theme, billes, dechets, lesAccidents, robinet, eau, rivData, indus]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, gesPres, showSat, sat, satTop, atmoVu, forme, pollens, pollenSel, saison, moisOn, mois, moisIdx, encres, theme, billes, dechets, lesAccidents, robinet, eau, rivData, indus]);
 
   const terrVue = mode === "territoire" || calques.includes("territoire");
   const releveTrouve = useMemo(() => {
@@ -1838,13 +1857,15 @@ export default function App() {
   const fiche = !!place || !!releveTrouve;
   // la fiche d'un point suit ses seules coordonnées : des données qui finissent de charger ne relancent pas le vol
   const { lon: lonReleve, lat: latReleve } = releveTrouve ?? {};
+  // un bouquet de département n'existe que de loin : on ne s'en approche pas au point de le perdre
+  const zoomReleve = releve?.quoi === "ges" && releve.cle.length !== 9 ? ZOOM_EPCI - 0.4 : undefined;
   const lieuGrand = useMemo(() => {
     if (grand == null || mode !== "industrie" || !showAccidents || !accidents || !("rows" in accidents)) return null;
     const [a, lon, lat] = ["aria", "lon", "lat"].map((c) => accidents.columns.indexOf(c));
     const r = accidents.rows.find((x) => x[a] === grand);
     return r ? { lon: r[lon] as number, lat: r[lat] as number } : null;
   }, [grand, mode, showAccidents, accidents]);
-  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? lieuGrand : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve, lieuGrand]);
+  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? lieuGrand : { lon: lonReleve, lat: latReleve, zoom: zoomReleve }), [place, lonReleve, latReleve, zoomReleve, lieuGrand]);
   const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
   const fermerReleve = useCallback(() => {
     setReleve(null);
@@ -2087,6 +2108,7 @@ export default function App() {
         autour={autourCarte}
         onAutour={setAutourChoisi}
         onReleve={onReleve}
+        onGesPres={setGesPres}
         repere={repere}
         menuFerme={menuFerme}
         pleinEcran={pleinEcran}
@@ -2697,7 +2719,7 @@ export default function App() {
           )}
           </div>
           {mode === "territoire" ? (
-            <TerritoirePanel terrKey={terrKey} setTerrKey={setTerrKey} data={terrData} onPick={onPick} onReleve={onReleve} volume={volumeOk ? { on: enVolume, set: (v) => setAPlat(!v) } : null} />
+            <TerritoirePanel terrKey={terrKey} setTerrKey={setTerrKey} data={terrData} onPick={onPick} onReleve={onReleve} volume={volumeOk ? { on: enVolume, set: (v) => setAPlat(!v) } : null} gesPres={gesPres} />
           ) : mode === "air" ? (
             <div className="pp-stagger space-y-3">
               <button

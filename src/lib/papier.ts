@@ -23,7 +23,8 @@ import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
 type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
-export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "steu" | "mines" | "zones" | "nuit" | "billes" | "dechets" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
+/** « ges » n'a pas d'image : ses ballons sont dessinés en direct à tous les zooms (volumesPres.ts) */
+export type RenduId = "ges" | "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "steu" | "mines" | "zones" | "nuit" | "billes" | "dechets" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
 const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "steu", "mines", "zones", "nuit", "billes", "dechets", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];

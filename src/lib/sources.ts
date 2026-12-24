@@ -95,6 +95,7 @@ export type SourceId =
   | "sise"
   | "bruit"
   | "rocch"
+  | "ges"
   | "metaux"
   | "steu"
   | "dechets"
@@ -290,6 +291,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.seanoe.org/data/00680/79255/",
     licence: "cc-by-4",
     mention: "Ifremer, ROCCH (SEANOE)",
+  },
+  ges: {
+    titre: "Émissions de gaz à effet de serre par territoire et par secteur (inventaire territorialisé 2021)",
+    producteur: "Citepa pour le ministère de la Transition écologique (Ecolab)",
+    url: "https://www.data.gouv.fr/datasets/6931f06c3a3cc103dae27465",
+    licence: "lo2",
+    mention: "Citepa et Ecolab, inventaire territorialisé 2021",
   },
   metaux: {
     titre: "Métaux mesurés dans les sols (réseau RMQS, campagne 2000-2009)",

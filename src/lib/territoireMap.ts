@@ -5,6 +5,7 @@ import type { GeoJSONSource } from "maplibre-gl";
 import type { Groupe } from "./maison.ts";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
+import { epciParCommune, fmtTonnes, GES_SECTEURS, partsGes, somme, type GesData, type GesDep, type GesEpci } from "./ges.ts";
 import { cernerApprox, positionHTML } from "./positions.ts";
 import { espece, ligneBaignade, titresEn, trouverMine } from "./releves.ts";
 import { METAUX, depasse, fmtTeneur, mesureMetal, pxParKm, type Coulee } from "./metaux.ts";
@@ -477,6 +478,10 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
               : "Aucun ancien site industriel recensé",
           ),
       );
+    } else if (st.key === "ges") {
+      const g = st.data.ges;
+      const r = g && !isAbsent(g) ? epciParCommune(g).get(code) : undefined;
+      show(e, r ? nom + gesHtml(g as GesData, r) : nom + line("Pas d'estimation pour cette commune"));
     } else if (st.key === "pesticides") {
       const d = st.data.pesticides;
       if (!d) return;
@@ -572,7 +577,21 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     });
 }
 
+export const LIGNE_FICHE_GES = `<div style="opacity:.72;font-size:10.5px;margin-top:5px">Cliquer : la fiche du territoire</div>`;
 export const LIGNE_FICHE = `<div style="opacity:.72;font-size:10.5px;margin-top:5px">Cliquer : la fiche des relevés</div>`;
+
+/** Bulle d'un bouquet de ballons, ou de l'intercommunalité d'une commune sur la carte à plat. */
+export function gesHtml(d: GesData, r: GesDep | GesEpci) {
+  const teinte = (s: number) => GES_SECTEURS[s][encrePapier() ? "clair" : "sombre"];
+  return (
+    `<div style="font-weight:600">${esc(r[1])}</div><div style="font-size:12px;margin-top:2px"><b>${fmtTonnes(somme(r[7]))}</b> en équivalent CO₂, estimation ${d.annee}</div>` +
+    `<div style="display:flex;height:6px;border-radius:3px;overflow:hidden;margin:6px 0 4px">${r[7].map((t, s) => `<i style="flex:${t};background:${teinte(s)}"></i>`).join("")}</div>` +
+    partsGes(r)
+      .slice(0, 3)
+      .map((p) => `<div style="opacity:.85;font-size:12px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${teinte(p.secteur)}"></span> ${GES_SECTEURS[p.secteur].mot} : ${Math.round(p.part * 100)} %</div>`)
+      .join("")
+  );
+}
 
 /** Bulle d'une eau de baignade. */
 export function baignadeHtml(d: PointsData, i: number) {
@@ -713,9 +732,9 @@ const poses = new WeakMap<maplibregl.Map, Coulee[]>();
 const done = new WeakMap<maplibregl.Map, Set<object>>();
 
 /** Met la carte à jour pour l'état courant. Retourne les classes de l'aplat (pour la légende). */
-export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean; maisons?: boolean; metal?: { liste: Coulee[]; volume: boolean } | null }): void {
-  // des maisons dessinées remplacent les aplats
-  const fills = st.active && !st.maisons && !POINT_KEYS.includes(st.key);
+export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean; maisons?: boolean; sansAplat?: boolean; metal?: { liste: Coulee[]; volume: boolean } | null }): void {
+  // des maisons ou des ballons dessinés remplacent les aplats
+  const fills = st.active && !st.maisons && !st.sansAplat && !POINT_KEYS.includes(st.key);
   for (const l of FILL_LAYERS) map.setLayoutProperty(l, "visibility", fills ? "visible" : "none");
   map.setLayoutProperty("baignade", "visibility", st.active && st.key === "baignade" ? "visible" : "none");
   map.setLayoutProperty("baignade-glow", "visibility", st.active && st.key === "baignade" ? "visible" : "none");

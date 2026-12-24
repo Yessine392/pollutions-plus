@@ -5,6 +5,7 @@ import type { Map as MLMap } from "maplibre-gl";
 import { communeEn } from "./communesTuiles.ts";
 import { INCLINAISON, RAYON_CHEMINEE, couleursDechets, hauteurCheminee, ligneDechets, parPeriode, quantite, rayonButte, terrasses, type DechetsData } from "./dechets.ts";
 import { mercX, mercY } from "./flowLayer.ts";
+import { GES_SECTEURS, bouquet, mailleGes, rayonBallon, type GesData, type GesDep, type GesEpci } from "./ges.ts";
 import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLONNES, type NappeKey } from "./papier.ts";
 import { type Commune, type Groupe, numero, rassembler, tailleMaison } from "./maison.ts";
 import { encrePapier } from "./pollutants.ts";
@@ -39,6 +40,8 @@ type VuePoints = {
   parNiveau?: boolean;
   /** écart de zoom entre deux niveaux (1 par défaut) */
   pas?: number;
+  /** niveau à ce zoom, quand les zooms entiers ne conviennent pas */
+  niveau?(zoom: number): number;
   /** dessinée à tous les zooms : aucun rendu calculé d'avance ne la précède */
   toujours?: boolean;
   /** durée de l'apparition des volumes nouveaux à ce niveau, en ms */
@@ -141,6 +144,50 @@ export function vueLittoral(d: RocchData, bulle: (i: number) => string): VuePoin
         cles: mesures.map((p) => p.i),
       },
     ],
+  };
+}
+
+/** Bouquets de ballons : par département de loin, par intercommunalité de près. */
+export function vueGes(d: GesData, bulle: (r: GesDep | GesEpci) => string): VuePoints {
+  const clair = encrePapier();
+  const teintes = GES_SECTEURS.map((s) => rgb(clair ? s.clair : s.sombre));
+  const fil = rgb(clair ? "#4B4652" : "#B9C2D4");
+  const faits = new Map<number, Lot[]>();
+  return {
+    genre: "points",
+    source: d,
+    toujours: true,
+    niveau: (z) => (mailleGes(z) === "epci" ? 1 : 0),
+    duree: () => 900,
+    bulle: (r) => bulle(r as GesDep | GesEpci),
+    releve: (r) => ({ quoi: "ges", cle: (r as GesDep)[0] }),
+    lots(n) {
+      const deja = faits.get(n);
+      if (deja) return deja;
+      const maille = n ? "epci" : "dep";
+      const [fils, ballons]: [number[], number[]] = [[], []];
+      const cles: unknown[] = [];
+      // du nord au sud : un bouquet passe devant ceux qui sont derrière lui
+      for (const r of [...d[maille]].sort((a, b) => b[3] - a[3])) {
+        const [, , lon, lat, ex, ey, nombres] = r;
+        const [x, y] = [mercX(lon), mercY(lat)];
+        for (const b of bouquet(nombres)) {
+          // en rayons ; le ballon penche vers son attache
+          const [dx, dy] = [2 * (ex + b.x), 2 * (ey + b.y)];
+          const angle = Math.atan2(dx, dy) * 0.7;
+          ballons.push(...volume(x, y, 1, 1, teintes[b.secteur], { dx, dy, angle, h0: 0 }));
+          fils.push(...volume(x, y, 1, 1, fil, { dx: dx - 1.35 * Math.sin(angle), dy: dy - 1.35 * Math.cos(angle), h0: 0 }));
+          cles.push(r);
+        }
+      }
+      const echelle = (z: number) => ({ rayon: rayonBallon(d.diametre[maille], z), haut: 1 });
+      const lots: Lot[] = [
+        { forme: "fil", echelle, donnees: new Float64Array(fils) },
+        { forme: "ballon", echelle, donnees: new Float64Array(ballons), cles },
+      ];
+      faits.set(n, lots);
+      return lots;
+    },
   };
 }
 
@@ -492,7 +539,7 @@ export class VolumesPres {
     if (z < ZOOM_PRES[0] - 0.2 && !this.toujours) return;
     if (vue.genre === "points") {
       const pas = vue.pas ?? 1;
-      const n = vue.parNiveau ? Math.floor(z / pas) * pas : 0;
+      const n = vue.niveau ? vue.niveau(z) : vue.parNiveau ? Math.floor(z / pas) * pas : 0;
       if (n === this.niv) return;
       const premier = this.niv < 0;
       this.niv = n;

@@ -76,6 +76,7 @@ export function suites(vue: string, p: string): Lien[] {
     case "industrie":
       return [L("/visualisations/essaim", "L'essaim des sites"), L("/visualisations/mosaique", "La mosaïque des rejets"), L("/visualisations/fleuve", "Vingt ans de rejets")];
     case "territoire":
+      if (p === "ges") return [L("/visualisations/fleuve", "Vingt ans de rejets"), L("/visualisations/mosaique", "La mosaïque des rejets"), L("/tendances", "Tendances")];
       if (p === "casias") return [L("/recits/friches", "Récit : les friches"), L("/visualisations/bulles", "Bulles par département")];
       if (p === "radon") return [L("/comprendre", "Repères santé : le radon")];
       if (p === "nitrates") return [L("/recits/nitrates", "Récit : les nitrates"), L("/tendances", "Tendances")];

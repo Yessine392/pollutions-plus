@@ -237,6 +237,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "ges",
+    titre: "Gaz à effet de serre par territoire",
+    quoi: "émissions estimées de 2021, en équivalent CO₂, par département et par intercommunalité : transports, industrie, bâtiments, agriculture, déchets, énergie",
+    source: "Inventaire territorialisé du Citepa pour le ministère de la Transition écologique (Ecolab), édition 2023",
+    url: "https://www.data.gouv.fr/datasets/6931f06c3a3cc103dae27465",
+    licence: "Licence Ouverte 2.0",
+    rythme: "à chaque nouvelle édition de l'inventaire",
+    maxDays: 900,
+  },
+  {
     file: "metaux",
     titre: "Métaux mesurés dans les sols",
     quoi: "cuivre, plomb, cadmium, mercure, arsenic, zinc, nickel et chrome dans la terre, un prélèvement tous les 16 km en métropole entre 2000 et 2009, avec la borne haute habituelle de chaque région",

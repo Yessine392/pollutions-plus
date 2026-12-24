@@ -2,7 +2,8 @@
 // Fiche d'un point de mesure cliqué sur la carte : ce qu'on y a relevé, face aux limites, avec la source.
 import { periodeStation } from "@/lib/outremer";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { type RiverKey, RIVER, fmt, isMg, riverKeys } from "@/lib/pollutants";
+import { fmtTonnes, GES_SECTEURS, partsGes, rangGes, somme, territoireGes, type GesData, type GesDep, type GesEpci } from "@/lib/ges";
+import { type RiverKey, RIVER, encrePapier, fmt, isMg, riverKeys } from "@/lib/pollutants";
 import {
   type FichierBaignade,
   type Prelevement,
@@ -341,6 +342,36 @@ function Chlordecone({ d, i }: { d: ChlordData; i: number }) {
         </li>
       </ul>
       <p className="mt-2 text-[11px] text-white/45">Barres : maximum de l&apos;année. Pointillés : {ug(d.limite)}. Hauteurs resserrées pour garder les petites valeurs visibles.</p>
+    </section>
+  );
+}
+
+function Emissions({ d, r }: { d: GesData; r: GesDep | GesEpci }) {
+  const parts = partsGes(r);
+  const max = parts[0].tonnes || 1;
+  const clair = encrePapier();
+  return (
+    <section>
+      <Titre n="01" sur={`Estimation ${d.annee} · équivalent CO₂`}>
+        D&apos;abord : {GES_SECTEURS[parts[0].secteur].mot}
+      </Titre>
+      <ul className="space-y-3 text-sm">
+        {parts.map(({ secteur, tonnes, part }) => (
+          <li key={secteur}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-white/90 first-letter:uppercase">{GES_SECTEURS[secteur].mot}</span>
+              <span className="pp-num text-white/80">
+                {fmtTonnes(tonnes)} <span className="text-white/45">· {Math.round(part * 100)} %</span>
+              </span>
+            </div>
+            <Jauge part={tonnes / max} couleur={GES_SECTEURS[secteur][clair ? "clair" : "sombre"]} reperes={[]} />
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-[11px] leading-relaxed text-white/45">
+        Ce n&apos;est pas une mesure : le total national est réparti selon les routes, les emplois, les cheptels ou les logements ; seuls les grands sites industriels entrent avec leurs émissions
+        déclarées. Bâtiments : logements et bureaux. L&apos;électricité est comptée là où on la consomme, et ce que les forêts absorbent n&apos;est pas déduit.
+      </p>
     </section>
   );
 }
@@ -733,6 +764,44 @@ export default function ReleveCard({
           Source : ministère de la Santé, contrôle sanitaire des ARS, via{" "}
           <a className={lien} href="https://www.data.gouv.fr/datasets/donnees-de-rapportage-de-la-saison-balneaire-1" target="_blank" rel="noreferrer">
             data.gouv.fr
+          </a>
+          .
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "ges" && terr.ges && !isAbsent(terr.ges)) {
+    const d = terr.ges;
+    const r = territoireGes(d, cle);
+    if (!r) return null;
+    const dep = cle.length !== 9;
+    const { rang, sur } = rangGes(d, r);
+    return (
+      <Volet
+        surtitre={`Gaz à effet de serre · ${dep ? (cle === "75" ? "quatre départements" : "département") : "intercommunalité"}`}
+        titre={nom}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-2 text-lg text-white">{fmtTonnes(somme(r[7]))}</p>
+            <p className="mt-0.5 text-sm text-white/60">
+              {rang === 1 ? "1er" : `${rang}e`} rang sur {sur.toLocaleString("fr-FR")} {dep ? "départements ou groupes" : "intercommunalités"}, du plus au moins émetteur
+              {dep ? "" : `. Soit ${Math.round(somme(r[7]) / (r as GesEpci)[8]).toLocaleString("fr-FR")} tonnes par km²`}
+            </p>
+            {dep && cle !== "75" && (
+              <a className={`${bouton} mt-3`} href={`/territoire/dep/${cle}`}>
+                Voir le département <span aria-hidden="true">→</span>
+              </a>
+            )}
+          </>
+        }
+      >
+        <Emissions d={d} r={r} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            {d.source}
           </a>
           .
         </p>
