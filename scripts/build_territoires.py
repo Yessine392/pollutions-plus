@@ -181,6 +181,9 @@ def main():
         if not os.path.exists(os.path.join(ROOT, fichier)):
             continue
         riv = load(fichier)
+        for d, periode in riv.get("periodes", {}).items():
+            for t in both(d):
+                t["riv_periode"] = periode
         c = riv["columns"]
         ilon, ilat = c.index("lon"), c.index("lat")
         for r in riv["rows"]:

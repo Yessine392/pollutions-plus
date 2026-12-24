@@ -49,13 +49,24 @@ const BOITES: Record<string, Emprise> = {
   "974": [55.1, -21.5, 55.9, -20.8],
   "976": [44.9, -13.1, 45.4, -12.5],
 };
-type Tableau = { columns: string[]; rows: (string | number | null)[][] };
+type Tableau = { columns: string[]; rows: (string | number | null)[][]; periodes?: Record<string, [string, string]> };
+const dedans = (b: Emprise, lon: number, lat: number) => lon >= b[0] && lat >= b[1] && lon <= b[2] && lat <= b[3];
 /** Une station au moins a-t-elle analysé ce paramètre sur le territoire ? */
 export function stationsIci(d: Tableau | null, dep: string | null, cle: string): boolean {
   const b = dep && BOITES[dep];
   if (!d || !b) return true;
   const [x, y, n] = ["lon", "lat", `${cle}_n`].map((c) => d.columns.indexOf(c));
-  return d.rows.some((r) => !!r[n] && +r[x]! >= b[0] && +r[y]! >= b[1] && +r[x]! <= b[2] && +r[y]! <= b[3]);
+  return d.rows.some((r) => !!r[n] && dedans(b, +r[x]!, +r[y]!));
+}
+
+const mois = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+/** « 24 derniers mois publiés (décembre 2022 à décembre 2024) » là où la publication est en retard, sinon null. */
+export function periodeEnRetard(p: [string, string] | undefined): string | null {
+  return p ? `24 derniers mois publiés (${mois(p[0])} à ${mois(p[1])})` : null;
+}
+export function periodeAu(d: { periodes?: Record<string, [string, string]> } | null, lon: number, lat: number): string | null {
+  const dep = Object.keys(d?.periodes ?? {}).find((k) => BOITES[k] && dedans(BOITES[k], lon, lat));
+  return dep ? periodeEnRetard(d!.periodes![dep]) : null;
 }
 
 type Boite = { code: string; bbox: Emprise };
@@ -72,7 +83,7 @@ export function territoireEn<T extends Boite>(lon: number, lat: number, list: T[
   return mieux;
 }
 
-export type VueCarte = { mode: string; terrKey: string; airKey: string; pollen: boolean; sat: boolean; satLocal: boolean; airLocal: boolean; atmo: boolean; rubans: boolean; stations: boolean };
+export type VueCarte = { mode: string; terrKey: string; airKey: string; pollen: boolean; sat: boolean; satLocal: boolean; airLocal: boolean; atmo: boolean; rubans: boolean; stations: boolean; retard: string | null };
 
 /** Ce qu'il faut savoir de la vue en cours sur ce territoire ; null quand elle s'y lit comme en métropole. */
 export function noteOutremer(dep: string, v: VueCarte): string | null {
@@ -83,8 +94,11 @@ export function noteOutremer(dep: string, v: VueCarte): string | null {
     if (v.pollen) return "Pas de prévision de pollens ici : le modèle européen s'arrête à l'Europe.";
     return !v.airLocal ? null : "Modèle mondial Copernicus, mailles de 45 km : une tendance à l'échelle de l'île ou du littoral. Les points sont les stations de mesure.";
   }
-  if (v.mode === "rivieres" && !v.stations) return "Aucune analyse publiée ici pour cette mesure sur les 24 derniers mois. Essayez une autre mesure dans le panneau.";
-  if (v.mode === "rivieres" && v.rubans) return "Le tracé des cours d'eau ne couvre que la métropole : ici, chaque point est une station de mesure.";
+  if (v.mode === "rivieres" && !v.stations) return "Aucune analyse publiée ici pour cette mesure. Essayez une autre mesure dans le panneau.";
+  if (v.mode === "rivieres" && (v.rubans || v.retard)) {
+    const trace = v.rubans ? "Le tracé des cours d'eau ne couvre que la métropole : ici, chaque point est une station de mesure. " : "";
+    return (trace + (v.retard ? `Rien de plus récent n'est publié : ${v.retard}.` : "")).trim();
+  }
   if (v.mode === "territoire") {
     if (v.terrKey === "nitrates") return "Aucune zone à montrer ici : la délimitation publiée par le Sandre que nous utilisons ne couvre que la métropole.";
     if (v.terrKey === "littoral") return "Aucun point ici : les fichiers de l'Ifremer que nous utilisons ne contiennent pas de mesure outre-mer sur les trois dernières années.";

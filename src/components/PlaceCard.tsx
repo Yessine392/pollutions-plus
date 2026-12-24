@@ -1,5 +1,6 @@
 "use client";
 
+import { periodeAu } from "@/lib/outremer";
 import { useEffect, useState } from "react";
 import Volet, { Titre } from "./carte/Volet";
 import type { Lecture } from "@/lib/releves";
@@ -520,7 +521,7 @@ export default function PlaceCard({
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-white/40">Pire valeur sur 24 mois (nitrates en mg/L, autres en µg/L). n.q. : non quantifié.</p>
+            <p className="mt-2 text-[11px] text-white/40">Pire valeur sur {periodeAu(riv, place.lon, place.lat) ?? "24 mois"} (nitrates en mg/L, autres en µg/L). n.q. : non quantifié.</p>
           </section>
         )}
 

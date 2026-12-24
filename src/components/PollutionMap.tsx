@@ -85,6 +85,8 @@ function comCode(f: maplibregl.MapGeoJSONFeature): string {
 }
 
 export type EauData = {
+  /** rivières outre-mer : période lue quand la publication est en retard */
+  periodes?: Record<string, [string, string]>;
   updated: string | null;
   columns: string[];
   rows: (string | number | null)[][];

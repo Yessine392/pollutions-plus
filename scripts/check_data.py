@@ -84,7 +84,7 @@ SPECS: dict[str, dict] = {
         "min_rows": 5000,
         "values": {f"{k}_{s}": RIV[k] for k in RIV for s in ("max", "moy")},
         "dates": [f"{k}_date" for k in RIV],
-        "date_max_age": 800,
+        "date_max_age": 2600,  # outre-mer, les 24 derniers mois publiés peuvent dater (« periodes »)
         "max_age": MENSUEL,
         "recent_within": 365,  # les analyses de rivières arrivent avec plusieurs mois de retard
     },
