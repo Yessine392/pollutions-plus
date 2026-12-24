@@ -7,7 +7,8 @@ import { INCLINAISON, RAYON_CHEMINEE, couleursDechets, hauteurCheminee, ligneDec
 import { mercX, mercY } from "./flowLayer.ts";
 import { MEDIC_CLASSES, MEDIC_NC, type MedicData, ligneMedic, medicClass, plaquette } from "./medicaments.ts";
 import { GES_SECTEURS, bouquet, mailleGes, rayonBallon, type GesData, type GesDep, type GesEpci } from "./ges.ts";
-import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLONNES, type NappeKey } from "./papier.ts";
+import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, bulleObjet, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLONNES, type NappeKey } from "./papier.ts";
+import { OBJETS, eventail, planche, type PlagesData, type RenduPlages, lignePlage } from "./plages.ts";
 import { type Commune, type Groupe, numero, rassembler, tailleMaison } from "./maison.ts";
 import { encrePapier } from "./pollutants.ts";
 import { regrouperAlgues } from "./algues.ts";
@@ -212,6 +213,61 @@ export function vueSteu(d: SteuData, bulle: (i: number) => string): VuePoints {
     bulle: (c) => bulle(c as number),
     releve: (c) => ({ quoi: "steu", cle: ligneSteu(d, c as number).code }),
     lots: () => [{ forme: "bassin", echelle: taille(1.1), donnees: new Float64Array(l.flatMap((p) => p.d)), cles: l.map((p) => p.i) }],
+  };
+}
+
+/** Pixels par kilomètre au zoom 8, à la latitude moyenne du pays. */
+const PX_KM_8 = (512 * 256) / (40075 * Math.cos((46.5 * Math.PI) / 180));
+/** Déchets des plages : les objets du rendu, puis, en approchant, les mêmes serrés devant leur plage. */
+export function vuePlages(d: PlagesData, r: RenduPlages): VuePoints {
+  const place = new Map(d.rows.map((_, i) => lignePlage(d, i)).map((p) => [p.code, p]));
+  const images: { sud: number; d: number[]; cle: number }[] = [];
+  const liens: number[] = [];
+  const cordage = rgb(encrePapier() ? "#FFFDF6" : "#C9D6E4");
+  r.plages.forEach(([code, , , , large], k) => {
+    const p = place.get(code);
+    if (!p) return;
+    const [x, y] = [mercX(p.lon), mercY(p.lat)];
+    const objets = r.rows.flatMap((o, i) => (o[0] === k ? [{ i, o, ex: mercX(o[3]) - x, ey: mercY(o[4]) - y }] : []));
+    const a = (large * Math.PI) / 180;
+    const lateral = objets.map((q) => -q.ex * Math.sin(a) - q.ey * Math.cos(a));
+    const rang = eventail(objets.map((q) => q.o[1]), lateral, large);
+    let proche = 0;
+    objets.forEach((q, j) => {
+      const [dx, dy] = rang[j].map((v) => v * 2); // en rayons
+      const e: Rgb = [q.ex, q.ey, 0];
+      images.push({ sud: q.ey + y, cle: q.i, d: volume(x, y, 1, 0, [0, 0, 0], { dx, dy, angle: q.o[1] + q.o[2] * r.familles.length, c0: e }) });
+      if (Math.hypot(q.ex, q.ey) < Math.hypot(objets[proche].ex, objets[proche].ey)) proche = j;
+    });
+    if (!objets.length) return;
+    const q = objets[proche];
+    liens.push(...volume(x, y, 0.04, 0, cordage, { dx: rang[proche][0] * 2, dy: rang[proche][1] * 2, c0: [q.ex, q.ey, 0] }));
+  });
+  images.sort((a, b) => a.sud - b.sud);
+  const echelle = (z: number) => {
+    const loin = (r.objet_km * PX_KM_8) / 2; // rayon au zoom 8, celui du rendu
+    const pres = 23 * Math.max(0.62, Math.min(1, Math.min(window.innerWidth, window.innerHeight) / 800));
+    return { rayon: z < 8 ? loin * 2 ** (z - 8) : loin + (pres - loin) * lisse(8, 10.6, z), haut: 0, passage: lisse(8.4, 10.6, z) };
+  };
+  return {
+    genre: "points",
+    source: r,
+    bulle: (c) => {
+      const [p, f] = r.rows[c as number];
+      const [, nom, commune, mediane] = r.plages[p];
+      return bulleObjet({ nom, commune, mediane, famille: OBJETS[r.familles[f]].label, part: r.part });
+    },
+    releve: (c) => ({ quoi: "plages", cle: r.plages[r.rows[c as number][0]][0] }),
+    lots: () => [
+      { forme: "lien", echelle, donnees: new Float64Array(liens) },
+      {
+        forme: "image",
+        echelle,
+        planche: { url: planche(encrePapier()), colonnes: r.familles.length, lignes: 6 },
+        donnees: new Float64Array(images.flatMap((p) => p.d)),
+        cles: images.map((p) => p.cle),
+      },
+    ],
   };
 }
 

@@ -29,7 +29,7 @@ export type AirGrid = {
   // variables nulles partout sur toute la période (pollens hors saison) : absentes de values
   // dans la réponse de /api/air, recréées par expandZeros() à la réception
   zeros?: string[];
-  // villes[var][indice dans VILLES][timeIndex] : le modèle à l'emplacement exact des grandes villes (maille de 0,1°)
+  // villes[var][indice dans VILLES][timeIndex] : le modèle à l'emplacement exact des grandes villes (maille de 0,1°), en attendant la grille fine
   villes?: Record<string, (number | null)[][]>;
 };
 
@@ -65,8 +65,11 @@ export function sampleGrid(g: AirGrid, v: string, t: number, lat: number, lon: n
   return a * (1 - tx) * (1 - ty) + b * tx * (1 - ty) + c * (1 - tx) * ty + d * tx * ty;
 }
 
+/** Ce qu'il faut d'une grille pour y lire une valeur ; un cadre null est une heure sans donnée. */
+export type Champ = { lats: number[]; lons: number[]; values: Record<string, (number[] | null)[]> };
+
 // Interpolation bicubique (Catmull-Rom) : champ plus lisse, sans facettes visibles entre les mailles
-export function sampleGridSmooth(g: AirGrid, v: string, t: number, lat: number, lon: number): number | null {
+export function sampleGridSmooth(g: Champ, v: string, t: number, lat: number, lon: number): number | null {
   const frame = g.values[v]?.[t];
   if (!frame) return null;
   const nx = g.lons.length;

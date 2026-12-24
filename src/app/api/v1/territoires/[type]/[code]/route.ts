@@ -44,6 +44,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/territoir
         plus_gros_emetteurs_co2: t.topInd.map(([nom, commune, co2]) => ({ nom, commune, co2_kg_an: co2 })),
       },
       sols_pollues: t.sols,
+      sols_pollues_clotures: t.sols_clos ?? null,
       data_centers: t.dc,
       communes_les_plus_touchees: t.topEau.map(([c, nom, k, max, ratio]) => ({ code: c, nom, parametre: k, max, fois_la_limite: ratio })),
       ...(type === "dep" ? { communes: communes.map((c) => ({ code: c.code, nom: c.nom, depasse_une_limite: c.over })) } : {}),

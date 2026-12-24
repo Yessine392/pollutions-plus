@@ -1,4 +1,4 @@
-name: Données (prévision de l'air tous les 20 km)
+name: Données (prévision de l'air tous les 10 km)
 
 # Le résultat va sur la branche « air-fin » (données seulement, jamais déployée), que le site lit par /api/air/fin.
 # Un seul commit, remplacé à chaque passage : la prévision d'hier n'a pas à grossir le dépôt.
@@ -22,18 +22,19 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install omfiles==1.2.0
       - run: python scripts/build_air_fin.py build/air-fin
       - name: Publication sur la branche air-fin
         working-directory: build/air-fin
         run: |
           echo '{"git":{"deploymentEnabled":false}}' > vercel.json
-          echo "Prévision de l'air tous les 20 km (Copernicus CAMS via Open-Meteo, CC BY 4.0). Écrit par scripts/build_air_fin.py." > README.md
+          echo "Prévision de l'air tous les 10 km (Copernicus CAMS via Open-Meteo, CC BY 4.0). Écrit par scripts/build_air_fin.py." > README.md
           git init -q -b air-fin
           git config user.name "pollutions-plus-bot"
           git config user.email "actions@users.noreply.github.com"

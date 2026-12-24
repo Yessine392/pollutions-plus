@@ -63,6 +63,7 @@ def problemes_fichiers(path):
 # Fichiers que chaque collecte réécrit, date « updated » comprise, à chaque passage réussi. Plusieurs collectes
 # continuent après une source en panne (continue-on-error) et finissent en vert : seule la date du fichier le trahit.
 # data-atmo n'y est pas : elle peut finir sans rien écrire, faute de journée complète (check_data.py la surveille).
+# data-feux non plus : son fichier porte la date de la veille, dernier jour complet (check_data.py la surveille aussi).
 # data-pollens non plus : rien à écrire hors saison (check_data.py compte les semaines manquantes). data-air-fin écrit
 # sur sa propre branche.
 FICHIERS = {
@@ -77,9 +78,12 @@ FICHIERS = {
     "data-mines.yml": ["mines"],
     "data-metaux.yml": ["metaux"],
     "data-nappes.yml": ["nappes"],
+    "data-navires.yml": ["navires"],
     "data-niveau-vie.yml": ["niveau_vie"],
     "data-no2.yml": ["no2_sat"],
     "data-parcs.yml": ["parcs"],
+    "data-pesticides-air.yml": ["pesticides-air"],
+    "data-plages.yml": ["plages"],
     "data-plastique.yml": ["plastique"],
     "data-reseau.yml": ["geo/reseau"],
     "data-rivieres.yml": ["rivieres"],

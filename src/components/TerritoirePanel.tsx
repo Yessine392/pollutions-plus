@@ -8,6 +8,8 @@ import Link from "next/link";
 import LegendeMaisons from "./carte/LegendeMaisons";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
+import { total } from "@/lib/navires";
+import { OBJETS, PLAGES_CLASSES, bilanPlages, plageClass, plages } from "@/lib/plages";
 import { GES_SECTEURS, partsGes, somme, totauxGes } from "@/lib/ges";
 import LegendeBallons from "./carte/LegendeBallons";
 import { METAUX, bilanMetal, deMetal, fmtTeneur, pxParKm, rayonKm } from "@/lib/metaux";
@@ -249,6 +251,19 @@ export default function TerritoirePanel({
           })),
       };
     }
+    if (terrKey === "plages" && data.plages) {
+      const d = data.plages;
+      const b = bilanPlages(d);
+      return {
+        big: fmt(b.mediane),
+        text: `déchets pour 100 m de plage : c'est le relevé médian, sur ${fmt(b.releves)} comptages faits de ${d.annees[0]} à ${d.annees[1]} sur ${b.plages} plages. ${b.sous ? `${fmt(b.sous)} ${b.sous > 1 ? "respectent" : "respecte"}` : "Aucune ne respecte"} la valeur seuil européenne de ${d.seuil}.`,
+        topTitle: "Là où l'on en ramasse le plus",
+        top: plages(d)
+          .sort((x, y) => y.mediane - x.mediane)
+          .slice(0, 6)
+          .map((p) => ({ key: p.code, label: `${p.nom}, ${p.commune}`, value: fmt(Math.round(p.mediane)), color: PLAGES_CLASSES[plageClass(p.mediane)].color, releve: { quoi: "plages", cle: p.code } as Releve })),
+      };
+    }
     if (terrKey === "niveau" && data.niveau_vie) {
       const d = data.niveau_vie;
       const [p, ville, campagne] = [partsNiveau(d), partsNiveau(d, (l) => !!l.ville), partsNiveau(d, (l) => !l.ville)];
@@ -273,6 +288,17 @@ export default function TerritoirePanel({
           .sort((a, b) => (b.s.charge ?? 0) - (a.s.charge ?? 0))
           .slice(0, 6)
           .map(({ s }) => ({ key: s.code, label: s.commune, value: `${fmt(s.charge ?? 0)} EH`, color: STEU_ETATS[2].color, releve: { quoi: "steu", cle: s.code } as Releve })),
+      };
+    }
+    if (terrKey === "navires" && data.navires) {
+      const d = data.navires;
+      const mers = d.mers.map((nom, m) => ({ nom, t: d.serie.nox[m][d.annees.length - 1] }));
+      const tous = total(d, "nox");
+      return {
+        big: `${fmt(Math.round(tous / 1000) * 1000)} t`,
+        text: `d'oxydes d'azote rejetées par les navires dans les eaux françaises de métropole en ${d.annee}, selon l'inventaire européen. Le soufre, lui, est passé de ${fmt(Math.round(total(d, "sox", 2019) / 1000) * 1000)} t en 2019 à ${fmt(Math.round(total(d, "sox", 2020) / 1000) * 1000)} t en 2020, quand un carburant moins soufré est devenu obligatoire dans le monde entier.`,
+        topTitle: "Oxydes d'azote par mer",
+        top: mers.sort((a, b) => b.t - a.t).map(({ nom, t }) => ({ key: nom, label: nom, value: `${Math.round((t / tous) * 100)} %` })),
       };
     }
     if (terrKey === "medicaments" && data.medicaments) {
@@ -568,6 +594,47 @@ export default function TerritoirePanel({
           </a>
           .
         </p>
+      )}
+      {terrKey === "navires" && data.navires && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez en mer pour le détail d&apos;une maille de 8 km sur 11. Ce sont des calculs à partir du trafic et des carburants, pas des
+          mesures. La place des routes est celle de {data.navires.annee_routes} : depuis, seuls les totaux par mer changent. Autour de Marseille,
+          l&apos;inventaire paraît trop bas, et aucun chiffre n&apos;est donné par port. Les rejets dans l&apos;eau ne sont pas
+          comptés, ni la navigation nationale. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.navires.url} target="_blank" rel="noreferrer">
+            inventaire EMEP/CEIP
+          </a>
+          , limites en mer :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://www.marineregions.org/" target="_blank" rel="noreferrer">
+            Marine Regions
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "plages" && data.plages && (
+        <div className="space-y-2">
+          <p className="text-[11px] text-white/50">Ce que l&apos;on trouve, en moyenne sur ces plages</p>
+          <ul className="space-y-1 text-xs">
+            {data.plages.categories
+              .map((c, k) => ({ c, part: plages(data.plages!).reduce((s, p) => s + p.parts[k], 0) / data.plages!.rows.length }))
+              .sort((a, b) => b.part - a.part)
+              .map(({ c, part }) => (
+                <li key={c} className="flex items-center gap-2 text-white/75">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/25" style={{ background: OBJETS[c].color }} aria-hidden="true" />
+                  <span className="min-w-0 flex-1">{OBJETS[c].label}</span>
+                  <span className="pp-num text-white/90">{(part * 100).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} %</span>
+                </li>
+              ))}
+          </ul>
+          <p className="text-[11px] leading-relaxed text-white/40">
+            Cliquez sur une plage pour voir ses relevés un par un. Ces plages sont un échantillon suivi avec la même méthode, pas la liste de
+            toutes les plages sales, et l&apos;outre-mer n&apos;y figure pas. Données :{" "}
+            <a className="underline decoration-white/20 hover:text-white/70" href={data.plages.url} target="_blank" rel="noreferrer">
+              EMODnet Chemistry
+            </a>
+            , relevés du Cedre et de ses partenaires.
+          </p>
+        </div>
       )}
       {isMetal(terrKey) && (
         <p className="text-[11px] leading-relaxed text-white/40">

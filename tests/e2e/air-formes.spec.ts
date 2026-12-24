@@ -75,3 +75,36 @@ test("pollens au clavier : le viseur lit une fleur, Entrée ouvre sa saison", as
   await page.keyboard.press("Enter");
   await expect(page.locator(".pp-popup", { hasText: "Pollens, saison" })).toBeVisible();
 });
+
+test("grille fine : la carte, le classement des villes et la fiche donnent le même chiffre", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // NO₂ à 33 µg/m³ sur un degré autour de Lyon, comme les points de la fiche dans fixtures.mjs ; ailleurs, 27 au plus
+  const [ny, nx, max] = [12, 12, 100];
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const hier = new Date(Date.now() - 48 * 3_600_000);
+  const heures = Array.from({ length: 168 }, (_, i) => {
+    const d = new Date(hier.getTime() + i * 3_600_000);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+  });
+  const cellules = Array.from({ length: ny * nx }, (_, i) => i);
+  const v = Buffer.alloc(heures.length * cellules.length, Math.round(Math.sqrt(33 / max) * 254)).toString("base64");
+  await open(page, "/", { air: true });
+  await page.route(/\/api\/air\/fin/, (r) =>
+    r.fulfill({ json: { maj: "m", max, heures, lat0: 45.25, dlat: 0.1, ny, lon0: 4.25, dlon: 0.1, nx, cellules, v } }));
+  await page.goto("/?vue=air&p=nitrogen_dioxide&lat=45.764&lon=4.836&lieu=Lyon&insee=69123");
+  await expect(page.getByRole("button", { name: /Lyon.*33/ })).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator("li", { hasText: "NO₂" }).filter({ hasText: /33 µg\/m³/ }).first()).toBeAttached();
+  await expect
+    .poll(async () => {
+      const [x, y] = await page.evaluate(() => {
+        const m = window.__carte!;
+        const c = m.getCanvas().getBoundingClientRect();
+        const q = m.project([4.836, 45.764]);
+        return [q.x + c.left, q.y + c.top];
+      });
+      await page.mouse.move(x + 2, y);
+      await page.mouse.move(x, y);
+      return page.locator("body").innerText();
+    }, { timeout: 20_000 })
+    .toMatch(/^33 µg\/m³$/m);
+});

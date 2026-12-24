@@ -2,6 +2,7 @@
 // la commune a consommés chaque année depuis 2011 (Cerema), pour quoi faire, à quel rythme depuis la
 // loi Climat et résilience, et quelle part de son sol est aujourd'hui artificialisée ou imperméable (OCS GE).
 import type { CommuneArtif } from "@/lib/commune-artif";
+import { Blocs, surfaceBloc } from "@/components/commune/dessins/Blocs";
 import { ARTIF_RAMP, FOOT_HA } from "@/lib/territoire";
 import { encre } from "@/lib/theme";
 
@@ -27,47 +28,23 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
-/** Barres annuelles : la période de référence de la loi (2011-2021) et, depuis 2021, le plafond
- * moyen qui correspondrait à une division par deux (pointillés). */
-function Years({ a }: { a: CommuneArtif }) {
-  const v = a.annuel!;
-  const top = Math.max(...v, a.rythme ? a.rythme.ref : 0, 0.01);
-  const W = 30;
-  const H = 96;
-  const y = (x: number) => H - (x / top) * (H - 14);
-  const i21 = a.annees.indexOf(2021);
+/** Les années en blocs de terre, et depuis 2021 le plafond moyen d'une consommation divisée par deux (pointillés). */
+export function BlocsArtif({ a, className }: { a: CommuneArtif; className?: string }) {
+  const v = a.annees.map((an, i) => ({ an, ha: a.annuel![i] }));
   const cap = a.rythme ? a.rythme.ref / 2 : null;
   return (
-    <svg viewBox={`0 0 ${v.length * W} ${H + 16}`} className="w-full" role="img" aria-label="Hectares consommés chaque année">
-      {i21 > 0 && <rect x={i21 * W} y={0} width={(v.length - i21) * W} height={H} fill="color-mix(in srgb, var(--color-white) 3.5%, transparent)" rx={6} />}
-      {v.map((x, i) => (
-        <g key={i}>
-          <title>{`${a.annees[i]} : ${ha(x)}`}</title>
-          <rect
-            x={i * W + 6}
-            y={Math.min(y(x), H - 1.5)}
-            width={W - 12}
-            height={Math.max(1.5, H - y(x))}
-            rx={3}
-            fill={i >= i21 && i21 > 0 ? (cap != null && x > cap ? ARTIF_RAMP[4] : ARTIF_RAMP[2]) : ARTIF_RAMP[3]}
-            opacity={x > 0 ? 0.9 : 0.35}
-          />
-          <text x={i * W + W / 2} y={H + 12} fontSize={9} textAnchor="middle" fill="color-mix(in srgb, var(--color-white) 45%, transparent)">
-            {String(a.annees[i]).slice(2)}
-          </text>
-        </g>
-      ))}
-      {cap != null && i21 > 0 && (
-        <>
-          <line x1={i21 * W} x2={v.length * W} y1={y(cap)} y2={y(cap)} stroke="color-mix(in srgb, var(--color-white) 60%, transparent)" strokeDasharray="3 3" />
-          <text x={v.length * W - 4} y={y(cap) - 4} fontSize={8.5} textAnchor="end" fill="color-mix(in srgb, var(--color-white) 72%, transparent)">
-            moitié du rythme 2011-2021
-          </text>
-        </>
-      )}
-    </svg>
+    <Blocs
+      v={v}
+      className={className}
+      label={`Hectares consommés chaque année, de ${a.annees[0]} à ${a.annees[a.annees.length - 1]}. Un bloc vaut ${ha(surfaceBloc(v))}.`}
+      couleur={(x) => (x.an >= 2021 && cap != null ? (x.ha > cap ? "#d9603f" : "#7f9f52") : "#c99a4b")}
+      plafond={cap}
+      depuis={2021}
+      texte="moitié du rythme 2011-2021"
+    />
   );
 }
+export const blocArtif = (a: CommuneArtif) => ha(surfaceBloc(a.annees.map((an, i) => ({ an, ha: a.annuel![i] }))));
 
 export function ArtifSection({ a, nom, mapUrl }: { a: CommuneArtif | null; nom: string; mapUrl: string }) {
   if (!a || (a.ha == null && !a.ocs)) return null;
@@ -115,10 +92,10 @@ export function ArtifSection({ a, nom, mapUrl }: { a: CommuneArtif | null; nom: 
             )}
           </div>
           <div className="mt-3">
-            <Years a={a} />
+            <BlocsArtif a={a} className="w-full" />
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-white/40">
-            Hectares consommés chaque année. La loi Climat et résilience impose de diviser par deux, entre 2021 et 2031, la consommation de 2011-2021 (objectif fixé par
+            Un bloc de terre vaut {blocArtif(a)}, consommés dans l&apos;année. La loi Climat et résilience impose de diviser par deux, entre 2021 et 2031, la consommation de 2011-2021 (objectif fixé par
             région puis décliné localement), avant le zéro artificialisation nette en 2050. En orange : années au-dessus de ce rythme.
           </p>
           {total > 0 && a.parts && (

@@ -23,6 +23,8 @@ const PAGES: Record<string, string> = {
   "/recits/niveau-de-vie": "Récit : niveau de vie",
   "/recits/friches": "Récit : friches",
   "/recits/air-no2": "Récit : NO₂ des villes",
+  "/recits/nuit": "Récit : lumière la nuit",
+  "/recits/sols": "Récit : sols consommés",
   "/methode/indice": "Méthode de l'indice",
   ...Object.fromEntries(SECTIONS.flatMap((x) => x.liens.map((l) => [l.href, l.label]))),
 };
@@ -38,6 +40,7 @@ const COUCHES: Record<string, Record<string, { short: string }>> = { air: AIR, e
 function nomCarte(vue: string, couche: string): string {
   const v = VUE_LABEL[vue] ?? vue;
   if (couche === "atmo") return `${v} · Indice ATMO`;
+  if (couche === "feux") return `${v} · Feux et fumée`;
   if (couche === "tous") return `${v} · Vue d'ensemble`;
   return `${v} · ${COUCHES[vue]?.[couche]?.short ?? couche}`;
 }

@@ -10,6 +10,7 @@ export function ShareBar({
   csv,
   json,
   embed,
+  imprimer,
 }: {
   title: string;
   text: string;
@@ -17,6 +18,8 @@ export function ShareBar({
   csv?: string;
   json?: string;
   embed?: string;
+  /** page dessinée pour le papier ; sans elle, le bouton imprime la page affichée */
+  imprimer?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const url = () => (typeof window === "undefined" ? path : new URL(path, window.location.origin).toString());
@@ -89,9 +92,15 @@ export function ShareBar({
           Intégrer sur un site
         </a>
       )}
-      <button type="button" onClick={() => window.print()} className={btn}>
-        PDF / imprimer
-      </button>
+      {imprimer ? (
+        <a className={btn} href={imprimer}>
+          PDF / imprimer
+        </a>
+      ) : (
+        <button type="button" onClick={() => window.print()} className={btn}>
+          PDF / imprimer
+        </button>
+      )}
     </div>
   );
 }
