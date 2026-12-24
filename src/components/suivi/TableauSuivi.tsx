@@ -20,6 +20,7 @@ const PAGES: Record<string, string> = {
   "/recits/pfas": "Récit : PFAS",
   "/recits/nitrates": "Récit : nitrates",
   "/recits/pesticides": "Récit : pesticides",
+  "/recits/niveau-de-vie": "Récit : niveau de vie",
   "/recits/friches": "Récit : friches",
   "/recits/air-no2": "Récit : NO₂ des villes",
   "/methode/indice": "Méthode de l'indice",
