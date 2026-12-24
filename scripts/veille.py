@@ -11,6 +11,7 @@ import datetime as dt
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -116,6 +117,9 @@ def problemes_site():
             manque = trous_air(json.loads(raw))
             if manque:
                 out.append(f"`{chemin}` : {manque}")
+        except urllib.error.HTTPError as exc:
+            # le site explique son échec dans le corps de la réponse (source en panne, quota dépassé…)
+            out.append(f"`{chemin}` répond {exc.code} ({exc.read(300).decode('utf-8', 'replace')})")
         except Exception as exc:  # noqa: BLE001
             out.append(f"`{chemin}` ne répond pas ({exc})")
     return out
