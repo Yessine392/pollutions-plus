@@ -38,7 +38,7 @@ const JEUX: Jeu[] = [
   {
     file: "rivieres",
     titre: "Rivières",
-    quoi: "nitrates, glyphosate et AMPA par station, sur 24 mois",
+    quoi: "nitrates, glyphosate et AMPA par station, sur 24 mois (les derniers mois publiés quand une agence ou un territoire ne publie plus ou presque plus)",
     source: "Hub'Eau, qualité des cours d'eau (agences de l'eau, OFB)",
     url: "https://hubeau.eaufrance.fr/page/api-qualite-cours-deau",
     licence: "Licence Ouverte 2.0",
@@ -223,6 +223,16 @@ const JEUX: Jeu[] = [
     url: "https://www.seanoe.org/data/00680/79255/",
     licence: "CC BY 4.0",
     rythme: "chaque mois, le 14 (un fichier par année)",
+    maxDays: 45,
+  },
+  {
+    file: "steu",
+    titre: "Stations d'épuration",
+    quoi: "avis annuel de l'État sur les rejets, l'équipement et la collecte des stations de 2 000 équivalents-habitants et plus, avec la pollution reçue et le point de rejet",
+    source: "Ministère chargé de l'écologie, portail national de l'assainissement collectif",
+    url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
+    licence: "Réutilisation libre, source et date à citer",
+    rythme: "chaque mois, le 16 (un millésime par an)",
     maxDays: 45,
   },
   {

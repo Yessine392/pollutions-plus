@@ -31,5 +31,5 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add public/data/rivieres.json public/data/rivieres_mois.json public/data/rubans.json public/data/territoires.json
           git diff --cached --quiet || git commit -m "Données rivières : mise à jour $(date +%Y-%m-%d)"
-          git pull --rebase origin main
+          git pull --rebase -X theirs origin "$GITHUB_REF_NAME"
           git push
