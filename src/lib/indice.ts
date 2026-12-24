@@ -6,6 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
+import { communes } from "@/lib/communes";
 import { RIVER, WATER, type WaterKey } from "@/lib/pollutants";
 import {
   AIR_SEUILS,
@@ -141,7 +142,7 @@ const RADON: Record<1 | 2 | 3, string> = {
 };
 
 async function build(): Promise<Built> {
-  const [eau, ind, sols, riv, radon, seveso, sis, air] = await Promise.all([
+  const [eau, ind, sols, riv, radon, seveso, sis, air, com] = await Promise.all([
     loadData("eau"),
     loadData("industrie"),
     loadData("sols"),
@@ -150,6 +151,7 @@ async function build(): Promise<Built> {
     loadData("seveso"),
     loadData("sis"),
     stationsAir(),
+    communes(),
   ]);
   if (!eau) return { list: [], byCode: new Map() };
   const c = eau.columns;
@@ -170,7 +172,16 @@ async function build(): Promise<Built> {
   const sisParCommune = new Map<string, number>();
   if (sis) {
     const ii = sis.columns.indexOf("insee");
-    for (const r of sis.rows) sisParCommune.set(String(r[ii]), (sisParCommune.get(String(r[ii])) ?? 0) + 1);
+    for (const r of sis.rows) {
+      const code = com.anciens[String(r[ii])] ?? String(r[ii]);
+      sisParCommune.set(code, (sisParCommune.get(code) ?? 0) + 1);
+    }
+  }
+  // Communes fusionnées, arrondissements de Paris, Lyon et Marseille : le potentiel radon le plus élevé est retenu
+  const radonMax = new Map<string, 1 | 2 | 3>();
+  for (const [k, v] of Object.entries(radon?.v ?? {})) {
+    const code = com.anciens[k] ?? k;
+    if (v > (radonMax.get(code) ?? 0)) radonMax.set(code, v);
   }
   const gSols = new Grid<string>();
   if (sols) for (const r of sols.rows) gSols.add(r[4] as number, r[5] as number, String(r[1] || r[0]));
@@ -234,6 +245,8 @@ async function build(): Promise<Built> {
     const mesures = DOMAIN_KEYS.filter((k) => notes[k]);
     if (!mesures.length) continue; // rien de mesuré : pas d'indice plutôt qu'une note inventée
     const determinant = mesures.reduce((a, b) => (notes[b]!.niveau > notes[a]!.niveau ? b : a));
+    // paramètres de l'eau sans analyse publiée pour la commune : ne rien en dire ferait passer un A pour une eau sans PFAS
+    const nonAnalyses = eauNote ? (Object.keys(WATER) as WaterKey[]).filter((k) => !pEau.some((p) => p.cle === k)) : [];
     const score = niveauScore(notes[determinant]!.niveau);
 
     // Repères de contexte
@@ -241,7 +254,7 @@ async function build(): Promise<Built> {
     const nSev = new Set(gSev.near(lon, lat, 5).map((x) => x.v)).size;
     const nSols = new Set(gSols.near(lon, lat, 3).map((x) => x.v)).size;
     const nSis = sisParCommune.get(code) ?? 0;
-    const rd = radon ? (radon.v[code] ?? radonPLM(radon.v, code)) : undefined;
+    const rd = radonMax.get(code);
     let rivCtx: Contexte = null;
     if (riv) {
       const near = gRiv.near(lon, lat, 15).sort((a, b) => a.d - b.d)[0];
@@ -288,7 +301,8 @@ async function build(): Promise<Built> {
       contexte,
       score,
       grade: scoreGrade(score),
-      complet: mesures.length === DOMAIN_KEYS.length,
+      complet: mesures.length === DOMAIN_KEYS.length && !nonAnalyses.length,
+      nonAnalyses,
       mesures,
       manquants: DOMAIN_KEYS.filter((k) => !notes[k]),
       determinant,
@@ -300,19 +314,6 @@ async function build(): Promise<Built> {
   const sorted = list.map((x) => x.score).sort((a, b) => a - b);
   for (const x of list) x.rang = rankWorseThan(sorted, x.score);
   return { list, byCode: new Map(list.map((x) => [x.code, x])) };
-}
-
-// Paris, Lyon, Marseille : le potentiel radon est publié par arrondissement ; on retient le plus élevé.
-const PLM: Record<string, [number, number]> = { "75056": [75101, 75120], "69123": [69381, 69389], "13055": [13201, 13216] };
-function radonPLM(v: Record<string, 1 | 2 | 3>, code: string): 1 | 2 | 3 | undefined {
-  const r = PLM[code];
-  if (!r) return undefined;
-  let best: 1 | 2 | 3 | undefined;
-  for (let c = r[0]; c <= r[1]; c++) {
-    const x = v[String(c)];
-    if (x && (!best || x > best)) best = x;
-  }
-  return best;
 }
 
 function noteDe<P extends Parametre>(ps: P[], detail: (worst: P) => string): NonNullable<Note> {

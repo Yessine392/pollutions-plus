@@ -15,7 +15,12 @@ export default function Volet({ surtitre, titre, entete, children, onClose }: { 
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // Lecteurs d'écran et clavier : la fiche qui s'ouvre prend le focus
+    // et le rend à la fermeture : la carte garde sa place au clavier
+    const avant = document.activeElement as HTMLElement | null;
     titleRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (avant?.isConnected && document.activeElement === document.body) avant.focus({ preventScroll: true });
+    };
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -37,7 +42,7 @@ export default function Volet({ surtitre, titre, entete, children, onClose }: { 
         {...swipe.handlers}
         aria-label={full ? "Réduire la fiche" : "Agrandir la fiche"}
         aria-expanded={full}
-        className="flex h-6 w-full shrink-0 touch-none items-center justify-center sm:hidden"
+        className="flex h-8 w-full shrink-0 touch-none items-center justify-center sm:hidden"
       >
         <span className="h-1 w-10 rounded-full bg-white/30" />
       </button>

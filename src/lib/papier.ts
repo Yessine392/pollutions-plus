@@ -155,14 +155,14 @@ export const ZOOM_COLONNES = 7.9;
 type Volume = "pesticides" | "artif" | "baignade" | "littoral" | "steu";
 const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral", "steu"];
 export type Survol = { html: string; commune?: { code: string; nom: string }; /** point de mesure que représente le volume : sa fiche s'ouvre au clic */ point?: { quoi: "baignade"; nom: string; insee: string } | { quoi: "littoral"; nom: string; lonlat: [number, number] } | { quoi: "steu"; code: string } };
-const FICHE = `<div style="opacity:.6;font-size:11px;margin-top:3px">Cliquer : la fiche des relevés</div>`;
+const FICHE = `<div style="opacity:.72;font-size:11px;margin-top:3px">Cliquer : la fiche des relevés</div>`;
 type Lot = { col: Colonnes; lire: (i: number) => Survol };
 const lots: Partial<Record<Volume, Lot | "attente">> = {};
 let volume: Volume | null = null;
 
 const nb = (v: number) => v.toLocaleString("fr-FR");
 const sous = (t: string) => `<div style="opacity:.8;font-size:12px">${t}</div>`;
-const PRES = `<div style="opacity:.6;font-size:11px;margin-top:3px">Approchez pour lire commune par commune</div>`;
+const PRES = `<div style="opacity:.72;font-size:11px;margin-top:3px">Approchez pour lire commune par commune</div>`;
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function lotPesticides(d: { rows: [number | null, [number, number], number[]][] }): Lot {
@@ -245,6 +245,17 @@ export function colonneEn(map: MLMap, lon: number, lat: number): (Survol & { i: 
   if (!lot || lot === "attente") return null;
   const i = lot.col.trouver(lon, lat);
   return i < 0 ? null : { i, contour: lot.col.contour(i), ...lot.lire(i) };
+}
+
+/** Milieu de chaque colonne lisible en ce moment, pour la viser au clavier. */
+export function milieuxColonnes(map: MLMap): [number, number][] {
+  if (!volume || !colonnesLisibles(map)) return [];
+  const lot = lots[volume];
+  if (!lot || lot === "attente") return [];
+  return Array.from({ length: lot.col.n }, (_, i) => {
+    const c = lot.col.contour(i).slice(1); // le premier sommet est répété à la fin
+    return [c.reduce((s, p) => s + p[0], 0) / c.length, c.reduce((s, p) => s + p[1], 0) / c.length];
+  });
 }
 
 /** Cerne une colonne, ou aucune. */
