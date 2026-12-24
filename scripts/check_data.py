@@ -207,6 +207,15 @@ SPECS: dict[str, dict] = {
         "date_max_age": 1100,
         "max_age": MENSUEL,
     },
+    # Stations d'épuration (scripts/build_steu.py) : avis annuel de l'État, 2 000 équivalents-habitants et plus
+    "steu": {
+        "keys": ["source", "url", "annee", "updated", "petites", "columns", "rows"],
+        "columns": ["code", "nom", "commune", "insee", "lat", "lon", "capacite", "charge", "equip", "perf", "perf_avant", "dbo", "dco", "azote", "phosphore", "collecte", "cause", "milieu", "cours", "rejet"],
+        "min_rows": 3500,
+        # la plus grande, Seine aval à Achères, tourne autour de six millions d'équivalents-habitants
+        "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
+        "max_age": MENSUEL,
+    },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
