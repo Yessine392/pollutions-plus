@@ -17,6 +17,14 @@ Un accident est retenu quand :
   activité (division NAF à deux chiffres, libellés INSEE) : lien « même commune, même activité ».
 Dans le second cas, et dans le premier quand la commune n'a qu'un site Seveso, l'accident est placé
 sur ce site ; entre les sites quand plusieurs ont la même activité ; sinon au centre de la commune.
+
+Géorisques ne liste que les sites encore suivis : un accident survenu dans une usine depuis fermée (AZF)
+ou dans une installation non Seveso (silo de Blaye) échappe aux deux liens. S'ajoutent donc :
+- les accidents aux conséquences très graves (4 à 6 sur une des échelles européennes humaine,
+  environnementale ou économique) d'une activité industrielle, d'énergie, de déchets, de commerce de gros
+  ou de stockage : lien « accident majeur » ;
+- les grands accidents racontés par le site (src/data/grands-accidents.json), qui donne aussi la position
+  des sites disparus quand une base officielle la publie.
 """
 from __future__ import annotations
 
@@ -40,6 +48,12 @@ API = "https://georisques.gouv.fr/api/v1/installations_classees"
 ARIA_DATASET = "https://www.data.gouv.fr/api/1/datasets/mise-a-disposition-de-lintegralite-de-la-base-aria-analyse-recherche-et-information-sur-les-accidents-du-barpi/"
 NAF_DBF = "https://www.insee.fr/fr/statistiques/fichier/2120875/naf2008_liste_n{}.dbf"
 ARIA_FICHE = "https://www.aria.developpement-durable.gouv.fr/accident/{}/"
+GRANDS = json.loads((Path(__file__).resolve().parent.parent / "src" / "data" / "grands-accidents.json").read_text())
+ARIA_SITE = "https://www.aria.developpement-durable.gouv.fr/"
+# Divisions NAF d'un accident « majeur » : extraction et industrie (05 à 33), énergie (35), déchets (38),
+# commerce de gros (46), entreposage et manutention (52). Ni élevages, ni hôpitaux, ni réseaux d'eau potable.
+NAF_MAJEUR = {f"{n:02d}" for n in range(5, 34)} | {"35", "38", "46", "52"}
+GRAVITE_MAJEURE = 4
 CITE = re.compile(r"seveso|seuil haut|seuil bas", re.I)
 
 
@@ -243,6 +257,16 @@ def echelle(s: str) -> dict[str, int]:
     return out
 
 
+def fiche_aria(num: int, url: str | None) -> str:
+    """Chemin de la fiche officielle, vide quand c'est l'adresse ordinaire accident/{n}/.
+
+    Un accident qui a une fiche détaillée n'a pas d'adresse ordinaire : accident/21329/ est introuvable et
+    accident/1/ (Feyzin) ouvre un tout autre accident. Seule la colonne URL de l'export donne la bonne."""
+    m = re.match(r"https?://(?:www\.)?aria\.developpement-durable\.gouv\.fr/((?:accident|fiche_detaillee)/[\w-]+/?)$", (url or "").strip())
+    chemin = m.group(1).rstrip("/") + "/" if m else ""
+    return "" if chemin == f"accident/{num}/" else chemin
+
+
 def date_iso(s: str) -> str:
     m = re.match(r"(\d{4})[/-](\d{2})[/-](\d{2})", s or "")
     return f"{m.group(1)}-{m.group(2)}-{m.group(3)}" if m else ""
@@ -260,6 +284,7 @@ def lier_accidents(rows, sites, comm, naf) -> tuple[list[list], dict]:
     for code, (nom, _, _) in comm.items():
         insee_of.setdefault((dep_of(code), norm(nom)), code)
 
+    grands = {g["aria"]: g for g in GRANDS}
     stats = Counter()
     out = []
     today = dt.date.today().isoformat()
@@ -270,6 +295,13 @@ def lier_accidents(rows, sites, comm, naf) -> tuple[list[list], dict]:
         if "IC" not in types:
             continue
         stats["france_ic"] += 1
+        try:
+            num = int(re.sub(r"\D", "", r.get("ARIA Number") or ""))
+        except ValueError:
+            continue
+        e = echelle(r.get("European scale"))
+        gravite = max(e["H"], e["En"], e["Ec"])
+        grand = grands.get(num)
         dep, town = norm_dep(r.get("Department")), norm(r.get("Town"))
         cands = list(dict.fromkeys(by_commune.get((dep, town), [])))
         contenu = r.get("Contenu") or ""
@@ -285,6 +317,8 @@ def lier_accidents(rows, sites, comm, naf) -> tuple[list[list], dict]:
         elif cite:
             lien = 2
             site = cands[0] if len(cands) == 1 else None
+        elif grand or (gravite >= GRAVITE_MAJEURE and div in NAF_MAJEUR):
+            lien = 3
         else:
             continue
         d = date_iso(r.get("Date"))
@@ -299,6 +333,9 @@ def lier_accidents(rows, sites, comm, naf) -> tuple[list[list], dict]:
             lon = sum(sites[i]["lon"] for i in meme) / len(meme)
             lat = sum(sites[i]["lat"] for i in meme) / len(meme)
             insee, commune, aiot = sites[meme[0]]["insee"], sites[meme[0]]["commune"], ""
+        elif grand and "lon" in grand:
+            insee, lon, lat, aiot = grand["insee"], grand["lon"], grand["lat"], ""
+            commune = comm.get(insee, (grand["commune"],))[0]
         else:
             insee = insee_of.get((dep, town)) or (sites[cands[0]]["insee"] if cands else "")
             if insee not in comm:
@@ -306,13 +343,8 @@ def lier_accidents(rows, sites, comm, naf) -> tuple[list[list], dict]:
                 continue
             commune, lon, lat = comm[insee]
             aiot = ""
-        e = echelle(r.get("European scale"))
-        try:
-            num = int(re.sub(r"\D", "", r.get("ARIA Number") or ""))
-        except ValueError:
-            continue
-        stats["cite" if cite else "meme_activite"] += 1
-        stats["sur_site" if site is not None else "entre_sites" if len(meme) > 1 else "centre_commune"] += 1
+        stats["majeur" if lien == 3 else "cite" if cite else "meme_activite"] += 1
+        stats["sur_site" if site is not None else "entre_sites" if len(meme) > 1 else "position_connue" if grand and "lon" in grand else "centre_commune"] += 1
         # « Rejet prolongé,Incendie,Extended Release,Fire » : les libellés français, puis leur traduction
         evts = [x.strip() for x in (r.get("Event type") or "").split(",") if x.strip()]
         evts = evts[: (len(evts) + 1) // 2]
@@ -324,14 +356,15 @@ def lier_accidents(rows, sites, comm, naf) -> tuple[list[list], dict]:
             insee,
             commune,
             aiot,
-            1 if cite else 0,
-            max(e["H"], e["En"], e["Ec"]),
+            2 if lien == 3 else 1 if cite else 0,
+            gravite,
             e["H"],
             e["En"],
             e["M"],
             (r.get("Titre") or "").replace("?", "’").strip()[:140],
             (r.get("NAF Code") or "").strip()[:80],
             ", ".join(dict.fromkeys(evts))[:60],
+            fiche_aria(num, r.get("URL")),
         ])
     out.sort(key=lambda x: x[1], reverse=True)
     return out, dict(stats)
@@ -377,9 +410,10 @@ def main():
         "licence": "Réutilisation non commerciale, en citant le BARPI",
         "updated": now,
         "methode": "Accidents d'installations classées en France dont le résumé cite le statut Seveso, ou survenus dans une commune "
-        "qui accueille un site Seveso de la même activité (division NAF). ARIA ne localise qu'à la commune.",
+        "qui accueille un site Seveso de la même activité (division NAF). S'y ajoutent les accidents industriels aux conséquences "
+        "très graves (4 à 6 sur l'échelle européenne) survenus ailleurs, par exemple dans une usine depuis fermée. ARIA ne localise qu'à la commune.",
         "stats": stats,
-        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements"],
+        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements", "fiche"],
         "rows": acc,
     }
     (DATA / "seveso.json").write_text(json.dumps(seveso, ensure_ascii=False, separators=(",", ":")))

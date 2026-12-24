@@ -1,0 +1,245 @@
+[
+  {
+    "aria": 60243,
+    "nom": "Entrepôt de batteries de Grand-Couronne",
+    "date": "2023-01-16",
+    "insee": "76319",
+    "commune": "Grand-Couronne",
+    "bilan": "892 tonnes de batteries au lithium détruites, 165 personnes en chômage technique",
+    "recit": "Le feu prend dans une cellule d'entrepôt où attendent des batteries automobiles usagées, puis gagne la cellule voisine, remplie de pneus.",
+    "suites": "Les pompiers restent une semaine sur place. Les eaux souterraines sont polluées au lithium."
+  },
+  {
+    "aria": 54441,
+    "nom": "Lubrizol",
+    "date": "2019-09-26",
+    "insee": "76540",
+    "commune": "Rouen",
+    "bilan": "aucun mort, 9 hospitalisations courtes",
+    "recit": "9 511 tonnes de produits brûlent sur l'usine Lubrizol et les entrepôts voisins. Le panache de fumée noire s'étire sur 22 km, et des suies retombent à plus de 100 km.",
+    "suites": "237 établissements scolaires ferment et des restrictions touchent les produits agricoles de 215 communes, jusqu'au 18 octobre 2019.",
+    "sources": [
+      {
+        "nom": "Vie publique, la prévention des risques industriels",
+        "url": "https://www.vie-publique.fr/eclairage/274283-la-prevention-des-risques-industriels-un-etat-des-lieux"
+      }
+    ]
+  },
+  {
+    "aria": 30269,
+    "nom": "Usine de phytosanitaires de Béziers",
+    "date": "2005-06-27",
+    "insee": "34032",
+    "commune": "Béziers",
+    "bilan": "5 pompiers blessés ou incommodés, 3 000 personnes appelées à se confiner",
+    "recit": "Quatre bâtiments et 1 700 tonnes de pesticides brûlent dans la nuit. L'odeur se sent à plusieurs dizaines de kilomètres.",
+    "suites": "La préfecture suspend le fonctionnement du site."
+  },
+  {
+    "aria": 25669,
+    "nom": "Hangar de Saint-Romain-en-Jarez",
+    "date": "2003-10-02",
+    "insee": "42283",
+    "commune": "Saint-Romain-en-Jarez",
+    "bilan": "23 blessés, dont 18 pompiers",
+    "recit": "Les pompiers combattent depuis 45 minutes l'incendie d'un hangar d'arboriculteur quand une partie des 3 à 5 tonnes d'ammonitrates stockées explose.",
+    "suites": "94 habitants sont relogés."
+  },
+  {
+    "aria": 24361,
+    "nom": "Dynamiterie de Billy-Berclau",
+    "date": "2003-03-27",
+    "insee": "62132",
+    "commune": "Billy-Berclau",
+    "lon": 2.8775,
+    "lat": 50.51075,
+    "position": "Géorisques, ancien site SSP000125501",
+    "bilan": "4 morts, 9 blessés",
+    "recit": "580 kg de dynamite explosent pendant le réglage d'une machine à cartouches.",
+    "suites": "Le site ferme en 2006 et l'entreprise est condamnée en 2010 pour manquement grave aux obligations de sécurité."
+  },
+  {
+    "aria": 23030,
+    "nom": "Stocamine",
+    "date": "2002-09-10",
+    "insee": "68375",
+    "commune": "Wittelsheim",
+    "bilan": "1 800 tonnes de déchets touchées, à 535 mètres sous terre",
+    "recit": "Un incendie prend dans un stockage souterrain de déchets industriels toxiques, installé dans une mine de potasse. Il faut trois heures pour localiser le foyer.",
+    "suites": "Le centre s'arrête définitivement en septembre 2003."
+  },
+  {
+    "aria": 21329,
+    "nom": "AZF",
+    "date": "2001-09-21",
+    "insee": "31555",
+    "commune": "Toulouse",
+    "lon": 1.42919,
+    "lat": 43.56402,
+    "position": "Géorisques, ancien site SSP000857701",
+    "bilan": "31 morts, 2 442 blessés recensés",
+    "recit": "Entre 20 et 120 tonnes de rebuts de nitrate d'ammonium détonent dans une usine d'engrais. L'explosion creuse un cratère de 65 mètres sur 45 et endommage 26 000 logements dans un rayon de 3 km.",
+    "suites": "La loi du 30 juillet 2003 crée les plans de prévention des risques technologiques autour des sites Seveso seuil haut.",
+    "sources": [
+      {
+        "nom": "Ministère de la Transition écologique, loi Risques",
+        "url": "https://www.ecologie.gouv.fr/politiques-publiques/risques-technologiques-directive-seveso-loi-risques"
+      },
+      {
+        "nom": "Santé publique France, suivi des conséquences sanitaires",
+        "url": "https://www.santepubliquefrance.fr/index.php/regions-et-territoires/occitanie/article/suivi-epidemiologique-des-consequences-sanitaires-dune-catastrophe-industrielle-lexplosion-de-lusine"
+      }
+    ]
+  },
+  {
+    "aria": 11657,
+    "nom": "Silo de Blaye",
+    "date": "1997-08-20",
+    "insee": "33058",
+    "commune": "Blaye",
+    "lon": -0.67909,
+    "lat": 45.13009,
+    "position": "Géorisques, site voisin touché SSP000745501",
+    "bilan": "11 morts, 1 blessé grave",
+    "recit": "Une explosion de poussières de céréales détruit 28 des 44 cellules d'un silo en béton de 40 mètres et ensevelit les bureaux accolés.",
+    "suites": "L'enquête met en cause la conception du silo, fermé et sans évents de surpression.",
+    "sources": [
+      {
+        "nom": "INERIS, explosion d'un silo de céréales à Blaye",
+        "url": "https://www.ineris.fr/fr/explosion-grain-silo-france-blaye-33"
+      }
+    ]
+  },
+  {
+    "aria": 5132,
+    "nom": "Chaufferie de Courbevoie",
+    "date": "1994-03-30",
+    "insee": "92026",
+    "commune": "Courbevoie",
+    "bilan": "2 morts, 59 riverains blessés",
+    "recit": "Une fuite de gaz explose dans une chaufferie urbaine pendant le redémarrage d'une chaudière. Une fillette qui habitait à 40 mètres meurt quatre jours plus tard.",
+    "suites": "250 riverains sont relogés et 140 000 usagers perdent leur chauffage."
+  },
+  {
+    "aria": 3969,
+    "nom": "Raffinerie de La Mède",
+    "date": "1992-11-09",
+    "insee": "13026",
+    "commune": "Châteauneuf-les-Martigues",
+    "bilan": "6 morts, 39 blessés",
+    "recit": "Une fuite de gaz sur une tuyauterie forme un nuage qui explose à 5 h 20. La déflagration s'entend à 30 km et le site est dévasté sur 2 hectares.",
+    "suites": "La salle de contrôle est reconstruite comme un bunker. Sept salariés ou anciens salariés sont condamnés en 2002."
+  },
+  {
+    "aria": 161,
+    "nom": "Usine chimique d'Auzouer-en-Touraine",
+    "date": "1988-06-08",
+    "insee": "37010",
+    "commune": "Auzouer-en-Touraine",
+    "bilan": "200 000 habitants de Tours et de sa région privés d'eau potable",
+    "recit": "Une erreur de fabrication provoque une explosion et un incendie. Les eaux d'extinction, chargées de cyanures et de phénols, polluent la Brenne et la Cisse et tuent 20 tonnes de poissons.",
+    "suites": "L'eau est ravitaillée pendant 10 jours. Le président de la société et le chef d'établissement sont condamnés."
+  },
+  {
+    "aria": 5009,
+    "nom": "Nuage d'engrais de Nantes",
+    "date": "1987-10-29",
+    "insee": "44109",
+    "commune": "Nantes",
+    "bilan": "3 employés intoxiqués, 38 000 personnes déplacées",
+    "recit": "850 tonnes d'engrais se décomposent dans un entrepôt et dégagent un nuage jaune de 10 km de long.",
+    "suites": "Le plan ORSEC est déclenché et sept communes sous le vent sont visées par l'évacuation."
+  },
+  {
+    "aria": 4998,
+    "nom": "Port Édouard-Herriot",
+    "date": "1987-06-02",
+    "insee": "69123",
+    "commune": "Lyon",
+    "lon": 4.83143,
+    "lat": 45.71945,
+    "position": "Géorisques, ancien site SSP000773201",
+    "bilan": "2 morts, 14 blessés",
+    "recit": "Un dépôt pétrolier prend feu et plusieurs bacs explosent. L'un d'eux forme une boule de feu de 300 mètres de haut.",
+    "suites": "200 pompiers interviennent pendant plus de 24 heures. Le dépôt est détruit."
+  },
+  {
+    "aria": 8781,
+    "nom": "Malterie de Metz",
+    "date": "1982-10-18",
+    "insee": "57463",
+    "commune": "Metz",
+    "bilan": "12 morts, 3 blessés",
+    "recit": "Deux explosions de poussières font s'effondrer la tour et 8 des 14 cellules d'un silo d'orge et de malt, pendant des travaux.",
+    "suites": "Une instruction technique sur les silos paraît au Journal officiel en août 1983."
+  },
+  {
+    "aria": 4999,
+    "nom": "Acroléine dans le Rhône",
+    "date": "1976-07-10",
+    "insee": "69152",
+    "commune": "Pierre-Bénite",
+    "bilan": "367 tonnes de poissons morts sur 90 km",
+    "recit": "Un opérateur vide par erreur un wagon plein : 20 tonnes d'acroléine partent dans le Rhône.",
+    "suites": "La direction de l'usine n'est informée que 36 heures plus tard. Baignades et captages sont surveillés dans cinq départements."
+  },
+  {
+    "aria": 14745,
+    "nom": "Poudrerie de Pont-de-Buis",
+    "date": "1975-08-07",
+    "insee": "29302",
+    "commune": "Pont-de-Buis-lès-Quimerch",
+    "bilan": "3 morts, 81 blessés",
+    "recit": "Des caissons de poudre prennent feu, puis explosent de proche en proche : 12 tonnes de poudre détonent en quelques secondes.",
+    "suites": "Tous les bâtiments de la poudrerie sont endommagés."
+  },
+  {
+    "aria": 1,
+    "nom": "Feyzin",
+    "date": "1966-01-04",
+    "insee": "69276",
+    "commune": "Feyzin",
+    "bilan": "18 morts, dont 11 pompiers, et 84 blessés",
+    "recit": "Une fuite de propane s'enflamme sous une sphère de stockage de la raffinerie. Les secours tentent de la refroidir quand elle explose, vers 8 h 45. Une seconde sphère explose à 9 h 40.",
+    "suites": "La catastrophe entraîne une réforme profonde de la réglementation et du contrôle des installations classées."
+  },
+  {
+    "aria": 14734,
+    "nom": "Fabrique de munitions de Saint-Marcel-d'Ardèche",
+    "date": "1962-04-09",
+    "insee": "07264",
+    "commune": "Saint-Marcel-d'Ardèche",
+    "bilan": "20 morts",
+    "recit": "Deux explosions à une heure d'intervalle ravagent une fabrique de munitions. Des vitres se brisent dans un rayon de 25 km.",
+    "suites": "L'accident ferait suite à une modification du procédé, selon les informations succinctes disponibles."
+  },
+  {
+    "aria": 49736,
+    "nom": "Poudrerie du Ripault",
+    "date": "1943-10-18",
+    "insee": "37159",
+    "commune": "Monts",
+    "bilan": "80 morts, plusieurs centaines de blessés",
+    "recit": "Plus de 100 tonnes de nitrocellulose explosent pendant le déchargement d'un train.",
+    "suites": "Le cratère mesure 40 mètres de diamètre et les installations sont détruites dans un rayon de 150 mètres."
+  },
+  {
+    "aria": 6478,
+    "nom": "Réservoir de chlore de Saint-Auban",
+    "date": "1926-12-13",
+    "insee": "04049",
+    "commune": "Château-Arnoux-Saint-Auban",
+    "bilan": "19 à 40 morts selon les bilans",
+    "recit": "Un réservoir explose dans une usine chimique et libère 20 à 25 tonnes de chlore."
+  },
+  {
+    "aria": 5692,
+    "nom": "Poudrerie de Grenelle",
+    "date": "1794-08-31",
+    "insee": "75056",
+    "commune": "Paris",
+    "bilan": "environ 1 000 victimes",
+    "recit": "Le magasin de poudre du château de Grenelle explose à 7 h 15, en pleine zone urbaine.",
+    "suites": "La catastrophe passe pour être à l'origine de la réglementation française des établissements dangereux."
+  }
+]
