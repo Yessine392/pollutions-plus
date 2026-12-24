@@ -120,6 +120,10 @@ export type SourceId =
   | "bruitLyon"
   | "microsLyon"
   | "bdTopo"
+  | "satpm"
+  | "aee_stations"
+  | "eurostat"
+  | "naturalearth"
   | "pesticidesAir"
   | "feux"
   | "fumee"
@@ -415,6 +419,34 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/indice-de-la-qualite-de-lair-quotidien-par-commune-indice-atmo",
     licence: "odbl",
     mention: "Atmo France et AASQA, indice ATMO",
+  },
+  satpm: {
+    titre: "Particules fines en Europe, moyenne annuelle à 1 km (SatPM V6.GL.03)",
+    producteur: "Atmospheric Composition Analysis Group, Washington University in St. Louis",
+    url: "https://www.satpm.org/v6-gl-03",
+    licence: "cc-by-4",
+    mention: "SatPM V6.GL.03 (Shen et al., 2024, université Washington à Saint-Louis)",
+  },
+  aee_stations: {
+    titre: "Mesures validées des stations européennes de qualité de l'air",
+    producteur: "Agence européenne pour l'environnement, d'après les déclarations des pays",
+    url: "https://eeadmz1-downloads-webapp.azurewebsites.net/",
+    licence: "cc-by-4",
+    mention: "Agence européenne pour l'environnement, stations de mesure",
+  },
+  eurostat: {
+    titre: "Eaux de baignade d'excellente qualité (sdg_14_40) et population",
+    producteur: "Eurostat, d'après l'Agence européenne pour l'environnement",
+    url: "https://ec.europa.eu/eurostat/databrowser/view/sdg_14_40/default/table",
+    licence: "cc-by-4",
+    mention: "Eurostat, eaux de baignade et population",
+  },
+  naturalearth: {
+    titre: "Contours des pays et villes d'Europe",
+    producteur: "Natural Earth",
+    url: "https://www.naturalearthdata.com/",
+    licence: "domaine-public",
+    mention: "Natural Earth",
   },
   ammoniac: {
     titre: "Émissions d'ammoniac de l'agriculture, sur la grille EMEP",

@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "node scripts/build_carte.mjs && node scripts/build_champ_temps.mjs",
+    "predev": "node scripts/build_carte.mjs && node scripts/build_champ_temps.mjs && node scripts/build_evolution.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/build_carte.mjs && node scripts/build_champ_temps.mjs && node scripts/signer_images.mjs",
+    "prebuild": "node scripts/build_carte.mjs && node scripts/build_champ_temps.mjs && node scripts/build_evolution.mjs && node scripts/signer_images.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

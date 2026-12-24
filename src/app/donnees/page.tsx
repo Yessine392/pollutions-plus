@@ -39,7 +39,7 @@ const JEUX: Jeu[] = [
   {
     file: "tendances/france",
     titre: "Tendances de long terme",
-    quoi: "moyennes annuelles par département : eau du robinet, rivières, nappes, air et rejets industriels",
+    quoi: "moyennes annuelles par département : eau du robinet, rivières, nappes, air et rejets industriels ; les séries de chaque point servent aussi à la carte des nitrates depuis 2000",
     source: "Hub'Eau, LCSQA et IREP (Géorisques)",
     url: "https://hubeau.eaufrance.fr/",
     licence: "Licence Ouverte 2.0",
@@ -94,6 +94,16 @@ const JEUX: Jeu[] = [
     url: "https://www.data.gouv.fr/datasets/5b98b648634f415309d52a50",
     licence: "Licence Ouverte 2.0",
     rythme: "chaque mois, le 5",
+    maxDays: 45,
+  },
+  {
+    file: "voisins",
+    titre: "La France et ses voisins",
+    quoi: "particules fines de l'année, estimées de la même façon en France et chez sept voisins, stations européennes et eaux de baignade",
+    source: "SatPM (université Washington à Saint-Louis), Agence européenne pour l'environnement, Eurostat",
+    url: "https://www.satpm.org/v6-gl-03",
+    licence: "CC BY 4.0",
+    rythme: "chaque mois, le 21 (un millésime par an)",
     maxDays: 45,
   },
   {

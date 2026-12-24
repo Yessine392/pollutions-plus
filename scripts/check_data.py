@@ -128,6 +128,8 @@ SPECS: dict[str, dict] = {
     "ammoniac": {"keys": ["source", "url", "updated", "annee", "pas", "bat", "champs", "km2", "departements", "mailles"], "max_age": MENSUEL},
     # relancé à la main une fois par an (scripts/build_lyon.py)
     "lyon": {"keys": ["source", "updated", "annee", "centre", "emprise", "pas", "immeubles", "chiffres", "stations", "secteurs", "rues"], "max_age": 400},
+    "voisins": {"keys": ["source", "updated", "annee", "baignade", "ecart", "pays", "niveaux", "villes"], "max_age": MENSUEL},
+    "voisins-fin": {"keys": ["source", "updated", "annee", "niveaux"], "max_age": MENSUEL},
     "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
     # PhytAtmo, base annuelle relue chaque mois (le fichier est redaté à chaque lecture)
     "pesticides-air": {"keys": ["source", "updated", "annees", "substances", "prelevements", "tete", "lindane", "lieux"], "max_age": MENSUEL},
@@ -700,6 +702,31 @@ def check_other(name: str, d: dict, b: Bilan):
         attendu = [cases["sol"] * 2, cases["champ"], cases["champ"], *[cases["masque"]] * 3]
         if list(tete[:6]) != attendu or 32 + sum(tete[:7]) != len(brut) or tete[7] != d["immeubles"]:
             b.err("ville.bin ne correspond pas à lyon.json : relancer scripts/build_lyon.py")
+    elif name in ("voisins", "voisins-fin"):
+        niveaux = d["niveaux"]
+        nb = [sum(len(l[3]) for l in n["lignes"]) for n in niveaux]
+        b.info["rows"] = sum(nb)
+        mini = (600, 2400) if name == "voisins" else (9500, 38000)
+        if len(nb) != 2 or any(n < m for n, m in zip(nb, mini)):
+            b.err(f"{nb} filtres, attendu au moins {mini}")
+        for n in niveaux:
+            for _, _, pays, vals in n["lignes"]:
+                if len(vals) != len(pays) - pays.count(".") or set(pays) - set("01234567."):
+                    b.err("ligne de filtres incohérente")
+                    break
+            if any(not 20 <= v <= 500 for li in n["lignes"] for v in li[3]):
+                b.err("particules fines hors de 2 à 50 µg/m³")
+        if name == "voisins":
+            p = {x["id"]: x for x in d["pays"]}
+            if list(p) != ["FR", "UK", "BE", "LU", "DE", "CH", "IT", "ES"]:
+                b.err(f"pays inattendus : {list(p)}")
+            for x in d["pays"]:
+                if not 3 <= x["moy"] <= 30 or (x["med"] is not None and not 3 <= x["med"] <= 30):
+                    b.err(f"{x['nom']} : moyenne {x['moy']}, stations {x['med']}")
+                if any(e and not 0 <= e[0] <= e[1] for e in (x["mer"], x["lac"])):
+                    b.err(f"{x['nom']} : plus d'eaux excellentes que d'eaux")
+                if x["id"] != "UK" and (x["med"] is None or not x["lac"]):
+                    b.err(f"{x['nom']} : stations ou baignade absentes")
     elif name == "ammoniac":
         m, deps = d["mailles"], d["departements"]
         b.info["rows"] = len(m) // 6

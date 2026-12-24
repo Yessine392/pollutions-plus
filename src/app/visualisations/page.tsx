@@ -5,7 +5,7 @@ import { Vignette } from "@/components/viz/Vignette";
 import { VIZ } from "@/components/viz/VizShell";
 
 const title = "Visualisations des pollutions en France · Pollutions+";
-const description = "Treize façons de voir les données publiques des pollutions : tuiles, crêtes, essaim, mosaïque, fleuve, nuage, classement mouvant, gaufres, bulles, rideau, calendrier, carte croisée et visite guidée.";
+const description = "Quatorze façons de voir les données publiques des pollutions : filtres, tuiles, crêtes, essaim, mosaïque, fleuve, nuage, classement mouvant, gaufres, bulles, rideau, calendrier, carte croisée et visite guidée.";
 
 export const metadata: Metadata = { title, description, alternates: { canonical: "/visualisations" }, openGraph: { title, description, url: "/visualisations" } };
 
