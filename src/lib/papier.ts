@@ -37,7 +37,7 @@ const NAPPES: NappeId[] = (["nappes", "puits", "masses"] as const).flatMap((g) =
 export type RenduId = "ges" | "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "plages" | "steu" | "medicaments" | "algues" | "mines" | "zones" | "nuit" | "billes" | "dechets" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
 const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "plages", "steu", "medicaments", "mines", "algues", "zones", "nuit", "billes", "dechets", "rivieres-no3", "rivieres-gly", "rivieres-ampa", ...NAPPES];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
-const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
+export const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
 /** Encre des rivières : rapport au repère → couleur (mêmes paliers que scripts/rendus/rivieres.py) */
 export const RIVIERE_PAPIER: [number, [number, number, number]][] = [

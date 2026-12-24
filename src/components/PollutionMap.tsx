@@ -3424,8 +3424,9 @@ export default function PollutionMap({
     const id = `${g.generatedAt}-${k}`;
     if (framesRef.current?.key !== id) {
       const canvas = document.createElement("canvas");
-      canvas.width = (g.lons.length - 1) * 20;
-      canvas.height = Math.round((g.lats.length - 1) * 20 * 1.4); // compense l'étirement en latitude
+      const px = Math.min(20, 1240 / (g.lons.length - 1)); // grille fine : pas d'image géante
+      canvas.width = Math.round((g.lons.length - 1) * px);
+      canvas.height = Math.round((g.lats.length - 1) * px * 1.4); // compense l'étirement en latitude
       framesRef.current = { key: id, frames: new Array(g.times.length) };
       (framesRef.current as { canvas?: HTMLCanvasElement }).canvas = canvas;
     }

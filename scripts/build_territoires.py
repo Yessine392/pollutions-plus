@@ -117,6 +117,7 @@ def blank():
         "riv": {k: [0, 0, 0] for k in {**RIVER_REF, **NAPPE_REF}},  # stations testées, avec détection, au-dessus du repère
         "ind": {"n": 0, **{k: 0 for k in INDUS}},
         "sols": 0,
+        "sols_clos": 0,  # parmi eux, ceux dont l'instruction est clôturée
         "dc": 0,
         "topInd": [],  # [nom, commune, co2] des plus gros émetteurs de CO2
         "topEau": [],  # [code, nom, paramètre, maximum, rapport à la limite] des pires communes
@@ -218,6 +219,8 @@ def main():
         for r in d["rows"]:
             for t in both(deps.find(r[ilon], r[ilat])):
                 t[name] += 1
+                if name == "sols" and r[c.index("statut")] == "Clôturée":
+                    t["sols_clos"] += 1
 
     for grp in out.values():
         for t in grp.values():

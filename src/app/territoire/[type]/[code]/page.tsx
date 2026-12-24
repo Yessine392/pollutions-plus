@@ -226,7 +226,7 @@ async function Content({ params }: { params: P["params"] }) {
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">Sols pollués et data centers</h2>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Tile label="Sols pollués" value={t.sols.toLocaleString("fr-FR")} sub="sites appelant une action des pouvoirs publics (ex-BASOL)" />
+          <Tile label="Sols pollués" value={t.sols.toLocaleString("fr-FR")} sub={`sites connus de l'État (ex-BASOL)${t.sols_clos ? `, dont ${t.sols_clos.toLocaleString("fr-FR")} à l'instruction clôturée` : ""}`} />
           <Tile label="Data centers" value={t.dc.toLocaleString("fr-FR")} sub="recensés dans OpenStreetMap" />
         </div>
       </section>

@@ -150,7 +150,7 @@ export class Vitrail {
   }
 }
 
-/** Milieu de l'emprise d'un contour : bien assez précis pour une valeur qui varie sur 20 km. */
+/** Milieu de l'emprise d'un contour : bien assez précis pour une valeur qui varie sur 10 km. */
 export function milieu(g: GeoJSON.Geometry): [number, number] {
   let [o, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
   const lire = (c: unknown): void => {

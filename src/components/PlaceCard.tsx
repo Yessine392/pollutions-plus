@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Volet, { Titre } from "./carte/Volet";
 import type { Lecture } from "@/lib/releves";
 import Autour, { type AutourProps } from "./carte/Autour";
+import { type AirLieu, coinLieu } from "@/lib/airFin";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
 import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, EAU, type EauKey, eauKeys, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
 import { precisionEau } from "@/lib/rejets";
@@ -210,14 +211,16 @@ export default function PlaceCard({
     };
   }, [place]);
 
-  // Le modèle dans la maille du lieu (~10 km) ; en attendant, ou s'il ne répond pas, la grille plus lâche de la carte
-  const [airRecu, setAirRecu] = useState<{ cle: string; times: string[]; values: Record<string, (number | null)[]> } | null>(null);
-  const cleAir = `lat=${place.lat.toFixed(1)}&lon=${place.lon.toFixed(1)}`;
+  // Les points du modèle autour du lieu (tous les 10 km), lus comme sur la carte ; en attendant, ou s'ils manquent,
+  // la grille large
+  const [airRecu, setAirRecu] = useState<(AirLieu & { cle: string }) | null>(null);
+  const cleAir = coinLieu(place.lat, place.lon).join(",");
   useEffect(() => {
     let alive = true;
-    fetch(`/api/air/lieu?${cleAir}`)
+    const [lat, lon] = cleAir.split(",");
+    fetch(`/api/air/lieu?lat=${lat}&lon=${lon}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => alive && d?.times && setAirRecu({ cle: cleAir, times: d.times, values: d.values }))
+      .then((d) => alive && d?.times && setAirRecu({ ...d, cle: cleAir }))
       .catch(() => {});
     return () => {
       alive = false;
@@ -227,9 +230,10 @@ export default function PlaceCard({
 
   const air = airKeys(false).map((k) => {
     if (!airGrid) return { k, now: null, peak: null, expo: null, series: [] as number[] };
+    const large = (t: number) => sampleGrid(airGrid, k, t, place.lat, place.lon);
     const raw = airLieu?.values[k]
-      ? airGrid.times.map((h) => airLieu.values[k][airLieu.times.indexOf(h)] ?? null)
-      : airGrid.times.map((_, t) => sampleGrid(airGrid, k, t, place.lat, place.lon));
+      ? airGrid.times.map((h, t) => sampleGrid(airLieu, k, airLieu.times.indexOf(h), place.lat, place.lon) ?? large(t))
+      : airGrid.times.map((_, t) => large(t));
     const now = raw[nowIdx];
     let peak = 0;
     for (let t = nowIdx; t < Math.min(raw.length, nowIdx + 24); t++) peak = Math.max(peak, raw[t] ?? 0);
@@ -436,7 +440,7 @@ export default function PlaceCard({
               );
             })}
           </ul>
-          <p className="mt-2 text-[11px] text-white/40">Courbe horaire d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Ce repère porte sur une moyenne de 24 h (8 h pour l&apos;ozone) : un pic d&apos;une heure au-dessus ne suffit pas à le dépasser, c&apos;est la moyenne des 24 prochaines heures qui compte. {airLieu ? "Modèle CAMS Europe, maille du lieu (environ 10 km)." : airGrid?.source.includes("mondial") ? "Modèle mondial CAMS, points espacés de 45 km." : "Modèle CAMS Europe, valeur approchée entre des points espacés de 50 à 80 km."}</p>
+          <p className="mt-2 text-[11px] text-white/40">Courbe horaire d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Ce repère porte sur une moyenne de 24 h (8 h pour l&apos;ozone) : un pic d&apos;une heure au-dessus ne suffit pas à le dépasser, c&apos;est la moyenne des 24 prochaines heures qui compte. {airLieu ? "Modèle CAMS Europe, un point tous les 10 km environ, comme sur la carte." : airGrid?.source.includes("mondial") ? "Modèle mondial CAMS, points espacés de 45 km." : "Modèle CAMS Europe, valeur approchée entre des points espacés de 50 à 80 km."}</p>
           {nearest && (
             <div className="mt-3 pp-card p-3 text-xs">
               <p className="text-white/80">
@@ -633,6 +637,7 @@ export default function PlaceCard({
                     <>
                       <strong className="text-amber-300">{polluted.length}</strong> site{polluted.length > 1 ? "s" : ""} ou sol
                       {polluted.length > 1 ? "s" : ""} pollué{polluted.length > 1 ? "s" : ""} à moins de 2 km
+                      {polluted.some((x) => x.statut === "Clôturée") && `, dont ${polluted.filter((x) => x.statut === "Clôturée").length} à l'instruction clôturée`}
                     </>
                   )}
                 </p>

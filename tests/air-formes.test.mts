@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { AIR_FIN, aGrilleFine, fondreAirFin, type AirFinBrut } from "../src/lib/airFin.ts";
+import { AIR_FIN, aGrilleFine, autourDuLieu, coinLieu, decouperLieu, fondreAirFin, type AirFinBrut } from "../src/lib/airFin.ts";
 import { bornesForme, couleurBrume, couleurVerre, formeDe } from "../src/lib/airFormes.ts";
 import { rayons } from "../src/lib/fleursLayer.ts";
-import type { AirGrid } from "../src/lib/grid.ts";
+import { sampleGridSmooth, serieVille, type AirGrid } from "../src/lib/grid.ts";
 import { AIR, type AirKey } from "../src/lib/pollutants.ts";
 import { bilanPollens, dateSemaine, htmlSaison, lirePollens, longueur, niveauDe, petale, pointLu, saisonDe, semainesLues, texturePetales, type PollensBrut } from "../src/lib/pollens.ts";
 import { milieu, nuance } from "../src/lib/vitrail.ts";
@@ -51,6 +51,30 @@ test("grille fine trop ancienne : on garde la grille large", () => {
   assert.equal(fondreAirFin(large(), fin(["2026-12-01T00:00"]), "ozone"), null);
   assert.equal(AIR_FIN.every((k) => aGrilleFine(k)), true);
   assert.equal(aGrilleFine("birch_pollen"), false);
+});
+
+test("même endroit, même heure : la carte, le classement des villes et la fiche donnent le même chiffre", () => {
+  // une petite grille de 0,1° autour de Lyon, aux valeurs très différentes d'un point à l'autre
+  const [ny, nx] = [8, 9];
+  const times = ["2026-12-24T00:00", "2026-12-24T01:00"];
+  const d: AirFinBrut = {
+    maj: "m", max: 400, heures: times, lat0: 45.45, dlat: 0.1, ny, lon0: 4.45, dlon: 0.1, nx, cellules: Array.from({ length: nx * ny }, (_, i) => i),
+    v: b64(Array.from({ length: 2 * nx * ny }, (_, i) => (i * 67) % 200)),
+  };
+  const g = { ...large(), times, villes: { ozone: [[1, 2]] } };
+  const carte = fondreAirFin(g, d, "ozone")!;
+  for (const [lat, lon] of [[45.764, 4.836], [45.75, 4.85], [45.7001, 4.7999], [45.849999, 4.75]]) {
+    const { lats, lons } = autourDuLieu(...coinLieu(lat, lon));
+    const fiche = { lats, lons, values: { ozone: decouperLieu(d, lats, lons)! } };
+    for (const t of [0, 1]) {
+      const v = sampleGridSmooth(carte, "ozone", t, lat, lon)!;
+      assert.ok(Math.abs(sampleGridSmooth(fiche, "ozone", t, lat, lon)! - v) < 1e-6, `${lat}, ${lon}`);
+      assert.equal(serieVille(carte, "ozone", 0, lat, lon)[t], v);
+    }
+  }
+  // une grille d'une autre maille n'a pas ces points : la fiche ne doit pas la lire de travers
+  assert.equal(decouperLieu({ ...d, dlat: 0.2, dlon: 0.25 }, [45.65, 45.75, 45.85, 45.95], [4.75, 4.85, 4.95, 5.05]), null);
+  assert.equal(decouperLieu({ ...d, cellules: d.cellules.slice(1) }, [45.45, 45.55, 45.65, 45.75], [4.45, 4.55, 4.65, 4.75]), null);
 });
 
 const brut = (): PollensBrut => {
