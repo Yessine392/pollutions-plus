@@ -2,6 +2,7 @@
 
 // Vue Industrie : interrupteurs des sites Seveso et des accidents liés, avec leur légende.
 import { ACC_RAMP, GRAVITE, SEVESO_BAS, SEVESO_HAUT, resumeAccidents, type Table } from "@/lib/seveso";
+import { encre } from "@/lib/theme";
 
 type Absent = { absent: true };
 type Props = {
@@ -47,8 +48,8 @@ export default function SevesoToggles({ seveso, accidents, showSeveso, showAccid
           </span>
           <span className="flex-1 text-white/75">
             <strong className="text-white">{fr(sv.rows.length)}</strong> établissements Seveso :{" "}
-            <span style={{ color: SEVESO_HAUT }}>{fr(sv.haut ?? 0)} seuil haut</span>,{" "}
-            <span style={{ color: SEVESO_BAS }}>{fr(sv.bas ?? 0)} seuil bas</span>.{" "}
+            <span style={{ color: encre(SEVESO_HAUT) }}>{fr(sv.haut ?? 0)} seuil haut</span>,{" "}
+            <span style={{ color: encre(SEVESO_BAS) }}>{fr(sv.bas ?? 0)} seuil bas</span>.{" "}
             <span className="text-white/45">Risque d&apos;accident majeur (Géorisques).</span>
           </span>
           <span className="text-white/40">{showSeveso ? "masquer" : "afficher"}</span>

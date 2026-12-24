@@ -6,6 +6,7 @@ import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
 import { espece, ligneBaignade } from "./releves.ts";
 import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { encre } from "./theme.ts";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch"];
@@ -292,7 +293,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
       const hi = (k: string) => (st.key === k ? "font-weight:600;opacity:1" : "opacity:.8");
       show(
         e,
-        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${ARTIF_RAMP[3]}">Artificialisation des sols</div>` +
+        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(ARTIF_RAMP[3])}">Artificialisation des sols</div>` +
           nom +
           `<div style="font-size:12px;margin-top:4px;${hi("artif")}">${ha == null ? "Consommation non mesurée" : `<b>${fmtN(ha, ha < 10 ? 1 : 0)} ha</b> consommés de ${a.periode[0]} à ${a.periode[1]}${ha >= 1 ? ` (${fmtN(ha / FOOT_HA)} terrains de foot)` : ""} · ${pc(pct, 2)} de la commune`}</div>` +
           `<div style="font-size:12px;margin-top:4px;${hi("artif-ocs")}">Sol artificialisé : <b>${pc(ocs)}</b></div>` +
@@ -311,7 +312,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
       const hi = (k: string) => (st.key === k ? "font-weight:600;opacity:1" : "opacity:.8");
       show(
         e,
-        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${LUM_RAMP[5]}">Pollution lumineuse</div>` +
+        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(LUM_RAMP[5])}">Pollution lumineuse</div>` +
           nom +
           `<div style="font-size:12px;margin-top:4px;${hi("lumiere")}">${rad == null ? "Lumière non mesurée" : `Lumière vers le ciel en ${a1} : <b>${fmtN(rad, rad < 10 ? 2 : 1)}</b> nW/cm²/sr`}</div>` +
           `<div style="font-size:12px;margin-top:4px;${hi("lumiere-evol")}">${ev == null ? "Évolution non calculable (ciel trop sombre)" : `Depuis ${l.annees[0]} : <b style="color:${ev <= -10 ? EVOL_RAMP[1] : ev >= 10 ? EVOL_RAMP[4] : "inherit"}">${ev > 0 ? "+" : ""}${fmtN(ev, 0)} %</b>`}</div>` +
@@ -377,15 +378,15 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const c = CHLORD_CLASSES[chlordClass(max, nq)];
     show(
       e,
-      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${c.color}">${milieu === "nap" ? "Eau souterraine" : "Rivière"} · chlordécone</div>` +
+      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(c.color)}">${milieu === "nap" ? "Eau souterraine" : "Rivière"} · chlordécone</div>` +
         `<div style="font-weight:600">${esc(nom)}</div>` +
         (nq
-          ? line(`Maximum <b style="color:${c.color}">${fmtUg(max)}</b>${max > d.limite ? `, soit ${fmtN(max / d.limite, max / d.limite < 10 ? 1 : 0)} fois la limite au robinet` : ""}`) +
+          ? line(`Maximum <b style="color:${encre(c.color)}">${fmtUg(max)}</b>${max > d.limite ? `, soit ${fmtN(max / d.limite, max / d.limite < 10 ? 1 : 0)} fois la limite au robinet` : ""}`) +
             line(`Moyenne ${fmtUg(moy)} · quantifiée dans ${fmtN(nq)} analyse${nq > 1 ? "s" : ""} sur ${fmtN(n)}${over ? ` · ${fmtN(over)} au-dessus de 0,1 µg/L` : ""}`)
           : line(`Jamais quantifiée en ${fmtN(n)} analyse${n > 1 ? "s" : ""}`)) +
         line(`Dernière analyse : ${date.split("-").reverse().join("/")}${dernier != null && nq ? ` (${dernier > 0 ? fmtUg(dernier) : "non quantifiée"})` : ""}`) +
         yearBars(d.annees, annuel, d.limite) +
-        `<div style="opacity:.5;font-size:10px">maximum par année · pointillés : 0,1 µg/L</div>` +
+        `<div style="opacity:.72;font-size:10px">maximum par année · pointillés : 0,1 µg/L</div>` +
         LIGNE_FICHE,
     );
   });
@@ -394,7 +395,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     if (!p || !get().active || get().key !== "nitrates") return;
     show(
       e,
-      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${ZV_COLOR}">Zone vulnérable aux nitrates</div>` +
+      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(ZV_COLOR)}">Zone vulnérable aux nitrates</div>` +
         `<div style="font-weight:600">Bassin ${esc(String(p.bassin))}</div>` +
         line("Programme d'action obligatoire pour limiter les fuites d'azote agricole") +
         (p.maj ? line(`Délimitation mise à jour le ${String(p.maj).split("-").reverse().join("/")}`) : ""),
@@ -415,14 +416,14 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     });
 }
 
-export const LIGNE_FICHE = `<div style="opacity:.55;font-size:10.5px;margin-top:5px">Cliquer : la fiche des relevés</div>`;
+export const LIGNE_FICHE = `<div style="opacity:.72;font-size:10.5px;margin-top:5px">Cliquer : la fiche des relevés</div>`;
 
 /** Bulle d'une eau de baignade. */
 export function baignadeHtml(d: PointsData, i: number) {
   const { nom, commune, eau, qualite } = ligneBaignade(d, i);
   const q = BAIGNADE_Q[qualite] ?? BAIGNADE_Q[0];
   const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
-  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité : <b style="color:${q.color}">${q.label}</b>`)}${LIGNE_FICHE}`;
+  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité : <b style="color:${encre(q.color)}">${q.label}</b>`)}${LIGNE_FICHE}`;
 }
 
 /** Bulle d'un point ROCCH : métaux réglementés face au maximum autorisé, puis les autres familles mesurées. */
@@ -438,18 +439,18 @@ export function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
       const [v, u, lt] = mes[k];
       const frais = lt ? null : teneurHumide(mes, k);
       const pct = frais == null ? null : Math.round((frais / s.max) * 100);
-      return `<div style="font-size:12px;margin-top:3px">${s.libelle} : <b>${lt ? "< " : ""}${nf(v)}</b> ${esc(u)}${pct != null ? ` · <span style="color:${pct > 100 ? "#f43f5e" : "inherit"}">${pct} % du maximum</span>` : ""}</div>`;
+      return `<div style="font-size:12px;margin-top:3px">${s.libelle} : <b>${lt ? "< " : ""}${nf(v)}</b> ${esc(u)}${pct != null ? ` · <span style="color:${pct > 100 ? encre("#f43f5e") : "inherit"}">${pct} % du maximum</span>` : ""}</div>`;
     })
     .join("");
   const autres = Object.keys(mes).filter((k) => !(k in d.seuils));
   const pfas = autres.filter((k) => /^(PF|FOSA|GENX|ADONA|HFPO)/i.test(k));
   const espTxt = especeLatine ? `${esc(espece(especeLatine))} · ` : "";
   return (
-    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${col}">Coquillages · ROCCH</div>` +
+    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(col)}">Coquillages · ROCCH</div>` +
     `<div style="font-weight:600">${esc(nom)}</div>` +
     `<div style="opacity:.75;font-size:12px">${espTxt}prélevés le ${date.split("-").reverse().join("/")}</div>` +
     metaux +
-    (autres.length ? `<div style="opacity:.65;font-size:11px;margin-top:5px">Aussi mesurés : ${autres.length} autres contaminants${pfas.length ? `, dont ${pfas.length} PFAS` : ""}.</div>` : "") +
+    (autres.length ? `<div style="opacity:.72;font-size:11px;margin-top:5px">Aussi mesurés : ${autres.length} autres contaminants${pfas.length ? `, dont ${pfas.length} PFAS` : ""}.</div>` : "") +
     LIGNE_FICHE
   );
 }

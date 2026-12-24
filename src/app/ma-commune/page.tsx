@@ -59,7 +59,7 @@ export default async function Page() {
             {GRADES.map((g, i) => (
               <div
                 key={g}
-                className="flex items-center justify-center text-sm font-bold text-slate-950"
+                className="flex items-center justify-center text-sm font-bold text-[#0b0f17]"
                 style={{ width: `${(repartition[i] / total) * 100}%`, background: GRADE_COLORS[g] }}
                 title={`${g} : ${repartition[i]} communes`}
               >

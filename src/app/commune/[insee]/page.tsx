@@ -25,6 +25,7 @@ import { CommuneTendancesSection } from "@/components/tendances/CommuneTendances
 import { CommuneAlertes } from "@/components/lieux/CommuneAlertes";
 import { CommuneCarte } from "@/components/commune/CommuneCarte";
 import { HistoriqueCommune } from "@/components/historique/HistoriqueCommune";
+import { encre } from "@/lib/theme";
 
 /** Titre de section avec, à droite, le passage vers la même donnée sur la carte. */
 function TitreCarte({ children, href, id }: { children: React.ReactNode; href: string; id?: string }) {
@@ -309,7 +310,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                   />
                   <span>
                     <span className="text-white">{x.nom}</span> · {x.commune} · {fmt(x.d, 1)} km ·{" "}
-                    <span style={{ color: x.seuil === "haut" ? SEVESO_HAUT : SEVESO_BAS }}>seuil {x.seuil}</span>
+                    <span style={{ color: encre(x.seuil === "haut" ? SEVESO_HAUT : SEVESO_BAS) }}>seuil {x.seuil}</span>
                     {x.accidents > 0 && (
                       <span className="text-white/50">
                         {" "}
@@ -336,7 +337,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                           {new Date(`${a.date}T12:00:00`).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}
                         </span>
                       </span>
-                      <span className="text-xs" style={{ color: ACC_RAMP[Math.min(4, a.gravite)] }}>
+                      <span className="text-xs" style={{ color: encre(ACC_RAMP[Math.min(4, a.gravite)]) }}>
                         {GRAVITE[Math.min(4, a.gravite)]}
                       </span>
                       <span className="text-xs text-white/40"> · {a.commune} · fiche ARIA n° {a.aria}</span>
@@ -370,7 +371,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                     <span className="h-2.5 w-2.5 shrink-0 translate-y-[1px] rounded-full" style={{ background: PLAST_COLOR[x.cat as PlastCat] }} />
                     <span>
                       <span className="text-white">{x.nom}</span> · {x.commune} · {fmt(x.d, 1)} km ·{" "}
-                      <span style={{ color: PLAST_COLOR[x.cat as PlastCat] }}>{PLAST_LABEL[x.cat as PlastCat]?.toLowerCase()}</span>
+                      <span style={{ color: encre(PLAST_COLOR[x.cat as PlastCat]) }}>{PLAST_LABEL[x.cat as PlastCat]?.toLowerCase()}</span>
                       {x.q > 0 && <span className="text-white/50"> · {fmt(x.q, 0)} t/jour</span>}
                     </span>
                   </li>
@@ -395,7 +396,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                           {new Date(`${a.date}T12:00:00`).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}
                         </span>
                       </span>
-                      {a.incendie > 0 && <span className="text-xs" style={{ color: PLAST_FEU }}>incendie</span>}
+                      {a.incendie > 0 && <span className="text-xs" style={{ color: encre(PLAST_FEU) }}>incendie</span>}
                       <span className="text-xs text-white/40"> · {a.commune} · fiche ARIA n° {a.aria}</span>
                     </a>
                   </li>

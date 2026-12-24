@@ -2,6 +2,7 @@
 // plastique (base ARIA du BARPI). Fichier : public/data/plastique.json (scripts/build_plastique.py).
 
 import type { Table } from "./seveso";
+import { encre } from "./theme.ts";
 
 export type PlastCat = "production" | "transformation" | "dechets" | "stockage";
 export const PLAST_CATS: PlastCat[] = ["production", "transformation", "dechets", "stockage"];
@@ -141,7 +142,7 @@ export function plastiqueHTML(p: Record<string, string | number | boolean>): str
   const n = Number(p.accidents) || 0;
   const q = Number(p.q) || 0;
   return (
-    `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${PLAST_COLOR[cat] ?? "#fff"};font-weight:600">Plastique · ${esc(PLAST_LABEL[cat] ?? cat)}</div>` +
+    `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${encre(PLAST_COLOR[cat] ?? "#fff")};font-weight:600">Plastique · ${esc(PLAST_LABEL[cat] ?? cat)}</div>` +
     `<strong>${esc(p.nom) || "Établissement"}</strong><br/><span style="opacity:.7">${esc(p.commune)}</span>` +
     `<div style="margin-top:6px;font-size:11.5px;opacity:.85">${[
       q ? `capacité de transformation : <strong>${esc(q.toLocaleString("fr-FR"))} t/jour</strong>` : "",
@@ -152,19 +153,19 @@ export function plastiqueHTML(p: Record<string, string | number | boolean>): str
     ]
       .filter(Boolean)
       .join(" · ")}</div>` +
-    (n ? `<div style="margin-top:4px;font-size:11.5px;color:${PLAST_FEU}">${n} accident${n > 1 ? "s" : ""} rattaché${n > 1 ? "s" : ""} dans ARIA</div>` : "") +
-    `<div style="margin-top:4px;font-size:10.5px;opacity:.55">Activité autorisée (rubrique ICPE), pas une mesure de rejet · Cliquer : vue satellite</div>`
+    (n ? `<div style="margin-top:4px;font-size:11.5px;color:${encre(PLAST_FEU)}">${n} accident${n > 1 ? "s" : ""} rattaché${n > 1 ? "s" : ""} dans ARIA</div>` : "") +
+    `<div style="margin-top:4px;font-size:10.5px;opacity:.72">Activité autorisée (rubrique ICPE), pas une mesure de rejet · Cliquer : vue satellite</div>`
   );
 }
 
 export function plastAccidentHTML(p: Record<string, string | number>): string {
   const feu = Number(p.incendie) === 1;
   return (
-    `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${feu ? PLAST_FEU : PLAST_ACC};font-weight:600">${feu ? "Incendie" : "Accident"} avec du plastique · ${esc(dateFr(String(p.date)))}</div>` +
+    `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${encre(feu ? PLAST_FEU : PLAST_ACC)};font-weight:600">${feu ? "Incendie" : "Accident"} avec du plastique · ${esc(dateFr(String(p.date)))}</div>` +
     `<strong>${esc(p.titre)}</strong><br/><span style="opacity:.7">${esc(p.commune)}${p.activite ? ` · ${esc(p.activite)}` : ""}</span>` +
-    (p.evenements ? `<br/><span style="opacity:.6;font-size:11px">${esc(p.evenements)}</span>` : "") +
+    (p.evenements ? `<br/><span style="opacity:.72;font-size:11px">${esc(p.evenements)}</span>` : "") +
     (Number(p.environnement) ? `<div style="margin-top:6px;font-size:11.5px;opacity:.85">Conséquences pour l'environnement : ${esc(p.environnement)}/6</div>` : "") +
-    `<div style="margin-top:4px;font-size:10.5px;opacity:.55">ARIA n° ${esc(p.aria)}${Number(p.surSite) ? "" : " · position approchée (commune)"} · Cliquer : fiche du BARPI</div>`
+    `<div style="margin-top:4px;font-size:10.5px;opacity:.72">ARIA n° ${esc(p.aria)}${Number(p.surSite) ? "" : " · position approchée (commune)"} · Cliquer : fiche du BARPI</div>`
   );
 }
 
