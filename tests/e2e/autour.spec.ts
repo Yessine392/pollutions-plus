@@ -86,6 +86,17 @@ test("eau de baignade : ses relevés s'ouvrent, et les refermer ramène aux envi
   expect(errors).toEqual([]);
 });
 
+test("station d'épuration : sa fiche s'ouvre sur sa carte", async ({ page }) => {
+  const errors = await open(page, "/?vue=air&lat=45.694&lon=4.85&lieu=Saint-Fons&r=2");
+  const zone = page.getByTestId("autour");
+  await zone.getByRole("button", { name: /SAINT FONS/ }).first().click();
+  await zone.getByRole("button", { name: "Voir sa fiche" }).click();
+  const fiche = page.locator("aside[aria-labelledby=pp-place-title]");
+  await expect(fiche).toContainText("Équipement de traitement");
+  await expect(page).toHaveURL(/p=steu/);
+  expect(errors).toEqual([]);
+});
+
 test("position : rien dans l'adresse ni dans l'onglet, et l'IGN ne la reçoit qu'arrondie", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ ...LYON, accuracy: 900 });

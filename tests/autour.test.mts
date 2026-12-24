@@ -63,7 +63,18 @@ test("autour d'un lieu : triés par distance, décrits, et le premier au-delà",
   assert.equal(large.points.length, 3);
   assert.equal(large.points[2].alerte, "qualité insuffisante");
   assert.equal(large.auDela, null);
-  assert.equal(CATS_AUTOUR.length, 6);
+  assert.equal(CATS_AUTOUR.length, 7);
+});
+
+test("autour d'un lieu : une station d'épuration sans avis n'est ni conforme ni en alerte", () => {
+  const steu = { annee: 2024, ...T(["code", "nom", "commune", "lon", "lat", "capacite", "charge", "perf", "perf_avant"], ["A", "Saint-Fons", "Saint-Fons", 4.84, 45.76, 983333, 797936, 0, 0], ["B", "Neyron", "Neyron", 4.83, 45.76, 3000, null, null, 1]) };
+  const { points } = autourDe(LYON, 5, Object.values(casesAutour({ steu }) as Record<string, object>));
+  const [a, b] = ["A", "B"].map((c) => points.find((p) => p.releve?.cle === c)!);
+  assert.equal(a.alerte, "non conforme");
+  assert.equal(a.resume, "Rejets en 2024 : non conforme deux années de suite");
+  assert.equal(b.alerte, null);
+  assert.match(b.resume, /sans avis/);
+  assert.ok(b.lignes.some((l) => l.startsWith("Taille : 3")));
 });
 
 test("caps, distances et rayon partagé", () => {
