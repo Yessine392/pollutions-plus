@@ -65,6 +65,7 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
+import { OBJETS, bilanPlages } from "@/lib/plages";
 import { somme, totauxGes, ZOOM_EPCI } from "@/lib/ges";
 import { METAUX, bilanMetal, deMetal, fmtTeneur } from "@/lib/metaux";
 import { isMetal, ALGUES_FACTEUR, ALGUES_MILIEUX, BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey, partsNiveau } from "@/lib/territoire";
@@ -1601,7 +1602,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "medicaments" ? "Résidus de médicaments · rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : terrKey === "algues" ? "Ce que les rivières nourrissent en mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "plages" ? "Ce que l'on ramasse sur 100 m" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "medicaments" ? "Résidus de médicaments · rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : terrKey === "algues" ? "Ce que les rivières nourrissent en mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1747,6 +1748,20 @@ export default function App() {
             unite: over ? "points au-dessus du maximum" : "du maximum, au point le plus chargé",
             contexte: over ? `sur ${points.length} comparables.` : `${haut.nom} ; aucun dépassement sur ${points.length} points comparables.`,
           };
+      } else if (terrKey === "plages" && terrData.plages) {
+        const d = terrData.plages;
+        const b = bilanPlages(d);
+        titre = enVolume ? "Ce que la mer nous rend" : "Les déchets des plages";
+        ligne = `Relevés du Cedre et partenaires · ${d.annees[0]}-${d.annees[1]}`;
+        if (enVolume) {
+          codage = `Devant chaque plage flotte ce qu'on y trouve : un objet vaut ${d.seuil} déchets pour 100 m, soit la valeur seuil européenne. Une plage en bon état n'en aurait qu'un. Les objets sont écartés vers le large pour rester visibles ; un cordage les relie à leur plage.${fin}`;
+          legende = { stops: [], gauche: "", droite: "", paliers: d.categories.filter((c) => c !== "coton" && c !== "megot" && c !== "autre").map((c) => ({ couleur: OBJETS[c].color, mot: OBJETS[c].court, seuil: "" })) };
+        }
+        chiffre = {
+          valeur: Math.round(b.mediane).toLocaleString("fr-FR"),
+          unite: "déchets pour 100 m de plage",
+          contexte: `relevé médian de ${b.plages} plages suivies en métropole ; ${b.sous ? b.sous : "aucune"} sous la valeur seuil de ${d.seuil}.`,
+        };
       } else if (terrKey === "steu" && terrData.steu) {
         const d = terrData.steu;
         const etats = d.rows.map((_, i) => steuEtat(ligneSteu(d, i)));
@@ -3653,7 +3668,9 @@ export default function App() {
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
               par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
               2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
-              jamais comptée comme conforme. Médicaments dans les rivières : huit molécules cherchées dans tous les grands bassins (Hub&apos;Eau),
+              jamais comptée comme conforme. Déchets des plages : comptages de la surveillance officielle (Cedre et partenaires) sur 100 m,
+              publiés par EMODnet Chemistry ; un échantillon d&apos;une soixantaine de plages de métropole.
+              Médicaments dans les rivières : huit molécules cherchées dans tous les grands bassins (Hub&apos;Eau),
               comptées comme trouvées à partir du même seuil partout ; les analyses trop peu sensibles sont écartées, jamais lues comme des zéros.
               Anciennes mines : titres miniers expirés du cadastre minier Camino, secteurs de déchets
               miniers classés par l&apos;État (inventaire de la directive 2006/21/CE, état 2024, placé à quelques kilomètres près) et

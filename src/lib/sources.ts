@@ -103,6 +103,7 @@ export type SourceId =
   | "ges"
   | "metaux"
   | "steu"
+  | "plages"
   | "dechets"
   | "camino"
   | "ddie"
@@ -299,6 +300,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.seanoe.org/data/00680/79255/",
     licence: "cc-by-4",
     mention: "Ifremer, ROCCH (SEANOE)",
+  },
+  plages: {
+    titre: "Déchets comptés sur les plages",
+    producteur: "EMODnet Chemistry ; relevés du Cedre et de ses partenaires",
+    url: "https://emodnet.ec.europa.eu/geonetwork/srv/api/records/15ae0162-f5bd-402a-96a4-fcdf92682817",
+    licence: "cc-by-4",
+    mention: "EMODnet Chemistry, Commission européenne (DG MARE)",
   },
   ges: {
     titre: "Émissions de gaz à effet de serre par territoire et par secteur (inventaire territorialisé 2021)",

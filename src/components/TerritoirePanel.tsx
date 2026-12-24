@@ -8,6 +8,7 @@ import Link from "next/link";
 import LegendeMaisons from "./carte/LegendeMaisons";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
+import { OBJETS, PLAGES_CLASSES, bilanPlages, plageClass, plages } from "@/lib/plages";
 import { GES_SECTEURS, partsGes, somme, totauxGes } from "@/lib/ges";
 import LegendeBallons from "./carte/LegendeBallons";
 import { METAUX, bilanMetal, deMetal, fmtTeneur, pxParKm, rayonKm } from "@/lib/metaux";
@@ -247,6 +248,19 @@ export default function TerritoirePanel({
             color: ROCCH_CLASSES[Math.max(0, rocchClass(ratio))].color,
             releve: { quoi: "littoral", cle: r[0] } as Releve,
           })),
+      };
+    }
+    if (terrKey === "plages" && data.plages) {
+      const d = data.plages;
+      const b = bilanPlages(d);
+      return {
+        big: fmt(b.mediane),
+        text: `déchets pour 100 m de plage : c'est le relevé médian, sur ${fmt(b.releves)} comptages faits de ${d.annees[0]} à ${d.annees[1]} sur ${b.plages} plages. ${b.sous ? `${fmt(b.sous)} ${b.sous > 1 ? "respectent" : "respecte"}` : "Aucune ne respecte"} la valeur seuil européenne de ${d.seuil}.`,
+        topTitle: "Là où l'on en ramasse le plus",
+        top: plages(d)
+          .sort((x, y) => y.mediane - x.mediane)
+          .slice(0, 6)
+          .map((p) => ({ key: p.code, label: `${p.nom}, ${p.commune}`, value: fmt(Math.round(p.mediane)), color: PLAGES_CLASSES[plageClass(p.mediane)].color, releve: { quoi: "plages", cle: p.code } as Releve })),
       };
     }
     if (terrKey === "niveau" && data.niveau_vie) {
@@ -568,6 +582,31 @@ export default function TerritoirePanel({
           </a>
           .
         </p>
+      )}
+      {terrKey === "plages" && data.plages && (
+        <div className="space-y-2">
+          <p className="text-[11px] text-white/50">Ce que l&apos;on trouve, en moyenne sur ces plages</p>
+          <ul className="space-y-1 text-xs">
+            {data.plages.categories
+              .map((c, k) => ({ c, part: plages(data.plages!).reduce((s, p) => s + p.parts[k], 0) / data.plages!.rows.length }))
+              .sort((a, b) => b.part - a.part)
+              .map(({ c, part }) => (
+                <li key={c} className="flex items-center gap-2 text-white/75">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/25" style={{ background: OBJETS[c].color }} aria-hidden="true" />
+                  <span className="min-w-0 flex-1">{OBJETS[c].label}</span>
+                  <span className="pp-num text-white/90">{(part * 100).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} %</span>
+                </li>
+              ))}
+          </ul>
+          <p className="text-[11px] leading-relaxed text-white/40">
+            Cliquez sur une plage pour voir ses relevés un par un. Ces plages sont un échantillon suivi avec la même méthode, pas la liste de
+            toutes les plages sales, et l&apos;outre-mer n&apos;y figure pas. Données :{" "}
+            <a className="underline decoration-white/20 hover:text-white/70" href={data.plages.url} target="_blank" rel="noreferrer">
+              EMODnet Chemistry
+            </a>
+            , relevés du Cedre et de ses partenaires.
+          </p>
+        </div>
       )}
       {isMetal(terrKey) && (
         <p className="text-[11px] leading-relaxed text-white/40">

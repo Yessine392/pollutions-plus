@@ -33,6 +33,7 @@ import type { NappeKey } from "@/lib/papier";
 import { MEDIC_CLASSES, type Medic, type MedicData, fmtMedic, ligneMedic, medicClass, medicVoisins } from "@/lib/medicaments";
 import { METAUX, bilanMetal, depasse, fmtTeneur, mesureMetal } from "@/lib/metaux";
 import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, type TerrKey, ALGUES_MILIEUX, FOOT_HA, type Algues, ligneAlgues, BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type MinesData, type TerrLayers, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
+import { OBJETS, PLAGES_CLASSES, type Plage, type PlagesData, lignePlage, plageClass } from "@/lib/plages";
 import type { Site } from "@/lib/vueSite";
 import { type DechetsData, type SiteDechets, couleursDechets, ligneDechets, methaneDe, parPeriode, tonnes } from "@/lib/dechets";
 import Volet, { Titre } from "./carte/Volet";
@@ -425,6 +426,86 @@ function Chlordecone({ d, i }: { d: ChlordData; i: number }) {
       </ul>
       <p className="mt-2 text-[11px] text-white/45">Barres : maximum de l&apos;année. Pointillés : {ug(d.limite)}. Hauteurs resserrées pour garder les petites valeurs visibles.</p>
     </section>
+  );
+}
+
+/** Un point par passage, en échelle logarithmique : une arrivée massive écraserait tous les autres. */
+function Passages({ d, p }: { d: PlagesData; p: Plage }) {
+  const [L, H, bas, g] = [300, 120, 104, 36];
+  const [t0, t1] = [Date.UTC(d.annees[0], 0, 1), Date.UTC(d.annees[1] + 1, 0, 1)];
+  const haut = Math.max(1000, 10 ** Math.ceil(Math.log10(Math.max(1, p.max))));
+  const x = (j: string) => g + ((Date.parse(j) - t0) / (t1 - t0)) * (L - g - 6);
+  const y = (v: number) => bas - (Math.log10(Math.max(1, v)) / Math.log10(haut)) * (bas - 10);
+  const reperes = [10, 100, 1000, 10000, 100000].filter((v) => v <= haut);
+  return (
+    <svg viewBox={`0 0 ${L} ${H}`} className="w-full text-white" role="img" aria-label={`${p.releves.length} relevés, de ${fmt(p.min)} à ${fmt(p.max)} déchets pour 100 m ; valeur seuil ${d.seuil}`}>
+      {reperes.map((v) => (
+        <g key={v}>
+          <line x1={g} x2={L - 6} y1={y(v)} y2={y(v)} stroke="currentColor" strokeOpacity={0.12} />
+          <text x={g - 4} y={y(v) + 3} textAnchor="end" fontSize={8} fill="currentColor" fillOpacity={0.5}>
+            {fmt(v)}
+          </text>
+        </g>
+      ))}
+      <line x1={g} x2={L - 6} y1={y(d.seuil)} y2={y(d.seuil)} stroke={PLAGES_CLASSES[0].color} strokeDasharray="4 3" strokeWidth={1.2} />
+      {p.releves.map(([j, v]) => (
+        <g key={j}>
+          <line x1={x(j)} x2={x(j)} y1={y(d.seuil)} y2={y(v)} stroke={PLAGES_CLASSES[plageClass(v)].color} strokeOpacity={0.55} strokeWidth={1.4} />
+          <circle cx={x(j)} cy={y(v)} r={3.6} fill={PLAGES_CLASSES[plageClass(v)].color}>
+            <title>{`${jour(j)} : ${fmt(Math.round(v))} déchets pour 100 m`}</title>
+          </circle>
+        </g>
+      ))}
+      {Array.from({ length: d.annees[1] - d.annees[0] + 1 }, (_, k) => d.annees[0] + k).map((an) => (
+        <text key={an} x={x(`${an}-07-01`)} y={H - 4} textAnchor="middle" fontSize={8} fill="currentColor" fillOpacity={0.55}>
+          {an}
+        </text>
+      ))}
+    </svg>
+  );
+}
+
+function DechetsPlage({ d, p }: { d: PlagesData; p: Plage }) {
+  const familles = d.categories.map((c, k) => ({ c, part: p.parts[k] })).sort((a, b) => b.part - a.part);
+  const n = Math.round(p.mediane / d.seuil);
+  const sous = p.releves.filter((r) => r[1] <= d.seuil).length;
+  return (
+    <>
+      <section>
+        <Titre n="01" sur={`Relevé médian, ${d.annees[0]} à ${d.annees[1]}`}>
+          {fmt(Math.round(p.mediane))} déchets pour 100 m{n > 1 ? `, ${n} fois la valeur seuil` : ""}
+        </Titre>
+        <p className="text-xs leading-relaxed text-white/70">
+          L&apos;Union européenne juge un littoral en bon état à {d.seuil} déchets ou moins pour 100 m.{" "}
+          {sous ? `Ici, ${sous} relevé${sous > 1 ? "s" : ""} sur ${p.releves.length} y ${sous > 1 ? "sont" : "est"}.` : `Aucun des ${p.releves.length} relevés n'y est.`}
+        </p>
+      </section>
+      <section>
+        <Titre n="02" sur="Relevé par relevé">
+          De {fmt(Math.round(p.min))} à {fmt(Math.round(p.max))} déchets
+        </Titre>
+        <Passages d={d} p={p} />
+        <p className="mt-1 text-[11px] leading-relaxed text-white/45">Un point par passage ; le tireté est la valeur seuil. Chaque ligne du quadrillage vaut dix fois la précédente : un pic y paraît plus petit qu&apos;il n&apos;est.</p>
+      </section>
+      <section>
+        <Titre n="03" sur="Ce qu'on y trouve">
+          Surtout : {OBJETS[familles[0].c].label.charAt(0).toLowerCase() + OBJETS[familles[0].c].label.slice(1)}
+        </Titre>
+        <ul className="space-y-2 text-xs">
+          {familles
+            .filter((f) => f.part >= 0.005)
+            .map(({ c, part }) => (
+              <li key={c}>
+                <div className="flex justify-between gap-3 text-white/80">
+                  <span>{OBJETS[c].label}</span>
+                  <span className="pp-num text-white/90">{Math.round(part * 100)} %</span>
+                </div>
+                <Jauge part={part} couleur={OBJETS[c].color} reperes={[]} />
+              </li>
+            ))}
+        </ul>
+      </section>
+    </>
   );
 }
 
@@ -1050,6 +1131,36 @@ export default function ReleveCard({
             Ifremer, réseau ROCCH
           </a>
           , point {cle}. Dernière mesure publiée de chaque contaminant.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "plages" && terr.plages) {
+    const d = terr.plages;
+    const p = lignePlage(d, ligne);
+    return (
+      <Volet
+        surtitre="Déchets des plages"
+        titre={nom}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">{p.commune}</p>
+            <Etat couleur={PLAGES_CLASSES[plageClass(p.mediane)].color}>
+              <strong>{fmt(Math.round(p.mediane))}</strong> déchets pour 100 m, valeur seuil {d.seuil}
+            </Etat>
+            {boutons({ label: p.commune, lat, lon, citycode: p.insee })}
+          </>
+        }
+      >
+        <DechetsPlage key={cle} d={d} p={p} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Déchets de plus de 2,5 cm, ramassés et comptés sur les mêmes 100 m à chaque passage. Source :{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            EMODnet Chemistry
+          </a>
+          , relevés du Cedre et de ses partenaires, plage {cle}. Licence CC BY 4.0. Ressource produite dans le cadre d&apos;EMODnet Chemistry, avec le soutien de la DG MARE de la Commission européenne.
         </p>
       </Volet>
     );

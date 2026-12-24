@@ -26,5 +26,9 @@ jobs:
           git add public/data/geo/nappes.json public/data/geo/nappes-dessous.json public/data/geo/nappes-noms.json public/data/geo/nappes
           git diff --cached --quiet && exit 0
           git commit -m "Contours des nappes : mise à jour $(date +%Y-%m-%d)"
-          git pull --rebase origin "$GITHUB_REF_NAME"
-          git push origin "HEAD:$GITHUB_REF_NAME"
+          for essai in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep $((essai * 5))
+          done
+          exit 1

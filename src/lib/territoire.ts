@@ -5,10 +5,11 @@ import { MEDIC_CLASSES, type MedicData, encresMedic, paliersMedic } from "./medi
 import { MAISON } from "./maison.ts";
 import { couleurCommune } from "./tableCommunes.ts";
 
+import { encresPlages, PLAGES_CLASSES, type PlagesData } from "./plages.ts";
 import { epciParCommune, somme, type GesData } from "./ges.ts";
 import type { DechetsData } from "./dechets.ts";
 
-export type TerrKey = "ges" | "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "medicaments" | "mines" | "niveau" | "algues" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
+export type TerrKey = "ges" | "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "plages" | "steu" | "medicaments" | "mines" | "niveau" | "algues" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
 export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
 export type BruitKey = "bruit" | "bruit-nuit" | "bruit-rail" | "bruit-rail-nuit";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
@@ -71,6 +72,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Moules et huîtres filtrent l'eau de mer et concentrent ce qu'elle charrie. L'Ifremer y mesure chaque année plomb, mercure, cadmium, PCB, HAP, dioxines et, depuis 2023, des PFAS, sur une centaine de points de la côte. Couleur : cadmium ou plomb, le plus proche de son maximum autorisé pour la vente.",
     files: ["rocch"],
+  },
+  plages: {
+    label: "Déchets des plages",
+    short: "Plages",
+    blurb:
+      "Ce que la mer et les visiteurs laissent sur 100 m de sable. Quatre fois par an, les équipes de la surveillance officielle ramassent et comptent tout ce qui dépasse 2,5 cm, sur une soixantaine de plages.",
+    files: ["plages"],
   },
   metaux: {
     label: "Cuivre dans les sols",
@@ -255,7 +263,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["ges", "pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "medicaments", "mines", "niveau", "algues"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["ges", "pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "plages", "medicaments", "mines", "niveau", "algues"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -536,7 +544,7 @@ export const ALGUES_MILIEUX: Record<Algues["milieu"], { label: string; mot: stri
 /** Aire dessinée / aire réelle ; FACTEUR dans scripts/rendus/algues.py */
 export const ALGUES_FACTEUR = 100;
 
-export type TerrFile = "ges" | "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "medicaments" | "mines" | "algues" | "algues_grille" | "bruit" | "metaux" | "niveau_vie";
+export type TerrFile = "ges" | "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "medicaments" | "mines" | "algues" | "algues_grille" | "bruit" | "plages" | "metaux" | "niveau_vie";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "bruit", "metaux"];
@@ -624,6 +632,7 @@ export type TerrLayers = Partial<{
   metaux: MetauxData | Absent;
   bruit: BruitData | Absent;
   steu: SteuData;
+  plages: PlagesData;
   medicaments: MedicData;
   /** vue Industrie : décharges et incinérateurs (dechets.ts) */
   dechets: DechetsData;
@@ -661,6 +670,7 @@ export function encresTerritoire(papier: boolean) {
   ZV_COLOR = papier ? "#b0852c" : "#d0a24e";
   const qualites = papier ? ["#8d8778", "#c81e3c", "#e0a01c", "#2f9fab", "#1e66b4"] : ["#f4f1ea", "#ff3f62", "#f0b030", "#54dccb", "#3e9bf0"];
   qualites.forEach((c, q) => (BAIGNADE_Q[q].color = c));
+  encresPlages(papier);
   (papier ? ["#2391A8", "#D9962B", "#5E2713", "#CFC8B8"] : ["#2E94B4", "#F5B23F", "#F0503A", "#7F8A9C"]).forEach((c, i) => (STEU_ETATS[i].color = c));
   encresMedic(papier);
   (papier
@@ -875,6 +885,7 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "radon") return ([1, 2, 3] as const).map((k) => ({ couleur: RADON_COLORS[k], mot: ["faible", "faible, mais failles", "significatif"][k - 1], seuil: "" }));
   if (key === "baignade") return [0, 1, 2, 3, 4].map((q) => ({ couleur: BAIGNADE_Q[q].color, mot: ["à classer", "insuf\u00adfisante", "suffisante", "bonne", "excellente"][q], seuil: "" }));
   if (key === "littoral") return ROCCH_CLASSES.slice(0, 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" }));
+  if (key === "plages") return PLAGES_CLASSES.slice(1).map((c, i) => ({ couleur: c.color, mot: "", seuil: i ? PLAGES_CLASSES[i].max.toLocaleString("fr-FR") : "" }));
   if (key === "steu") return STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" }));
   if (key === "medicaments") return paliersMedic();
   if (key === "mines") return MINERAIS.map((m) => ({ couleur: m.color, mot: m.mot, seuil: "" }));
@@ -890,6 +901,7 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "chlordecone") return [...CHLORD_CLASSES].reverse().map((k) => ({ color: k.color, label: k.label }));
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
+  if (key === "plages") return [...PLAGES_CLASSES].reverse().map((c) => ({ color: c.color, label: c.label }));
   if (key === "steu") return STEU_ETATS.map((e) => ({ color: e.color, label: e.label }));
   if (key === "mines") return MINERAIS.map((m) => ({ color: m.color, label: m.label }));
   if (isMetal(key)) return [];
