@@ -11,6 +11,7 @@ type Fichier = {
   derniere?: string | null;
   period?: { from: string; to: string };
   annee?: number;
+  annees_air?: [number, number];
   annees?: (string | number)[];
   publie?: string;
   campagne?: [number, number];
@@ -66,6 +67,10 @@ export function dateTerritoire(k: TerrKey, donnees: Partial<Record<TerrFile, unk
     return d && !d.absent ? d : null;
   };
   if (k.startsWith("bruit")) return f("bruit") && "Cartes de 2022";
+  if (k === "niveau") {
+    const d = f("niveau_vie");
+    return d?.annees_air ? `Revenus ${d.annee}, air ${d.annees_air[0]}-${d.annees_air[1]}` : null;
+  }
   if (k.startsWith("metaux")) {
     const c = f("metaux")?.campagne;
     return c ? `Prélèvements ${c[0]}-${c[1]}` : null;

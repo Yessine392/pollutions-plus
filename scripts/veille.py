@@ -73,6 +73,7 @@ FICHIERS = {
     "data-lumiere.yml": ["lumiere", "lumiere-communes"],
     "data-metaux.yml": ["metaux"],
     "data-nappes.yml": ["nappes"],
+    "data-niveau-vie.yml": ["niveau_vie"],
     "data-no2.yml": ["no2_sat"],
     "data-parcs.yml": ["parcs"],
     "data-plastique.yml": ["plastique"],

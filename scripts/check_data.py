@@ -236,6 +236,14 @@ SPECS: dict[str, dict] = {
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
     },
+    # Niveau de vie, air et sites Seveso par commune (scripts/build_niveau_vie.py) : un millésime Insee par an
+    "niveau_vie": {
+        "keys": ["source", "url", "updated", "annee", "annees_air", "sites", "sans_niveau", "population", "bornes", "columns", "rows", "villes"],
+        "columns": ["insee", "nom", "lon", "lat", "pop", "niveau", "no2", "seveso", "ville"],
+        "min_rows": 30000,
+        "values": {"pop": (6e5, None), "niveau": (90000, 65000), "no2": (80, 40), "seveso": (400, 200)},
+        "max_age": 130,
+    },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
@@ -447,6 +455,24 @@ def check_no2(d: dict, b: Bilan):
             b.arret(f"dernière orbite vieille de {(today() - fin).days} jours : la source ne se met peut-être plus à jour")
 
 
+def check_niveau_vie(d: dict, b: Bilan):
+    """Cinq groupes d'habitants de même taille, et presque personne laissé de côté."""
+    bornes, rows = d.get("bornes", []), d.get("rows", [])
+    if len(bornes) != 4 or bornes != sorted(bornes):
+        return b.err(f"bornes des groupes de niveau de vie inattendues : {bornes}")
+    i, j = d["columns"].index("pop"), d["columns"].index("niveau")
+    pop = [0] * 5
+    for r in rows:
+        pop[sum(r[j] > x for x in bornes)] += r[i]
+    total = sum(pop)
+    if any(abs(p / total - 0.2) > 0.01 for p in pop):
+        b.err(f"groupes de niveau de vie inégaux : {pop}")
+    if len(d.get("villes", [])) != 3:
+        b.err("Paris, Lyon et Marseille entiers attendus")
+    if not 6e7 < total + d.get("sans_niveau", 0) < 7e7 or d.get("sans_niveau", 0) > 0.02 * total:
+        b.err(f"{total} habitants, {d.get('sans_niveau')} sans niveau de vie : collecte incomplète")
+
+
 def check_other(name: str, d: dict, b: Bilan):
     if name == "territoires":
         n = len(d.get("dep", {}))
@@ -643,6 +669,8 @@ def check_dataset(name: str, fix: bool, stale_is_error: bool) -> Bilan:
     changed = False
     if "columns" in d and "v" not in d:  # artif, lumiere : colonnes décrites, valeurs par commune dans v
         changed = check_table(d, spec, b, fix, rel)
+        if name == "niveau_vie":
+            check_niveau_vie(d, b)
     elif name == "no2_sat":
         check_no2(d, b)
     else:
