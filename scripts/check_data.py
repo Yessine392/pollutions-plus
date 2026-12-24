@@ -296,6 +296,15 @@ SPECS: dict[str, dict] = {
         "max_age": MENSUEL,
     },
     "algues_grille": {"keys": ["source", "url", "updated", "inventaires", "pas", "total", "traces", "di", "dj", "parts"], "max_age": MENSUEL},
+    # Balises de radioactivité (scripts/build_radio.py) : un fichier par semaine
+    "radio": {
+        "keys": ["source", "url", "updated", "debut", "fin", "pas_h", "columns", "rows"],
+        "columns": ["code", "nom", "commune", "insee", "lat", "lon", "alt", "med", "min", "max", "n", "valides", "ciel", "serie"],
+        "min_rows": 380,
+        # l'aiguille du Midi, à 3 842 m, tourne autour de 250 nSv/h
+        "values": {"med": (1e5, 400), "max": (1e6, 1000)},
+        "max_age": HEBDO,
+    },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »

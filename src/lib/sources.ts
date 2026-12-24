@@ -113,6 +113,7 @@ export type SourceId =
   | "airCommunes"
   | "algues"
   | "alguesGrille"
+  | "radio"
   | "atmo"
   | "ammoniac"
   | "pesticidesAir"
@@ -395,6 +396,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/69b203005b213eaf43a4f8bf",
     licence: "lo2",
     mention: "DREAL Bretagne",
+  },
+  radio: {
+    titre: "Radioactivité gamma ambiante mesurée par les balises Téléray",
+    producteur: "Autorité de sûreté nucléaire et de radioprotection (ASNR)",
+    url: "https://www.data.gouv.fr/datasets/6a68a0403419b8952afd95bc",
+    licence: "lo2",
+    mention: "ASNR, Téléray",
   },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",

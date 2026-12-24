@@ -50,7 +50,7 @@ import { poserOmbrage, poserSocle, surSocle } from "@/lib/socle";
 import { placerAnnots } from "@/lib/placerAnnots";
 import { type ReseauCarte, decodeTrace, reseauPaths, rubansPaths, widthFromDischarge } from "@/lib/rivers";
 import { coursDuReseau, coursSelection, emprise, nomCours } from "@/lib/cours";
-import { BRETAGNE, type EN_VOLUME, isVolume, communeValues, isAbsent, isLum, isMetal, ligneAlgues, ligneSteu, type TerrLayers, type TerrKey } from "@/lib/territoire";
+import { BRETAGNE, type EN_VOLUME, isVolume, communeValues, isAbsent, isLum, isMetal, ligneAlgues, ligneSteu, ligneRadio, type TerrLayers, type TerrKey } from "@/lib/territoire";
 import { type AutourCarte, cadrerAutour, dansLeCercle, dessinerAutour, infobulleAutour, pointSous } from "@/lib/autourMap";
 import type { Site } from "@/lib/vueSite";
 import type { Annot } from "@/lib/annotations";
@@ -63,7 +63,7 @@ import { encre } from "@/lib/theme";
 import { AIDE_CLAVIER, clavierCarte } from "@/lib/clavierCarte";
 import { MetauxLayer } from "@/lib/metauxLayer";
 import { METAUX, couleeSous, coulees, type Coulee } from "@/lib/metaux";
-import { metauxHtml, addTerritoireLayers, bindTerritoirePopups, communeSous, gesHtml, rocchHtml, baignadeHtml, steuHtml, reperesPlages, creuserMines, mineHtml, mineSous, alguesHtml, caseAlguesHtml, LIGNE_FICHE, LIGNE_FICHE_GES, syncTerritoire, medicHtml, maisonHtml } from "@/lib/territoireMap";
+import { metauxHtml, addTerritoireLayers, bindTerritoirePopups, communeSous, gesHtml, rocchHtml, baignadeHtml, steuHtml, reperesPlages, creuserMines, mineHtml, mineSous, alguesHtml, caseAlguesHtml, radioHtml, LIGNE_FICHE, LIGNE_FICHE_GES, syncTerritoire, medicHtml, maisonHtml } from "@/lib/territoireMap";
 import { ligneMedic } from "@/lib/medicaments";
 import { syncPlateaux } from "@/lib/plateaux";
 import { adapterFinesse } from "@/lib/finesse";
@@ -71,7 +71,7 @@ import { couleurCommune } from "@/lib/tableCommunes";
 import { VolumeLayer } from "@/lib/volumeLayer";
 import { EMPRISE_MERS, type VueNavires, poserNavires } from "@/lib/naviresMap";
 import { cleMaille } from "@/lib/navires";
-import { VolumesPres, piedSurCarte, vueAlgues, vueArtif, vueBaignade, vueBilles, vueDechets, vueGes, vueLittoral, vueMedicaments, vueMaisons, vueMines, vueNappes, vuePesticides, vuePlages, vueSteu, type VuePres } from "@/lib/volumesPres";
+import { VolumesPres, piedSurCarte, vueAlgues, vueArtif, vueBaignade, vueBilles, vueDechets, vueGes, vueLittoral, vueMedicaments, vueMaisons, vueMines, vueNappes, vuePesticides, vuePlages, vueRadio, vueSteu, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
 import { STYLE_CARTO } from "@/lib/carto";
 import { sourcesCarte } from "@/lib/creditsCarte";
@@ -368,7 +368,7 @@ type Props = {
 };
 
 /** Couches du territoire dessinées en volume, sur fond clair comme sur fond foncé ; null : aucun rendu, le filet des navires est dessiné en direct */
-const TERR_RENDU: Record<Exclude<(typeof EN_VOLUME)[number], "niveau">, RenduId | null> = { ges: "ges", pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu", plages: "plages", medicaments: "medicaments", mines: "mines", algues: "algues", navires: null };
+const TERR_RENDU: Record<Exclude<(typeof EN_VOLUME)[number], "niveau">, RenduId | null> = { ges: "ges", pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu", plages: "plages", medicaments: "medicaments", mines: "mines", algues: "algues", navires: null, radio: "radio" };
 
 // Strates de l'air : trois feuilles par palier de la légende ; la couleur est celle du milieu de la feuille
 function stratesAir(k: AirKey): Strates {
@@ -1113,7 +1113,7 @@ export default function PollutionMap({
     if (maille >= 0 && d.navires) return { quoi: "navires", cle: cleMaille(d.navires.rows[maille]) };
     const metal = couleeEn(e.lngLat);
     if (metal && d.metaux && !isAbsent(d.metaux)) return { quoi: "metaux", cle: String(d.metaux.rows[metal.ligne][0]) };
-    const couches = ["baignade", "rocch", "chlord", "steu", "plages", "medic", "dechets", "algues", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
+    const couches = ["baignade", "rocch", "chlord", "steu", "plages", "medic", "dechets", "algues", "radio", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
     const { x, y } = e.point;
     const autour = couches.length ? map.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], { layers: couches }) : [];
     const distance = (f: maplibregl.MapGeoJSONFeature) => map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]).dist(e.point);
@@ -1131,6 +1131,7 @@ export default function PollutionMap({
       if (f.layer.id === "plages" && d.plages) return { quoi: "plages", cle: lignePlage(d.plages, i).code };
       if (f.layer.id === "algues" && d.algues) return { quoi: "algues", cle: ligneAlgues(d.algues, i).code };
       if (f.layer.id === "steu" && d.steu) return { quoi: "steu", cle: ligneSteu(d.steu, i).code };
+      if (f.layer.id === "radio" && d.radio) return { quoi: "radio", cle: ligneRadio(d.radio, i).code };
       if (f.layer.id === "medic" && d.medicaments) return { quoi: "medicaments", cle: ligneMedic(d.medicaments, i).code };
       if (f.layer.id === "dechets" && d.dechets) return { quoi: "dechets", cle: ligneDechets(d.dechets, i).id };
     }
@@ -2492,7 +2493,7 @@ export default function PollutionMap({
             : st.airGrid && ((st.mode === "air" && st.scale === "points") || st.calques.includes("air"))
               ? sampleGridSmooth(st.airGrid, st.airKey, st.timeIdx, e.lngLat.lat, e.lngLat.lng)
               : null;
-        const sous = st.calques.length ? ["stations", "eau-dots", "riv-dots", "industrie", "sols", "baignade", "sis", "chlord", "steu", "plages", "medic", "mines-points", "algues"].filter((l) => map.getLayer(l)) : ["stations"];
+        const sous = st.calques.length ? ["stations", "eau-dots", "riv-dots", "industrie", "sols", "baignade", "sis", "chlord", "steu", "plages", "medic", "mines-points", "algues", "radio"].filter((l) => map.getLayer(l)) : ["stations"];
         if (v == null || map.queryRenderedFeatures(e.point, { layers: sous }).length) {
           el.style.opacity = "0";
           return;
@@ -2706,6 +2707,12 @@ export default function PollutionMap({
       for (const id of ["air-champ", "sat-champ"]) map.moveLayer(id, beforeAir);
       poserRendus(map, beforeAir);
       lierRendu(map, (p) => {
+        if (p?.quoi === "radio") {
+          // le rendu ne porte que le code des balises : leurs mesures changent chaque semaine, pas lui
+          const r = stateRef.current.terrData.radio;
+          const k = r ? r.rows.findIndex((l) => l[0] === p.code) : -1;
+          return k < 0 ? "Balise retirée du réseau" : radioHtml(r!, k);
+        }
         const d = stateRef.current.terrData.dechets;
         const i = p?.quoi === "dechets" && d ? d.rows.findIndex((r) => r[0] === p.code) : -1;
         return d && i >= 0 ? dechetsHtml(d, i) : null;
@@ -2890,7 +2897,9 @@ export default function PollutionMap({
               ? [d.niveau_vie, () => vueMaisons(d.niveau_vie!, (g) => maisonHtml(d.niveau_vie!, g))]
             : rendu === "steu"
               ? [d.steu, () => vueSteu(d.steu!, (i) => steuHtml(d.steu!, i))]
-            : rendu === "plages"
+              : rendu === "radio"
+                ? [d.radio, () => vueRadio(d.radio!, (i) => radioHtml(d.radio!, i))]
+                : rendu === "plages"
               ? [d.plages && objetsRef.current, () => vuePlages(d.plages!, objetsRef.current!)]
             : rendu === "medicaments"
               ? [d.medicaments, () => vueMedicaments(d.medicaments!, (i) => medicHtml(d.medicaments!, i))]
@@ -2934,6 +2943,7 @@ export default function PollutionMap({
     cacher("mines-points", rendu === "mines");
     creuserMines(map, rendu === "mines");
     cacher("algues", rendu === "algues");
+    cacher("radio", rendu === "radio");
     // sur une image (satellite, cartes anciennes), le bloc s'efface toujours de près : on a choisi ce fond pour le voir
     const site = f.fond === "papier" || f.fond === "sombre";
     creuxRef.current?.setRendu(nappe && site && !f.hab.relief3d ? 1 : 0, true);

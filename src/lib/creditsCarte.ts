@@ -46,6 +46,7 @@ export const SOURCES_TERRITOIRE: Record<TerrKey, SourceId[]> = {
   ges: ["ges"],
   steu: ["steu"],
   navires: ["navires"],
+  radio: ["radio"],
   medicaments: ["rivieres"],
   mines: ["camino", "ddie", "mimausa"],
   niveau: ["niveauVie", "airCommunes", "seveso"],

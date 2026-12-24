@@ -14,7 +14,7 @@ import { encrePapier } from "./pollutants.ts";
 import { regrouperAlgues } from "./algues.ts";
 import { type Repere, kmParUnite, repereEn } from "./repere.ts";
 import { type Releve, cleBaignade, ligneBaignade } from "./releves.ts";
-import { ALGUES_FACTEUR, ALGUES_MILIEUX, type AlguesData, type AlguesGrille, ligneAlgues, type MinesData, BAIGNADE_Q, CLASSES_MINE, MINERAIS, NIVEAU_KM, NIVEAU_NO2, ROCCH_CLASSES, STEU_ETATS, comCode, ligneSteu, niveauClasse, rocchClass, rocchRatio, type PointsData, type RocchData, type NiveauData, type SteuData, steuEtat } from "./territoire.ts";
+import { ALGUES_FACTEUR, ALGUES_MILIEUX, type AlguesData, type AlguesGrille, ligneAlgues, type MinesData, BAIGNADE_Q, CLASSES_MINE, MINERAIS, NIVEAU_KM, NIVEAU_NO2, ROCCH_CLASSES, STEU_ETATS, comCode, ligneSteu, niveauClasse, rocchClass, rocchRatio, type PointsData, type RocchData, type NiveauData, type SteuData, steuEtat, RADIO_RAMPE, ligneRadio, radioSol, type RadioData } from "./territoire.ts";
 import { NIVEAUX_SEMIS, PAS_SEMIS, contoursMercator, hasard, semerTitres } from "./mines.ts";
 import { normeUlve } from "./ulve.ts";
 import { type Lot, type VolumeLayer } from "./volumeLayer.ts";
@@ -480,6 +480,37 @@ export function vueAlgues(d: AlguesData, g: AlguesGrille | null, bulle: (i: numb
       faits.set(k, l);
       return l;
     },
+  };
+}
+
+/** Une gerbe par balise de radioactivité : une trace par nSv/h, comme dans le rendu (scripts/rendus/radio.py), sur sa place exacte. */
+export function vueRadio(d: RadioData, bulle: (i: number) => string): VuePoints {
+  const l = d.rows.map((_, i) => {
+    const b = ligneRadio(d, i);
+    return { i, b, sol: radioSol(b), x: mercX(b.lon), y: mercY(b.lat) };
+  });
+  const gerbes = l.filter((p) => p.sol != null).sort((a, b) => a.y - b.y);
+  const autres = l.filter((p) => p.sol == null);
+  return {
+    genre: "points",
+    source: d,
+    bulle: (c) => bulle(c as number),
+    releve: (c) => ({ quoi: "radio", cle: ligneRadio(d, c as number).code }),
+    lots: () => [
+      {
+        forme: "gerbe",
+        echelle: taille(1.06),
+        donnees: new Float64Array(
+          gerbes.flatMap(({ i, b, sol, x, y }) => {
+            const ciel = Math.round(b.ciel!);
+            return volume(x, y, 27 + 0.6 * sol!, 38 + 0.42 * ciel, teinteRampe(RADIO_RAMPE, sol!), { angle: Math.round(sol!) + 1000 * ciel + ((i * 0.618034) % 0.9) });
+          }),
+        ),
+        cles: gerbes.map((p) => p.i),
+      },
+      // non comparable : une perle grise, pas une petite gerbe qui se lirait « peu radioactif »
+      { forme: "boule", echelle: taille(1.1), donnees: new Float64Array(autres.flatMap((p) => volume(p.x, p.y, 6, 5.4, rgb(RADIO_RAMPE.nc)))), cles: autres.map((p) => p.i) },
+    ],
   };
 }
 

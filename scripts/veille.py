@@ -86,6 +86,7 @@ FICHIERS = {
     "data-pesticides-air.yml": ["pesticides-air"],
     "data-plages.yml": ["plages"],
     "data-plastique.yml": ["plastique"],
+    "data-radio.yml": ["radio"],
     "data-reseau.yml": ["geo/reseau"],
     "data-rivieres.yml": ["rivieres"],
     "data-rocch.yml": ["rocch"],

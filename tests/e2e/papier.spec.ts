@@ -57,9 +57,10 @@ const VOLUMES = [
   { p: "medicaments", rendu: "medicaments", titre: "Ce que nos rivières avalent" },
   { p: "mines", rendu: "mines", titre: "Ce que la mine a laissé" },
   { p: "algues", rendu: "algues", titre: "Où s'échouent les algues vertes ?", site: "Golfe du Morbihan" },
+  { p: "radio", rendu: "radio", titre: "La radioactivité de tous les jours", site: "1103", bulle: "LANDERNEAU" },
   { p: "nitrates", rendu: "zones", titre: "La terre sous surveillance" },
 ];
-for (const { p, rendu, titre, site } of VOLUMES)
+for (const { p, rendu, titre, site, bulle } of VOLUMES)
   test(`${p} : la carte en volume`, async ({ page }) => {
     const errors = await open(page, `/?vue=territoire&p=${p}`);
     await expect.poll(() => visible(page, `rendu-${rendu}`)).toBe(true);
@@ -79,7 +80,7 @@ for (const { p, rendu, titre, site } of VOLUMES)
       }
       await survoler(page, [sx / (d.length / 2) / 1000, sy / (d.length / 2) / 1000]);
       await expect(page.locator(".pp-popup")).toHaveCount(1);
-      await expect(page.locator(".pp-popup")).toContainText(site);
+      await expect(page.locator(".pp-popup")).toContainText(bulle ?? site);
       const couche = rendu === "littoral" ? "rocch" : rendu;
       expect(await page.evaluate((c) => window.__carte!.getLayer(c)?.minzoom, couche)).toBeGreaterThan(7);
     }

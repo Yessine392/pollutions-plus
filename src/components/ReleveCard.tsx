@@ -30,8 +30,9 @@ import AmmoniacFiche from "./carte/AmmoniacFiche";
 import { type NaviresData, densite, densiteFr, rang, teinteNavires, tonnesFr, total, tropBas } from "@/lib/navires";
 import { MEDIC_CLASSES, type Medic, type MedicData, fmtMedic, ligneMedic, medicClass, medicVoisins } from "@/lib/medicaments";
 import { METAUX, bilanMetal, depasse, fmtTeneur, mesureMetal } from "@/lib/metaux";
-import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, type TerrKey, ALGUES_MILIEUX, FOOT_HA, type Algues, ligneAlgues, BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type MinesData, type TerrLayers, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
+import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, type TerrKey, ALGUES_MILIEUX, FOOT_HA, type Algues, ligneAlgues, BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type MinesData, type TerrLayers, CLASSES_MINE, MINERAIS, type Balise, type RadioData, type RadioDirect, RADIO_RAMPE, ligneRadio, radioSol, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
 import { OBJETS, PLAGES_CLASSES, type Plage, type PlagesData, lignePlage, plageClass } from "@/lib/plages";
+import { teinteRampe } from "@/lib/volumes";
 import type { Site } from "@/lib/vueSite";
 import type { PesticidesAir } from "@/lib/moulins";
 import FicheMoulin from "./carte/FicheMoulin";
@@ -978,6 +979,113 @@ function Echouage({ s }: { s: Algues }) {
   );
 }
 
+const JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+const teinteRadio = (sol: number | null) => (sol == null ? RADIO_RAMPE.nc : `rgb(${teinteRampe(RADIO_RAMPE, sol).map((v) => Math.round(v * 255)).join(" ")})`);
+const nSv = (v: number) => `${Math.round(v)} nSv/h`;
+const heure = (iso: string) => new Date(iso).toLocaleString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", hour: "2-digit", minute: "2-digit" });
+
+/** La semaine d'une balise, une médiane toutes les trois heures ; un trou dans la courbe est un trou dans les mesures. */
+function Semaine({ d, b }: { d: RadioData; b: Balise }) {
+  const l = b.serie.filter((v) => v != null);
+  const [bas, haut] = [Math.min(...l) - 5, Math.max(...l) + 5];
+  const y = (v: number) => 60 - ((v - bas) / (haut - bas)) * 60;
+  const pas = 280 / b.serie.length;
+  let trait = "";
+  b.serie.forEach((v, i) => {
+    if (v != null) trait += `${i && b.serie[i - 1] != null ? "L" : "M"}${((i + 0.5) * pas).toFixed(1)} ${y(v).toFixed(1)}h.01`;
+  });
+  return (
+    <>
+      <svg viewBox="0 0 280 60" className="h-20 w-full overflow-visible" preserveAspectRatio="none" role="img" aria-label={`Du ${jour(d.debut)} au ${jour(d.fin)}, médianes par tranche de ${d.pas_h} heures : de ${nSv(Math.min(...l))} à ${nSv(Math.max(...l))}`}>
+        {JOURS.map((j, i) => i > 0 && <line key={j} x1={i * 40} x2={i * 40} y1="0" y2="60" className="stroke-white/10" vectorEffect="non-scaling-stroke" />)}
+        <line x1="0" x2="280" y1={y(b.med!)} y2={y(b.med!)} strokeDasharray="4 4" className="stroke-white/45" vectorEffect="non-scaling-stroke" />
+        <path d={trait} fill="none" stroke={teinteRadio(radioSol(b))} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <div className="mt-1 grid grid-cols-7 text-center text-[10px] text-white/45" aria-hidden="true">
+        {JOURS.map((j) => (
+          <span key={j}>{j}</span>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Radioactivite({ d, b, direct }: { d: RadioData; b: Balise; direct: RadioDirect | null | "erreur" }) {
+  const sol = radioSol(b);
+  const m = direct && direct !== "erreur" ? direct.mesures : [];
+  const jourValide = m.filter((x) => x[2]).map((x) => x[1]);
+  return (
+    <>
+      <section>
+        <Titre n="01" sur="Dernière mesure, en direct">
+          {m.length ? nSv(m[0][1]) : direct === null ? "Lecture…" : "Indisponible pour le moment"}
+        </Titre>
+        <p className="text-xs leading-relaxed text-white/70">
+          {m.length > 0 ? (
+            <>
+              Relevée {heure(m[0][0])}
+              {m[0][2] ? "" : ", pas encore validée par l'ASNR"}.{jourValide.length > 0 && ` Sur 24 heures : de ${Math.round(Math.min(...jourValide))} à ${nSv(Math.max(...jourValide))}.`}
+            </>
+          ) : (
+            direct !== null && "L'ASNR n'a pas renvoyé de mesure récente pour cette balise."
+          )}
+        </p>
+      </section>
+      <section>
+        <Titre n="02" sur={`Semaine du ${jour(d.debut)} au ${jour(d.fin)}`}>
+          {b.med != null ? `De ${Math.round(b.min!)} à ${nSv(b.max!)}` : "Trop peu de mesures valides"}
+        </Titre>
+        {b.med != null ? (
+          <>
+            <Semaine d={d} b={b} />
+            <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+              Courbe : médianes de {d.pas_h} heures, sur une échelle resserrée ; pointillés : le niveau habituel. La pluie fait monter la mesure quelques heures, car elle ramène au sol les descendants du radon : un pic isolé n&apos;est pas un rejet.
+            </p>
+          </>
+        ) : (
+          <p className="text-xs leading-relaxed text-white/70">
+            {b.valides} mesure{b.valides > 1 ? "s" : ""} validée{b.valides > 1 ? "s" : ""} sur {fmt(b.n)} : nous n&apos;en tirons pas de niveau habituel.
+          </p>
+        )}
+      </section>
+      {b.med != null && (
+        <section>
+          <Titre n="03" sur="D'où vient ce rayonnement">
+            {sol == null ? "Une balise à part" : "Le ciel et le sol"}
+          </Titre>
+          {sol != null ? (
+            <>
+              <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+                <span style={{ width: `${(b.ciel! / b.med) * 100}%`, background: RADIO_RAMPE.ciel }} />
+                <span className="flex-1" style={{ background: teinteRadio(sol) }} />
+              </div>
+              <ul className="mt-2 space-y-1 text-xs text-white/80">
+                <li className="flex justify-between gap-3">
+                  <span>Rayons cosmiques, à {fmt(b.alt!)} m d&apos;altitude</span>
+                  <span className="pp-num shrink-0">≈ {nSv(b.ciel!)}</span>
+                </li>
+                <li className="flex justify-between gap-3">
+                  <span>Le reste, surtout les roches et le sol</span>
+                  <span className="pp-num shrink-0">≈ {nSv(sol)}</span>
+                </li>
+              </ul>
+              <p className="mt-2 text-[11px] leading-relaxed text-white/45">Partage estimé par nous à partir de l&apos;altitude : la balise mesure le total. Le granite et les roches volcaniques sont naturellement plus radioactifs que le calcaire.</p>
+            </>
+          ) : (
+            <p className="text-xs leading-relaxed text-white/70">
+              {b.alt == null
+                ? "L'altitude de cette balise manque dans les données de l'IGN : nous n'estimons donc pas la part du ciel, et ne la comparons pas aux autres."
+                : Number(b.code) >= 6000
+                ? "Cette balise appartient à une autre série, qui lit nettement plus bas que ses voisines. Sans doute ne capte-t-elle pas les rayons cosmiques ; son type n'est pas publié. Nous ne la comparons donc pas aux autres."
+                : "Cette balise lit moins que les seuls rayons cosmiques attendus à cette altitude. Nous ne la comparons donc pas aux autres."}
+            </p>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
 export default function ReleveCard({
   releve,
   terrKey,
@@ -1013,6 +1121,7 @@ export default function ReleveCard({
   const detail = useFichier<FichierBaignade>(bain ? fichierBaignade(cle) : null);
   // la carte ne charge que le polluant affiché : la fiche demande le fichier complet du milieu
   const complet = useFichier<Tableau>(quoi === "nappe" ? "/data/nappes.json" : quoi === "riviere" ? "/data/rivieres.json" : null);
+  const radioDirect = useFichier<RadioDirect>(quoi === "radio" ? `/api/radioactivite/${cle}` : null);
   const boutons = (commune: Place) => (
     <div className="mt-3 flex flex-wrap gap-1.5">
       <button type="button" className={bouton} onClick={() => onPick(commune)}>
@@ -1413,6 +1522,42 @@ export default function ReleveCard({
             Cour des comptes, La lutte contre la prolifération des algues vertes en Bretagne
           </a>
           , juillet 2026, d&apos;après le CEVA, la DREAL Bretagne et l&apos;agence de l&apos;eau. Le point est posé à l&apos;embouchure : un repère, pas une mesure.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "radio" && terr.radio) {
+    const d = terr.radio;
+    const b = ligneRadio(d, ligne);
+    return (
+      <Volet
+        surtitre="Balise de radioactivité"
+        titre={nomPropre(nom)}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">{b.commune}</p>
+            <Etat couleur={teinteRadio(radioSol(b))}>
+              {b.med != null ? (
+                <>
+                  Niveau habituel : <strong>{nSv(b.med)}</strong>
+                </>
+              ) : (
+                "Pas de niveau habituel cette semaine"
+              )}
+            </Etat>
+            {boutons({ label: b.commune, lat, lon, citycode: b.insee })}
+          </>
+        }
+      >
+        <Radioactivite d={d} b={b} direct={radioDirect} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            ASNR, réseau Téléray
+          </a>
+          , balise {cle}. Un nanosievert par heure (nSv/h) mesure la dose reçue en une heure à cet endroit.
         </p>
       </Volet>
     );

@@ -377,6 +377,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "radio",
+    titre: "Radioactivité mesurée",
+    quoi: "rayonnement gamma de l'air ambiant aux balises du réseau d'alerte Téléray : niveau habituel, extrêmes et déroulé de la dernière semaine publiée",
+    source: "ASNR, réseau Téléray, via data.gouv.fr",
+    url: "https://www.data.gouv.fr/datasets/6a68a0403419b8952afd95bc",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque semaine, le mardi ; dernière mesure en direct dans la fiche d'une balise",
+    maxDays: 14,
+  },
+  {
     file: "seveso",
     titre: "Établissements Seveso",
     quoi: "sites à risque d'accident majeur, seuil haut et seuil bas, avec leur position et leur état",

@@ -1,4 +1,4 @@
-// Colonnes, blocs, perles, éprouvettes, bassins, plaquettes, cristaux, buttes, cheminées, maisons, ballons, feuilles d'ulve et objets flottants dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// Colonnes, blocs, perles, éprouvettes, bassins, plaquettes, cristaux, buttes, cheminées, maisons, ballons, feuilles d'ulve, objets flottants et gerbes dessinés en direct sur la carte graphique (WebGL2). Même regard que les
 // rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
 // vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom ; seule la
 // maison, trop détaillée, vient d'une planche d'images (maison.ts).
@@ -7,7 +7,7 @@ import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 import { CADRE, MAISON, planche } from "./maison.ts";
 import { FS_ULVE } from "./ulve.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "bassin" | "plaquette" | "maison" | "cristal" | "butte" | "cheminee" | "ballon" | "fil" | "ulve" | "image" | "lien";
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "plaquette" | "maison" | "cristal" | "butte" | "cheminee" | "ballon" | "fil" | "ulve" | "image" | "lien" | "gerbe";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après.
  * Maison : la hauteur est sa taille avant et après (0 à 1) ; à la place des couleurs, son numéro sur la planche et son
  * retard dans la vague d'apparition (0 à 1). */
@@ -38,7 +38,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 5 : maison, 6 : image, 7 : lien, 8 : plaquette, 9 : cristal, 10 : ulve, 12 : butte, 13 : cheminée, 14 : ballon, 15 : fil
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 5 : maison, 6 : image, 7 : lien, 8 : plaquette, 9 : cristal, 10 : ulve, 12 : butte, 13 : cheminée, 14 : ballon, 15 : fil, 11 : gerbe
 uniform float u_ombre;
 uniform int u_vise;
 uniform float u_passage;
@@ -131,9 +131,13 @@ void main() {
     // boule : h est l'altitude de son centre
     if (u_ombre > 0.5) { bas = vec2(-r * 1.6); haut = vec2(r * 1.6 + h * 0.4); bas.y -= h * 0.4; }
     else { bas.y += h * 0.51; haut.y += h * 0.51; }
+  } else if (u_forme == 11) {
+    // les traces du sol montent un peu plus haut qu'elles ne descendent, celles du ciel jusqu'à h
+    haut.y = max(r * 1.25, h) + 2.0;
+    if (u_ombre > 0.5) { haut.x += r * 0.14; bas.y -= r * 0.10; }
   } else haut.y += h;
   v_p = mix(bas, haut, q);
-  if (u_ombre > 0.5 && u_forme != 1 && u_forme != 14 && u_forme != 10) {
+  if (u_ombre > 0.5 && u_forme != 1 && u_forme != 14 && u_forme != 10 && u_forme != 11) {
     // l'ombre est une bande couchée vers le sud-est : un rectangle dans son sens, sans coins vides à peindre
     const vec2 SENS = vec2(0.857493, -0.514496);
     float l = max(r * 1.15 + 1.0, r + 2.0);
@@ -584,8 +588,63 @@ void main() {
   o *= u_opacite;
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, plaquette: FS_PLAQUETTE, maison: FS_MAISON, image: FS_IMAGE, lien: FS_LIEN, cristal: FS_CRISTAL, butte: FS_BUTTE, cheminee: FS_CHEMINEE, ballon: FS_BALLON, fil: FS_FIL, ulve: COMMUN + FS_ULVE };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, plaquette: 8, maison: 5, image: 6, lien: 7, cristal: 9, butte: 12, cheminee: 13, ballon: 14, fil: 15, ulve: 10 };
+// Gerbe d'une balise de radioactivité : une trace par nanosievert par heure. L'angle porte les deux nombres : traces
+// venues du sol + mille fois celles du ciel, puis une fraction qui sert de graine. Leur direction n'est pas une donnée.
+const FS_GERBE = `${COMMUN}
+float alea(float n) { return fract(sin(n * 12.9898 + v_f.y * 0.731) * 43758.5453); }
+float traceSol(vec2 p, float r, float n, float gras) {
+  if (n < 0.5) return 0.0;
+  float l = length(p), pas = 6.2831853 / n, a = atan(p.y, p.x), couvert = 0.0;
+  float k0 = floor(a / pas);
+  // chaque trace part dans son secteur et se courbe d'un secteur ou deux au plus : ses voisines suffisent
+  for (float i = -3.0; i <= 3.0; i++) {
+    float k = mod(k0 + i, n);
+    float t = (k + 0.15 + 0.7 * alea(k)) * pas;
+    float court = min(2.0 * pas, 0.5) * (alea(k + 300.0) * 2.0 - 1.0);
+    float bout = r * (0.42 + 0.58 * alea(k + 600.0)) * (1.0 + 0.2 * sin(t));
+    float e = a - t - court * l / r;
+    e = abs(e - 6.2831853 * floor(e / 6.2831853 + 0.5));
+    float d = e < 1.5 ? sin(e) * l : l;
+    float g = gras * mix(1.15, 0.45, clamp(l / bout, 0.0, 1.0));
+    couvert = max(couvert, clamp(0.5 + g - d, 0.0, 1.0) * clamp(0.5 + bout - l, 0.0, 1.0));
+  }
+  return couvert;
+}
+void main() {
+  float r = v_f.x, h = v_f.z;
+  float code = floor(v_f.y), ciel = floor(code / 1000.0), sol = code - 1000.0 * ciel;
+  float gras = max(0.55, r * 0.0125);
+  if (u_ombre > 0.5) {
+    ombre(traceSol(v_p - vec2(0.12, -0.09) * r, r, sol, gras * 1.8) * mix(0.16, 0.34, u_sombre));
+    return;
+  }
+  float a = traceSol(v_p, r, sol, gras);
+  vec3 c = v_teinte * (1.0 + 0.12 * dot(normalize(v_p + 1e-3), vec2(-0.86, 0.5)));
+  // les rayons cosmiques : des traits presque droits, chacun dans sa colonne
+  float large = r * 0.25, pas = 2.0 * large / max(ciel, 1.0), k0 = floor((v_p.x + large) / pas);
+  float bleu = 0.0;
+  for (float i = -2.0; i <= 2.0; i++) {
+    float k = k0 + i;
+    if (k < 0.0 || k >= ciel) continue;
+    float x = -large + (k + 0.2 + 0.6 * alea(k + 900.0)) * pas;
+    float b = h * (0.10 + 0.42 * alea(k + 1200.0)), t = b + (h - b) * (0.45 + 0.55 * alea(k + 1500.0));
+    float g = gras * 0.85 * mix(1.0, 0.4, clamp((v_p.y - b) / (t - b), 0.0, 1.0));
+    bleu = max(bleu, clamp(0.5 + g - abs(v_p.x - x), 0.0, 1.0) * clamp(0.5 + min(v_p.y - b, t - v_p.y), 0.0, 1.0));
+  }
+  c = mix(c, mix(vec3(0.173, 0.475, 0.659), vec3(0.435, 0.765, 1.0), u_sombre), bleu);
+  a = max(a, bleu);
+  // la balise elle-même
+  float balise = clamp(0.5 - (length(v_p) - max(1.6, r * 0.055)), 0.0, 1.0);
+  c = mix(c, mix(vec3(0.106, 0.165, 0.2), vec3(1.0), u_sombre), balise);
+  a = max(a, balise);
+  if (a <= 0.0) discard;
+  c = mix(c, mix(vec3(0.0), vec3(1.0), u_sombre), 0.28 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
+
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, plaquette: FS_PLAQUETTE, maison: FS_MAISON, image: FS_IMAGE, lien: FS_LIEN, cristal: FS_CRISTAL, butte: FS_BUTTE, cheminee: FS_CHEMINEE, ballon: FS_BALLON, fil: FS_FIL, ulve: COMMUN + FS_ULVE, gerbe: FS_GERBE };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, plaquette: 8, maison: 5, image: 6, lien: 7, cristal: 9, butte: 12, cheminee: 13, ballon: 14, fil: 15, ulve: 10, gerbe: 11 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour", "u_cadre", "u_planche", "u_passage", "u_cases"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
@@ -663,6 +722,9 @@ export class VolumeLayer implements CustomLayerInterface {
     const { clientWidth: w, clientHeight: h } = map.getCanvas();
     const [cx, cy] = [mercX(c.lng), mercY(c.lat)];
     const t = this.avancee();
+    // les gerbes s'entremêlent : la balise la plus proche répond
+    let proche: ReturnType<VolumeLayer["toucher"]> = null;
+    let ecart = Infinity;
     for (let l = this.lots.length - 1; l >= 0; l--) {
       const lot = this.lots[l];
       if (lot.forme === "fil") continue;
@@ -687,12 +749,20 @@ export class VolumeLayer implements CustomLayerInterface {
           continue;
         }
         if (Math.abs(dx) > (lot.forme === "ballon" ? r * 1.1 : r)) continue;
+        if (lot.forme === "gerbe") {
+          const d = Math.min(Math.hypot(dx, dy), Math.abs(dx) < r * 0.25 && dy > 0 && dy < haut ? Math.abs(dx) : Infinity);
+          if (d < Math.min(ecart, r * 0.7)) {
+            ecart = d;
+            proche = { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
+          }
+          continue;
+        }
         const pris =
           image ? Math.hypot(dx, dy) <= r : lot.forme === "ballon" ? Math.hypot(dx, dy) <= r * 1.1 : lot.forme === "maison" ? dy > -r * 0.9 && dy < r * 1.05 : lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : lot.forme === "plaquette" ? Math.abs(dy - haut) <= r * 0.46 : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
         if (pris) return { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
       }
     }
-    return null;
+    return proche;
   }
   /** Éclaircit un volume, ou aucun. */
   viser(v: { lot: number; i: number } | null) {

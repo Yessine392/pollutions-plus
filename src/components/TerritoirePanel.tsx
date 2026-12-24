@@ -10,10 +10,11 @@ import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
 import { total } from "@/lib/navires";
 import { OBJETS, PLAGES_CLASSES, bilanPlages, plageClass, plages } from "@/lib/plages";
+import { teinteRampe } from "@/lib/volumes";
 import { GES_SECTEURS, partsGes, somme, totauxGes } from "@/lib/ges";
 import LegendeBallons from "./carte/LegendeBallons";
 import { METAUX, bilanMetal, deMetal, fmtTeneur, pxParKm, rayonKm } from "@/lib/metaux";
-import { METAUX_KEYS, isMetal, type MetalKey, type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ALGUES_MILIEUX, BRETAGNE, ligneAlgues, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, type NiveauData, niveauBornes, partsNiveau } from "@/lib/territoire";
+import { METAUX_KEYS, isMetal, type MetalKey, type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ALGUES_MILIEUX, BRETAGNE, ligneAlgues, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, RADIO_RAMPE, ligneRadio, radioSol, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, type NiveauData, niveauBornes, partsNiveau } from "@/lib/territoire";
 import { MEDIC_CLASSES, fmtMedic, ligneMedic, medicClass } from "@/lib/medicaments";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
@@ -342,6 +343,24 @@ export default function TerritoirePanel({
           .sort((a, b) => b.ha - a.ha)
           .slice(0, 6)
           .map((s) => ({ key: s.code, label: s.nom, value: `${fmt(s.ha)} ha`, color: ALGUES_MILIEUX[s.milieu].color, releve: { quoi: "algues", cle: s.code } as Releve })),
+      };
+    }
+    if (terrKey === "radio" && data.radio) {
+      const d = data.radio;
+      const l = d.rows.map((_, i) => ligneRadio(d, i));
+      const comparables = l.filter((b) => radioSol(b) != null).sort((a, b) => b.med! - a.med!);
+      if (!comparables.length) return null;
+      return {
+        big: `${fmt(Math.round(comparables[Math.floor(comparables.length / 2)].med!))} nSv/h`,
+        text: `niveau habituel de la balise du milieu, sur ${fmt(comparables.length)} comparables. ${fmt(l.length - comparables.length)} autres sont en gris : trop peu de mesures valides, altitude inconnue, ou des sondes qui lisent plus bas que les autres.`,
+        topTitle: "Les niveaux naturels les plus hauts",
+        top: comparables.slice(0, 6).map((b) => ({
+          key: b.code,
+          label: b.commune,
+          value: `${fmt(Math.round(b.med!))} nSv/h`,
+          color: `rgb(${teinteRampe(RADIO_RAMPE, radioSol(b)!).map((v) => Math.round(v * 255)).join(" ")})`,
+          releve: { quoi: "radio", cle: b.code } as Releve,
+        })),
       };
     }
     if (terrKey === "baignade" && data.baignade) {
@@ -706,6 +725,18 @@ export default function TerritoirePanel({
             DREAL Bretagne
           </a>
           .
+        </p>
+      )}
+      {terrKey === "radio" && data.radio && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur une balise pour sa dernière mesure en direct et sa semaine. Le niveau monte avec l&apos;altitude et sur les roches
+          granitiques ou volcaniques. Les balises se serrent autour des sites nucléaires parce que le réseau est fait pour donner
+          l&apos;alerte, pas parce que le niveau y est plus haut. La part du ciel est notre estimation, d&apos;après l&apos;altitude. Le radon des
+          logements, lui, a sa propre carte. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.radio.url} target="_blank" rel="noreferrer">
+            ASNR, réseau Téléray
+          </a>
+          , Licence Ouverte 2.0.
         </p>
       )}
       {terrKey === "chlordecone" && (
