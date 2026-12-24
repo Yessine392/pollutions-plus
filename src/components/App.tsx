@@ -43,6 +43,7 @@ import {
 } from "@/lib/pollutants";
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
+import { type CatAutour, RAYON_DEFAUT, autourDe, lireAutour, rayonDepuisParam } from "@/lib/autour";
 import ReleveCard from "./ReleveCard";
 import { type Releve, lectureCommune, releveDepuisParam, releveVersParam, trouver } from "@/lib/releves";
 import { type Site, siteFromQuery, siteToQuery } from "@/lib/vueSite";
@@ -88,7 +89,7 @@ const Animation = dynamic(() => import("./animation/Animation"), { ssr: false })
 
 const PLAT_KEY = "pp-a-plat";
 
-type Suggestion = { label: string; lat: number; lon: number; citycode: string };
+type Suggestion = { label: string; lat: number; lon: number; citycode: string; adresse: boolean };
 
 function useDebounced<T>(value: T, ms: number) {
   const [v, setV] = useState(value);
@@ -160,17 +161,22 @@ const CITIES: [string, number, number][] = [
   ["Perpignan", 42.689, 2.895], ["Rouen", 49.443, 1.1],
 ];
 
-export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "Votre adresse, votre commune…" }: { onPick: (p: Place) => void; id?: string; autoFocus?: boolean; invite?: string }) {
+export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "Votre adresse, votre commune…", aide = false }: { onPick: (p: Place) => void; id?: string; autoFocus?: boolean; invite?: string; /** arrivée par « Autour de chez moi » : dit quoi faire */ aide?: boolean }) {
   const [locating, setLocating] = useState(false);
+  const [echec, setEchec] = useState<string | null>(null);
   const locate = () => {
-    if (!navigator.geolocation) return;
+    setEchec(null);
+    if (!navigator.geolocation) return setEchec("Cet appareil ne donne pas sa position. Tapez votre adresse.");
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
-        onPick({ label: "Autour de moi", lat: pos.coords.latitude, lon: pos.coords.longitude });
+        onPick({ label: "Autour de moi", lat: pos.coords.latitude, lon: pos.coords.longitude, appareil: { precision: Math.round(pos.coords.accuracy) } });
       },
-      () => setLocating(false),
+      (e) => {
+        setLocating(false);
+        setEchec(e.code === e.PERMISSION_DENIED ? "Position refusée par le navigateur. Tapez votre adresse." : "Position introuvable. Tapez votre adresse.");
+      },
       { enableHighAccuracy: false, timeout: 10000 },
     );
   };
@@ -198,6 +204,7 @@ export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "
           (j.features ?? []).map((f: { properties: Record<string, string>; geometry: { coordinates: number[] } }) => ({
             label: f.properties.label,
             citycode: f.properties.citycode,
+            adresse: f.properties.type !== "municipality",
             lon: f.geometry.coordinates[0],
             lat: f.geometry.coordinates[1],
           })),
@@ -236,6 +243,7 @@ export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
+          setEchec(null);
           setActive(-1);
         }}
         onKeyDown={(e) => {
@@ -273,6 +281,11 @@ export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "
             </li>
           ))}
         </ul>
+      )}
+      {!open && (echec || (aide && !q)) && (
+        <p role="status" className="glass pp-fade absolute! left-0 right-0 top-full z-20 mt-2 rounded-2xl px-4 py-3 text-sm leading-snug text-white/85">
+          {echec ?? "Tapez votre adresse, ou touchez la cible pour partir de votre position. Elle n'est pas enregistrée."}
+        </p>
       )}
     </div>
   );
@@ -509,6 +522,16 @@ export default function App() {
   const [place, setPlace] = useState<Place | null>(null);
   // point de mesure cliqué sur la carte (eau de baignade, coquillages, nappe…) : sa fiche remplace celle du lieu
   const [releve, setReleve] = useState<Releve | null>(null);
+  // « Autour de chez moi » : le lieu choisi, un rayon, et tout ce qu'il contient (src/lib/autour.ts)
+  const [autourOn, setAutourOn] = useState(false);
+  const [aideAutour, setAideAutour] = useState(false);
+  const [rayon, setRayon] = useState(RAYON_DEFAUT);
+  const [catsMasquees, setCatsMasquees] = useState<CatAutour[]>([]);
+  const [autourChoisi, setAutourChoisi] = useState<string | null>(null);
+  const [essaiAutour, setEssaiAutour] = useState(0);
+  const [casesAutour, setCasesAutour] = useState<{ place: Place; cases: Awaited<ReturnType<typeof lireAutour>> | null } | null>(null);
+  // des environs, on peut ouvrir la fiche d'un relevé : la refermer ramène aux environs
+  const retourAutour = useRef<Place | null>(null);
   // vue satellite d'un site (usine, sol pollué…) ouverte par-dessus la carte
   const [site, setSite] = useState<Site | null>(null);
   const [about, setAbout] = useState(false);
@@ -1612,19 +1635,70 @@ export default function App() {
   const nappeEntiere = releve?.quoi === "masse"; // une nappe s'étend loin : le vol ne plonge pas sur le point cliqué
   const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve, ...(nappeEntiere ? { zoom: 7.2 } : {}) }), [place, lonReleve, latReleve, nappeEntiere]);
   const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
-  const fermerReleve = useCallback(() => setReleve(null), [setReleve]);
+  const fermerReleve = useCallback(() => {
+    setReleve(null);
+    if (!retourAutour.current) return;
+    setPlace(retourAutour.current);
+    setAutourOn(true);
+    retourAutour.current = null;
+  }, [setPlace, setReleve, setAutourOn]);
+  const fermerPlace = useCallback(() => {
+    setPlace(null);
+    setAutourOn(false);
+    setAutourChoisi(null);
+  }, [setPlace, setAutourOn, setAutourChoisi]);
+  useEffect(() => {
+    if (!autourOn || !place) return;
+    let vivant = true;
+    lireAutour(place.lat, place.lon)
+      .then((cases) => vivant && setCasesAutour({ place, cases }))
+      .catch(() => vivant && setCasesAutour({ place, cases: null }));
+    return () => {
+      vivant = false;
+    };
+  }, [autourOn, place, essaiAutour]);
+  const environs = useMemo(() => {
+    if (!autourOn || !place) return null;
+    const lu = casesAutour?.place === place ? casesAutour : null;
+    return { etat: !lu ? ("charge" as const) : lu.cases ? ("ok" as const) : ("erreur" as const), ...autourDe(place, rayon, lu?.cases ?? []) };
+  }, [autourOn, place, rayon, casesAutour]);
+  const autourCarte = useMemo(
+    () => (environs && place ? { lat: place.lat, lon: place.lon, rayon, choisi: autourChoisi, points: environs.points.filter((p) => !catsMasquees.includes(p.cat)) } : null),
+    [environs, place, rayon, autourChoisi, catsMasquees],
+  );
+  const ouvrirReleve = (r: Releve, polluant?: RiverKey) => {
+    retourAutour.current = place;
+    // la fiche d'un relevé s'ouvre sur la carte qui montre son point
+    if (r.quoi === "riviere" || r.quoi === "nappe") {
+      setMode("rivieres");
+      setMilieu(r.quoi === "nappe" ? "nap" : "riv");
+      if (polluant) setRivKey(polluant);
+    } else {
+      setMode("territoire");
+      setTerrKey(r.quoi);
+    }
+    setPlace(null);
+    setAutourOn(false);
+    setReleve(r);
+  };
   const onReleve = useCallback((r: Releve) => {
     setPlace(null);
+    setAutourOn(false);
+    retourAutour.current = null;
     // un second clic sur le même point referme sa fiche
     setReleve((avant) => (avant && releveVersParam(avant) === releveVersParam(r) ? null : r));
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace, setReleve]);
+  }, [setPlace, setReleve, setAutourOn]);
   const onPick = useCallback((p: Place) => {
     setReleve(null);
     setPlace(p);
+    retourAutour.current = null;
+    setAutourChoisi(null);
+    setAideAutour(false);
+    if (p.adresse || p.appareil) setAutourOn(true);
     // sur mobile, on replie le panneau pour laisser la place à la fiche
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace, setReleve]);
+  }, [setPlace, setReleve, setAutourOn, setAutourChoisi, setAideAutour]);
 
   // Lien partageable : ?lat=…&lon=…&lieu=…&vue=eau&p=pfas
   useEffect(() => {
@@ -1687,6 +1761,12 @@ export default function App() {
       } catch {}
       if (Number.isFinite(lat) && Number.isFinite(lon))
         setPlace({ label: q.get("lieu") ?? "Lieu partagé", lat, lon, citycode: q.get("insee") ?? undefined });
+      const r = rayonDepuisParam(q.get("r"));
+      if (r) {
+        setRayon(r);
+        setAutourOn(true);
+      }
+      setAideAutour(q.get("autour") === "1");
       setReleve(releveDepuisParam(q.get("releve")));
       const sq = siteFromQuery(q);
       if (sq) setSite(sq);
@@ -1704,7 +1784,9 @@ export default function App() {
     if (volumeOk && aPlat) q.set("plat", "1");
     if (showSat && mode === "air") q.set("sat", "1");
     if (showAtmo && mode === "air") q.set("atmo", "1");
-    if (place) {
+    // la position de l'appareil ne s'écrit nulle part : ni dans l'adresse de la page, ni dans le retour à la carte
+    if (place && !place.appareil) {
+      if (autourOn) q.set("r", String(rayon));
       q.set("lat", place.lat.toFixed(5));
       q.set("lon", place.lon.toFixed(5));
       q.set("lieu", place.label);
@@ -1725,9 +1807,9 @@ export default function App() {
     compterCarte(q.get("vue") ?? "", showAtmo && mode === "air" ? "atmo" : (q.get("p") ?? ""));
     // les autres pages proposent « Retour à la carte » vers cette vue exacte
     try {
-      sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));
+      sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.appareil ? undefined : place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, showAtmo, calquesParam, anim, volumeOk, aPlat, releve, releveTrouve]);
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, calquesParam, anim, volumeOk, aPlat, releve, releveTrouve]);
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -1767,9 +1849,12 @@ export default function App() {
         place={place}
         onPick={onPick}
         onUnpick={() => {
-          setPlace(null);
+          fermerPlace();
           setReleve(null);
+          retourAutour.current = null;
         }}
+        autour={autourCarte}
+        onAutour={setAutourChoisi}
         onReleve={onReleve}
         repere={repere}
         masses={masses}
@@ -1934,7 +2019,7 @@ export default function App() {
           <LogoMark className="h-7 w-7" />
         </button>
         <div className="pp-barre-champ glass pointer-events-auto min-w-0 flex-1 !rounded-full">
-          <Search id="pp-search-tel" onPick={onPick} invite="Adresse, commune…" />
+          <Search id="pp-search-tel" onPick={onPick} invite="Adresse, commune…" aide={aideAutour} />
         </div>
         <MapMenu rond />
       </div>
@@ -1972,7 +2057,7 @@ export default function App() {
           </div>
 
           <div className="max-sm:hidden">
-            <Search onPick={onPick} />
+            <Search onPick={onPick} aide={aideAutour} />
           </div>
 
           <button
@@ -2921,7 +3006,40 @@ export default function App() {
         )}
         {place && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} sols={sols} dc={dc} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} onSite={setSite} lecture={lecture} />
+            <PlaceCard
+              key={`${place.lat},${place.lon}`}
+              stations={stations}
+              indus={indus}
+              riv={riv}
+              sols={sols}
+              dc={dc}
+              place={place}
+              airGrid={airGrid}
+              nowIdx={nowIdx}
+              onClose={fermerPlace}
+              onSite={setSite}
+              lecture={lecture}
+              autour={{
+                actif: autourOn,
+                etat: environs?.etat ?? "charge",
+                rayon,
+                onRayon: setRayon,
+                points: environs?.points ?? [],
+                auDela: environs?.auDela ?? null,
+                masquees: catsMasquees,
+                onMasquees: setCatsMasquees,
+                choisi: autourChoisi,
+                onChoisi: setAutourChoisi,
+                onActif: setAutourOn,
+                onReleve: ouvrirReleve,
+                onSite: setSite,
+                onReessayer: () => {
+                  setCasesAutour(null);
+                  setEssaiAutour((n) => n + 1);
+                },
+                precision: place.appareil?.precision,
+              }}
+            />
           </div>
         )}
       </div>

@@ -12,14 +12,16 @@
 //   scripts/rendus/nappes.py) sur une grille de 3,3 km, dessinée en direct quand on approche.
 // - masses.json : les nappes par leur nom (geo/nappes-noms.json), avec pour chaque polluant la médiane de leurs points de
 //   mesure, leur nombre et combien dépassent le repère en moyenne ; même règle que scripts/rendus/masses.py.
+// - autour/<x>_<y>.json : ce qui se trouve à proximité d'une adresse, par cases d'un demi-degré (scripts/autour.mjs).
 // - plateaux-radon.json : contour des ensembles de communes en potentiel radon 2 et 3, pour leur falaise vue de près.
 // - reseau.json : le réseau hydrographique détaillé (geo/reseau.json, HydroRIVERS) avec, pour chaque
 //   tronçon et chaque paramètre suivi en rivière, la moyenne de la station la plus proche le long du
 //   réseau (jusqu'à PORTEE_KM en amont ou en aval), rapportée au repère, et la distance à cette station.
 //
 // Usage : node scripts/build_carte.mjs [dossier public/data]
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { casesAutour } from "./autour.mjs";
 
 const root = process.argv[2] ?? join(import.meta.dirname, "..", "public", "data");
 const out = join(root, "carte");
@@ -539,6 +541,23 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     sizes.push(["masses.json", write("masses.json", bilanNappes(read("nappes.json"), read("geo/nappes-noms.json")))]);
   } catch (e) {
     console.warn(`nappes nommées ignorées : ${e.message}`);
+  }
+  try {
+    // une source absente ou illisible laisse les autres en place
+    const lire = (f) => {
+      try {
+        return read(`${f}.json`);
+      } catch {
+        return null;
+      }
+    };
+    const cases = casesAutour(Object.fromEntries(["seveso", "industrie", "plastique", "datacenters", "sols", "sis", "rivieres", "nappes", "baignade", "stations"].map((f) => [f, lire(f)])));
+    rmSync(join(out, "autour"), { recursive: true, force: true });
+    mkdirSync(join(out, "autour"), { recursive: true });
+    const total = Object.entries(cases).reduce((n, [c, d]) => n + write(join("autour", `${c}.json`), d), 0);
+    sizes.push([`autour (${Object.keys(cases).length} cases)`, total]);
+  } catch (e) {
+    console.warn(`proximité ignorée : ${e.message}`);
   }
   console.log(sizes.map(([f, s]) => `${f} ${Math.round(s / 1024)} Ko`).join(" · "));
 }
