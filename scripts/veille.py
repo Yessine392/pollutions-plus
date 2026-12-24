@@ -77,6 +77,7 @@ FICHIERS = {
     "data-rocch.yml": ["rocch"],
     "data-seveso.yml": ["seveso", "accidents"],
     "data-sise.yml": ["sise"],
+    "data-steu.yml": ["steu"],
     "data-tendances.yml": ["tendances/france"],
     "data-territoire.yml": ["radon", "casias", "sis", "baignade", "pesticides"],
 }
