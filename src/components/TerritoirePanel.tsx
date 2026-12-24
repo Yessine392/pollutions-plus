@@ -8,6 +8,7 @@ import Link from "next/link";
 import LegendeMaisons from "./carte/LegendeMaisons";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
+import { total } from "@/lib/navires";
 import { OBJETS, PLAGES_CLASSES, bilanPlages, plageClass, plages } from "@/lib/plages";
 import { GES_SECTEURS, partsGes, somme, totauxGes } from "@/lib/ges";
 import LegendeBallons from "./carte/LegendeBallons";
@@ -287,6 +288,17 @@ export default function TerritoirePanel({
           .sort((a, b) => (b.s.charge ?? 0) - (a.s.charge ?? 0))
           .slice(0, 6)
           .map(({ s }) => ({ key: s.code, label: s.commune, value: `${fmt(s.charge ?? 0)} EH`, color: STEU_ETATS[2].color, releve: { quoi: "steu", cle: s.code } as Releve })),
+      };
+    }
+    if (terrKey === "navires" && data.navires) {
+      const d = data.navires;
+      const mers = d.mers.map((nom, m) => ({ nom, t: d.serie.nox[m][d.annees.length - 1] }));
+      const tous = total(d, "nox");
+      return {
+        big: `${fmt(Math.round(tous / 1000) * 1000)} t`,
+        text: `d'oxydes d'azote rejetées par les navires dans les eaux françaises de métropole en ${d.annee}, selon l'inventaire européen. Le soufre, lui, est passé de ${fmt(Math.round(total(d, "sox", 2019) / 1000) * 1000)} t en 2019 à ${fmt(Math.round(total(d, "sox", 2020) / 1000) * 1000)} t en 2020, quand un carburant moins soufré est devenu obligatoire dans le monde entier.`,
+        topTitle: "Oxydes d'azote par mer",
+        top: mers.sort((a, b) => b.t - a.t).map(({ nom, t }) => ({ key: nom, label: nom, value: `${Math.round((t / tous) * 100)} %` })),
       };
     }
     if (terrKey === "medicaments" && data.medicaments) {
@@ -579,6 +591,22 @@ export default function TerritoirePanel({
           forcément un risque pour un repas isolé. Données :{" "}
           <a className="underline decoration-white/20 hover:text-white/70" href="https://www.seanoe.org/data/00680/79255/" target="_blank" rel="noreferrer">
             Ifremer, réseau ROCCH
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "navires" && data.navires && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez en mer pour le détail d&apos;une maille de 8 km sur 11. Ce sont des calculs à partir du trafic et des carburants, pas des
+          mesures. La place des routes est celle de {data.navires.annee_routes} : depuis, seuls les totaux par mer changent. Autour de Marseille,
+          l&apos;inventaire paraît trop bas, et aucun chiffre n&apos;est donné par port. Les rejets dans l&apos;eau ne sont pas
+          comptés, ni la navigation nationale. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.navires.url} target="_blank" rel="noreferrer">
+            inventaire EMEP/CEIP
+          </a>
+          , limites en mer :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://www.marineregions.org/" target="_blank" rel="noreferrer">
+            Marine Regions
           </a>
           .
         </p>

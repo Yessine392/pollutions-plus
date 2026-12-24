@@ -103,6 +103,7 @@ export type SourceId =
   | "ges"
   | "metaux"
   | "steu"
+  | "navires"
   | "plages"
   | "dechets"
   | "camino"
@@ -113,6 +114,8 @@ export type SourceId =
   | "algues"
   | "alguesGrille"
   | "atmo"
+  | "feux"
+  | "fumee"
   | "contours"
   | "reseau"
   | "fond"
@@ -329,6 +332,13 @@ export const SOURCES: Record<SourceId, Source> = {
     licence: "assainissement",
     mention: "Ministère chargé de l'écologie, assainissement collectif",
   },
+  navires: {
+    titre: "Pollution de l'air par les navires, estimée par maille de 0,1°",
+    producteur: "EMEP/CEIP, inventaire européen des émissions ; limites en mer : Flanders Marine Institute, Marine Regions",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions",
+    licence: "cc-by-4",
+    mention: "EMEP/CEIP ; limites en mer : Marine Regions",
+  },
   dechets: {
     titre: "Décharges et incinérateurs : méthane et CO₂ déclarés",
     producteur: "Géorisques, registre des émissions polluantes (IREP, ministère de la Transition écologique)",
@@ -391,6 +401,20 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/indice-de-la-qualite-de-lair-quotidien-par-commune-indice-atmo",
     licence: "odbl",
     mention: "Atmo France et AASQA, indice ATMO",
+  },
+  feux: {
+    titre: "Surfaces brûlées de plus de 100 hectares, vues par satellite",
+    producteur: "Commission européenne, système européen d'information sur les feux de forêt (EFFIS, Copernicus)",
+    url: "https://forest-fire.emergency.copernicus.eu/",
+    licence: "cc-by-4",
+    mention: "EFFIS, Copernicus",
+  },
+  fumee: {
+    titre: "Particules PM10 des feux, modèle CAMS Europe (donnée expérimentale, non validée)",
+    producteur: "Service Copernicus de surveillance de l'atmosphère (CAMS), fichiers convertis par Open-Meteo",
+    url: "https://open-meteo.com/en/docs/air-quality-api",
+    licence: "cc-by-4",
+    mention: "CAMS, Copernicus, via Open-Meteo",
   },
   contours: {
     titre: "Contours des communes",

@@ -1,13 +1,14 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
-// du littoral, déchets d'une plage, station d'épuration, médicaments, ancienne mine, décharge ou incinérateur, algues vertes, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
+// du littoral, déchets d'une plage, station d'épuration, maille de mer, médicaments, ancienne mine, décharge ou incinérateur, algues vertes, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
 import type { Masses } from "./nappesNommees.ts";
+import { centreMaille, ligneNavires, nomMaille } from "./navires.ts";
 import { epciParCommune, fmtTonnes, GES_SECTEURS, partsGes, somme, territoireGes } from "./ges.ts";
 import { contoursMines, type MinesData, type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN, NIVEAU_MOTS, NIVEAU_NO2, ligneNiveau, niveauBornes, niveauClasse } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "medicaments" | "dechets" | "mines" | "algues" | "nappe" | "masse" | "riviere" | "metaux" | "ges";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "navires" | "medicaments" | "dechets" | "mines" | "algues" | "nappe" | "masse" | "riviere" | "metaux" | "ges" | "feu";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "medicaments", "dechets", "mines", "algues", "nappe", "masse", "riviere", "metaux", "ges"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "navires", "medicaments", "dechets", "mines", "algues", "nappe", "masse", "riviere", "metaux", "ges", "feu"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -115,6 +116,7 @@ export function memeEndroit(d: Tableau, i: number, k: string): { cle: string; no
 export type Trouve = { nom: string; lon: number; lat: number; ligne: number };
 /** Le point de la carte que désigne une fiche, ou null s'il n'est pas (encore) dans les données chargées. */
 export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; masses?: Masses | null }): Trouve | null {
+  if (r.quoi === "feu") return null; // les feux ont leur propre fichier (feux.ts)
   const { terr } = d;
   if (r.quoi === "masse") {
     const { code, lat, lon } = lireCleMasse(r.cle);
@@ -128,6 +130,13 @@ export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; 
     const ligne = b.rows.findIndex((l) => cleBaignade(String(l[i]), String(l[n])) === r.cle);
     const l = b.rows[ligne];
     return l ? { nom: String(l[n]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
+  }
+  if (r.quoi === "navires") {
+    const ligne = terr.navires ? ligneNavires(terr.navires, r.cle) : -1;
+    if (!terr.navires || ligne < 0) return null;
+    const l = terr.navires.rows[ligne];
+    const [lon, lat] = centreMaille(l);
+    return { nom: nomMaille(l), lon, lat, ligne };
   }
   if (r.quoi === "ges") {
     const g = terr.ges && !isAbsent(terr.ges) ? terr.ges : null;

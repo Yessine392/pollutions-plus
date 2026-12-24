@@ -107,6 +107,16 @@ const JEUX: Jeu[] = [
     maxDays: 2,
   },
   {
+    file: "feux",
+    titre: "Feux de forêt et leur fumée",
+    quoi: "feux de plus de 100 hectares sur douze mois, fumée calculée et particules PM10 mesurées, jour par jour",
+    source: "EFFIS et CAMS (Copernicus), Open-Meteo, LCSQA et AASQA",
+    url: "https://forest-fire.emergency.copernicus.eu/",
+    licence: "CC BY 4.0 et Licence Ouverte 2.0",
+    rythme: "chaque jour",
+    maxDays: 4,
+  },
+  {
     file: "no2_sat",
     titre: "NO₂ vu du satellite",
     quoi: "colonne troposphérique moyenne sur 30 jours",
@@ -275,6 +285,16 @@ const JEUX: Jeu[] = [
     licence: "Réutilisation libre, source et date à citer",
     rythme: "chaque mois, le 16 (un millésime par an)",
     maxDays: 45,
+  },
+  {
+    file: "navires",
+    titre: "Pollution de l'air par les navires",
+    quoi: "oxydes d'azote, oxydes de soufre et particules fines rejetés par les navires dans les eaux françaises de métropole, estimés par maille de 0,1 degré ; la place des routes est celle de 2019",
+    source: "EMEP/CEIP, inventaire européen spatialisé ; limites en mer : Marine Regions",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions",
+    licence: "CC BY 4.0",
+    rythme: "chaque année, le 10 juillet",
+    maxDays: 400,
   },
   {
     file: "medicaments",
