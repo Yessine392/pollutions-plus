@@ -54,6 +54,9 @@ const VOLUMES = [
   { p: "baignade", rendu: "baignade", titre: "Un collier de perles", site: "LAC D'AYDAT" },
   { p: "littoral", rendu: "littoral", titre: "Le littoral en éprouvettes", site: "Comprian" },
   { p: "steu", rendu: "steu", titre: "Que rejettent nos stations d'épuration ?", site: "AURILLAC (SOULEYRIE N°2)" },
+  { p: "medicaments", rendu: "medicaments", titre: "Ce que nos rivières avalent" },
+  { p: "mines", rendu: "mines", titre: "Ce que la mine a laissé" },
+  { p: "algues", rendu: "algues", titre: "Où s'échouent les algues vertes ?", site: "Golfe du Morbihan" },
   { p: "nitrates", rendu: "zones", titre: "La terre sous surveillance" },
 ];
 for (const { p, rendu, titre, site } of VOLUMES)
@@ -61,6 +64,8 @@ for (const { p, rendu, titre, site } of VOLUMES)
     const errors = await open(page, `/?vue=territoire&p=${p}`);
     await expect.poll(() => visible(page, `rendu-${rendu}`)).toBe(true);
     await expect(page.locator(".pp-cartouche h2")).toContainText(titre);
+    // la carte vole vers la Bretagne à l'ouverture : un survol pendant le vol perdrait son infobulle
+    if (p === "algues") await expect.poll(() => page.evaluate(() => window.__carte!.getZoom() > 6.5 && !window.__carte!.isMoving())).toBe(true);
     if (site) {
       // le survol lit le dessin, puis les points exacts prennent la suite de près
       const { rows } = await (await page.request.get(`/data/rendus/${rendu}.json`)).json();
