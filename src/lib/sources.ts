@@ -1,7 +1,7 @@
 // Sources des données et licences : une seule liste, lue par l'API, les cartes intégrables, la page /licences et les exports.
 // Chaque réponse de l'API et chaque intégration rappelle les sources qu'elle utilise et leurs conditions de réutilisation.
 
-export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "terrain";
+export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "terrain";
 
 export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations: string }> = {
   lo2: {
@@ -42,6 +42,11 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
     url: "https://www.data.gouv.fr/datasets/mise-a-disposition-de-lintegralite-de-la-base-aria-analyse-recherche-et-information-sur-les-accidents-du-barpi",
     obligations: "Réutilisation autorisée pour des usages non commerciaux seulement, en citant le BARPI comme source.",
   },
+  assainissement: {
+    nom: "Conditions du portail national de l'assainissement collectif",
+    url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
+    obligations: "Réutilisation libre à condition de citer la source et la date des données.",
+  },
   carto: {
     nom: "Conditions d'usage CARTO et OpenStreetMap",
     url: "https://carto.com/attributions",
@@ -76,6 +81,7 @@ export type SourceId =
   | "bruit"
   | "rocch"
   | "metaux"
+  | "steu"
   | "atmo"
   | "contours"
   | "reseau"
@@ -266,6 +272,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://geodata.inrae.fr/geonetwork/srv/api/records/26f6c739-8601-5849-94b5-f5fb06cb79ed",
     licence: "lo2",
     mention: "Gis Sol, RMQS, INRAE Info&Sols",
+  },
+  steu: {
+    titre: "Stations d'épuration : conformité des rejets, de l'équipement et de la collecte",
+    producteur: "Ministère chargé de l'écologie, portail national de l'assainissement collectif",
+    url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
+    licence: "assainissement",
+    mention: "Ministère chargé de l'écologie, assainissement collectif",
   },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",

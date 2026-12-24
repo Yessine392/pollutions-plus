@@ -2,7 +2,7 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
 export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
 export type BruitKey = "bruit" | "bruit-rail" | "bruit-air" | "bruit-ind";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
@@ -115,6 +115,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
       "Le chrome vient presque toujours de la roche, comme le nickel, et se trouve aux mêmes endroits. La mesure porte sur le chrome total, pas sur sa forme la plus toxique (chrome VI).",
     files: ["metaux"],
   },
+  steu: {
+    label: "Stations d'épuration",
+    short: "Épuration",
+    blurb:
+      "Ce que l'État pense des eaux rendues aux rivières et à la mer par les stations de 2 000 équivalents-habitants et plus. « Non conforme » peut signaler un rejet trop chargé, mais aussi un suivi incomplet.",
+    files: ["steu"],
+  },
   bruit: {
     label: "Bruit des routes",
     short: "Routes",
@@ -207,7 +214,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -281,7 +288,54 @@ export const rocchClass = (r: number | null) => (r == null ? -1 : ROCCH_CLASSES.
  * habituelle de la région, teneur de 30 à 50 cm. Lecture : lib/metaux.ts. */
 export type MetauxData = { source: string; url: string; updated: string; campagne: [number, number]; unite: string; columns: string[]; rows: (string | number | null)[][] };
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "metaux";
+type Avis = 0 | 1 | null;
+/** Stations d'épuration de 2 000 équivalents-habitants (EH) et plus (scripts/build_steu.py). Avis de l'État :
+ * 1 conforme, 0 non conforme, null sans avis ; une absence d'avis n'est jamais comptée comme conforme. */
+export type SteuData = {
+  source: string;
+  url: string;
+  annee: number;
+  updated: string;
+  /** stations plus petites, aux données moins sûres : comptées, pas publiées une par une */
+  petites: number;
+  /** charges reçues invraisemblables, écartées : [code, valeur publiée] */
+  charges_ecartees: [string, number][];
+  columns: string[];
+  rows: (string | number | null | [number, number])[][];
+};
+export type Steu = {
+  code: string;
+  nom: string;
+  commune: string;
+  insee: string;
+  lat: number;
+  lon: number;
+  capacite: number;
+  charge: number | null;
+  equip: Avis;
+  perf: Avis;
+  perf_avant: Avis;
+  dbo: Avis;
+  dco: Avis;
+  azote: Avis;
+  phosphore: Avis;
+  collecte: Avis;
+  cause: string;
+  milieu: string;
+  cours: string;
+  rejet: [number, number] | null;
+};
+export const ligneSteu = (d: SteuData, i: number) => Object.fromEntries(d.columns.map((c, k) => [c, d.rows[i][k]])) as Steu;
+/** Les quatre eaux de la carte, dans l'ordre de `steuEtat` ; mêmes couleurs que scripts/rendus/steu.py. */
+export const STEU_ETATS: { label: string; mot: string; color: string }[] = [
+  { label: "conforme", mot: "conforme", color: "#2E94B4" },
+  { label: "non conforme", mot: "non conforme", color: "#F5B23F" },
+  { label: "non conforme deux années de suite", mot: "deux ans de\u00a0suite", color: "#F0503A" },
+  { label: "sans avis de l'État", mot: "sans avis", color: "#7F8A9C" },
+];
+export const steuEtat = (s: Pick<Steu, "perf" | "perf_avant">) => (s.perf == null ? 3 : s.perf ? 0 : s.perf_avant === 0 ? 2 : 1);
+
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "metaux";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "metaux"];
@@ -364,6 +418,7 @@ export type TerrLayers = Partial<{
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
   metaux: MetauxData | Absent;
+  steu: SteuData;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -391,6 +446,7 @@ export function encresTerritoire(papier: boolean) {
   ZV_COLOR = papier ? "#b0852c" : "#d0a24e";
   const qualites = papier ? ["#8d8778", "#c81e3c", "#e0a01c", "#2f9fab", "#1e66b4"] : ["#f4f1ea", "#ff3f62", "#f0b030", "#54dccb", "#3e9bf0"];
   qualites.forEach((c, q) => (BAIGNADE_Q[q].color = c));
+  (papier ? ["#2391A8", "#D9962B", "#5E2713", "#CFC8B8"] : ["#2E94B4", "#F5B23F", "#F0503A", "#7F8A9C"]).forEach((c, i) => (STEU_ETATS[i].color = c));
 }
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
@@ -607,6 +663,7 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "radon") return ([1, 2, 3] as const).map((k) => ({ couleur: RADON_COLORS[k], mot: ["faible", "faible, mais failles", "significatif"][k - 1], seuil: "" }));
   if (key === "baignade") return [0, 1, 2, 3, 4].map((q) => ({ couleur: BAIGNADE_Q[q].color, mot: ["à classer", "insuf\u00adfisante", "suffisante", "bonne", "excellente"][q], seuil: "" }));
   if (key === "littoral") return ROCCH_CLASSES.slice(0, 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" }));
+  if (key === "steu") return STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" }));
   if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
   const v = communeValues(key, d);
   const c = v && classify(key, v);
@@ -617,6 +674,7 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "chlordecone") return [...CHLORD_CLASSES].reverse().map((k) => ({ color: k.color, label: k.label }));
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
+  if (key === "steu") return STEU_ETATS.map((e) => ({ color: e.color, label: e.label }));
   if (isBruit(key) || isMetal(key)) return [];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));

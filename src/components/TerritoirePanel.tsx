@@ -7,7 +7,7 @@ import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
 import { METAUX, bilanMetal, deMetal, fmtTeneur, pxParKm, rayonKm } from "@/lib/metaux";
-import { METAUX_KEYS, isMetal, type MetalKey, BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { METAUX_KEYS, isMetal, type MetalKey, BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -218,6 +218,21 @@ export default function TerritoirePanel({
             color: ROCCH_CLASSES[Math.max(0, rocchClass(ratio))].color,
             releve: { quoi: "littoral", cle: r[0] } as Releve,
           })),
+      };
+    }
+    if (terrKey === "steu" && data.steu) {
+      const d = data.steu;
+      const l = d.rows.map((_, i) => ligneSteu(d, i)).map((s) => ({ s, e: steuEtat(s) }));
+      const non = l.filter((x) => x.e === 1 || x.e === 2);
+      return {
+        big: fmt(non.length),
+        text: `stations jugées non conformes en ${d.annee} sur ${fmt(l.length)}, dont ${fmt(l.filter((x) => x.e === 2).length)} qui l'étaient déjà en ${d.annee - 1}. ${fmt(l.filter((x) => x.e === 3).length)} n'ont pas reçu d'avis.`,
+        topTitle: "Les plus grosses, non conformes deux ans de suite",
+        top: l
+          .filter((x) => x.e === 2)
+          .sort((a, b) => (b.s.charge ?? 0) - (a.s.charge ?? 0))
+          .slice(0, 6)
+          .map(({ s }) => ({ key: s.code, label: s.commune, value: `${fmt(s.charge ?? 0)} EH`, color: STEU_ETATS[2].color, releve: { quoi: "steu", cle: s.code } as Releve })),
       };
     }
     if (terrKey === "baignade" && data.baignade) {
@@ -444,6 +459,17 @@ export default function TerritoirePanel({
           Cliquez sur une coulée pour tous les métaux du prélèvement. Chaque valeur vient d&apos;une seule parcelle de 400 m², placée au centre de sa
           maille de 16 km sans dire où elle se trouve : elle ne dit rien d&apos;une adresse ou d&apos;un jardin. L&apos;ordinaire de la région est calculé par
           INRAE sur les prélèvements situés à moins de 50 km. Une forte teneur peut venir de la roche seule.
+        </p>
+      )}
+      {terrKey === "steu" && data.steu && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur une station pour le détail de l&apos;avis et l&apos;endroit de son rejet. Un équivalent-habitant (EH) est la pollution
+          produite par une personne en un jour : les usines raccordées comptent aussi. Les {fmt(data.steu.petites)} stations plus petites
+          ne sont pas dessinées : le portail de l&apos;État dit leurs données bien moins fiables. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.steu.url} target="_blank" rel="noreferrer">
+            portail national de l&apos;assainissement collectif
+          </a>
+          .
         </p>
       )}
       {terrKey === "chlordecone" && (

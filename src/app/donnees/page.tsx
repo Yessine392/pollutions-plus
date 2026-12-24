@@ -236,6 +236,16 @@ const JEUX: Jeu[] = [
     maxDays: 250,
   },
   {
+    file: "steu",
+    titre: "Stations d'épuration",
+    quoi: "avis annuel de l'État sur les rejets, l'équipement et la collecte des stations de 2 000 équivalents-habitants et plus, avec la pollution reçue et le point de rejet",
+    source: "Ministère chargé de l'écologie, portail national de l'assainissement collectif",
+    url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
+    licence: "Réutilisation libre, source et date à citer",
+    rythme: "chaque mois, le 16 (un millésime par an)",
+    maxDays: 45,
+  },
+  {
     file: "seveso",
     titre: "Établissements Seveso",
     quoi: "sites à risque d'accident majeur, seuil haut et seuil bas, avec leur position et leur état",

@@ -234,6 +234,7 @@ export class MetauxLayer implements CustomLayerInterface {
   private debut = 0; // début de la croissance du métal
   private debutSol = 0;
   private aFaire = true;
+  private nette = false; // l'image en place est à la pleine finesse
   private vue: Vue | null = null;
   private taille: [number, number] = [0, 0];
   private progs: Record<string, WebGLProgram> = {};
@@ -377,8 +378,12 @@ export class MetauxLayer implements CustomLayerInterface {
     if (this.state === "new") this.state = this.init(gl) ? "ok" : "failed";
     const t = performance.now();
     const bouge = t - this.debut < VAGUE_MS + POUSSE_MS || t - this.debutSol < VAGUE_MS + POUSSE_MS;
+    const net = !bouge && !map.isZooming();
     const change = this.state === "ok" && this.cadrer();
-    if (this.state === "ok" && (change || this.aFaire || bouge) && !this.dessiner(gl, t, change || this.aFaire)) this.state = "failed";
+    if (this.state === "ok" && (change || this.aFaire || bouge || (net && !this.nette))) {
+      if (this.dessiner(gl, t, change || this.aFaire, net)) this.nette = net;
+      else this.state = "failed";
+    }
     if (this.state === "failed") {
       this.onFail?.();
       return;
@@ -388,11 +393,12 @@ export class MetauxLayer implements CustomLayerInterface {
     if (bouge || map.isZooming()) map.triggerRepaint();
   }
 
-  private dessiner(gl: WebGL2RenderingContext, t: number, sol: boolean): boolean {
+  private dessiner(gl: WebGL2RenderingContext, t: number, sol: boolean, net: boolean): boolean {
     const map = this.map!;
     const v = this.vue!;
     const { clientWidth: w, clientHeight: h } = map.getCanvas();
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    // en mouvement, une image moins fine suffit et reste fluide ; la dernière est nette
+    const dpr = Math.min(window.devicePixelRatio || 1, net ? 1.75 : 1);
     const k = (1 + 2 * MARGE) * dpr;
     const [L, H] = [Math.min(4096, Math.ceil(w * k)), Math.min(4096, Math.ceil(h * k))];
     if (L !== this.taille[0] || H !== this.taille[1]) {

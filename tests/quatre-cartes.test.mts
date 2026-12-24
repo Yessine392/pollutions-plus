@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { deplier, indexer } from "../src/lib/colonnes.ts";
-import { rocchClass, rocchRatio, type RocchData, type RocchMesure } from "../src/lib/territoire.ts";
+import { STEU_ETATS, encresTerritoire, legend, ligneSteu, rocchClass, rocchRatio, steuEtat, type SteuData, type RocchData, type RocchMesure } from "../src/lib/territoire.ts";
 
 const lire = (f: string) => JSON.parse(readFileSync(new URL(`../public/data/${f}`, import.meta.url), "utf8"));
 const seuils = { CD: { libelle: "Cadmium", max: 1, unite: "" }, HG: { libelle: "Mercure", max: 0.5, unite: "" } };
@@ -33,9 +33,9 @@ test("littoral : les éprouvettes dessinées portent les valeurs calculées par 
   }
 });
 
-test("survol : chaque perle et chaque éprouvette se trouve au centre de sa silhouette visible", () => {
-  for (const f of ["baignade", "littoral"]) {
-    const contours = (lire(`rendus/${f}.json`).rows as unknown[][]).map((r) => deplier(r[5] as number[]));
+test("survol : chaque perle, chaque éprouvette et chaque bassin se trouve au centre de sa silhouette visible", () => {
+  for (const f of ["baignade", "littoral", "steu"]) {
+    const contours = (lire(`rendus/${f}.json`).rows as unknown[][]).map((r) => deplier(r.at(-1) as number[]));
     const col = indexer(contours);
     let trouves = 0;
     contours.forEach((c, i) => {
@@ -44,6 +44,45 @@ test("survol : chaque perle et chaque éprouvette se trouve au centre de sa silh
       if (col.trouver(x, y) === i) trouves++;
     });
     // les tubes d'une même baie se cachent en partie ; les perles, écartées, jamais
-    assert.ok(trouves / contours.length > (f === "baignade" ? 0.98 : 0.4), `${f} : ${trouves}/${contours.length}`);
+    assert.ok(trouves / contours.length > (f === "littoral" ? 0.4 : 0.98), `${f} : ${trouves}/${contours.length}`);
+  }
+});
+
+test("stations d'épuration : une absence d'avis n'est jamais comptée comme conforme", () => {
+  assert.equal(steuEtat({ perf: null, perf_avant: 1 }), 3);
+  assert.equal(steuEtat({ perf: 1, perf_avant: 0 }), 0);
+  assert.equal(steuEtat({ perf: 0, perf_avant: 1 }), 1);
+  assert.equal(steuEtat({ perf: 0, perf_avant: null }), 1);
+  assert.equal(steuEtat({ perf: 0, perf_avant: 0 }), 2);
+});
+
+test("stations d'épuration : chaque bassin dessiné porte l'avis et la charge publiés", () => {
+  const d = lire("steu.json") as SteuData;
+  const parCode = new Map(d.rows.map((_, i) => ligneSteu(d, i)).map((s) => [s.code, s]));
+  const { annee, rows } = lire("rendus/steu.json") as { annee: number; rows: [string, string, string, number, number | null, number][] };
+  assert.equal(annee, d.annee);
+  assert.equal(rows.length, d.rows.filter((_, i) => !ligneSteu(d, i).insee.startsWith("97")).length);
+  for (const [code, , , etat, charge, capacite] of rows) {
+    const s = parCode.get(code);
+    assert.ok(s, code);
+    assert.deepEqual([etat, charge, capacite], [steuEtat(s), s.charge, s.capacite], code);
+  }
+});
+
+test("stations d'épuration : une valeur dix fois plus grande que la station est écartée", () => {
+  const d = lire("steu.json") as SteuData;
+  for (let i = 0; i < d.rows.length; i++) {
+    const s = ligneSteu(d, i);
+    assert.ok(s.capacite >= 2000 && (s.charge == null || s.charge <= 10 * s.capacite), s.code);
+  }
+});
+
+test("stations d'épuration : légende et dessin gardent les mêmes couleurs", () => {
+  const eau = readFileSync(new URL("../scripts/rendus/steu.py", import.meta.url), "utf8").match(/^EAU = .*$/m)![0];
+  const paires = [...eau.matchAll(/teinte\("(#\w+)", "(#\w+)"\)/g)];
+  for (const [papier, k] of [[true, 1], [false, 2]] as const) {
+    encresTerritoire(papier);
+    assert.deepEqual(STEU_ETATS.map((e) => e.color), paires.map((p) => p[k]));
+    assert.deepEqual(legend("steu", null).map((l) => l.color), paires.map((p) => p[k]));
   }
 });

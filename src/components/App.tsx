@@ -59,7 +59,7 @@ import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
 import { METAUX, bilanMetal, deMetal, fmtTeneur } from "@/lib/metaux";
-import { isMetal, BAIGNADE_Q, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { isMetal, BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -1445,7 +1445,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1577,6 +1577,21 @@ export default function App() {
             unite: over ? "points au-dessus du maximum" : "du maximum, au point le plus chargé",
             contexte: over ? `sur ${points.length} comparables.` : `${haut.nom} ; aucun dépassement sur ${points.length} points comparables.`,
           };
+      } else if (terrKey === "steu" && terrData.steu) {
+        const d = terrData.steu;
+        const etats = d.rows.map((_, i) => steuEtat(ligneSteu(d, i)));
+        const non = etats.filter((e) => e === 1 || e === 2).length;
+        titre = enVolume ? "Que rejettent nos stations d'épuration ?" : "L'eau rendue aux rivières";
+        ligne = `Conformité des rejets · ${d.annee}`;
+        if (enVolume) {
+          codage = `Un bassin par station de 2 000 équivalents-habitants et plus ; son volume suit la pollution reçue, son eau l'avis de l'État. « Non conforme » peut aussi vouloir dire suivi incomplet. Les bassins sont écartés pour rester visibles : en approchant, chacun revient à sa place exacte.${fin}`;
+          legende = { stops: [], gauche: "", droite: "", paliers: STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" })) };
+        }
+        chiffre = {
+          valeur: non.toLocaleString("fr-FR"),
+          unite: `stations non conformes en ${d.annee}`,
+          contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
+        };
       } else if (terrKey === "nitrates" && terrData.nitrates_zv && !isAbsent(terrData.nitrates_zv)) {
         const { km2 } = terrData.nitrates_zv;
         titre = "La terre sous surveillance";
@@ -3247,7 +3262,9 @@ export default function App() {
               classement des sites surveillés par les ARS (ministère de la Santé), via data.gouv.fr. Artificialisation : consommation
               d&apos;espaces naturels, agricoles et forestiers mesurée chaque année par le Cerema à partir des fichiers fonciers (Portail
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
-              par commune par Mon Diagnostic Artificialisation.
+              par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
+              2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
+              jamais comptée comme conforme.
             </p>
             <p className="mb-3">
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,
