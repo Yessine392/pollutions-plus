@@ -23,7 +23,7 @@ import {
   pageBaignade,
   qualifier,
 } from "@/lib/releves";
-import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type TerrLayers, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
+import { ALGUES_MILIEUX, FOOT_HA, type Algues, ligneAlgues, BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type TerrLayers, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
 import type { Site } from "@/lib/vueSite";
 import Volet, { Titre } from "./carte/Volet";
 import type { Place } from "./PollutionMap";
@@ -422,6 +422,60 @@ function Station({ d, s }: { d: SteuData; s: Steu }) {
   );
 }
 
+/** Nitrates : sous 10 à 20 mg/L selon les sites, les échouages reculent durablement (Cour des comptes, 2026, p. 70) */
+const NITRATES_ULVES = [10, 20];
+
+function Echouage({ s }: { s: Algues }) {
+  const annees = ([[2010, s.no3_2010], [2015, s.no3_2015], [2020, s.no3_2020], [2024, s.no3_2024]] as const).map(([an, v]) => ({ an, v }));
+  const haut = Math.max(60, ...annees.map((a) => a.v));
+  const baisse = Math.round((1 - s.no3_2024 / s.no3_2010) * 100);
+  const mg = (v: number) => `${v.toLocaleString("fr-FR")} mg/L`;
+  return (
+    <>
+      <section>
+        <Titre n="01" sur="Ce qui s'échoue">
+          {s.ha.toLocaleString("fr-FR")} hectares d&apos;ulves
+        </Titre>
+        <p className="text-sm leading-relaxed text-white/80">
+          Soit environ {fmt(Math.round(s.ha / FOOT_HA))} terrains de football. {s.milieu === "plage" ? "C'est la moyenne de trois survols par an" : "C'est la surface maximale de l'année, en moyenne"} de {s.depuis} à 2024.
+        </p>
+      </section>
+      <section>
+        <Titre n="02" sur="Ce qui les nourrit">
+          {mg(s.no3_2024)} de nitrates en 2024
+        </Titre>
+        <ul className="space-y-1.5 text-xs">
+          {annees.map(({ an, v }) => (
+            <li key={an} className="flex items-center gap-2">
+              <span className="pp-num w-8 shrink-0 text-white/55">{an}</span>
+              <span className="relative h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/10">
+                <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(100 * v) / haut}%`, background: ALGUES_MILIEUX[s.milieu].color }} />
+                <span className="absolute inset-y-0 bg-white/35" style={{ left: `${(100 * NITRATES_ULVES[0]) / haut}%`, width: `${(100 * (NITRATES_ULVES[1] - NITRATES_ULVES[0])) / haut}%` }} aria-hidden="true" />
+              </span>
+              <span className="pp-num w-16 shrink-0 text-right text-white/90">{mg(v)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+          {baisse > 0 ? `${baisse} % de moins qu'en 2010. ` : ""}Bande claire : de {NITRATES_ULVES[0]} à {NITRATES_ULVES[1]} mg/L selon les sites, le niveau sous lequel les études prévoient un recul durable des échouages. La taille de la baie, les
+          courants et la lumière comptent aussi : deux secteurs aux mêmes nitrates n&apos;ont pas les mêmes algues.
+        </p>
+      </section>
+      <section>
+        <Titre n="03" sur="Sur place">
+          Ne pas marcher sur les tas d&apos;algues
+        </Titre>
+        <p className="text-xs leading-relaxed text-white/70">
+          En pourrissant sous leur croûte sèche, elles dégagent de l&apos;hydrogène sulfuré, un gaz à l&apos;odeur d&apos;œuf pourri, toxique à forte dose.{" "}
+          <a className={lien} href="https://www.bretagne.ars.sante.fr/algues-vertes" target="_blank" rel="noreferrer">
+            Conseils de l&apos;ARS Bretagne
+          </a>
+        </p>
+      </section>
+    </>
+  );
+}
+
 export default function ReleveCard({
   releve,
   trouve,
@@ -568,6 +622,33 @@ export default function ReleveCard({
             portail national de l&apos;assainissement collectif
           </a>
           , ministère chargé de l&apos;écologie, station {cle}.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "algues" && terr.algues) {
+    const d = terr.algues;
+    const s = ligneAlgues(d, ligne);
+    return (
+      <Volet
+        surtitre={`Algues vertes · ${s.milieu === "plage" ? "plages" : "vasières"}`}
+        titre={nom}
+        onClose={onClose}
+        entete={
+          <>
+            <Etat couleur={ALGUES_MILIEUX[s.milieu].color}>{ALGUES_MILIEUX[s.milieu].label}</Etat>
+            {boutons(ici)}
+          </>
+        }
+      >
+        <Echouage s={s} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            Cour des comptes, La lutte contre la prolifération des algues vertes en Bretagne
+          </a>
+          , juillet 2026, d&apos;après le CEVA, la DREAL Bretagne et l&apos;agence de l&apos;eau. Le point est posé à l&apos;embouchure : un repère, pas une mesure.
         </p>
       </Volet>
     );

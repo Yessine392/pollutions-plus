@@ -1,10 +1,11 @@
-// Colonnes, blocs, perles, éprouvettes et bassins dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// Colonnes, blocs, perles, éprouvettes, bassins et feuilles d'ulve dessinés en direct sur la carte graphique (WebGL2). Même regard que les
 // rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
 // vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
+import { FS_ULVE } from "./ulve.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "bassin";
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "ulve";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après */
 export const FLOTTANTS = 14;
 export type Lot = {
@@ -27,29 +28,35 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : ulve
 uniform float u_ombre;
 uniform int u_vise;
 out vec2 v_p;
 flat out vec3 v_teinte;
 flat out vec4 v_f;     // rayon, angle, hauteur, éclairci
+flat out vec2 v_d;     // écart à la place, en pixels
 void main() {
   float r = a_forme.x * u_ech.x;
   float h = mix(a_forme.z, a_forme.w, u_ech.z) * u_ech.y;
   v_teinte = mix(a_c0, a_c1, u_ech.z);
   v_f = vec4(r, a_forme.y, h, gl_InstanceID == u_vise ? 1.0 : 0.0);
+  v_d = a_place.zw * u_ech.x;
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   if (r < 0.3 || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   gl_Position = u_matrix * vec4(a_place.xy, 0.0, 1.0);
   vec2 bas = vec2(-r - 2.0), haut = vec2(r + 2.0);
-  if (u_forme == 1) {
+  if (u_forme == 4) {
+    // la feuille déborde de son rayon moyen, et son attache la relie à sa place
+    bas = min(vec2(-r * 1.6), -v_d - 5.0 - abs(v_d.yx) * 0.13);
+    haut = max(vec2(r * 1.6), -v_d + 5.0 + abs(v_d.yx) * 0.13);
+  } else if (u_forme == 1) {
     // boule : h est l'altitude de son centre
     if (u_ombre > 0.5) { bas = vec2(-r * 1.6); haut = vec2(r * 1.6 + h * 0.4); bas.y -= h * 0.4; }
     else { bas.y += h * 0.51; haut.y += h * 0.51; }
   } else if (u_ombre > 0.5) { haut.x += h * 0.6; bas.y -= h * 0.36; }
   else haut.y += h;
   v_p = mix(bas, haut, q);
-  gl_Position.xy += (v_p + a_place.zw * u_ech.x) * 2.0 / u_ecran * gl_Position.w;
+  gl_Position.xy += (v_p + v_d) * 2.0 / u_ecran * gl_Position.w;
 }`;
 
 const COMMUN = `#version 300 es
@@ -57,6 +64,7 @@ precision highp float;
 in vec2 v_p;
 flat in vec3 v_teinte;
 flat in vec4 v_f;
+flat in vec2 v_d;
 uniform float u_ombre;
 uniform float u_sombre;
 uniform float u_opacite;
@@ -229,8 +237,8 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3 };
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, ulve: COMMUN + FS_ULVE };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, ulve: 4 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };

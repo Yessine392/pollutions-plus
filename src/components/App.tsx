@@ -58,7 +58,7 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
-import { BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { ALGUES_FACTEUR, ALGUES_MILIEUX, BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -779,12 +779,18 @@ export default function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setRubans(d as RubansData))
       .catch(() => {});
+  }, [scale]);
+  // les algues vertes montrent, de près, les rivières qui les nourrissent
+  const avecReseau = scale === "rubans" || (terrOn && terrKey === "algues");
+  useEffect(() => {
+    if (!avecReseau || loaded.current.has("reseau")) return;
+    loaded.current.add("reseau");
     // réseau détaillé (HydroRIVERS) : publié par la collecte data-reseau.yml ; absent, les rubans suffisent
     fetch("/data/carte/reseau.json")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setReseau(d as ReseauCarte))
       .catch(() => {});
-  }, [scale]);
+  }, [avecReseau]);
 
   useEffect(() => {
     if (!showParcs || loaded.current.has("parcs")) return;
@@ -1443,7 +1449,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "algues" ? "Ce que les rivières nourrissent en mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1574,6 +1580,20 @@ export default function App() {
           valeur: non.toLocaleString("fr-FR"),
           unite: `stations non conformes en ${d.annee}`,
           contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
+        };
+      } else if (terrKey === "algues" && terrData.algues) {
+        const { serie, rows, periode } = terrData.algues;
+        const n = serie.annees.length - 1;
+        titre = "Où s'échouent les algues vertes ?";
+        ligne = `Bretagne · moyenne ${periode[0]}-${periode[1]}`;
+        if (enVolume) {
+          codage = `Une feuille d'ulve par secteur suivi, reliée à son embouchure : son aire est ${ALGUES_FACTEUR} fois la surface échouée. Le long des rivières, la couleur suit les nitrates, du bleu au rouge. Plages et vasières ne sont pas mesurées de la même façon.${fin}`;
+          legende = { stops: [], gauche: "", droite: "", paliers: Object.values(ALGUES_MILIEUX).map((m) => ({ couleur: m.color, mot: m.mot, seuil: "" })) };
+        }
+        chiffre = {
+          valeur: Math.round(serie.vasieres[n]).toLocaleString("fr-FR"),
+          unite: `hectares d'algues dans les vasières en ${serie.annees[n]}`,
+          contexte: `au plus fort de l'année, et ${Math.round(serie.plages[n]).toLocaleString("fr-FR")} ha en moyenne sur les plages. ${rows.length} secteurs sont chiffrés un par un.`,
         };
       } else if (terrKey === "nitrates" && terrData.nitrates_zv && !isAbsent(terrData.nitrates_zv)) {
         const { km2 } = terrData.nitrates_zv;
@@ -3246,7 +3266,9 @@ export default function App() {
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
               par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
               2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
-              jamais comptée comme conforme.
+              jamais comptée comme conforme. Algues vertes : surfaces échouées et nitrates des rivières bretonnes, rapport de la Cour
+              des comptes de juillet 2026 (mesures du CEVA, de la DREAL et de l&apos;agence de l&apos;eau) ; de près, grille de 25 mètres
+              des algues en putréfaction, DREAL Bretagne.
             </p>
             <p className="mb-3">
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,

@@ -105,3 +105,19 @@ for (const plat of [false, true])
     await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(/aurillac/i, { timeout: 30_000 });
     expect(errors).toEqual([]);
   });
+
+for (const plat of [false, true])
+  test(`algues vertes : un clic ouvre la fiche du secteur${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
+    const d: Points = await (await request.get("/data/algues.json")).json();
+    const errors = await open(page, `/?vue=territoire&p=algues${plat ? "&plat=1" : ""}`);
+    const r = d.rows.find((l) => l[0] === "saint-brieuc")!;
+    const [x, y] = ["lon", "lat"].map((c) => Number(r[d.columns.indexOf(c)]));
+    await aller(page, [x, y], 9.5);
+    // en volume, la feuille est au large : au zoom 9,5, une soixantaine de pixels au nord de l'embouchure
+    const fiche = await cliquer(page, [x, y], plat ? 0 : 75);
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText("Baie de Saint-Brieuc");
+    await expect(fiche).toContainText("217 hectares");
+    await expect(fiche).toContainText("32,8 mg/L");
+    await expect(page).toHaveURL(/releve=algues/);
+    expect(errors).toEqual([]);
+  });

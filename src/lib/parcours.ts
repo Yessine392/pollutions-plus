@@ -81,6 +81,7 @@ export function suites(vue: string, p: string): Lien[] {
       if (p === "nitrates") return [L("/recits/nitrates", "Récit : les nitrates"), L("/tendances", "Tendances")];
       if (p === "baignade") return [L("/classements", "Classements")];
       if (p === "steu") return [L("/visualisations/calendrier", "Calendrier des rivières"), L("/tendances", "Tendances")];
+      if (p === "algues") return [L("/recits/nitrates", "Récit : les nitrates"), L("/tendances", "Tendances")];
       if (p === "chlordecone") return [L("/comprendre", "Repères santé")];
       return [L("/recits/pesticides", "Récit : les pesticides"), L("/visualisations/nuage", "Achats et rivières"), L("/visualisations/bulles", "Bulles par département")];
   }

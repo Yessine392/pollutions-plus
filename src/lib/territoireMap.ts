@@ -5,11 +5,11 @@ import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
 import { espece, ligneBaignade } from "./releves.ts";
-import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ALGUES_MILIEUX, ligneAlgues, type AlguesData, type AlguesGrille, STEU_ETATS, ligneSteu, steuEtat, type SteuData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
-const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", ...BRUIT_KEYS]; // couches sans aplat communal
+const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "algues"];
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "algues", ...BRUIT_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -212,6 +212,29 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
   ajouterSteu(map, pointsBefore);
+  ajouterAlgues(map, pointsBefore);
+}
+
+/** Algues vertes : à l'embouchure, un disque d'aire proportionnelle à la surface échouée, sous les feuilles en volume. */
+function ajouterAlgues(map: maplibregl.Map, avant: string | undefined) {
+  map.addSource("algues", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const rayon = (k: number) => ["+", 2.5, ["*", k, ["get", "r"]]];
+  map.addLayer(
+    {
+      id: "algues",
+      type: "circle",
+      source: "algues",
+      layout: { visibility: "none", "circle-sort-key": ["-", ["get", "r"]] },
+      paint: {
+        "circle-color": ["match", ["get", "m"], "plage", ALGUES_MILIEUX.plage.color, ALGUES_MILIEUX.vasiere.color] as unknown as maplibregl.ExpressionSpecification,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, rayon(0.5), 8, rayon(1.6), 12, rayon(2.4)] as unknown as maplibregl.ExpressionSpecification,
+        "circle-opacity": 0.88,
+        "circle-stroke-color": encrePapier() ? "#2B5B1A" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": 1,
+      },
+    },
+    avant,
+  );
 }
 
 /** Stations d'épuration : un disque par station, d'aire et de couleur parlantes, sous les bassins en volume. */
@@ -438,7 +461,13 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const i = Number(e.features?.[0]?.properties?.i);
     if (d?.rows[i]) show(e, steuHtml(d, i));
   });
-  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch", "steu"])
+  map.on("mousemove", "algues", (e) => {
+    if (pied(e.point)) return void popup.remove();
+    const d = get().data.algues;
+    const i = Number(e.features?.[0]?.properties?.i);
+    if (d?.rows[i]) show(e, alguesHtml(d, i));
+  });
+  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch", "steu", "algues"])
     map.on("mouseleave", l, () => {
       map.getCanvas().style.cursor = "";
       popup.remove();
@@ -465,6 +494,29 @@ export function steuHtml(d: SteuData, i: number) {
     `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${e.color}"></span> Rejets en ${d.annee} : <b>${e.label}</b></div>` +
     ligne(s.charge ? `Reçoit jusqu'à la pollution de ${fmtN(s.charge)} habitants` : `Taille : ${fmtN(s.capacite)} équivalents-habitants`) +
     LIGNE_FICHE
+  );
+}
+
+/** Bulle d'un secteur d'échouage d'algues vertes. */
+export function alguesHtml(d: AlguesData, i: number) {
+  const s = ligneAlgues(d, i);
+  const m = ALGUES_MILIEUX[s.milieu];
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  return (
+    `<div style="font-weight:600">${esc(s.nom)}</div>` +
+    `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${m.color}"></span> <b>${fmtN(s.ha, 1)} hectares</b> d'algues échouées</div>` +
+    ligne(`${m.mesure}, depuis ${s.depuis}`) +
+    ligne(`Nitrates de ses rivières en 2024 : ${fmtN(s.no3_2024, 1)} mg/L`) +
+    LIGNE_FICHE
+  );
+}
+/** Bulle d'une case de la grille : `part`, couverture additionnée sur les inventaires ; `cote`, en mètres. */
+export function caseAlguesHtml(d: AlguesGrille, c: { part: number; cote: number }) {
+  const pct = Math.max(1, Math.round((100 * c.part) / d.inventaires));
+  return (
+    `<div style="font-weight:600">Algues en putréfaction</div>` +
+    `<div style="font-size:12px;margin-top:3px"><b>${pct} %</b> du sol couvert en moyenne, là où il y en a</div>` +
+    `<div style="opacity:.8;font-size:12px;margin-top:2px">${d.inventaires} inventaires d'été, de 2008 à 2022 · carré de ${fmtN(c.cote)} m</div>`
   );
 }
 
@@ -529,6 +581,7 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
   for (const l of ["chlord", "chlord-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "chlordecone" ? "visible" : "none");
   for (const l of ["rocch", "rocch-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "littoral" ? "visible" : "none");
   map.setLayoutProperty("steu", "visibility", st.active && st.key === "steu" ? "visible" : "none");
+  map.setLayoutProperty("algues", "visibility", st.active && st.key === "algues" ? "visible" : "none");
   for (const k of BRUIT_KEYS) if (map.getLayer(`bruit-${k}`)) map.setLayoutProperty(`bruit-${k}`, "visibility", st.active && st.key === k ? "visible" : "none");
   if (!st.active) return;
   const seen = done.get(map) ?? new Set<object>();
@@ -576,6 +629,17 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
       features: ep.rows.map((_, i) => {
         const s = ligneSteu(ep, i);
         return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { i, e: steuEtat(s), t: Math.cbrt(s.charge ?? s.capacite) } };
+      }),
+    });
+  }
+  const al = st.data.algues;
+  if (al && !seen.has(al)) {
+    seen.add(al);
+    (map.getSource("algues") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: al.rows.map((_, i) => {
+        const s = ligneAlgues(al, i);
+        return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { i, m: s.milieu, r: Math.sqrt(s.ha) } };
       }),
     });
   }

@@ -2,7 +2,7 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | ArtifKey | LumKey | BruitKey | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "algues" | ArtifKey | LumKey | BruitKey | BivKey;
 export type BruitKey = "bruit" | "bruit-rail" | "bruit-air" | "bruit-ind";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
@@ -64,6 +64,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Ce que l'État pense des eaux rendues aux rivières et à la mer par les stations de 2 000 équivalents-habitants et plus. « Non conforme » peut signaler un rejet trop chargé, mais aussi un suivi incomplet.",
     files: ["steu"],
+  },
+  algues: {
+    label: "Algues vertes",
+    short: "Algues vertes",
+    blurb:
+      "Les ulves échouées sur les côtes bretonnes, nourries surtout par les nitrates des rivières. Une feuille par secteur suivi : son aire est cent fois la surface échouée moyenne depuis 2008. En approchant, la grille de 25 mètres montre où elles pourrissent.",
+    files: ["algues", "algues_grille"],
   },
   bruit: {
     label: "Bruit des routes",
@@ -157,7 +164,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "algues"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -271,7 +278,49 @@ export const STEU_ETATS: { label: string; mot: string; color: string }[] = [
 ];
 export const steuEtat = (s: Pick<Steu, "perf" | "perf_avant">) => (s.perf == null ? 3 : s.perf ? 0 : s.perf_avant === 0 ? 2 : 1);
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu";
+/** Algues vertes échouées en Bretagne, par secteur (scripts/build_algues.py). Plage : moyenne de trois survols par
+ * an ; vasière : maximum de l'année. Les deux ne se comparent pas directement. */
+export type AlguesData = {
+  source: string;
+  url: string;
+  updated: string;
+  periode: [number, number];
+  /** Bretagne entière, en hectares */
+  serie: { annees: number[]; plages: number[]; vasieres: number[] };
+  columns: string[];
+  rows: (string | number | [number, number])[][];
+};
+export type Algues = {
+  code: string;
+  nom: string;
+  milieu: "plage" | "vasiere";
+  dep: string;
+  lat: number;
+  lon: number;
+  /** surface échouée moyenne, en hectares, depuis l'année `depuis` */
+  ha: number;
+  depuis: number;
+  /** place de la feuille : km à l'est et au nord de l'embouchure (choix de dessin) */
+  large: [number, number];
+  no3_2010: number;
+  no3_2015: number;
+  no3_2020: number;
+  no3_2024: number;
+};
+export const ligneAlgues = (d: AlguesData, i: number) => Object.fromEntries(d.columns.map((c, k) => [c, d.rows[i][k]])) as Algues;
+/** Grille de 25 m des algues en putréfaction. Rang vers le sud et colonne vers l'est (Lambert 93), en écarts à la
+ * case d'avant ; `parts` : part couverte, en centièmes, additionnée sur les inventaires. */
+export type AlguesGrille = { source: string; url: string; updated: string; inventaires: number; pas: number; total: number; traces: number; di: number[]; dj: number[]; parts: number[] };
+/** Par milieu : teinte moyenne de la feuille (légende, disques à plat) et teinte de ses crêtes, celle de TEINTES dans
+ * scripts/rendus/algues.py */
+export const ALGUES_MILIEUX: Record<Algues["milieu"], { label: string; mot: string; mesure: string; color: string; crete: string }> = {
+  plage: { label: "plages (moyenne de trois survols par an)", mot: "plages", mesure: "sur les plages, moyenne de trois survols par an", color: "#9AD43A", crete: "#C4F550" },
+  vasiere: { label: "vasières (maximum de l'année)", mot: "vasières", mesure: "dans les vasières, surface maximale de l'année", color: "#3FA87A", crete: "#66D29A" },
+};
+/** Aire dessinée / aire réelle ; FACTEUR dans scripts/rendus/algues.py */
+export const ALGUES_FACTEUR = 100;
+
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "algues" | "algues_grille";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch"];
@@ -354,8 +403,12 @@ export type TerrLayers = Partial<{
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
   steu: SteuData;
+  algues: AlguesData;
+  algues_grille: AlguesGrille;
 }>;
 
+/** Emprise de la Bretagne, pour y cadrer la carte des algues vertes */
+export const BRETAGNE: [number, number, number, number] = [-5.2, 47.15, -1.3, 49.1];
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
 export const CHLORD_CLASSES: { max: number; label: string; color: string }[] = [
   { max: 0, label: "jamais quantifiée", color: "#64748b" },
@@ -382,6 +435,8 @@ export function encresTerritoire(papier: boolean) {
   const qualites = papier ? ["#8d8778", "#c81e3c", "#e0a01c", "#2f9fab", "#1e66b4"] : ["#f4f1ea", "#ff3f62", "#f0b030", "#54dccb", "#3e9bf0"];
   qualites.forEach((c, q) => (BAIGNADE_Q[q].color = c));
   (papier ? ["#2391A8", "#D9962B", "#5E2713", "#CFC8B8"] : ["#2E94B4", "#F5B23F", "#F0503A", "#7F8A9C"]).forEach((c, i) => (STEU_ETATS[i].color = c));
+  Object.assign(ALGUES_MILIEUX.plage, papier ? { color: "#8CC22E", crete: "#B4DE45" } : { color: "#9AD43A", crete: "#C4F550" });
+  Object.assign(ALGUES_MILIEUX.vasiere, papier ? { color: "#3F8460", crete: "#7DBE86" } : { color: "#3FA87A", crete: "#66D29A" });
 }
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
@@ -599,6 +654,7 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "baignade") return [0, 1, 2, 3, 4].map((q) => ({ couleur: BAIGNADE_Q[q].color, mot: ["à classer", "insuf\u00adfisante", "suffisante", "bonne", "excellente"][q], seuil: "" }));
   if (key === "littoral") return ROCCH_CLASSES.slice(0, 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" }));
   if (key === "steu") return STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" }));
+  if (key === "algues") return Object.values(ALGUES_MILIEUX).map((m) => ({ couleur: m.color, mot: m.mot, seuil: "" }));
   if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
   const v = communeValues(key, d);
   const c = v && classify(key, v);
@@ -610,6 +666,7 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
   if (key === "steu") return STEU_ETATS.map((e) => ({ color: e.color, label: e.label }));
+  if (key === "algues") return Object.values(ALGUES_MILIEUX).map((m) => ({ color: m.color, label: m.label }));
   if (isBruit(key)) return [];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));

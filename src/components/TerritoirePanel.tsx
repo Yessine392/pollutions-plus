@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
-import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ALGUES_MILIEUX, BRETAGNE, ligneAlgues, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -31,9 +31,10 @@ export default function TerritoirePanel({
   const absent = t.files.some((f) => isAbsent(data[f]));
   const ready = t.files.every((f) => data[f]);
 
-  // La chlordécone ne concerne que les Antilles : la carte s'y rend si elle regarde ailleurs
+  // Chlordécone aux Antilles, algues vertes en Bretagne : la carte s'y rend si elle regarde ailleurs ou de trop loin
   useEffect(() => {
-    if (terrKey !== "chlordecone") return;
+    const zone = terrKey === "chlordecone" ? ANTILLES : terrKey === "algues" ? BRETAGNE : null;
+    if (!zone) return;
     let timer = 0;
     let tries = 0;
     const fly = () => {
@@ -43,9 +44,11 @@ export default function TerritoirePanel({
         return;
       }
       const c = map.getCenter();
-      if (c.lng > -63 && c.lng < -60 && c.lat > 13.5 && c.lat < 17.5) return;
+      const [o, s, e, n] = zone;
+      const dedans = c.lng > o - 1 && c.lng < e + 1 && c.lat > s - 1 && c.lat < n + 1;
+      if (dedans && (zone === ANTILLES || map.getZoom() > 6.4)) return;
       const wide = window.innerWidth >= 640;
-      map.fitBounds(ANTILLES, { padding: wide ? { top: 60, bottom: 60, left: 430, right: 60 } : { ...margesTelephone(), left: 20, right: 20 }, duration: 1800, essential: true });
+      map.fitBounds(zone, { padding: wide ? { top: zone === BRETAGNE ? 170 : 60, bottom: 60, left: 430, right: 60 } : { ...margesTelephone(), left: 20, right: 20 }, duration: 1800, essential: true, ...(zone === BRETAGNE && { maxZoom: 7.5 }) });
     };
     fly();
     return () => window.clearTimeout(timer);
@@ -221,6 +224,21 @@ export default function TerritoirePanel({
           .sort((a, b) => (b.s.charge ?? 0) - (a.s.charge ?? 0))
           .slice(0, 6)
           .map(({ s }) => ({ key: s.code, label: s.commune, value: `${fmt(s.charge ?? 0)} EH`, color: STEU_ETATS[2].color, releve: { quoi: "steu", cle: s.code } as Releve })),
+      };
+    }
+    if (terrKey === "algues" && data.algues) {
+      const d = data.algues;
+      const { annees, plages, vasieres } = d.serie;
+      const n = annees.length - 1;
+      return {
+        big: `${fmt(Math.round(vasieres[n]))} ha`,
+        text: `d'algues vertes dans les vasières bretonnes au plus fort de ${annees[n]}, et ${fmt(Math.round(plages[n]))} ha en moyenne sur les plages. En ${annees[0]} : ${fmt(Math.round(vasieres[0]))} et ${fmt(Math.round(plages[0]))} ha.`,
+        topTitle: "Les plus grandes surfaces, en moyenne",
+        top: d.rows
+          .map((_, i) => ligneAlgues(d, i))
+          .sort((a, b) => b.ha - a.ha)
+          .slice(0, 6)
+          .map((s) => ({ key: s.code, label: s.nom, value: `${fmt(s.ha)} ha`, color: ALGUES_MILIEUX[s.milieu].color, releve: { quoi: "algues", cle: s.code } as Releve })),
       };
     }
     if (terrKey === "baignade" && data.baignade) {
@@ -439,6 +457,21 @@ export default function TerritoirePanel({
           ne sont pas dessinées : le portail de l&apos;État dit leurs données bien moins fiables. Données :{" "}
           <a className="underline decoration-white/20 hover:text-white/70" href={data.steu.url} target="_blank" rel="noreferrer">
             portail national de l&apos;assainissement collectif
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "algues" && data.algues && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur une feuille pour sa surface et les nitrates de ses rivières. Elle est posée au large pour rester lisible : l&apos;attache
+          montre l&apos;embouchure. Les plages sont comptées en moyenne de trois survols par an, les vasières à leur maximum de l&apos;année :
+          les deux ne se comparent pas directement. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.algues.url} target="_blank" rel="noreferrer">
+            Cour des comptes, juillet 2026
+          </a>{" "}
+          et, de près,{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.algues_grille?.url ?? "https://geobretagne.fr"} target="_blank" rel="noreferrer">
+            DREAL Bretagne
           </a>
           .
         </p>

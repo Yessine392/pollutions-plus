@@ -216,6 +216,15 @@ SPECS: dict[str, dict] = {
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
     },
+    # Algues vertes (scripts/build_algues.py) : secteurs de la Cour des comptes et grille de 25 m de la DREAL Bretagne
+    "algues": {
+        "keys": ["source", "url", "updated", "periode", "serie", "columns", "rows"],
+        "columns": ["code", "nom", "milieu", "dep", "lat", "lon", "ha", "depuis", "large", "no3_2010", "no3_2015", "no3_2020", "no3_2024"],
+        "min_rows": 19,
+        "values": {"ha": (2000, 600), "no3_2010": (200, 100), "no3_2015": (200, 100), "no3_2020": (200, 100), "no3_2024": (200, 100)},
+        "max_age": MENSUEL,
+    },
+    "algues_grille": {"keys": ["source", "url", "updated", "inventaires", "pas", "total", "traces", "di", "dj", "parts"], "max_age": MENSUEL},
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
