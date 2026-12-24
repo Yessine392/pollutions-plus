@@ -41,6 +41,7 @@ import {
   storedPalette,
   waterGradientCss,
 } from "@/lib/pollutants";
+import { encreStation, versStation } from "@/lib/rejets";
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
 import { type CatAutour, RAYON_DEFAUT, autourDe, lireAutour, rayonDepuisParam } from "@/lib/autour";
@@ -905,7 +906,8 @@ export default function App() {
       v: r[i] as number,
     }));
     const top10 = list.slice(0, 10).reduce((s, r) => s + (r[i] as number), 0);
-    return { n: list.length, total, top, share10: total ? top10 / total : 0, moitie: moitie(list.map((r) => r[i] as number)) };
+    const station = list.reduce((s, r) => s + versStation(c, r, indusKey), 0);
+    return { n: list.length, total, station, top, share10: total ? top10 / total : 0, moitie: moitie(list.map((r) => r[i] as number)) };
   }, [indus, indusKey]);
   // un pollen hors saison : tout le champ est à zéro sur toute la période
   const pollenVide = useMemo(
@@ -2717,6 +2719,12 @@ export default function App() {
                     {indusStats.n > 20 &&
                       ` Les 10 plus gros en rejettent ${Math.round(indusStats.share10 * 100)} %.`}
                   </p>
+                  {indusStats.station > 0 && (
+                    <p data-testid="indus-station" className="mt-1.5 text-xs leading-relaxed text-white/70">
+                      <span aria-hidden className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full border-2 align-[-1px]" style={{ borderColor: encreStation(themeVu === "papier") }} />
+                      Dont {fmtMass(indusStats.station)} envoyés à une station d&apos;épuration, pas directement à la rivière.{scale === "points" && " Contour bleu : c'est le cas de plus de la moitié du rejet."}
+                    </p>
+                  )}
                 </div>
               )}
               <div>

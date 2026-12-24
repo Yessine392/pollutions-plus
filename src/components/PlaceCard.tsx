@@ -6,6 +6,7 @@ import type { Lecture } from "@/lib/releves";
 import Autour, { type AutourProps } from "./carte/Autour";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
 import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, EAU, type EauKey, eauKeys, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
+import { precisionEau } from "@/lib/rejets";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 import { FollowButton } from "./lieux/FollowButton";
 import { AtmoIndice } from "./AtmoIndice";
@@ -226,7 +227,7 @@ export default function PlaceCard({
   const neighbours = (() => {
     if (!indus) return [];
     const c = indus.columns;
-    const [iN, iC, iA, iLo, iLa, iCo2, iNa, iNe] = ["nom", "commune", "activite", "lon", "lat", "co2", "nair", "neau"].map((k) =>
+    const [iN, iC, iA, iLo, iLa, iCo2] = ["nom", "commune", "activite", "lon", "lat", "co2"].map((k) =>
       c.indexOf(k),
     );
     return indus.rows
@@ -235,7 +236,6 @@ export default function PlaceCard({
         commune: r[iC] as string,
         activite: r[iA] as string,
         co2: (r[iCo2] as number) || 0,
-        n: ((r[iNa] as number) || 0) + ((r[iNe] as number) || 0),
         top: (r[c.indexOf("top")] as [string, string, number][]) ?? [],
         ecartes: indus.ecartes?.[r[c.indexOf("id")] as string] ?? [],
         lat: r[iLa] as number,
@@ -570,7 +570,7 @@ export default function PlaceCard({
                         <p className="mt-0.5 text-[11px] text-orange-200/80">
                           {x.top
                             .slice(0, 2)
-                            .map(([, pol, q]) => `${pol.replace(/\s*\(.*$/, "")} ${fmtMass(q)}`)
+                            .map(([m, pol, q]) => `${pol.replace(/\s*\(.*$/, "")} ${fmtMass(q)}${precisionEau(m)}`)
                             .join(" · ")}
                           {x.co2 > 0 && ` · CO₂ ${fmtMass(x.co2)}`}
                         </p>

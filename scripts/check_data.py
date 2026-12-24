@@ -100,7 +100,8 @@ SPECS: dict[str, dict] = {
     },
     "industrie": {
         "keys": ["source", "annee", "unites", "columns", "rows"],
-        "columns": ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas"],
+        "columns": ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas",
+                    "nair", "neau", "nstation", "metaux_station", "pfas_station", "top"],
         "min_rows": 1500,
         "values": {k: (1e12, None) for k in ("co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas")},
         "max_age": MENSUEL,

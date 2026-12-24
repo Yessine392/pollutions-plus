@@ -45,7 +45,7 @@ export const ENDPOINTS: Endpoint[] = [
   {
     path: "/api/v1/industrie",
     titre: "Sites industriels",
-    description: "Les établissements qui déclarent des rejets polluants (registre IREP), leurs rejets annuels et leurs principaux polluants. JSON ou GeoJSON.",
+    description: "Les établissements qui déclarent des rejets polluants (registre IREP), leurs rejets annuels et leurs principaux polluants. Le milieu vaut « air », « eau » (rejet direct dans la rivière ou la mer), « station » (envoyé à une station d'épuration) ou « sol ». JSON ou GeoJSON.",
     exemple: "/api/v1/industrie?dep=13&polluant=pfas",
     params: [
       { nom: "dep", ou: "requête", desc: "limiter à un département" },
