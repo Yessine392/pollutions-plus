@@ -99,12 +99,12 @@ async function Card({ params, searchParams }: P) {
       {showAutour && (
         <section aria-label="Autour de la commune" className="grid grid-cols-2 gap-2 text-sm">
           <p className="rounded-xl bg-white/5 p-2.5 ring-1 ring-white/10">
-            <strong className="text-lg tabular-nums text-orange-200">{s.industrie.length}</strong>{" "}
-            <span className="text-xs text-white/60">site{s.industrie.length > 1 ? "s" : ""} industriel{s.industrie.length > 1 ? "s" : ""} déclarant des rejets à 10 km</span>
+            <strong className="text-lg tabular-nums text-orange-200">{s.industrieN}</strong>{" "}
+            <span className="text-xs text-white/60">site{s.industrieN > 1 ? "s" : ""} industriel{s.industrieN > 1 ? "s" : ""} déclarant des rejets à 10 km</span>
           </p>
           <p className="rounded-xl bg-white/5 p-2.5 ring-1 ring-white/10">
-            <strong className="text-lg tabular-nums text-amber-200">{s.sols.length}</strong>{" "}
-            <span className="text-xs text-white/60">sol{s.sols.length > 1 ? "s" : ""} pollué{s.sols.length > 1 ? "s" : ""} recensé{s.sols.length > 1 ? "s" : ""} à 3 km</span>
+            <strong className="text-lg tabular-nums text-amber-200">{s.solsN}</strong>{" "}
+            <span className="text-xs text-white/60">sol{s.solsN > 1 ? "s" : ""} pollué{s.solsN > 1 ? "s" : ""} recensé{s.solsN > 1 ? "s" : ""} à 3 km</span>
           </p>
         </section>
       )}

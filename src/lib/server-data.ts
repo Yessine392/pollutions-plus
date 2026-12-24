@@ -17,7 +17,7 @@ function load(name: string): Promise<Table | null> {
   return memo.get(name)!;
 }
 
-function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+export function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const R = 6371;
   const dLat = ((b.lat - a.lat) * Math.PI) / 180;
   const dLon = ((b.lon - a.lon) * Math.PI) / 180;
@@ -35,6 +35,10 @@ export type CommuneSummary = {
   industrie: { nom: string; activite: string; d: number; co2: number; top: [string, string, number][] }[];
   sols: { nom: string; statut: string; d: number; polluants: string[] }[];
   riviere: { nom: string; d: number; no3: number | null; gly: number | null; ampa: number | null } | null;
+  /** comptes entiers : les listes ci-dessus et ci-dessous sont coupées pour l'affichage */
+  industrieN: number;
+  solsN: number;
+  sevesoN: { haut: number; bas: number };
   datacenters: number;
   /** établissements Seveso à moins de 10 km (Géorisques) et accidents liés (ARIA) */
   seveso: { nom: string; seuil: string; commune: string; d: number; accidents: number }[];
@@ -180,6 +184,9 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
     industrie: industrie.slice(0, 8),
     sols: solsNear.slice(0, 8),
     riviere,
+    industrieN: industrie.length,
+    solsN: solsNear.length,
+    sevesoN: { haut: seveso.filter((x) => x.seuil === "haut").length, bas: seveso.filter((x) => x.seuil !== "haut").length },
     datacenters,
     seveso: seveso.slice(0, 10),
     accidents: accidents.slice(0, 6),

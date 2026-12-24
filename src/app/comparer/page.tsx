@@ -25,8 +25,8 @@ const ROWS: Row[] = [
   ),
   { label: "Nitrates, rivière proche", unit: "mg/L", get: (d) => d.s.riviere?.no3 ?? null, digits: 0 },
   { label: "Glyphosate, rivière proche", unit: "µg/L", get: (d) => d.s.riviere?.gly ?? null, digits: 3 },
-  { label: "Sites industriels à 10 km", get: (d) => d.x?.nInd ?? d.s.industrie.length, digits: 0 },
-  { label: "Sols pollués à 3 km", get: (d) => d.x?.nSols ?? d.s.sols.length, digits: 0 },
+  { label: "Sites industriels à 10 km", get: (d) => d.x?.nInd ?? d.s.industrieN, digits: 0 },
+  { label: "Sols pollués à 3 km", get: (d) => d.x?.nSols ?? d.s.solsN, digits: 0 },
   { label: "Data centers à 10 km", get: (d) => d.s.datacenters, digits: 0 },
 ];
 

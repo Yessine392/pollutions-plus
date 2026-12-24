@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ACC_RAMP, ARIA_FICHE, GRAVITE, SEVESO_BAS, SEVESO_HAUT } from "@/lib/seveso";
+import { ARIA_FICHE, GRAVITE } from "@/lib/seveso";
 import { PLAST_CATS, PLAST_COLOR, PLAST_COURT, PLAST_FEU, PLAST_LABEL, type PlastCat } from "@/lib/plastique";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -24,6 +24,12 @@ import { communeArtif } from "@/lib/commune-artif";
 import { CommuneTendancesSection } from "@/components/tendances/CommuneTendances";
 import { CommuneAlertes } from "@/components/lieux/CommuneAlertes";
 import { CommuneCarte } from "@/components/commune/CommuneCarte";
+import { accidentsParAnnee, carteDix, placesCommune } from "@/lib/commune-portrait";
+import { phraseCent } from "@/lib/portrait";
+import { CarteDixKm, LegendeDix } from "@/components/commune/dessins/DixKm";
+import { CentCommunes } from "@/components/commune/dessins/CentCommunes";
+import { Billes, LegendeBilles } from "@/components/commune/dessins/Billes";
+import { Eprouvette } from "@/components/commune/dessins/Eprouvette";
 import { HistoriqueCommune } from "@/components/historique/HistoriqueCommune";
 
 /** Titre de section avec, à droite, le passage vers la même donnée sur la carte. */
@@ -51,7 +57,7 @@ export async function generateMetadata({ params }: PageProps<"/commune/[insee]">
   const pfas = s.eau.pfas;
   const over = pfas && pfas.max > WATER.pfas.limit;
   const title = `Pollution à ${s.nom} : eau du robinet, PFAS, industrie, sols · Pollutions+`;
-  const description = `${s.nom} : ${over ? `PFAS au-dessus de la limite dans l'eau du robinet (${fmt(pfas!.max, 3)} µg/L), ` : ""}${s.industrie.length} sites industriels déclarant des rejets à moins de 10 km, ${s.sols.length} sols pollués à moins de 3 km. Données publiques, sans filtre.`;
+  const description = `${s.nom} : ${over ? `PFAS au-dessus de la limite dans l'eau du robinet (${fmt(pfas!.max, 3)} µg/L), ` : ""}${s.industrieN} sites industriels déclarant des rejets à moins de 10 km, ${s.solsN} sols pollués à moins de 3 km. Données publiques, sans filtre.`;
   return {
     title,
     description,
@@ -85,12 +91,15 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
     { nom: s.nom, href: `/commune/${s.code}` },
   ];
   const dep = depOf(s.code);
-  const [x, serieNo3, serieGly, extra, artif] = await Promise.all([
+  const [x, serieNo3, serieGly, extra, artif, dix, places, billes] = await Promise.all([
     indiceCommune(insee),
     frise(dep, "no3"),
     frise(dep, "gly"),
     communeExtra(insee, { lon: s.lon, lat: s.lat }),
     communeArtif(insee),
+    carteDix(insee, s.lon, s.lat),
+    placesCommune(insee),
+    accidentsParAnnee(s.lon, s.lat),
   ]);
   const qf = queFaire({ nom: s.nom, s, extra, dep: ctx.dep, reg: ctx.reg });
   const mapUrl = (vue: string, p: string) =>
@@ -129,6 +138,12 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         >
           Comparer avec une autre commune
         </Link>
+        <Link
+          href={`/commune/${s.code}/imprimer`}
+          className="ml-2 mt-3 inline-flex rounded-full bg-white/10 px-4 py-2 text-sm text-white/85 ring-1 ring-white/10 hover:bg-white/15"
+        >
+          Version à imprimer ou PDF
+        </Link>
         <div className="max-w-md">
           <AtmoIndice insee={s.code} />
         </div>
@@ -152,6 +167,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           csv={`/api/export/${s.code}?format=csv`}
           json={`/api/export/${s.code}?format=json`}
           embed={`/integrer?c=${s.code}`}
+          imprimer={`/commune/${s.code}/imprimer`}
         />
       </section>
 
@@ -160,15 +176,29 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         <p className="mt-1 text-sm text-white/55">Toutes les mesures derrière le verdict, domaine par domaine, avec leur source.</p>
       </div>
 
+      <section className="mb-10" aria-labelledby="dix-km" data-testid="commune-dix-km">
+        <h2 id="dix-km" className="mb-1 scroll-mt-6 text-xl font-semibold">
+          Dix kilomètres autour de {s.nom}
+        </h2>
+        <p className="mb-4 text-sm text-white/55">Ce que l&apos;État recense à vol d&apos;oiseau depuis le centre de la commune. Une présence n&apos;est pas une exposition.</p>
+        <div className="grid items-center gap-6 sm:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+          <CarteDixKm c={dix} insee={s.code} nom={s.nom} className="w-full" />
+          <LegendeDix c={dix} />
+        </div>
+        <p className="mt-2 text-xs text-white/40">
+          Hub&apos;Eau (eau du robinet), Géorisques (Seveso, IREP, sites pollués), HydroRIVERS (tracé simplifié des cours d&apos;eau).
+        </p>
+      </section>
+
       <section className="mb-10" aria-label={`${s.nom} sur la carte`}>
         <CommuneCarte insee={s.code} lat={s.lat} lon={s.lon} nom={s.nom} href={mapUrl("eau", "pfas")} />
       </section>
 
       {x && (
         <section className="mb-10">
-          <h2 className="mb-1 text-xl font-semibold">Les cinq domaines de l&apos;indice</h2>
+          <h2 className="mb-1 text-xl font-semibold">L&apos;indice, paramètre par paramètre</h2>
           <p className="mb-4 text-sm text-white/55">
-            Plus un pétale est long, plus la commune est exposée dans ce domaine.{" "}
+            Un pétale par polluant noté, dans l&apos;eau du robinet et dans l&apos;air : plus il est long, plus la mesure approche de son seuil.{" "}
             <Link href="/ma-commune#methode" className="text-teal-300 hover:text-teal-200">
               Comment l&apos;indice est calculé
             </Link>
@@ -181,27 +211,56 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
 
       <section className="mb-10">
         <TitreCarte id="eau" href={mapUrl("eau", "pfas")}>L&apos;eau du robinet</TitreCarte>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-3" data-testid="commune-eprouvettes">
           {(Object.keys(WATER) as WaterKey[]).map((k) => {
             const e = s.eau[k];
             const w = WATER[k];
+            const over = !!e && e.max > w.limit;
+            const valeur = !e ? "–" : e.max > 0 ? `${fmt(e.max, 3)} ${w.unit}` : "non détecté";
             return (
-              <Tile
-                key={k}
-                label={w.short}
-                value={!e ? "–" : e.max > 0 ? `${fmt(e.max, 3)} ${w.unit}` : "non détecté"}
-                sub={
-                  !e
-                    ? "aucune analyse sur 12 mois"
-                    : `pire valeur sur 12 mois (${e.n} analyses) · limite ${fmt(w.limit, 3)} ${w.unit}`
-                }
-                alert={!!e && e.max > w.limit}
-              />
+              <div key={k} className={`flex items-center gap-3 rounded-2xl p-4 ring-1 ${over ? "bg-rose-500/10 ring-rose-400/25" : "bg-white/5 ring-white/10"}`}>
+                <Eprouvette
+                  id={k}
+                  ratio={e ? e.max / w.limit : null}
+                  dernier={e ? e.last / w.limit : null}
+                  className="w-[84px] shrink-0"
+                  label={`${w.short} : ${e ? `${valeur} au plus sur 12 mois, limite ${fmt(w.limit, 3)} ${w.unit}` : "aucune analyse sur 12 mois"}`}
+                />
+                <div className="min-w-0">
+                  <p className="pp-tile-label text-white/45">{w.short}</p>
+                  <p className={`pp-tile-num mt-1 text-[1.45rem] leading-tight ${over ? "text-rose-300" : "text-white"}`}>{valeur}</p>
+                  <p className="mt-1 text-xs leading-snug text-white/55">
+                    {!e ? "aucune analyse sur 12 mois" : `pire de ${e.n > 1 ? `${e.n} analyses` : "la seule analyse"} sur 12 mois, limite ${fmt(w.limit, 3)} ${w.unit}`}
+                  </p>
+                  {e && e.n > 1 && e.last < e.max && <p className="mt-1 text-xs leading-snug text-white/55">Dernière : {e.last > 0 ? `${fmt(e.last, 3)} ${w.unit}` : "non détecté"}</p>}
+                </div>
+              </div>
             );
           })}
         </div>
         <p className="mt-2 text-xs text-white/40">Contrôle sanitaire des ARS (Hub&apos;Eau). Limite PFAS : somme de 20 PFAS, 0,1 µg/L.</p>
         <SiseSection insee={s.code} />
+        {places.length > 0 && (
+          <div className="mt-6" data-testid="commune-cent">
+            <h3 className="text-base font-medium text-white">Et ailleurs en France ?</h3>
+            <p className="mb-4 mt-1 text-sm text-white/55">
+              Cent communes rangées de la moins à la plus chargée, d&apos;après leur pire analyse des 12 derniers mois. Le trait marque {s.nom}.
+            </p>
+            <div className="space-y-5">
+              {places.map((p) => (
+                <div key={p.cle}>
+                  <p className="mb-1 text-sm text-white/80">
+                    <strong className="font-medium text-white">{WATER[p.cle].short}.</strong> {phraseCent(p.cent, p.ratio)}
+                  </p>
+                  <CentCommunes p={p} nom={s.nom} className="w-full" />
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-white/40">
+              Hauteurs en racine carrée, plafonnées à deux fois la limite. Plus une commune est analysée souvent, plus sa pire valeur a de chances d&apos;être élevée.
+            </p>
+          </div>
+        )}
       </section>
 
       {s.riviere && (
@@ -285,6 +344,11 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
             ))}
           </ul>
         )}
+        {s.industrieN > s.industrie.length && (
+          <p className="mt-3 text-sm text-white/65">
+            Les {s.industrie.length} plus proches, sur {s.industrieN}.
+          </p>
+        )}
         {s.datacenters > 0 && (
           <p className="mt-3 text-sm text-white/65">
             Et <strong className="text-violet-300">{s.datacenters}</strong> data center{s.datacenters > 1 ? "s" : ""} recensé
@@ -305,11 +369,11 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                 <li key={`${x.nom}-${i}`} className="flex items-baseline gap-2 text-white/70">
                   <span
                     className="h-2.5 w-2.5 shrink-0 translate-y-[1px] rounded-full border border-orange-50/80"
-                    style={{ background: x.seuil === "haut" ? SEVESO_HAUT : SEVESO_BAS }}
+                    style={{ background: x.seuil === "haut" ? "var(--pp-seveso-haut)" : "var(--pp-seveso-bas)" }}
                   />
                   <span>
                     <span className="text-white">{x.nom}</span> · {x.commune} · {fmt(x.d, 1)} km ·{" "}
-                    <span style={{ color: x.seuil === "haut" ? SEVESO_HAUT : SEVESO_BAS }}>seuil {x.seuil}</span>
+                    <span className={x.seuil === "haut" ? "text-rose-300" : "text-amber-200"}>seuil {x.seuil}</span>
                     {x.accidents > 0 && (
                       <span className="text-white/50">
                         {" "}
@@ -321,8 +385,23 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
               ))}
             </ul>
           )}
+          {s.sevesoN.haut + s.sevesoN.bas > s.seveso.length && (
+            <p className="mt-3 text-sm text-white/65">
+              {s.seveso.length} affichés sur {s.sevesoN.haut + s.sevesoN.bas} : {s.sevesoN.haut} au seuil haut, {s.sevesoN.bas} au seuil bas.
+            </p>
+          )}
           {s.accidents.length > 0 && (
             <>
+              {billes.length > 1 && (
+                <div className="mt-6" data-testid="commune-billes">
+                  <h3 className="mb-2 text-sm font-medium text-white/80">Un accident, une bille</h3>
+                  <Billes a={billes} className="w-full" />
+                  <div className="mt-2 text-xs">
+                    <LegendeBilles a={billes} />
+                  </div>
+                  <p className="mt-1.5 text-xs text-white/40">Avant 1992, la base ARIA ne recense que les accidents les plus marquants.</p>
+                </div>
+              )}
               <h3 className="mb-2 mt-5 text-sm font-medium text-white/80">
                 {s.accidentsN} accident{s.accidentsN > 1 ? "s" : ""} lié{s.accidentsN > 1 ? "s" : ""} à ces sites, les plus récents
               </h3>
@@ -336,7 +415,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                           {new Date(`${a.date}T12:00:00`).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}
                         </span>
                       </span>
-                      <span className="text-xs" style={{ color: ACC_RAMP[Math.min(4, a.gravite)] }}>
+                      <span className="text-xs" style={{ color: `var(--pp-grav-${Math.min(4, a.gravite)})` }}>
                         {GRAVITE[Math.min(4, a.gravite)]}
                       </span>
                       <span className="text-xs text-white/40"> · {a.commune} · fiche ARIA n° {a.aria}</span>
@@ -370,7 +449,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                     <span className="h-2.5 w-2.5 shrink-0 translate-y-[1px] rounded-full" style={{ background: PLAST_COLOR[x.cat as PlastCat] }} />
                     <span>
                       <span className="text-white">{x.nom}</span> · {x.commune} · {fmt(x.d, 1)} km ·{" "}
-                      <span style={{ color: PLAST_COLOR[x.cat as PlastCat] }}>{PLAST_LABEL[x.cat as PlastCat]?.toLowerCase()}</span>
+                      <span>{PLAST_LABEL[x.cat as PlastCat]?.toLowerCase()}</span>
                       {x.q > 0 && <span className="text-white/50"> · {fmt(x.q, 0)} t/jour</span>}
                     </span>
                   </li>
@@ -425,6 +504,11 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
               </li>
             ))}
           </ul>
+        )}
+        {s.solsN > s.sols.length && (
+          <p className="mt-3 text-sm text-white/65">
+            Les {s.sols.length} plus proches, sur {s.solsN}.
+          </p>
         )}
         <p className="mt-2 text-xs text-white/40">Sites pollués appelant une action des pouvoirs publics (ex-BASOL, Géorisques).</p>
       </section>

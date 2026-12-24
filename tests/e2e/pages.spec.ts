@@ -41,6 +41,43 @@ test("fiche commune : le verdict et « Que faire ? » avant le détail", async (
   expect(errors).toEqual([]);
 });
 
+test("fiche commune : les dessins, et des comptes qui ne s'arrêtent pas aux listes affichées", async ({ page }) => {
+  const errors = await open(page, "/commune/13039");
+  const dix = page.getByTestId("commune-dix-km");
+  await expect(dix.getByRole("img")).toBeVisible();
+  const compte = await dix.getByTestId("dix-comptes").getByText(/Seveso seuil haut/).textContent();
+  await expect(page.getByTestId("verdict-constats")).toContainText(`${parseInt(compte!)} sites Seveso seuil haut à moins de 10 km`);
+  await expect(page.getByTestId("commune-eprouvettes").getByRole("img")).toHaveCount(3);
+  await expect(page.getByTestId("commune-cent").getByRole("img")).toHaveCount(3);
+  await expect(page.getByTestId("commune-billes").getByRole("img")).toBeVisible();
+  await expect(page.getByRole("link", { name: "PDF / imprimer" })).toHaveAttribute("href", "/commune/13039/imprimer");
+  expect(errors).toEqual([]);
+});
+
+test("fiche à imprimer : deux feuilles A4 pleines sans débordement, une seule au choix", async ({ page }) => {
+  // Fos-sur-Mer est la fiche la plus chargée, Saint-Julien-Molin-Molette une commune rurale au nom long
+  for (const code of ["13039", "42246"]) {
+    const errors = await open(page, `/commune/${code}/imprimer`);
+    for (const id of ["feuille-1", "feuille-2"]) {
+      const f = page.getByTestId(id);
+      await expect(f).toBeVisible();
+      const reste = await f.evaluate((e) => {
+        const pied = e.querySelector("footer")!;
+        return { haut: e.scrollHeight - e.clientHeight, large: e.scrollWidth - e.clientWidth, chevauche: pied.previousElementSibling!.getBoundingClientRect().bottom - pied.getBoundingClientRect().top };
+      });
+      expect(reste.haut, `${code} ${id}`).toBeLessThanOrEqual(0);
+      expect(reste.large, `${code} ${id}`).toBeLessThanOrEqual(0);
+      expect(reste.chevauche, `${code} ${id}`).toBeLessThanOrEqual(1);
+    }
+    expect(errors).toEqual([]);
+  }
+  const pages = async () => (await page.pdf({ preferCSSPageSize: true })).toString("latin1").match(/\/Type \/Page\b/g)?.length;
+  expect(await pages()).toBe(2);
+  await page.getByRole("button", { name: "Une page" }).click();
+  await expect(page.getByTestId("feuille-2")).toBeHidden();
+  expect(await pages()).toBe(1);
+});
+
 test("suivi des visites : fermé sans mot de passe réglé, et hors des moteurs de recherche", async ({ page }) => {
   const errors = await open(page, "/suivi?jours=7");
   await expect(page.getByText("n'est pas encore activé")).toBeVisible();

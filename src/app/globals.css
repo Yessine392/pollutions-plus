@@ -1404,3 +1404,10 @@ main[data-atmo]:has([data-profil]) .pp-cartouche::before {
 main[data-atmo] .pp-annot-txt {
   background: color-mix(in srgb, var(--pp-bg) 90%, transparent);
 }
+
+/* papier : le lien d'évitement n'a de sens qu'à l'écran */
+@media print {
+  .pp-skip {
+    display: none !important;
+  }
+}
