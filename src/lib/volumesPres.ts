@@ -35,7 +35,7 @@ type VueCases = {
   etages: boolean;
   jeu: number;
 };
-type VuePoints = {
+export type VuePoints = {
   genre: "points";
   source: object;
   /** les volumes à ce niveau de zoom entier */
@@ -55,7 +55,10 @@ type VuePoints = {
   releve?(cle: unknown): Releve | null;
   /** la commune à ouvrir au clic sur ce volume */
   commune?(cle: unknown): { code: string; nom: string; lon: number; lat: number };
+  /** au clic : le site à ouvrir en vue satellite, ou le groupe à séparer en approchant */
+  viser?(cle: unknown): Cible | null;
 };
+export type Cible = { site: { nom: string; lon: number; lat: number; kind: "sol" | "plastique" | "sis"; details: string[] } } | { groupe: [number, number] };
 /** Des volumes semés dans des contours : recomposés pour la partie de la carte à l'écran */
 type VueSemis = Omit<VuePoints, "genre" | "lots" | "parNiveau"> & {
   genre: "semis";
@@ -70,7 +73,7 @@ const TAN30 = Math.tan(Math.PI / 6);
 const PASSAGE_MS = 420;
 
 /** Un volume, dans l'ordre des nombres attendus par VolumeLayer. */
-const volume = (x: number, y: number, r: number, h: number, c: Rgb, o: { dx?: number; dy?: number; angle?: number; h0?: number; c0?: Rgb } = {}) => [x, y, o.dx ?? 0, o.dy ?? 0, r, o.angle ?? 0, o.h0 ?? h, h, ...(o.c0 ?? c), ...c];
+export const volume = (x: number, y: number, r: number, h: number, c: Rgb, o: { dx?: number; dy?: number; angle?: number; h0?: number; c0?: Rgb } = {}) => [x, y, o.dx ?? 0, o.dy ?? 0, r, o.angle ?? 0, o.h0 ?? h, h, ...(o.c0 ?? c), ...c];
 
 export function vuePesticides(valeurs: Map<string, number>): VueCases {
   const clair = encrePapier();
@@ -102,7 +105,7 @@ export function vueArtif(valeurs: Map<string, number>): VueCases {
 }
 
 const points = (l: { x: number; y: number; d: number[] }[]) => new Float64Array(l.sort((a, b) => a.y - b.y).flatMap((p) => p.d));
-const taille = (parZoom?: number) => (z: number) => ({ rayon: croissance(z, parZoom), haut: croissance(z, parZoom) });
+export const taille = (parZoom?: number) => (z: number) => ({ rayon: croissance(z, parZoom), haut: croissance(z, parZoom) });
 
 export function vueBaignade(d: PointsData, bulle: (i: number) => string): VuePoints {
   const [iLon, iLat, iQ] = ["lon", "lat", "qualite"].map((k) => d.columns.indexOf(k));
@@ -774,6 +777,10 @@ export class VolumesPres {
   /** Commune que représente un volume, s'il en représente une. */
   commune(v: { cle?: unknown } | null) {
     return v?.cle !== undefined && this.vue?.genre === "points" ? (this.vue.commune?.(v.cle) ?? null) : null;
+  }
+  /** Site ou groupe de sites que représente un volume. */
+  viser(v: { cle?: unknown } | null): Cible | null {
+    return v?.cle !== undefined && this.vue?.genre === "points" ? (this.vue.viser?.(v.cle) ?? null) : null;
   }
   /** Fiche que montre un volume, s'il en a une. */
   releve(v: { cle?: unknown } | null): Releve | null {

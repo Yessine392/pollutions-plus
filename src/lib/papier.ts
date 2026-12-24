@@ -18,9 +18,14 @@
 //   masses-*     une étendue d'eau par nappe, dans ses contours officiels ;
 //   billes       une bille par accident industriel, sur son propre sol, opaque en clair comme en foncé ;
 //   rivieres-*   faisceaux de fils, transparents, un jeu par polluant ;
+//   rouille      la tôle d'acier des anciens sites industriels, rongée selon leur nombre au km² ;
+//   carton       un trou par commune devant une lampe, bouché de la part de lumière disparue ;
+//   buvard       une goutte d'encre par grappe de sols pollués, un anneau par famille de polluants (vue Industrie) ;
+//   briques      une brique par site du plastique, une noire par accident (vue Industrie) ;
 //   *-sombre     les mêmes, transparents et aux couleurs de la nuit, posés sur le socle foncé (socle.ts).
 // Ils portent la carte jusqu'à l'échelle d'une région, puis s'effacent devant les mêmes volumes dessinés en
 // direct, qui s'adaptent à l'échelle : volumesPres.ts, plateaux.ts et, pour les nappes, strateLayer.ts. Les strates de l'air, elles, sont calculées en direct (strateLayer.ts).
+import { bulleGoutte, bullePile } from "./cinqTeintes.ts";
 import { deplier, indexer, type Colonnes } from "./colonnes.ts";
 import { MEDIC_CLASSES, fmtMedic, medicClass } from "./medicaments.ts";
 import { ALGUES_MILIEUX, BAIGNADE_Q, STEU_ETATS, type Algues } from "./territoire.ts";
@@ -34,9 +39,9 @@ export const NUIT = "#080c18";
 export type GenreNappe = "nappes" | "puits" | "masses";
 type NappeId = `${GenreNappe}-${"no3" | "ades" | "pfas"}`;
 const NAPPES: NappeId[] = (["nappes", "puits", "masses"] as const).flatMap((g) => (["no3", "ades", "pfas"] as const).map((p): NappeId => `${g}-${p}`));
-/** « ges » n'a pas d'image : ses ballons sont dessinés en direct à tous les zooms (volumesPres.ts) */
-export type RenduId = "ges" | "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "plages" | "steu" | "radio" | "medicaments" | "algues" | "mines" | "zones" | "nuit" | "billes" | "dechets" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
-const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "plages", "steu", "medicaments", "mines", "algues", "radio", "zones", "nuit", "billes", "dechets", "rivieres-no3", "rivieres-gly", "rivieres-ampa", ...NAPPES];
+/** « ges » et « tissu » n'ont pas d'image : ballons (volumesPres.ts) et étoffe (tissuLayer.ts) sont dessinés en direct à tous les zooms */
+export type RenduId = "ges" | "tissu" | "rouille" | "carton" | "buvard" | "briques" | "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "plages" | "steu" | "radio" | "medicaments" | "algues" | "mines" | "zones" | "nuit" | "billes" | "dechets" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
+const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "plages", "steu", "medicaments", "mines", "algues", "radio", "zones", "nuit", "billes", "dechets", "rouille", "carton", "buvard", "briques", "rivieres-no3", "rivieres-gly", "rivieres-ampa", ...NAPPES];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 export const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -174,9 +179,9 @@ const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [
 /** Jusqu'ici on lit les colonnes ; au-delà, les communes */
 export const ZOOM_COLONNES = 7.9;
 
-type Volume = "pesticides" | "artif" | "baignade" | "littoral" | "plages" | "steu" | "medicaments" | "dechets" | "algues" | "radio";
-const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral", "plages", "steu", "medicaments", "dechets", "algues", "radio"];
-export type Survol = { html: string; commune?: { code: string; nom: string }; /** point de mesure que représente le volume : sa fiche s'ouvre au clic */ point?: { quoi: "baignade"; nom: string; insee: string } | { quoi: "littoral"; nom: string; lonlat: [number, number] } | { quoi: "steu" | "medicaments"; code: string } | { quoi: "dechets"; code: string } | { quoi: "algues"; code: string } | { quoi: "plages"; code: string } | { quoi: "radio"; code: string } };
+type Volume = "pesticides" | "artif" | "baignade" | "littoral" | "plages" | "steu" | "medicaments" | "dechets" | "algues" | "radio" | "buvard" | "briques";
+const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral", "plages", "steu", "medicaments", "dechets", "algues", "radio", "buvard", "briques"];
+export type Survol = { html: string; /** groupe de sites d'une goutte ou d'une pile : le clic l'approche, ou ouvre son seul site */ groupe?: { lonlat: [number, number]; seul: "sol" | "plastique" | null }; commune?: { code: string; nom: string }; /** point de mesure que représente le volume : sa fiche s'ouvre au clic */ point?: { quoi: "baignade"; nom: string; insee: string } | { quoi: "littoral"; nom: string; lonlat: [number, number] } | { quoi: "steu" | "medicaments"; code: string } | { quoi: "dechets"; code: string } | { quoi: "algues"; code: string } | { quoi: "plages"; code: string } | { quoi: "radio"; code: string } };
 const FICHE = `<div style="opacity:.72;font-size:11px;margin-top:3px">Cliquer : la fiche des relevés</div>`;
 type Lot = { col: Colonnes; lire: (i: number) => Survol };
 const lots: Partial<Record<Volume, Lot | "attente">> = {};
@@ -310,7 +315,35 @@ function lotRadio(d: { rows: [string, number[]][] }): Lot {
   return { col: indexer(d.rows.map((r) => deplier(r[1]))), lire: (i) => ({ html: "", point: { quoi: "radio", code: d.rows[i][0] } }) };
 }
 
-const LOTS = { pesticides: lotPesticides, artif: lotArtif, baignade: lotBaignade, littoral: lotLittoral, plages: lotPlages, steu: lotSteu, medicaments: lotMedicaments, dechets: lotDechets, algues: lotAlgues, radio: lotRadio } as Record<Volume, (d: never) => Lot>;
+const milieu = (c: [number, number][]): [number, number] => [0, 1].map((k) => c.reduce((s, p) => s + p[k], 0) / c.length) as [number, number];
+const themeRendu = () => (encrePapier() ? "papier" : "sombre");
+/** Un site est posé au pied de sa pile, au milieu de sa goutte. */
+function lotBuvard(d: { rows: [number, number[], string, number[]][] }): Lot {
+  const col = indexer(d.rows.map((r) => deplier(r[3])));
+  return {
+    col,
+    lire: (i) => {
+      const [n, parts, commune] = d.rows[i];
+      const titre = n > 1 ? `${nb(n)} sites pollués autour de ${commune}` : `Un site pollué à ${commune}`;
+      return { html: bulleGoutte({ sites: n, parts, titre, theme: themeRendu(), separable: n > 1 }), groupe: { lonlat: milieu(col.contour(i).slice(1)), seul: n > 1 ? null : "sol" } };
+    },
+  };
+}
+function lotBriques(d: { rows: [number[], number, string, string, number[]][] }): Lot {
+  const col = indexer(d.rows.map((r) => deplier(r[4])));
+  return {
+    col,
+    lire: (i) => {
+      const [parts, accidents, commune] = d.rows[i];
+      const n = parts.reduce((s, v) => s + v, 0);
+      const c = col.contour(i);
+      const sud = Math.min(...c.map((p) => p[1]));
+      return { html: bullePile({ parts, accidents, commune, theme: themeRendu() }), groupe: { lonlat: [milieu(c.slice(1))[0], sud + 0.036], seul: n > 1 ? null : "plastique" } };
+    },
+  };
+}
+
+const LOTS = { pesticides: lotPesticides, artif: lotArtif, baignade: lotBaignade, littoral: lotLittoral, plages: lotPlages, steu: lotSteu, medicaments: lotMedicaments, dechets: lotDechets, algues: lotAlgues, radio: lotRadio, buvard: lotBuvard, briques: lotBriques } as Record<Volume, (d: never) => Lot>;
 /** Points exacts qui prennent la suite d'un rendu : cachés tant que celui-ci les remplace */
 const POINTS: Partial<Record<Volume, string[]>> = { baignade: ["baignade", "baignade-glow"], littoral: ["rocch", "rocch-glow"], steu: ["steu"], medicaments: ["medic"], dechets: ["dechets"], algues: ["algues"], radio: ["radio"] };
 
@@ -412,6 +445,14 @@ export function syncRendu(map: MLMap, actif: RenduId | null, papier: boolean) {
   if (map.getLayer("tc-fill-fr")) map.setLayerZoomRange("tc-fill-fr", v ? 7.4 : 0, 9);
   // les colonnes foncées sont transparentes : l'aplat ne monte qu'à mesure qu'elles s'effacent
   if (map.getLayer("tc-fill-fr")) map.setPaintProperty("tc-fill-fr", "fill-opacity", v === "pesticides" && !encrePapier() ? zoom(7.6, 0, ZOOM_RENDU, 0.85) : 0.85);
+  // tôle, carton et étoffe portent eux-mêmes les communes : l'aplat reste, transparent, pour la bulle et le clic ; pas
+  // outre-mer, que ces rendus ne couvrent pas
+  const nu = actif === "rouille" || actif === "carton" || actif === "tissu";
+  if (nu) {
+    map.setPaintProperty("tc-fill-fr", "fill-opacity", ["case", ["all", [">=", ["id"], 97000], ["<", ["id"], 98000]], 0.85, 0]);
+    map.setPaintProperty("tc-fill", "fill-opacity", ["case", ["==", ["slice", ["to-string", ["get", "code_insee"]], 0, 2], "97"], 0.85, 0]);
+  } else if (map.getLayer("tc-fill")) map.setPaintProperty("tc-fill", "fill-opacity", 0.85);
+  if (map.getLayer("tc-line")) map.setPaintProperty("tc-line", "line-opacity", actif === "tissu" ? 0.45 : nu ? 0 : 1);
   for (const [x, ids] of Object.entries(POINTS)) for (const id of ids) if (map.getLayer(id)) map.setLayerZoomRange(id, x === v ? ZOOM_COLONNES : 0, 24);
   if (!v || lots[v]) return;
   lots[v] = "attente";
