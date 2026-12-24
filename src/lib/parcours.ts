@@ -8,6 +8,7 @@ export const SECTIONS: { titre: string; liens: Lien[] }[] = [
   {
     titre: "Chez moi",
     liens: [
+      { href: "/?autour=1", label: "Autour de chez moi", note: "Ce qui se trouve à côté de votre adresse" },
       { href: "/ma-commune", label: "Ma commune", note: "Le bilan de votre commune en une page" },
       { href: "/mes-lieux", label: "Mes lieux", note: "Les communes que vous suivez, avec alertes" },
       { href: "/comparer", label: "Comparer", note: "Deux à quatre communes côte à côte" },
