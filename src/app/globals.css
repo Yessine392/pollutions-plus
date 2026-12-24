@@ -1517,7 +1517,7 @@ main:has([data-profil="clair"]) .pp-cartouche :is(.pp-cartouche-num, .pp-cartouc
   text-align: center;
 }
 
-/* Indice ATMO : la carte est pleine jusqu'au bord. Le voile du cartouche s'arrête au texte (il pâlissait la
+/* Indice ATMO et ammoniac : la carte est pleine jusqu'au bord. Le voile du cartouche s'arrête au texte (il pâlissait la
    Bretagne) et les libellés reposent sur une plaque opaque, sinon les jetons les traversent. */
 main:is([data-atmo], [data-moulins]):has([data-profil]) .pp-cartouche::before {
   inset: -30px -10px -20px -70px;

@@ -67,6 +67,7 @@ def problemes_fichiers(path):
 # data-pollens non plus : rien à écrire hors saison (check_data.py compte les semaines manquantes). data-air-fin écrit
 # sur sa propre branche.
 FICHIERS = {
+    "data-ammoniac.yml": ["ammoniac"],
     "data-algues.yml": ["algues", "algues_grille"],
     "data-artif.yml": ["artif", "artif-communes"],
     "data-chlordecone-nitrates.yml": ["chlordecone", "nitrates_zv"],
