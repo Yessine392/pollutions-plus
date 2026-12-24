@@ -80,6 +80,7 @@ FICHIERS = {
     "data-niveau-vie.yml": ["niveau_vie"],
     "data-no2.yml": ["no2_sat"],
     "data-parcs.yml": ["parcs"],
+    "data-plages.yml": ["plages"],
     "data-plastique.yml": ["plastique"],
     "data-reseau.yml": ["geo/reseau"],
     "data-rivieres.yml": ["rivieres"],

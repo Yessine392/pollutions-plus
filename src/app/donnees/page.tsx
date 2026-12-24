@@ -237,6 +237,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "plages",
+    titre: "Déchets des plages",
+    quoi: "déchets de plus de 2,5 cm comptés sur 100 m de plage, relevé par relevé, avec leur composition : une soixantaine de plages de métropole, trois dernières années publiées. Produit dans le cadre d'EMODnet Chemistry, avec le soutien de la DG MARE",
+    source: "EMODnet Chemistry ; relevés du Cedre et de ses partenaires",
+    url: "https://emodnet.ec.europa.eu/geonetwork/srv/api/records/15ae0162-f5bd-402a-96a4-fcdf92682817",
+    licence: "CC BY 4.0",
+    rythme: "chaque mois, le 18 (une édition par an)",
+    maxDays: 45,
+  },
+  {
     file: "ges",
     titre: "Gaz à effet de serre par territoire",
     quoi: "émissions estimées de 2021, en équivalent CO₂, par département et par intercommunalité : transports, industrie, bâtiments, agriculture, déchets, énergie",

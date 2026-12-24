@@ -107,6 +107,56 @@ for (const plat of [false, true])
   });
 
 for (const plat of [false, true])
+  test(`déchets des plages : un clic ouvre les relevés de la plage${plat ? ", à plat aussi" : ", de loin comme de près"}`, async ({ page, request }) => {
+    const d: Points = await (await request.get("/data/plages.json")).json();
+    const { plages, rows } = (await (await request.get("/data/rendus/plages.json")).json()) as { plages: string[][]; rows: number[][] };
+    const k = plages.findIndex((p) => p[0] === "FR510");
+    const objet = rows.find((r) => r[0] === k)!;
+    const r = d.rows.find((l) => l[0] === "FR510")!;
+    const lieu = ["lon", "lat"].map((c) => Number(r[d.columns.indexOf(c)])) as [number, number];
+    const errors = await open(page, `/?vue=territoire&p=plages${plat ? "&plat=1" : ""}`);
+    await expect.poll(() => visible(page, "rendu-plages"), { timeout: 30_000 }).toBe(plat ? "none" : "visible");
+    // de loin, un objet au large désigne sa plage ; à plat, le disque est à sa place exacte
+    const ici: [number, number] = plat ? lieu : [objet[3], objet[4]];
+    await aller(page, ici, 7);
+    const fiche = await cliquer(page, ici);
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText("Anse Pointe Garoupe");
+    await expect(fiche).toContainText("Antibes");
+    await expect(fiche).toContainText("fois la valeur seuil");
+    await expect(page).toHaveURL(/releve=plages/);
+    if (!plat) {
+      await fiche.getByRole("button", { name: /fermer/i }).click();
+      await aller(page, lieu, 12);
+      // les objets se serrent juste devant la plage, vers le large
+      const large = (Number(plages[k][4]) * Math.PI) / 180;
+      await expect(async () => {
+        if (await fiche.count()) return;
+        const c = await page.evaluate(
+          ([l, a]) => {
+            const m = window.__carte!;
+            const p = m.project(l as [number, number]);
+            type Couche = { implementation: { toucher(x: number, y: number): { pied: { x: number; y: number } } | null } };
+            const v = m.getLayer("volumes-pres") as unknown as Couche;
+            for (let d = 40; d < 160; d += 4) {
+              const o = v.implementation.toucher(p.x + Math.cos(a as number) * d, p.y - Math.sin(a as number) * d);
+              if (o) return o.pied;
+            }
+            return null;
+          },
+          [lieu, large] as const,
+        );
+        expect(c).not.toBeNull();
+        await page.mouse.click(c!.x, c!.y);
+        await expect(fiche).toBeVisible({ timeout: 1500 });
+      }).toPass();
+      await expect(fiche.getByRole("heading", { level: 2 })).toHaveText("Anse Pointe Garoupe");
+    }
+    await page.reload();
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText("Anse Pointe Garoupe", { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });
+
+for (const plat of [false, true])
   test(`médicaments : un clic ouvre les huit molécules du point${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
     const d: { columns: string[]; rows: [string, string, number, number, ...unknown[]][] } = await (await request.get("/data/medicaments.json")).json();
     // le point comparable le plus isolé des autres
