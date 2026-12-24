@@ -8,13 +8,15 @@ import { GRADE_COLORS } from "@/lib/indice-shared";
 type Col = { k: string; label: string; get: (d: DepRank) => number; fmt: (d: DepRank) => string; title?: string };
 const pct = (a: [number, number]) => (a[1] ? a[0] / a[1] : 0);
 const nf = (v: number, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
+/** « au-dessus / mesurées » ; un tiret quand rien n'a été mesuré, à ne pas confondre avec zéro dépassement. */
+const surTotal = (a: [number, number]) => (a[1] ? (a[0] ? `${a[0]} / ${a[1]}` : "0") : "–");
 
 const COLS: Col[] = [
   { k: "score", label: "Indice", get: (d) => d.score, fmt: (d) => `${d.score}` , title: "Moyenne de l'indice Pollutions+ des communes" },
-  { k: "pfas", label: "PFAS robinet", get: (d) => pct(d.pfas), fmt: (d) => (d.pfas[0] ? `${d.pfas[0]} / ${d.pfas[1]}` : "0"), title: "Communes au-dessus de la limite / communes testées" },
-  { k: "no3", label: "Nitrates robinet", get: (d) => pct(d.no3), fmt: (d) => (d.no3[0] ? `${d.no3[0]} / ${d.no3[1]}` : "0"), title: "Communes au-dessus de 50 mg/L / communes testées" },
-  { k: "pest", label: "Pesticides robinet", get: (d) => pct(d.pest), fmt: (d) => (d.pest[0] ? `${d.pest[0]} / ${d.pest[1]}` : "0"), title: "Communes au-dessus de la limite / communes testées" },
-  { k: "gly", label: "Glyphosate rivières", get: (d) => pct(d.gly), fmt: (d) => (d.gly[1] ? `${nf(pct(d.gly) * 100)} %` : "–"), title: "Part des stations au-dessus de 0,1 µg/L" },
+  { k: "pfas", label: "PFAS robinet", get: (d) => pct(d.pfas), fmt: (d) => surTotal(d.pfas), title: "Communes au-dessus de la limite / communes testées" },
+  { k: "no3", label: "Nitrates robinet", get: (d) => pct(d.no3), fmt: (d) => surTotal(d.no3), title: "Communes au-dessus de 50 mg/L / communes testées" },
+  { k: "pest", label: "Pesticides robinet", get: (d) => pct(d.pest), fmt: (d) => surTotal(d.pest), title: "Communes au-dessus de la limite / communes testées" },
+  { k: "gly", label: "Glyphosate rivières", get: (d) => pct(d.gly), fmt: (d) => surTotal(d.gly), title: "Stations au-dessus de 0,1 µg/L / stations suivies" },
   { k: "ind", label: "Sites industriels", get: (d) => d.ind, fmt: (d) => nf(d.ind) },
   { k: "sols", label: "Sols pollués", get: (d) => d.sols, fmt: (d) => nf(d.sols) },
 ];

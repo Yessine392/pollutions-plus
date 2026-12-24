@@ -1,10 +1,10 @@
-// Colonnes, blocs, perles et éprouvettes dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// Colonnes, blocs, perles, éprouvettes et bassins dessinés en direct sur la carte graphique (WebGL2). Même regard que les
 // rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
 // vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 
-export type Forme = "prisme" | "boule" | "tube";
+export type Forme = "prisme" | "boule" | "tube" | "bassin";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après */
 export const FLOTTANTS = 14;
 export type Lot = {
@@ -27,7 +27,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin
 uniform float u_ombre;
 uniform int u_vise;
 out vec2 v_p;
@@ -190,7 +190,47 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE };
+// Bassin de station d'épuration : un muret blanc, l'eau en contrebas, la passerelle tournante (son sens est l'angle)
+const FS_BASSIN = `${COMMUN}
+void main() {
+  float r = v_f.x, h = v_f.z;
+  if (u_ombre > 0.5) {
+    ombre((1.0 - smoothstep(r * 0.84, r + 1.5, balaye(v_p, vec2(0.6, -0.36) * h))) * mix(0.34, 0.5, u_sombre));
+    return;
+  }
+  const vec2 LUM = vec2(-0.86, 0.5);
+  vec2 p = v_p - vec2(0.0, h);
+  float a = clamp(0.5 - (balaye(v_p, vec2(0.0, h)) - r), 0.0, 1.0);
+  if (a <= 0.0) discard;
+  float l = length(p);
+  vec2 n = p / max(l, 1e-3);
+  vec3 blanc = mix(vec3(0.985, 0.972, 0.945), vec3(0.80, 0.835, 0.89), u_sombre);
+  // flanc du muret, puis sa margelle, plus claire vers la lumière
+  vec3 c = blanc * (0.60 + 0.16 * dot(vec2(clamp(v_p.x / r, -1.0, 1.0), 0.0), LUM));
+  c = mix(c, blanc * (0.95 + 0.07 * dot(n, LUM)), clamp(0.5 - (l - r), 0.0, 1.0));
+  // l'eau : l'ombre du muret au nord-ouest, un éclat au sud-est, un rond à peine plus clair
+  float re = r - max(1.1, r * 0.11);
+  float w = l / re;
+  vec3 eau = v_teinte * (0.97 + 0.05 * dot(p / re, -LUM));
+  eau *= 1.0 - 0.34 * smoothstep(re - 1.0 - r * 0.10, re, length(p - LUM * r * 0.05)) * max(0.0, dot(n, LUM));
+  eau = mix(eau, eau + 0.16 * (1.0 - eau), smoothstep(0.09, 0.0, abs(w - 0.62)) * 0.5 * smoothstep(9.0, 20.0, r));
+  c = mix(c, eau, clamp(0.5 - (l - re), 0.0, 1.0));
+  // passerelle et son ombre, puis le pivot
+  vec2 u = vec2(cos(v_f.y), sin(v_f.y));
+  float e = max(0.55, r * 0.045);
+  vec2 q = p - vec2(0.05, -0.05) * r;
+  float ombreP = max(abs(dot(q, vec2(-u.y, u.x))) - e, max(-dot(q, u), dot(q, u) - re));
+  c = mix(c, c * 0.72, clamp(0.5 - ombreP, 0.0, 1.0) * clamp(0.5 - (l - re), 0.0, 1.0));
+  float pont = max(abs(dot(p, vec2(-u.y, u.x))) - e, max(-dot(p, u), dot(p, u) - r * 0.96));
+  c = mix(c, blanc, clamp(0.5 - pont, 0.0, 1.0));
+  c = mix(c, blanc, clamp(0.5 - (l - max(1.0, r * 0.11)), 0.0, 1.0));
+  c = mix(c, vec3(1.0), 0.20 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
+
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
@@ -357,7 +397,7 @@ export class VolumeLayer implements CustomLayerInterface {
       gl.uniformMatrix4fv(loc.u_matrix, false, mat);
       gl.uniform2f(loc.u_ecran, w, h);
       gl.uniform3f(loc.u_ech, e.rayon, e.haut, t);
-      gl.uniform1i(loc.u_forme, l.forme === "prisme" ? 0 : l.forme === "boule" ? 1 : 2);
+      gl.uniform1i(loc.u_forme, NUMERO[l.forme]);
       gl.uniform1i(loc.u_vise, this.vise[0] === k ? this.vise[1] : -1);
       gl.uniform1f(loc.u_sombre, this.sombre ? 1 : 0);
       gl.uniform1f(loc.u_opacite, opacite);

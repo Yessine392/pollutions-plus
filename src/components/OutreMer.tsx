@@ -5,6 +5,7 @@
 // « Métropole » pour revenir. Les données de ces territoires sont sur la même carte : il suffit d'y aller.
 import { useEffect, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
+import { territoireEn } from "@/lib/outremer";
 import { margeGauche, margesTelephone } from "@/lib/panneau";
 
 type Terr = { code: string; nom: string; bbox: [number, number, number, number]; d: string };
@@ -13,16 +14,15 @@ const getMap = () => (window as unknown as { __carte?: MLMap }).__carte;
 
 function where(map: MLMap, list: Terr[]): string | null {
   const c = map.getCenter();
-  for (const t of list) {
-    const [x0, y0, x1, y1] = t.bbox;
-    const m = t.code === "fx" ? 0 : 1.2; // marge : un territoire reste « actif » quand on le parcourt
-    if (c.lng >= x0 - m && c.lng <= x1 + m && c.lat >= y0 - m && c.lat <= y1 + m) return t.code;
-  }
-  return null;
+  return territoireEn(c.lng, c.lat, list)?.code ?? null;
 }
 
-/** `hidden` : une fiche lieu occupe le coin, les vignettes s'effacent. */
-export default function OutreMer({ hidden = false }: { hidden?: boolean }) {
+/**
+ * `hidden` : une fiche lieu occupe le coin, les vignettes s'effacent.
+ * `onIci` : code du territoire au centre de la carte (« fx » : métropole, null : ailleurs).
+ * `note` : ce qui distingue la vue en cours sur ce territoire.
+ */
+export default function OutreMer({ hidden = false, onIci, note = null }: { hidden?: boolean; onIci?: (code: string | null) => void; note?: string | null }) {
   const [list, setList] = useState<Terr[] | null>(null);
   const [here, setHere] = useState<string | null>("fx");
   const [open, setOpen] = useState(false); // téléphone et tablette : vignettes repliées derrière un bouton
@@ -54,6 +54,8 @@ export default function OutreMer({ hidden = false }: { hidden?: boolean }) {
       map?.off("moveend", update);
     };
   }, [list]);
+
+  useEffect(() => onIci?.(here), [here, onIci]);
 
   if (!list || hidden) return null;
   const go = (t: Terr) => {
@@ -111,6 +113,11 @@ export default function OutreMer({ hidden = false }: { hidden?: boolean }) {
           </li>
         ))}
       </ul>
+      {note && (
+        <p role="status" className="glass pp-fade max-w-[min(300px,calc(100vw-80px))] rounded-2xl px-3.5 py-2.5 text-[12px] leading-snug text-white/80">
+          {note}
+        </p>
+      )}
     </nav>
   );
 }
