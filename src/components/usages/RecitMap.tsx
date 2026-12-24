@@ -4,9 +4,10 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 import type { Couche, Etape, Grille, Pt } from "@/lib/recit-types";
+import { creditsHtml } from "@/lib/sources";
+import { STYLE_CARTO } from "@/lib/carto";
 
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
 export type { Etape };
 
@@ -36,11 +37,11 @@ export default function RecitMap({ etape, couches, grille }: { etape: Etape; cou
     try {
       map = new maplibregl.Map({
         container: ref.current,
-        style: STYLE,
+        style: STYLE_CARTO,
         center: etape.vue.center,
         zoom: etape.vue.zoom - mobileShift(),
         interactive: false,
-        attributionControl: { compact: true },
+        attributionControl: { compact: true, ...(grille ? { customAttribution: creditsHtml(["no2_sat"]) } : {}) },
       });
     } catch {
       ref.current.innerHTML =

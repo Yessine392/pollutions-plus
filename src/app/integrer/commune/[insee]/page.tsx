@@ -6,7 +6,7 @@ import { GradeBadge } from "@/components/usages/ScoreCard";
 import { DOMAIN_KEYS, DOMAINS, couverture, indiceCommune } from "@/lib/indice";
 import { WATER, type WaterKey, fmt } from "@/lib/pollutants";
 import { communeContext, communeSummary } from "@/lib/server-data";
-import { COMMUNE_SOURCES, SOURCES } from "@/lib/sources";
+import { COMMUNE_SOURCES, SOURCES, nomsLicences } from "@/lib/sources";
 
 type P = PageProps<"/integrer/commune/[insee]">;
 
@@ -111,7 +111,7 @@ async function Card({ params, searchParams }: P) {
 
       <footer className="mt-auto flex flex-wrap items-end justify-between gap-2 border-t border-white/10 pt-3 text-[10px] leading-snug text-white/50">
         <p className="max-w-[70%]">
-          Sources : {COMMUNE_SOURCES.map((id) => SOURCES[id].mention).join(" ; ")}. Licence Ouverte 2.0 et ODbL.
+          Sources : {COMMUNE_SOURCES.map((id) => SOURCES[id].mention).join(" ; ")}. Licences : {nomsLicences(COMMUNE_SOURCES)}.
         </p>
         <a href={href} target="_blank" rel="noopener" className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-slate-900 hover:bg-teal-200">
           Fiche complète →

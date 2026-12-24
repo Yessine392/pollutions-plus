@@ -1,15 +1,19 @@
 "use client";
 
+import { periodeStation } from "@/lib/outremer";
 import { useEffect, useState } from "react";
 import Volet, { Titre } from "./carte/Volet";
 import type { Lecture } from "@/lib/releves";
+import Autour, { type AutourProps } from "./carte/Autour";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
 import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, EAU, type EauKey, eauKeys, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
+import { precisionEau } from "@/lib/rejets";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
 import { FollowButton } from "./lieux/FollowButton";
 import { AtmoIndice } from "./AtmoIndice";
 import type { Site } from "@/lib/vueSite";
 import { expositionGuide, libelleDureeGuide } from "@/lib/guideOms";
+import { trancheHoraire } from "@/lib/mesures";
 
 /** « 12 Rue X 69001 Lyon » → « Lyon » ; un nom de commune seul reste tel quel. */
 const nomCommune = (label: string) => label.match(/\b\d{5}\s+(.+)$/)?.[1] ?? label.split(",")[0];
@@ -79,7 +83,9 @@ function libParam(s: string) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-async function reverse(lat: number, lon: number): Promise<{ label: string; citycode: string } | null> {
+async function reverse(place: Place): Promise<{ label: string; citycode: string } | null> {
+  // la position de l'appareil ne part qu'arrondie : trois décimales, une centaine de mètres
+  const [lat, lon] = [place.lat, place.lon].map((v) => (place.appareil ? v.toFixed(3) : v));
   try {
     const res = await fetch(`https://data.geopf.fr/geocodage/reverse?lat=${lat}&lon=${lon}&limit=1`);
     const j = await res.json();
@@ -156,7 +162,9 @@ export default function PlaceCard({
   dc,
   onSite,
   lecture,
+  autour,
 }: {
+  autour?: AutourProps;
   /** ce que dit de cette commune la carte affichée */
   lecture?: (insee: string, lieu: { lon: number; lat: number }) => Lecture | null;
   onSite?: (s: Site) => void;
@@ -181,7 +189,7 @@ export default function PlaceCard({
       try {
         let code = place.citycode;
         if (!code) {
-          const r = await reverse(place.lat, place.lon);
+          const r = await reverse(place);
           if (r && alive) setLabel(r.label);
           code = r?.citycode;
         }
@@ -202,10 +210,27 @@ export default function PlaceCard({
     };
   }, [place]);
 
+  // Le modèle dans la maille du lieu (~10 km) ; en attendant, ou s'il ne répond pas, la grille plus lâche de la carte
+  const [airRecu, setAirRecu] = useState<{ cle: string; times: string[]; values: Record<string, (number | null)[]> } | null>(null);
+  const cleAir = `lat=${place.lat.toFixed(1)}&lon=${place.lon.toFixed(1)}`;
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/air/lieu?${cleAir}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => alive && d?.times && setAirRecu({ cle: cleAir, times: d.times, values: d.values }))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [cleAir]);
+  const airLieu = airRecu?.cle === cleAir ? airRecu : null;
+
   const air = airKeys(false).map((k) => {
     if (!airGrid) return { k, now: null, peak: null, expo: null, series: [] as number[] };
-    const now = sampleGrid(airGrid, k, nowIdx, place.lat, place.lon);
-    const raw = airGrid.times.map((_, t) => sampleGrid(airGrid, k, t, place.lat, place.lon));
+    const raw = airLieu?.values[k]
+      ? airGrid.times.map((h) => airLieu.values[k][airLieu.times.indexOf(h)] ?? null)
+      : airGrid.times.map((_, t) => sampleGrid(airGrid, k, t, place.lat, place.lon));
+    const now = raw[nowIdx];
     let peak = 0;
     for (let t = nowIdx; t < Math.min(raw.length, nowIdx + 24); t++) peak = Math.max(peak, raw[t] ?? 0);
     // Le guide OMS porte sur une moyenne (24 h, ou 8 h glissantes pour l'ozone) : c'est elle qu'on compare,
@@ -218,10 +243,12 @@ export default function PlaceCard({
     .filter((x) => x.d < 20)
     .sort((a, b) => a.d - b.d)[0];
 
+  const derniere = nearest && Object.values(nearest.s.values).map((m) => m[1]).sort().pop();
+
   const neighbours = (() => {
     if (!indus) return [];
     const c = indus.columns;
-    const [iN, iC, iA, iLo, iLa, iCo2, iNa, iNe] = ["nom", "commune", "activite", "lon", "lat", "co2", "nair", "neau"].map((k) =>
+    const [iN, iC, iA, iLo, iLa, iCo2] = ["nom", "commune", "activite", "lon", "lat", "co2"].map((k) =>
       c.indexOf(k),
     );
     return indus.rows
@@ -230,7 +257,6 @@ export default function PlaceCard({
         commune: r[iC] as string,
         activite: r[iA] as string,
         co2: (r[iCo2] as number) || 0,
-        n: ((r[iNa] as number) || 0) + ((r[iNe] as number) || 0),
         top: (r[c.indexOf("top")] as [string, string, number][]) ?? [],
         ecartes: indus.ecartes?.[r[c.indexOf("id")] as string] ?? [],
         lat: r[iLa] as number,
@@ -256,7 +282,7 @@ export default function PlaceCard({
       n: (best.r[c.indexOf(`${k}_n`)] as number) || 0,
       nq: (best.r[c.indexOf(`${k}_nq`)] as number) || 0,
     }));
-    return { nom: best.r[1] as string, d: best.d, vals };
+    return { nom: best.r[1] as string, d: best.d, vals, periode: periodeStation(riv, String(best.r[0]), best.r[2] as number, best.r[3] as number) };
   })();
 
   const polluted = (sols?.rows ?? [])
@@ -288,8 +314,8 @@ export default function PlaceCard({
     if (airGrid)
       parts.push(
         airAlerts > 0
-          ? `${airAlerts} polluant${airAlerts > 1 ? "s" : ""} de l'air dépasse${airAlerts > 1 ? "nt" : ""} la valeur guide de l'OMS en moyenne sur les 24 prochaines heures`
-          : "l'air reste sous les valeurs guides de l'OMS en moyenne sur les 24 prochaines heures",
+          ? `${airAlerts} polluant${airAlerts > 1 ? "s" : ""} de l'air dépasse${airAlerts > 1 ? "nt" : ""} la valeur guide de l'OMS en moyenne sur les 24 prochaines heures, selon le modèle`
+          : "selon le modèle, l'air reste sous les valeurs guides de l'OMS en moyenne sur les 24 prochaines heures",
       );
     if (state === "ok" && water)
       parts.push(
@@ -304,7 +330,8 @@ export default function PlaceCard({
 
   const lu = insee && lecture ? lecture(insee, place) : null;
   // la carte affichée ouvre la fiche : les autres sections se décalent d'un numéro
-  const num = (n: number) => String(n + (lu ? 1 : 0)).padStart(2, "0");
+  const proche = !!autour?.actif;
+  const num = (n: number) => String(n + (lu ? 1 : 0) + (proche ? 1 : 0)).padStart(2, "0");
 
   return (
     <Volet
@@ -327,7 +354,8 @@ export default function PlaceCard({
               <FollowButton code={insee} nom={nomCommune(label)} size="sm" />
             </div>
           )}
-          {onSite && (
+          {/* la vue satellite écrit le lieu dans l'adresse de la page : pas pour la position de l'appareil */}
+          {onSite && !place.appareil && (
             <button
               type="button"
               onClick={() => onSite({ nom: label, lat: place.lat, lon: place.lon, kind: "lieu" })}
@@ -362,13 +390,15 @@ export default function PlaceCard({
               />
             )}
           </div>
-          {resume && <p className="mt-3 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/80">{resume}</p>}
+          {/* les environs passent avant la phrase de résumé : elle les repousserait hors de l'écran du téléphone */}
+          {resume && !proche && <p className="mt-3 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/80">{resume}</p>}
         </>
       }
     >
+        {autour && <Autour n="01" stations={stations} {...autour} />}
         {lu && (
           <section data-testid="lecture-carte">
-            <Titre n="01" sur={lu.sur}>{lu.titre}</Titre>
+            <Titre n={proche ? "02" : "01"} sur={lu.sur}>{lu.titre}</Titre>
             <p className="flex flex-wrap items-baseline gap-x-2">
               <span className="pp-display pp-accent-text text-[1.7rem] leading-none">{lu.valeur}</span>
               <span className="text-sm text-white/75">{lu.unite}</span>
@@ -406,7 +436,7 @@ export default function PlaceCard({
               );
             })}
           </ul>
-          <p className="mt-2 text-[11px] text-white/40">Courbe horaire d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Ce repère porte sur une moyenne de 24 h (8 h pour l&apos;ozone) : un pic d&apos;une heure au-dessus ne suffit pas à le dépasser, c&apos;est la moyenne des 24 prochaines heures qui compte. Modèle CAMS Europe, maille ~10 km.</p>
+          <p className="mt-2 text-[11px] text-white/40">Courbe horaire d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Ce repère porte sur une moyenne de 24 h (8 h pour l&apos;ozone) : un pic d&apos;une heure au-dessus ne suffit pas à le dépasser, c&apos;est la moyenne des 24 prochaines heures qui compte. {airLieu ? "Modèle CAMS Europe, maille du lieu (environ 10 km)." : airGrid?.source.includes("mondial") ? "Modèle mondial CAMS, points espacés de 45 km." : "Modèle CAMS Europe, valeur approchée entre des points espacés de 50 à 80 km."}</p>
           {nearest && (
             <div className="mt-3 pp-card p-3 text-xs">
               <p className="text-white/80">
@@ -415,17 +445,22 @@ export default function PlaceCard({
               </p>
               <div className="mt-2 grid grid-cols-4 gap-2">
                 {airKeys(false).map((k) => {
-                  // Mesure horaire non validée : on ne la compare pas à un guide défini sur 24 h (ou 8 h).
+                  // La valeur horaire ne se compare pas à un guide défini sur 24 h (ou 8 h) : seule la moyenne, dessous, le fait.
                   const m = nearest.s.values[k];
                   return (
                     <div key={k} className="rounded-xl bg-black/20 px-2 py-1.5 text-center">
                       <p className="text-[10px] text-white/45">{AIR[k].short}</p>
                       <p className="tabular-nums text-white/90">{m ? fmt(m[0], 0) : "–"}</p>
+                      {m?.[2] != null && (
+                        <p className={`text-[10px] tabular-nums ${m[2] > AIR[k].who ? "text-rose-300" : "text-white/45"}`}>
+                          {k === "ozone" ? "8 h" : "24 h"} : {fmt(m[2], 0)}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
               </div>
-              <p className="mt-2 text-[10px] text-white/40">Mesures de la dernière heure, officielles mais non encore validées (µg/m³). À lire comme un instantané : elles ne se comparent pas aux valeurs guides de l&apos;OMS, définies sur 24 h (8 h pour l&apos;ozone).</p>
+              <p className="mt-2 text-[10px] text-white/40">Mesures officielles, non encore validées (µg/m³){derniere ? `, ${trancheHoraire(derniere)}` : ""}. En petit, la moyenne des 24 dernières heures (la plus forte sur 8 h pour l&apos;ozone) : c&apos;est elle qui se compare à la valeur guide de l&apos;OMS, en rouge au-delà.</p>
             </div>
           )}
           {insee && <AtmoIndice insee={insee} compact />}
@@ -461,7 +496,7 @@ export default function PlaceCard({
                     </div>
                     <Bar ratio={ratio} color={waterColor(ratio)} />
                     <p className="mt-1 text-[11px] text-white/40">
-                      Dernière analyse le {new Date(s.lastDate).toLocaleDateString("fr-FR")} : {s.last > 0 ? `${fmt(s.last, 3)} ${w.unit}` : "non détecté"} · {s.n} analyses
+                      Dernière analyse le {new Date(s.lastDate).toLocaleDateString("fr-FR")} : {s.last > 0 ? `${fmt(s.last, 3)} ${w.unit}` : "non détecté"} · {s.n} analyse{s.n > 1 ? "s" : ""}
                       {w.repere && <> · trait fin : repère néerlandais de {fmt(w.limit, 1)} {w.unit}, pas de limite légale</>}
                     </p>
                   </li>
@@ -474,12 +509,12 @@ export default function PlaceCard({
               <p>
                 {sise.ncBact + sise.ncPc === 0 ? (
                   <>
-                    <span className="pp-num text-emerald-300">100 %</span> des {sise.n.toLocaleString("fr-FR")} prélèvements de l&apos;année jugés
+                    <span className="pp-num text-emerald-300">100 %</span> des {sise.n.toLocaleString("fr-FR")} prélèvements des 12 derniers mois jugés
                     conformes aux limites de qualité par l&apos;ARS.
                   </>
                 ) : (
                   <>
-                    <span className="pp-num text-amber-200">{sise.n.toLocaleString("fr-FR")}</span> prélèvements jugés par l&apos;ARS cette année,
+                    <span className="pp-num text-amber-200">{sise.n.toLocaleString("fr-FR")}</span> prélèvements jugés par l&apos;ARS sur 12 mois,
                     certains hors des limites de qualité.
                   </>
                 )}
@@ -520,11 +555,12 @@ export default function PlaceCard({
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-white/40">Pire valeur sur 24 mois (nitrates en mg/L, autres en µg/L). n.q. : non quantifié.</p>
+            <p className="mt-2 text-[11px] text-white/40">Pire valeur sur {river.periode ?? "24 mois"} (nitrates en mg/L, autres en µg/L). n.q. : non quantifié.</p>
           </section>
         )}
 
-        {indus && (
+        {/* la liste des environs dit déjà les sites, un par un */}
+        {indus && !proche && (
           <section>
             <Titre n={num(4)} sur="Industrie">Les industriels autour</Titre>
             {neighbours.length === 0 ? (
@@ -560,7 +596,7 @@ export default function PlaceCard({
                         <p className="mt-0.5 text-[11px] text-orange-200/80">
                           {x.top
                             .slice(0, 2)
-                            .map(([, pol, q]) => `${pol.replace(/\s*\(.*$/, "")} ${fmtMass(q)}`)
+                            .map(([m, pol, q]) => `${pol.replace(/\s*\(.*$/, "")} ${fmtMass(q)}${precisionEau(m)}`)
                             .join(" · ")}
                           {x.co2 > 0 && ` · CO₂ ${fmtMass(x.co2)}`}
                         </p>

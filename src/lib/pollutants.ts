@@ -147,9 +147,9 @@ export const EAU: Record<EauKey, WaterDef> = {
     code: "8858",
     unit: "µg/L",
     limit: 2.2,
-    repere: "Repère indicatif néerlandais (RIVM) : 2,2 µg/L. Aucune limite légale en France, surveillance obligatoire en 2027.",
+    repere: "Repère indicatif néerlandais (RIVM) : 2,2 µg/L. La France n'a pas de limite légale : elle s'appuie sur la valeur sanitaire allemande de 60 µg/L et vise moins de 10 µg/L. Recherche obligatoire à partir de janvier 2027.",
     blurb:
-      "Acide trifluoroacétique, produit de dégradation de pesticides fluorés et de gaz réfrigérants. Hors de la somme des 20 PFAS, il est pourtant le plus répandu. Classé toxique pour la reproduction par l'Agence européenne des produits chimiques en 2026.",
+      "Acide trifluoroacétique, produit de dégradation de pesticides fluorés et de gaz réfrigérants. Hors de la somme des 20 PFAS, il est pourtant le plus répandu. En juin 2026, le comité des risques de l'Agence européenne des produits chimiques a recommandé de le classer toxique pour la reproduction.",
   },
 };
 export const waterLimitLabel = (k: EauKey) => (EAU[k].repere ? "repère" : "limite");
@@ -428,7 +428,7 @@ export function bassinStats(riv: { columns: string[]; rows: (string | number | n
 // NO2 vu du satellite (Sentinel-5P) : colonne troposphérique moyenne, en µmol/m². Pas de seuil sanitaire :
 // c'est une quantité intégrée sur toute la hauteur de l'air, pas une concentration respirée.
 export const SAT_BANDS = [0, 20, 40, 70, 110, 160, 250];
-export type SatData = { debut: string; fin: string; jours: number; lats: number[]; lons: number[]; values: number[]; updated: string };
+export type SatData = { debut: string; fin: string; jours: number; lats: number[]; lons: number[]; values: number[]; updated: string; outremer?: Record<string, Pick<SatData, "debut" | "fin" | "jours" | "lats" | "lons" | "values">> };
 
 export function satColor(v: number): [number, number, number] {
   const b = SAT_BANDS;

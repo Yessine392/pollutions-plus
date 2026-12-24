@@ -33,11 +33,22 @@ export function airGrid(now = new Date()) {
   return { source: "test", generatedAt: now.toISOString(), times, lats, lons, values, wind, zeros };
 }
 
+/** Réponse de /api/air?zone=… : mêmes heures, grille de 0,4° de l'emprise demandée (ouest, sud, est, nord). */
+export function airZone([o, s, e, n], now = new Date()) {
+  const { times } = airGrid(now);
+  const suite = (a, b) => Array.from({ length: Math.round((b - a) / 0.4) + 1 }, (_, i) => +(a + i * 0.4).toFixed(2));
+  const lats = suite(s, n);
+  const lons = suite(o, e);
+  const champ = (base) => times.map(() => lats.flatMap((_, j) => lons.map((_, i) => +(base * (0.4 + i / lons.length + j / (2 * lats.length))).toFixed(1))));
+  const plat = (v) => times.map(() => Array(lats.length * lons.length).fill(v));
+  return { source: "test", generatedAt: now.toISOString(), times, lats, lons, values: { pm2_5: champ(10), pm10: champ(18), nitrogen_dioxide: champ(24), ozone: champ(50) }, wind: { lats, lons, u: plat(-5), v: plat(1) }, zeros: [] };
+}
+
 export function stationsLive(root = ".") {
   const meta = JSON.parse(readFileSync(`${root}/public/data/stations.json`, "utf8"));
   const t = new Date().toISOString().slice(0, 13) + ":00";
   const values = {};
-  for (const [code] of meta.rows) values[code] = { nitrogen_dioxide: [21.5, t], pm10: [17, t], pm2_5: [9, t], ozone: [55, t] };
+  for (const [code] of meta.rows) values[code] = { nitrogen_dioxide: [21.5, t, 18.2], pm10: [17, t, 15], pm2_5: [9, t, 8.1], ozone: [55, t, null] };
   return { source: "test", updated: t, values };
 }
 
@@ -69,5 +80,13 @@ export async function mockExternal(target, root = ".") {
   await target.route(/data\.geopf\.fr\/geocodage\/reverse/, (r) => r.fulfill({ json: { features: [] } }));
   await target.route(/hubeau\.eaufrance\.fr/, (r) => r.fulfill({ json: { data: [], count: 0 } }));
   await target.route(/\/api\/air$/, (r) => r.fulfill({ body: air, headers: { "content-type": "application/json", "content-encoding": "gzip" } }));
+  // grille fine absente : la carte garde la grille large
+  await target.route(/\/api\/air\/fin/, (r) => r.fulfill({ status: 404, json: { error: "grille fine absente" } }));
+  // le modèle dans la maille du lieu : une série plate, reconnaissable dans la fiche
+  await target.route(/\/api\/air\/lieu\?/, (r) => {
+    const { times } = airGrid();
+    const plat = (v) => times.map(() => v);
+    return r.fulfill({ json: { source: "test", times, values: { pm2_5: plat(11), pm10: plat(18), nitrogen_dioxide: plat(33), ozone: plat(44) } } });
+  });
   await target.route(/\/api\/stations$/, (r) => r.fulfill({ body: st, contentType: "application/json" }));
 }

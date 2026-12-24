@@ -8,10 +8,12 @@ import { SiteNav } from "@/components/usages/SiteNav";
 import { indiceCommune } from "@/lib/indice";
 import { WATER, type WaterKey, fmt } from "@/lib/pollutants";
 import { communeSummary } from "@/lib/server-data";
+import { COMMUNE_SOURCES } from "@/lib/sources";
+import { SourcesDonnees } from "@/components/site/SourcesDonnees";
 
 export const metadata: Metadata = {
   title: "Comparer des communes : eau, air, industrie, sols · Pollutions+",
-  description: "Comparez jusqu'à quatre communes françaises : eau du robinet, rivières, NO₂ satellite, industrie et sols pollués.",
+  description: "Comparez jusqu'à quatre communes françaises : eau du robinet, air, rivières, industrie et sols pollués.",
   alternates: { canonical: "/comparer" },
 };
 
@@ -130,6 +132,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/comparer">[
               json={`/api/export/${data.map((d) => d.s.code).join(",")}?format=json`}
             />
           </div>
+          <SourcesDonnees ids={COMMUNE_SOURCES} className="mt-6" />
         </>
       )}
     </>
@@ -143,7 +146,7 @@ export default function Page({ searchParams }: PageProps<"/comparer">) {
         <SiteNav current="/comparer" />
         <h1 className="pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">Comparer des communes</h1>
         <p className="mt-3 max-w-2xl text-white/60">
-          Jusqu&apos;à quatre communes côte à côte : l&apos;indice, ses cinq notes et les mesures qui les fondent.
+          Jusqu&apos;à quatre communes côte à côte : l&apos;indice, ses notes d&apos;eau et d&apos;air et les mesures qui les fondent.
         </p>
         <Suspense fallback={<p className="mt-6 text-white/50">Chargement…</p>}>
           <Content searchParams={searchParams} />

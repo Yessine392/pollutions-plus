@@ -142,7 +142,7 @@ export default async function Page() {
         <>
           <H>Et les industriels ?</H>
           <P>
-            Le registre national des émissions polluantes ne compte que {n(d.indPfas)} site{d.indPfas > 1 ? "s" : ""} déclarant un rejet de PFAS.
+            Le registre national des émissions polluantes ne compte que {n(d.indPfas)} site{d.indPfas > 1 ? "s" : ""} déclarant un rejet de PFAS{d.indAnnee ? ` en ${d.indAnnee}` : ""}.
             L&apos;obligation de mesurer et de déclarer ces rejets est récente : l&apos;absence de déclaration ne veut pas dire absence de rejet.
           </P>
           {d.depsOver.length > 0 && (
@@ -181,7 +181,10 @@ export default async function Page() {
           </div>
           <p className="mt-5 text-xs text-white/40">
             Sources : Hub&apos;Eau, contrôle sanitaire de l&apos;eau potable (ARS) et qualité des nappes (ADES), registre IREP. Données de{" "}
-            {n(d.testees)} communes et {n(d.napN)} points d&apos;eau souterraine.
+            {n(d.testees)} communes et {n(d.napN)} points d&apos;eau souterraine.{" "}
+            <a href="/licences" className="underline decoration-white/20 underline-offset-2 hover:text-white">
+              Licences
+            </a>
           </p>
         </>
       ),

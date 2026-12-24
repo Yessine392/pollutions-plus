@@ -88,3 +88,100 @@ test("nappes : un point de mesure ouvre ses trois polluants", async ({ page, req
   await expect(fiche).toContainText(`avec son code : ${r[0]}`);
   expect(errors).toEqual([]);
 });
+
+for (const plat of [false, true])
+  test(`stations d'épuration : un clic ouvre l'avis de l'État${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
+    const d: Points = await (await request.get("/data/steu.json")).json();
+    const errors = await open(page, `/?vue=territoire&p=steu${plat ? "&plat=1" : ""}`);
+    const r = d.rows.find((l) => l[0] === "0515012V006")!;
+    const [x, y] = ["lon", "lat"].map((c) => Number(r[d.columns.indexOf(c)]));
+    await aller(page, [x, y], 10);
+    const fiche = await cliquer(page, [x, y], plat ? 0 : 3);
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(/aurillac/i);
+    await expect(fiche).toContainText("non conforme deux années de suite");
+    await expect(fiche).toContainText("Phosphore");
+    await expect(page).toHaveURL(/releve=steu/);
+    await page.reload();
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(/aurillac/i, { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });
+
+for (const plat of [false, true])
+  test(`médicaments : un clic ouvre les huit molécules du point${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
+    const d: { columns: string[]; rows: [string, string, number, number, ...unknown[]][] } = await (await request.get("/data/medicaments.json")).json();
+    // le point comparable le plus isolé des autres
+    const loin = (r: (typeof d.rows)[number]) => Math.min(...d.rows.filter((o) => o !== r).map((o) => Math.hypot(o[2] - r[2], o[3] - r[3])));
+    const r = d.rows.filter((l) => l[4] != null && (l[4] as number) >= 1 && l[2] > -5 && l[3] > 41).sort((a, b) => loin(b) - loin(a))[0];
+    const errors = await open(page, `/?vue=territoire&p=medicaments${plat ? "&plat=1" : ""}`);
+    await aller(page, [r[2], r[3]], 10.5);
+    const fiche = await cliquer(page, [r[2], r[3]], plat ? 0 : 4);
+    await expect(fiche).toContainText("sur 8 en moyenne par prélèvement");
+    await expect(fiche.locator("li").filter({ hasText: "Metformine" })).toContainText("diabète");
+    await expect(fiche).toContainText(r[0]);
+    await expect(page).toHaveURL(/releve=medicaments/);
+    await page.reload();
+    await expect(fiche).toContainText(r[0], { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });
+
+for (const plat of [false, true])
+  test(`décharges : un clic ouvre la fiche du site${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
+    const d: Points = await (await request.get("/data/dechets.json")).json();
+    const errors = await open(page, `/?vue=industrie&dechets=1${plat ? "&plat=1" : ""}`);
+    const v = (r: Points["rows"][number], c: string) => r[d.columns.indexOf(c)];
+    const r = d.rows.find((l) => v(l, "commune") === "Fresnes-sur-Marne")!;
+    const place: [number, number] = [Number(v(r, "lon")), Number(v(r, "lat"))];
+    await aller(page, place, 10);
+    const fiche = await cliquer(page, place, plat ? 0 : 3);
+    await expect(fiche).toContainText("Fresnes-sur-Marne");
+    await expect(fiche).toContainText("de méthane depuis 2006");
+    await expect(page).toHaveURL(/dechets=1.*releve=dechets/);
+    expect(errors).toEqual([]);
+  });
+
+test("décharges et incinérateurs : le bouton remplace les autres sites, un polluant les ramène", async ({ page }) => {
+  const errors = await open(page, "/?vue=industrie&p=co2");
+  const visible = (l: string) => page.evaluate((id) => window.__carte?.getLayer(id) && window.__carte.getLayoutProperty(id, "visibility"), l);
+  await page.getByTestId("dechets-toggle").click();
+  await expect(page.getByRole("heading", { name: "Enterrer ou brûler nos déchets" })).toBeVisible();
+  await expect.poll(() => visible("rendu-dechets")).toBe("visible");
+  await expect.poll(() => visible("industrie")).toBe("none");
+  await page.getByRole("button", { name: "NOx", exact: true }).click();
+  await expect.poll(() => visible("rendu-dechets")).toBe("none");
+  await expect.poll(() => visible("industrie")).toBe("visible");
+  expect(errors).toEqual([]);
+});
+
+for (const [mode, zoom, plat] of [["en cristaux, de près", 10, false], ["de loin, sur l'image", 7, false], ["à plat", 10, true]] as const)
+  test(`anciennes mines : un clic ouvre la fiche du secteur, ${mode}`, async ({ page, request }) => {
+    const { secteurs } = (await (await request.get("/data/mines.json")).json()) as { secteurs: Points };
+    const errors = await open(page, `/?vue=territoire&p=mines${plat ? "&plat=1" : ""}`);
+    const r = secteurs.rows.find((l) => l[0] === "abbaretz")!;
+    const ici: [number, number] = [Number(r[2]), Number(r[3])];
+    await aller(page, ici, zoom);
+    const fiche = await cliquer(page, ici, 0);
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText("Abbaretz");
+    await expect(fiche).toContainText("Classe E");
+    await expect(fiche).toContainText("pas une pollution mesurée");
+    await expect(page).toHaveURL(/releve=mines/);
+    // le titre minier au même endroit a sa propre fiche
+    await fiche.getByRole("button", { name: /abbaretz/i }).first().click();
+    await expect(fiche).toContainText("Titre minier expiré");
+    expect(errors).toEqual([]);
+  });
+
+for (const plat of [false, true])
+  test(`algues vertes : un clic ouvre la fiche du secteur${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
+    const d: Points = await (await request.get("/data/algues.json")).json();
+    const errors = await open(page, `/?vue=territoire&p=algues${plat ? "&plat=1" : ""}`);
+    const r = d.rows.find((l) => l[0] === "saint-brieuc")!;
+    const [x, y] = ["lon", "lat"].map((c) => Number(r[d.columns.indexOf(c)]));
+    await aller(page, [x, y], 9.5);
+    // en volume, la feuille est au large : au zoom 9,5, une soixantaine de pixels au nord de l'embouchure
+    const fiche = await cliquer(page, [x, y], plat ? 0 : 75);
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText("Baie de Saint-Brieuc");
+    await expect(fiche).toContainText("217 hectares");
+    await expect(fiche).toContainText("32,8 mg/L");
+    await expect(page).toHaveURL(/releve=algues/);
+    expect(errors).toEqual([]);
+  });

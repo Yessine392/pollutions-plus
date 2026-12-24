@@ -2,14 +2,20 @@
 // (plus de 1 Mo) ne fasse pas partie du JavaScript chargé avant l'affichage de la page.
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
+import type { Groupe } from "./maison.ts";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
-import { espece, ligneBaignade } from "./releves.ts";
-import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { epciParCommune, fmtTonnes, GES_SECTEURS, partsGes, somme, type GesData, type GesDep, type GesEpci } from "./ges.ts";
+import { cernerApprox, positionHTML } from "./positions.ts";
+import { MEDIC_CLASSES, type MedicData, fmtMedic, ligneMedic, medicClass, plusTrouvees } from "./medicaments.ts";
+import { espece, ligneBaignade, titresEn, trouverMine } from "./releves.ts";
+import { METAUX, depasse, fmtTeneur, mesureMetal, pxParKm, type Coulee } from "./metaux.ts";
+import { encre } from "./theme.ts";
+import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, BRUIT_KEYS, BRUIT_TUILES, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ALGUES_MILIEUX, ligneAlgues, type AlguesData, type AlguesGrille, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv, type LigneNiveau, type NiveauData, ligneNiveau, niveauClasse, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, NIVEAU_NO2 } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
-const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", ...BRUIT_KEYS]; // couches sans aplat communal
+const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "medic", "mines-points", "algues"];
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "medicaments", "mines", "algues", ...BRUIT_KEYS, ...METAUX_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -101,6 +107,8 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
 
+  cernerApprox(map, ["baignade", "sis"], encrePapier() ? "#1b2430" : "#f6f8fc");
+
   // Zones vulnérables aux nitrates : voile couleur de blé et liseré, sous les libellés
   map.addSource("nitrates_zv", { type: "geojson", data: empty, tolerance: 0.6 });
   map.addLayer(
@@ -159,24 +167,27 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
 
-  // Bruit : images de l'Agence européenne pour l'environnement, une source par type de bruit. Une couche
-  // masquée ne demande aucune tuile : rien ne part vers le serveur tant que la couche n'est pas choisie.
+  // Bruit : tuiles vectorielles du site, une source par carte. Une couche masquée ne demande aucune tuile.
   for (const k of BRUIT_KEYS) {
+    const classes = bruitClasses(k);
+    const couleur = ["match", ["get", "n"], ...classes.flatMap((c) => [c.cle, c.color]), "rgba(0,0,0,0)"] as unknown as maplibregl.ExpressionSpecification;
     map.addSource(`bruit-${k}`, {
-      type: "raster",
-      tiles: [bruitTiles(k)],
-      tileSize: 256,
+      type: "vector",
+      tiles: [`${window.location.origin}/data/bruit/${BRUIT_TUILES[k]}/{z}/{x}/{y}.pbf`],
       minzoom: 5,
-      maxzoom: 16,
-      attribution: "© Agence européenne pour l'environnement, cartes de bruit stratégiques",
+      maxzoom: 10,
+      attribution: "Cerema, cartes de bruit stratégiques 2022",
     });
     map.addLayer(
       {
         id: `bruit-${k}`,
-        type: "raster",
+        type: "fill",
         source: `bruit-${k}`,
-        layout: { visibility: "none" },
-        paint: { "raster-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.9, 13, 0.7], "raster-resampling": "nearest" },
+        "source-layer": "bruit",
+        minzoom: 5,
+        layout: { visibility: "none", "fill-sort-key": ["match", ["get", "n"], ...classes.flatMap((c, i) => [c.cle, i]), 0] as unknown as maplibregl.ExpressionSpecification },
+        // de près, le plan ou la photo doit rester lisible sous la couleur
+        paint: { "fill-color": couleur, "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.92, 12, 0.72, 15, 0.55] },
       },
       beforeId,
     );
@@ -211,6 +222,143 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     },
     pointsBefore,
   );
+
+  // Métaux des sols, à plat : un cercle par prélèvement, de surface proportionnelle à la teneur
+  map.addSource("metaux", { type: "geojson", data: empty });
+  map.addLayer(
+    {
+      id: "metaux",
+      type: "circle",
+      source: "metaux",
+      layout: { visibility: "none", "circle-sort-key": ["-", 0, ["get", "r"]] },
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], ...Array.from({ length: 23 }, (_, i) => 4 + i / 2).flatMap((z) => [z, ["*", pxParKm(z), ["get", "r"]]])] as unknown as maplibregl.ExpressionSpecification,
+        "circle-opacity": 0.92,
+        "circle-stroke-color": encrePapier() ? "rgba(255,253,248,0.9)" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": 0.6,
+      },
+    },
+    pointsBefore,
+  );
+  ajouterSteu(map, pointsBefore);
+  ajouterMedic(map, pointsBefore);
+  ajouterMines(map, beforeId, pointsBefore);
+  ajouterAlgues(map, pointsBefore);
+}
+
+/** Anciennes mines : le contour des titres expirés, puis un disque par secteur classé et par site d'uranium. */
+function ajouterMines(map: maplibregl.Map, avant: string | undefined, pointsAvant: string | undefined) {
+  const vide: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+  map.addSource("mines-titres", { type: "geojson", data: vide, tolerance: 0.2 });
+  map.addSource("mines-points", { type: "geojson", data: vide });
+  const masque = { visibility: "none" } as const;
+  map.addLayer({ id: "mines-fill", type: "fill", source: "mines-titres", layout: masque, paint: {} }, avant);
+  map.addLayer({ id: "mines-bord", type: "line", source: "mines-titres", layout: { ...masque, "line-join": "round" }, paint: {} }, avant);
+  map.addLayer(
+    {
+      id: "mines-points",
+      type: "circle",
+      source: "mines-points",
+      // l'uranium dessous, puis les secteurs, du risque le plus faible au plus fort
+      layout: { ...masque, "circle-sort-key": ["get", "t"] },
+      paint: {
+        "circle-color": teinteMinerai(),
+        "circle-stroke-color": encrePapier() ? "#fffdf8" : "#0a0f1c",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 10, 1.6],
+      },
+    },
+    pointsAvant,
+  );
+  creuserMines(map, false);
+}
+const teinteMinerai = () => ["match", ["get", "k"], ...MINERAIS.flatMap((m, i) => [i, m.color]), MINERAIS[0].color] as unknown as maplibregl.ExpressionSpecification;
+/** Rayon (km) des gerbes et des bouquets du rendu, par rang de point (scripts/rendus/mines.py). */
+const EMPREINTE = [4, 8, 8, 13, 19];
+/** Sous les cristaux, le contour d'un titre est une cavité sombre ; à plat, un aplat à la couleur du minerai. */
+export function creuserMines(map: maplibregl.Map, volume: boolean) {
+  if (!map.getLayer("mines-fill")) return;
+  const papier = encrePapier();
+  map.setPaintProperty("mines-fill", "fill-color", volume ? (papier ? "#4a403b" : "#0a0e18") : teinteMinerai());
+  map.setPaintProperty("mines-fill", "fill-opacity", volume ? ["interpolate", ["linear"], ["zoom"], 9, 0.85, 11, 0.6, 13, 0.3] : ["interpolate", ["linear"], ["zoom"], 8, 0.85, 12, 0.45]);
+  map.setPaintProperty("mines-bord", "line-color", volume ? (papier ? "#fffaf0" : "#8b97b4") : teinteMinerai());
+  map.setPaintProperty("mines-bord", "line-opacity", volume ? ["interpolate", ["linear"], ["zoom"], 9, 0.5, 12, 0.9] : 1);
+  // de loin, le disque invisible couvre toute la gerbe peinte dans l'image ; de près, les cristaux répondent eux-mêmes
+  const gerbe = (z: number) => ["*", ["at", ["get", "t"], ["literal", EMPREINTE]], (512 * 2 ** z) / (40075 * Math.cos((46.5 * Math.PI) / 180))];
+  map.setPaintProperty(
+    "mines-points",
+    "circle-radius",
+    (volume
+      ? ["interpolate", ["exponential", 2], ["zoom"], 3, gerbe(3), 7.9, gerbe(7.9), 8, 5]
+      : ["interpolate", ["linear"], ["zoom"], 4, ["+", 1.6, ["*", 1.5, ["get", "t"]]], 10, ["+", 4.5, ["*", 3, ["get", "t"]]]]) as unknown as maplibregl.ExpressionSpecification,
+  );
+  map.setPaintProperty("mines-bord", "line-width", ["interpolate", ["linear"], ["zoom"], 5, volume ? 0.4 : 0.8, 12, 1.6]);
+}
+
+/** Algues vertes : à l'embouchure, un disque d'aire proportionnelle à la surface échouée, sous les feuilles en volume. */
+function ajouterAlgues(map: maplibregl.Map, avant: string | undefined) {
+  map.addSource("algues", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const rayon = (k: number) => ["+", 2.5, ["*", k, ["get", "r"]]];
+  map.addLayer(
+    {
+      id: "algues",
+      type: "circle",
+      source: "algues",
+      layout: { visibility: "none", "circle-sort-key": ["-", ["get", "r"]] },
+      paint: {
+        "circle-color": ["match", ["get", "m"], "plage", ALGUES_MILIEUX.plage.color, ALGUES_MILIEUX.vasiere.color] as unknown as maplibregl.ExpressionSpecification,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, rayon(0.5), 8, rayon(1.6), 12, rayon(2.4)] as unknown as maplibregl.ExpressionSpecification,
+        "circle-opacity": 0.88,
+        "circle-stroke-color": encrePapier() ? "#2B5B1A" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": 1,
+      },
+    },
+    avant,
+  );
+}
+
+/** Stations d'épuration : un disque par station, d'aire et de couleur parlantes, sous les bassins en volume. */
+function ajouterSteu(map: maplibregl.Map, avant: string | undefined) {
+  map.addSource("steu", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const rayon = (base: number, pas: number) => ["+", base, ["*", pas, ["get", "t"]]];
+  map.addLayer(
+    {
+      id: "steu",
+      type: "circle",
+      source: "steu",
+      // les petites stations passent devant les grandes
+      layout: { visibility: "none", "circle-sort-key": ["-", ["get", "t"]] },
+      paint: {
+        "circle-color": ["match", ["get", "e"], ...STEU_ETATS.slice(0, 3).flatMap((e, i) => [i, e.color]), STEU_ETATS[3].color] as unknown as maplibregl.ExpressionSpecification,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, rayon(0.9, 0.045), 10, rayon(3.5, 0.16)] as unknown as maplibregl.ExpressionSpecification,
+        "circle-opacity": 0.92,
+        "circle-stroke-color": encrePapier() ? "rgba(255,253,248,0.9)" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.4, 10, 1],
+      },
+    },
+    avant,
+  );
+}
+
+/** Médicaments : un disque par point de mesure ; les plus chargés devant, les points non comparables derrière. */
+function ajouterMedic(map: maplibregl.Map, avant: string | undefined) {
+  map.addSource("medic", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const taille = (nc: number, base: number, pas: number) => ["case", ["==", ["get", "c"], 6], nc, ["+", base, ["*", pas, ["get", "c"]]]];
+  map.addLayer(
+    {
+      id: "medic",
+      type: "circle",
+      source: "medic",
+      layout: { visibility: "none", "circle-sort-key": ["%", ["+", ["get", "c"], 1], 7] },
+      paint: {
+        "circle-color": ["match", ["get", "c"], ...MEDIC_CLASSES.slice(0, 6).flatMap((c, i) => [i, c.color]), MEDIC_CLASSES[6].color] as unknown as maplibregl.ExpressionSpecification,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, taille(0.9, 1.4, 0.3), 10, taille(4, 5.5, 0.9)] as unknown as maplibregl.ExpressionSpecification,
+        "circle-opacity": 0.92,
+        "circle-stroke-color": encrePapier() ? "rgba(40,60,80,0.45)" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.3, 10, 1],
+      },
+    },
+    avant,
+  );
 }
 
 const fmtUg = (v: number) => `${v.toLocaleString("fr-FR", { maximumFractionDigits: v < 0.1 ? 3 : v < 10 ? 2 : 1 })} µg/L`;
@@ -244,17 +392,56 @@ export function communeSous(map: maplibregl.Map, point: Point, pied: Point | nul
   return map.queryRenderedFeatures([p.x, p.y], { layers: l })[0];
 }
 
+const ligneBulle = (s: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${s}</div>`;
+/** Les trois données d'une commune : niveau de vie, sites Seveso, air. */
+export function niveauLignes(d: NiveauData, l: LigneNiveau): string {
+  const k = niveauClasse(d, l.niveau);
+  return (
+    ligneBulle(`<span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${NIVEAU_COULEURS[k]}"></span>Niveau de vie médian : <b>${fmtN(l.niveau)} €</b> par an (groupe ${NIVEAU_MOTS[k]})`) +
+    ligneBulle(`Site Seveso le plus proche : <b>${l.seveso < 1 ? "moins de 1" : fmtN(l.seveso, l.seveso < 10 ? 1 : 0)} km</b> de la mairie`) +
+    ligneBulle(l.no2 == null ? "NO₂ non publié" : `NO₂ : <b>${fmtN(l.no2, 1)} µg/m³</b> (repère OMS : ${NIVEAU_NO2})`)
+  );
+}
+/** Bulle d'une maison : une commune, ou la plus peuplée d'un groupe avec ce que vivent ses voisines. */
+export function maisonHtml(d: NiveauData, g: Groupe): string {
+  const l = ligneNiveau(d, d.rows[g.i]);
+  const titre = `<div style="font-weight:600">${esc(l.nom)}</div>`;
+  if (g.communes === 1) return titre + niveauLignes(d, l);
+  const pc = (v: number) => `<b>${fmtN((100 * v) / g.pop)} %</b>`;
+  return (
+    `<div style="font-weight:600">${esc(l.nom)} et ${fmtN(g.communes - 1)} commune${g.communes > 2 ? "s" : ""} voisine${g.communes > 2 ? "s" : ""}</div>` +
+    ligneBulle(`<span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${NIVEAU_COULEURS[g.toit]}"></span>${fmtN(g.pop)} habitants, surtout dans le groupe ${NIVEAU_MOTS[g.toit]}`) +
+    ligneBulle(`${pc(g.parUsine)} ont leur mairie à moins de ${NIVEAU_KM} km d'un site Seveso`) +
+    ligneBulle(`${pc(g.parAir)} au-dessus du repère de l'OMS pour le NO₂`) +
+    `<div style="opacity:.5;font-size:10px;margin-top:3px">Zoomez : chaque commune aura sa maison</div>`
+  );
+}
+
 /** Bulles au survol. `get` lit l'état courant (la carte garde ses écouteurs pour toute sa vie) ; `pied` donne
  * le pied de la colonne dessinée sous un point de l'écran. */
 export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied: (p: Point) => Point | null) {
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12 });
   let pestIdx: { src: PestData; idx: Map<string, PestData["rows"][number]> } | null = null;
+  let nivIdx: { src: NiveauData; idx: Map<string, LigneNiveau> } | null = null;
   let bivCache: { src: TerrLayers; key: TerrKey; b: Biv | null } | null = null;
   const show = (e: maplibregl.MapMouseEvent, html: string) => {
     map.getCanvas().style.cursor = "pointer";
     popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
   };
   const line = (s: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${s}</div>`;
+  for (const k of BRUIT_KEYS) {
+    map.on("mousemove", `bruit-${k}`, (e) => {
+      if (!get().active) return;
+      // là où deux bandes se touchent, la plus forte
+      const classes = bruitClasses(k);
+      const i = Math.max(...(e.features ?? []).map((f) => classes.findIndex((c) => c.cle === f.properties.n)));
+      if (i >= 0) show(e, bruitHtml(k, i));
+    });
+    map.on("mouseleave", `bruit-${k}`, () => {
+      map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
+  }
   map.on("mousemove", ["tc-fill-fr", "tc-fill"], (e) => {
     const st = get();
     if (!st.active) return;
@@ -292,7 +479,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
       const hi = (k: string) => (st.key === k ? "font-weight:600;opacity:1" : "opacity:.8");
       show(
         e,
-        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${ARTIF_RAMP[3]}">Artificialisation des sols</div>` +
+        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(ARTIF_RAMP[3])}">Artificialisation des sols</div>` +
           nom +
           `<div style="font-size:12px;margin-top:4px;${hi("artif")}">${ha == null ? "Consommation non mesurée" : `<b>${fmtN(ha, ha < 10 ? 1 : 0)} ha</b> consommés de ${a.periode[0]} à ${a.periode[1]}${ha >= 1 ? ` (${fmtN(ha / FOOT_HA)} terrains de foot)` : ""} · ${pc(pct, 2)} de la commune`}</div>` +
           `<div style="font-size:12px;margin-top:4px;${hi("artif-ocs")}">Sol artificialisé : <b>${pc(ocs)}</b></div>` +
@@ -311,12 +498,18 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
       const hi = (k: string) => (st.key === k ? "font-weight:600;opacity:1" : "opacity:.8");
       show(
         e,
-        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${LUM_RAMP[5]}">Pollution lumineuse</div>` +
+        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(LUM_RAMP[5])}">Pollution lumineuse</div>` +
           nom +
           `<div style="font-size:12px;margin-top:4px;${hi("lumiere")}">${rad == null ? "Lumière non mesurée" : `Lumière vers le ciel en ${a1} : <b>${fmtN(rad, rad < 10 ? 2 : 1)}</b> nW/cm²/sr`}</div>` +
           `<div style="font-size:12px;margin-top:4px;${hi("lumiere-evol")}">${ev == null ? "Évolution non calculable (ciel trop sombre)" : `Depuis ${l.annees[0]} : <b style="color:${ev <= -10 ? EVOL_RAMP[1] : ev >= 10 ? EVOL_RAMP[4] : "inherit"}">${ev > 0 ? "+" : ""}${fmtN(ev, 0)} %</b>`}</div>` +
           (pr ? `<div style="font-size:12px;margin-top:4px;${hi("lumiere-ext")}"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${pr.color}"></span>${pr.label}</div>` : ""),
       );
+    } else if (st.key === "niveau") {
+      const d = st.data.niveau_vie;
+      if (!d) return;
+      if (nivIdx?.src !== d) nivIdx = { src: d, idx: new Map([...d.rows, ...d.villes].map((r) => [String(r[0]), ligneNiveau(d, r)])) };
+      const l = nivIdx.idx.get(code);
+      show(e, nom + (l ? niveauLignes(d, l) : line("Niveau de vie non publié : trop peu d'habitants, ou hors de métropole")));
     } else if (st.key === "radon") {
       const v = st.data.radon?.v[code];
       show(e, nom + line(v ? `Potentiel radon : catégorie ${v} (${RADON_LABELS[v].toLowerCase()})` : "Potentiel radon non renseigné"));
@@ -332,6 +525,10 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
               : "Aucun ancien site industriel recensé",
           ),
       );
+    } else if (st.key === "ges") {
+      const g = st.data.ges;
+      const r = g && !isAbsent(g) ? epciParCommune(g).get(code) : undefined;
+      show(e, r ? nom + gesHtml(g as GesData, r) : nom + line("Pas d'estimation pour cette commune"));
     } else if (st.key === "pesticides") {
       const d = st.data.pesticides;
       if (!d) return;
@@ -360,12 +557,12 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const i = Number(e.features?.[0]?.properties?.i);
     // un volume répond lui-même, sur toute sa hauteur
     if (pied(e.point)) return void popup.remove();
-    if (d?.rows[i]) show(e, baignadeHtml(d, i));
+    if (d?.rows[i]) show(e, baignadeHtml(d, i) + positionHTML(d.rows[i][d.columns.indexOf("precis")]));
   });
   map.on("mousemove", "sis", (e) => {
     const p = e.features?.[0]?.properties;
     if (!p) return;
-    show(e, `<div style="font-weight:600">${esc(String(p.nom))}</div>` + line(`${esc(String(p.commune))} · secteur d'information sur les sols : étude de sol obligatoire avant de construire`));
+    show(e, `<div style="font-weight:600">${esc(String(p.nom))}</div>` + line(`${esc(String(p.commune))} · secteur d'information sur les sols : étude de sol obligatoire avant de construire`) + positionHTML(p.precis));
   });
   map.on("mousemove", "chlord", (e) => {
     const p = e.features?.[0]?.properties;
@@ -377,15 +574,15 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const c = CHLORD_CLASSES[chlordClass(max, nq)];
     show(
       e,
-      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${c.color}">${milieu === "nap" ? "Eau souterraine" : "Rivière"} · chlordécone</div>` +
+      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(c.color)}">${milieu === "nap" ? "Eau souterraine" : "Rivière"} · chlordécone</div>` +
         `<div style="font-weight:600">${esc(nom)}</div>` +
         (nq
-          ? line(`Maximum <b style="color:${c.color}">${fmtUg(max)}</b>${max > d.limite ? `, soit ${fmtN(max / d.limite, max / d.limite < 10 ? 1 : 0)} fois la limite au robinet` : ""}`) +
+          ? line(`Maximum <b style="color:${encre(c.color)}">${fmtUg(max)}</b>${max > d.limite ? `, soit ${fmtN(max / d.limite, max / d.limite < 10 ? 1 : 0)} fois la limite au robinet` : ""}`) +
             line(`Moyenne ${fmtUg(moy)} · quantifiée dans ${fmtN(nq)} analyse${nq > 1 ? "s" : ""} sur ${fmtN(n)}${over ? ` · ${fmtN(over)} au-dessus de 0,1 µg/L` : ""}`)
           : line(`Jamais quantifiée en ${fmtN(n)} analyse${n > 1 ? "s" : ""}`)) +
         line(`Dernière analyse : ${date.split("-").reverse().join("/")}${dernier != null && nq ? ` (${dernier > 0 ? fmtUg(dernier) : "non quantifiée"})` : ""}`) +
         yearBars(d.annees, annuel, d.limite) +
-        `<div style="opacity:.5;font-size:10px">maximum par année · pointillés : 0,1 µg/L</div>` +
+        `<div style="opacity:.72;font-size:10px">maximum par année · pointillés : 0,1 µg/L</div>` +
         LIGNE_FICHE,
     );
   });
@@ -394,7 +591,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     if (!p || !get().active || get().key !== "nitrates") return;
     show(
       e,
-      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${ZV_COLOR}">Zone vulnérable aux nitrates</div>` +
+      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(ZV_COLOR)}">Zone vulnérable aux nitrates</div>` +
         `<div style="font-weight:600">Bassin ${esc(String(p.bassin))}</div>` +
         line("Programme d'action obligatoire pour limiter les fuites d'azote agricole") +
         (p.maj ? line(`Délimitation mise à jour le ${String(p.maj).split("-").reverse().join("/")}`) : ""),
@@ -408,21 +605,143 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const r = d.rows[Number(p.i)];
     if (r) show(e, rocchHtml(d, r));
   });
-  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch"])
+  map.on("mousemove", "steu", (e) => {
+    if (pied(e.point)) return void popup.remove();
+    const d = get().data.steu;
+    const i = Number(e.features?.[0]?.properties?.i);
+    if (d?.rows[i]) show(e, steuHtml(d, i));
+  });
+  map.on("mousemove", "medic", (e) => {
+    if (pied(e.point)) return void popup.remove();
+    const d = get().data.medicaments;
+    const i = Number(e.features?.[0]?.properties?.i);
+    if (d?.rows[i]) show(e, medicHtml(d, i));
+  });
+  map.on("mousemove", ["mines-fill", "mines-points"], (e) => {
+    if (pied(e.point)) return void popup.remove();
+    const d = get().data.mines;
+    const cle = d && mineSous(d, e.features ?? [], e.lngLat);
+    if (d && cle) show(e, mineHtml(d, cle));
+  });
+  map.on("mousemove", "algues", (e) => {
+    if (pied(e.point)) return void popup.remove();
+    const d = get().data.algues;
+    const i = Number(e.features?.[0]?.properties?.i);
+    if (d?.rows[i]) show(e, alguesHtml(d, i));
+  });
+  for (const l of ["mines-fill", "mines-points", "baignade", "sis", "chlord", "zv-fill", "rocch", "steu", "medic", "algues"])
     map.on("mouseleave", l, () => {
       map.getCanvas().style.cursor = "";
       popup.remove();
     });
 }
 
-export const LIGNE_FICHE = `<div style="opacity:.55;font-size:10.5px;margin-top:5px">Cliquer : la fiche des relevés</div>`;
+export const LIGNE_FICHE_GES = `<div style="opacity:.72;font-size:10.5px;margin-top:5px">Cliquer : la fiche du territoire</div>`;
+export const LIGNE_FICHE = `<div style="opacity:.72;font-size:10.5px;margin-top:5px">Cliquer : la fiche des relevés</div>`;
+
+/** Bulle d'un bouquet de ballons, ou de l'intercommunalité d'une commune sur la carte à plat. */
+export function gesHtml(d: GesData, r: GesDep | GesEpci) {
+  const teinte = (s: number) => GES_SECTEURS[s][encrePapier() ? "clair" : "sombre"];
+  return (
+    `<div style="font-weight:600">${esc(r[1])}</div><div style="font-size:12px;margin-top:2px"><b>${fmtTonnes(somme(r[7]))}</b> en équivalent CO₂, estimation ${d.annee}</div>` +
+    `<div style="display:flex;height:6px;border-radius:3px;overflow:hidden;margin:6px 0 4px">${r[7].map((t, s) => `<i style="flex:${t};background:${teinte(s)}"></i>`).join("")}</div>` +
+    partsGes(r)
+      .slice(0, 3)
+      .map((p) => `<div style="opacity:.85;font-size:12px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${teinte(p.secteur)}"></span> ${GES_SECTEURS[p.secteur].mot} : ${Math.round(p.part * 100)} %</div>`)
+      .join("")
+  );
+}
 
 /** Bulle d'une eau de baignade. */
 export function baignadeHtml(d: PointsData, i: number) {
   const { nom, commune, eau, qualite } = ligneBaignade(d, i);
   const q = BAIGNADE_Q[qualite] ?? BAIGNADE_Q[0];
   const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
-  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité : <b style="color:${q.color}">${q.label}</b>`)}${LIGNE_FICHE}`;
+  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité${d.classement ? ` ${d.classement}` : ""} : <b style="color:${encre(q.color)}">${q.label}</b>`)}${LIGNE_FICHE}`;
+}
+
+/** Bulle d'une station d'épuration. */
+export function steuHtml(d: SteuData, i: number) {
+  const s = ligneSteu(d, i);
+  const e = STEU_ETATS[steuEtat(s)];
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  return (
+    `<div style="font-weight:600">${esc(s.nom)}</div>${ligne(esc(s.commune))}` +
+    `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${e.color}"></span> Rejets en ${d.annee} : <b>${e.label}</b></div>` +
+    ligne(s.charge ? `Reçoit jusqu'à la pollution de ${fmtN(s.charge)} habitants` : `Taille : ${fmtN(s.capacite)} équivalents-habitants`) +
+    LIGNE_FICHE
+  );
+}
+
+/** Bulle d'un point de mesure des médicaments. */
+export function medicHtml(d: MedicData, i: number) {
+  const m = ligneMedic(d, i);
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  const l = plusTrouvees(d, m);
+  return (
+    `<div style="font-weight:600">${esc(m.nom)}</div>` +
+    `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${MEDIC_CLASSES[medicClass(m.n8)].color}"></span> ${
+      m.n8 == null ? "Analyses trop peu sensibles ou incomplètes pour comparer" : `<b>${fmtN(m.n8, 1)}</b> médicament${m.n8 >= 2 ? "s" : ""} sur 8 par prélèvement · ${fmtMedic(m.total ?? 0)}`
+    }</div>` +
+    (l.length ? ligne(`Le plus souvent : ${l.join(", ")}`) : m.n8 === 0 ? ligne("Aucun des huit n'a été trouvé") : "") +
+    LIGNE_FICHE
+  );
+}
+
+/** La fiche de mine sous le pointeur : un secteur ou un site d'uranium d'abord, sinon le plus petit titre. */
+export function mineSous(d: MinesData, f: maplibregl.MapGeoJSONFeature[], ici: { lng: number; lat: number }): string | null {
+  // plusieurs gerbes se chevauchent : la plus proche de son cœur, à sa taille
+  const ecart = (x: maplibregl.MapGeoJSONFeature) => {
+    const [lon, lat] = (x.geometry as GeoJSON.Point).coordinates;
+    return Math.hypot((lon - ici.lng) * 0.69, lat - ici.lat) / EMPREINTE[Number(x.properties.t)];
+  };
+  const points = f.filter((x) => x.layer.id === "mines-points").sort((a, b) => ecart(a) - ecart(b));
+  if (points[0]) return String(points[0].properties.cle);
+  if (!f.some((x) => x.layer.id === "mines-fill")) return null;
+  // de loin, le contour dessiné est simplifié : le titre le plus proche du sommet de la pile fait foi
+  const i = titresEn(d, ici.lng, ici.lat)[0] ?? Number(f[0].properties.i);
+  return `t:${d.titres.rows[i][0]}`;
+}
+
+/** Bulle d'un secteur de déchets miniers, d'un site d'uranium ou d'un titre minier. */
+export function mineHtml(d: MinesData, cle: string): string {
+  const t = trouverMine(d, cle);
+  if (!t) return "";
+  const ligne = (s: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${s}</div>`;
+  const tete = (k: number, sur: string) => `<div style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.75"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:${MINERAIS[k].color}"></span>${sur}</div><div style="font-weight:600">${esc(t.nom)}</div>`;
+  if (cle[0] === "s") {
+    const s = d.secteurs.rows[t.ligne];
+    return tete(s[8], "Déchets miniers") + ligne(`${esc(s[7])} · vers ${esc(s[4])}`) + ligne(`Classe <b>${s[9]}</b> : ${CLASSES_MINE[s[9]].label}`) + LIGNE_FICHE;
+  }
+  if (cle[0] === "u") {
+    const u = d.uranium.rows[t.ligne];
+    return tete(8, "Uranium") + ligne(esc(u[4])) + ligne(d.uranium.types[u[6]]) + LIGNE_FICHE;
+  }
+  const r = d.titres.rows[t.ligne];
+  return tete(r[2], "Titre minier expiré") + ligne(`${esc(r[3].slice(0, 3).map((i) => d.substances[i]).join(", "))} · ${fmtN(r[6], r[6] < 10 ? 1 : 0)} km²`) + ligne(r[5] ? `Expiré en ${r[5]}` : "Expiré") + LIGNE_FICHE;
+}
+
+/** Bulle d'un secteur d'échouage d'algues vertes. */
+export function alguesHtml(d: AlguesData, i: number) {
+  const s = ligneAlgues(d, i);
+  const m = ALGUES_MILIEUX[s.milieu];
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  return (
+    `<div style="font-weight:600">${esc(s.nom)}</div>` +
+    `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${m.color}"></span> <b>${fmtN(s.ha, 1)} hectares</b> d'algues échouées</div>` +
+    ligne(`${m.mesure}, depuis ${s.depuis}`) +
+    ligne(`Nitrates de ses rivières en 2024 : ${fmtN(s.no3_2024, 1)} mg/L`) +
+    LIGNE_FICHE
+  );
+}
+/** Bulle d'une case de la grille : `part`, couverture additionnée sur les inventaires ; `cote`, en mètres. */
+export function caseAlguesHtml(d: AlguesGrille, c: { part: number; cote: number }) {
+  const pct = Math.max(1, Math.round((100 * c.part) / d.inventaires));
+  return (
+    `<div style="font-weight:600">Algues en putréfaction</div>` +
+    `<div style="font-size:12px;margin-top:3px"><b>${pct} %</b> du sol couvert en moyenne, là où il y en a</div>` +
+    `<div style="opacity:.8;font-size:12px;margin-top:2px">${d.inventaires} inventaires d'été, de 2008 à 2022 · carré de ${fmtN(c.cote)} m</div>`
+  );
 }
 
 /** Bulle d'un point ROCCH : métaux réglementés face au maximum autorisé, puis les autres familles mesurées. */
@@ -438,19 +757,52 @@ export function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
       const [v, u, lt] = mes[k];
       const frais = lt ? null : teneurHumide(mes, k);
       const pct = frais == null ? null : Math.round((frais / s.max) * 100);
-      return `<div style="font-size:12px;margin-top:3px">${s.libelle} : <b>${lt ? "< " : ""}${nf(v)}</b> ${esc(u)}${pct != null ? ` · <span style="color:${pct > 100 ? "#f43f5e" : "inherit"}">${pct} % du maximum</span>` : ""}</div>`;
+      return `<div style="font-size:12px;margin-top:3px">${s.libelle} : <b>${lt ? "< " : ""}${nf(v)}</b> ${esc(u)}${pct != null ? ` · <span style="color:${pct > 100 ? encre("#f43f5e") : "inherit"}">${pct} % du maximum</span>` : ""}</div>`;
     })
     .join("");
   const autres = Object.keys(mes).filter((k) => !(k in d.seuils));
   const pfas = autres.filter((k) => /^(PF|FOSA|GENX|ADONA|HFPO)/i.test(k));
   const espTxt = especeLatine ? `${esc(espece(especeLatine))} · ` : "";
   return (
-    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${col}">Coquillages · ROCCH</div>` +
+    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(col)}">Coquillages · ROCCH</div>` +
     `<div style="font-weight:600">${esc(nom)}</div>` +
     `<div style="opacity:.75;font-size:12px">${espTxt}prélevés le ${date.split("-").reverse().join("/")}</div>` +
     metaux +
-    (autres.length ? `<div style="opacity:.65;font-size:11px;margin-top:5px">Aussi mesurés : ${autres.length} autres contaminants${pfas.length ? `, dont ${pfas.length} PFAS` : ""}.</div>` : "") +
+    (autres.length ? `<div style="opacity:.72;font-size:11px;margin-top:5px">Aussi mesurés : ${autres.length} autres contaminants${pfas.length ? `, dont ${pfas.length} PFAS` : ""}.</div>` : "") +
     LIGNE_FICHE
+  );
+}
+
+/** Bulle d'une coulée de métal : la teneur, face à l'ordinaire de la région. */
+export function metauxHtml(d: MetauxData, c: Coulee, k: MetalKey) {
+  const m = METAUX[k];
+  const r = d.rows[c.ligne];
+  const v = mesureMetal(d, r, m.id);
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  const x = v.seuil ? v.surf! / v.seuil : 0;
+  return (
+    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.7">${m.nom} dans le sol</div>` +
+    `<div style="font-weight:600">Secteur de ${esc(String(r[1]))}</div>` +
+    ligne(`<b>${fmtTeneur(v.surf!)}</b> mg par kg de terre`) +
+    ligne(
+      v.seuil == null
+        ? "Pas de repère publié pour cette région"
+        : depasse(v)
+          ? `${x >= 1.5 ? `<b>${fmtN(x, x < 10 ? 1 : 0)} fois</b>` : "Au-dessus de"} la limite haute habituelle de la région (${fmtTeneur(v.seuil)})`
+          : `Dans l'ordinaire de la région (jusqu'à ${fmtTeneur(v.seuil)})`,
+    ) +
+    LIGNE_FICHE
+  );
+}
+
+/** Bulle d'une carte de bruit : le niveau à cet endroit, comparé au repère de l'OMS. */
+function bruitHtml(k: BruitKey, i: number) {
+  const c = bruitClasses(k)[i];
+  const quoi = `${k.startsWith("bruit-rail") ? "Trains" : "Routes"} · ${isBruitNuit(k) ? "la nuit, de 22 h à 6 h" : "moyenne sur 24 heures"}`;
+  return (
+    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.75">${quoi}</div>` +
+    `<div style="font-weight:600"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:${c.color}"></span>${c.label}</div>` +
+    `<div style="opacity:.8;font-size:12px;margin-top:2px">Repère de l'OMS : ${BRUIT_OMS[k]} dB</div>`
   );
 }
 
@@ -473,11 +825,13 @@ function solDesVilles(d: TerrLayers) {
   return byCode && { breaks: [3, 6, 10, 18, 35, 70], colors, byCode };
 }
 
+const poses = new WeakMap<maplibregl.Map, Coulee[]>();
 const done = new WeakMap<maplibregl.Map, Set<object>>();
 
 /** Met la carte à jour pour l'état courant. Retourne les classes de l'aplat (pour la légende). */
-export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean }): void {
-  const fills = st.active && !POINT_KEYS.includes(st.key);
+export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean; maisons?: boolean; sansAplat?: boolean; metal?: { liste: Coulee[]; volume: boolean } | null }): void {
+  // des maisons ou des ballons dessinés remplacent les aplats
+  const fills = st.active && !st.maisons && !st.sansAplat && !POINT_KEYS.includes(st.key);
   for (const l of FILL_LAYERS) map.setLayoutProperty(l, "visibility", fills ? "visible" : "none");
   map.setLayoutProperty("baignade", "visibility", st.active && st.key === "baignade" ? "visible" : "none");
   map.setLayoutProperty("baignade-glow", "visibility", st.active && st.key === "baignade" ? "visible" : "none");
@@ -485,7 +839,13 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
   for (const l of ["zv-fill", "zv-line"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "nitrates" ? "visible" : "none");
   for (const l of ["chlord", "chlord-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "chlordecone" ? "visible" : "none");
   for (const l of ["rocch", "rocch-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "littoral" ? "visible" : "none");
+  map.setLayoutProperty("steu", "visibility", st.active && st.key === "steu" ? "visible" : "none");
+  map.setLayoutProperty("medic", "visibility", st.active && st.key === "medicaments" ? "visible" : "none");
+  for (const l of ["mines-fill", "mines-bord", "mines-points"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "mines" ? "visible" : "none");
+  map.setLayoutProperty("algues", "visibility", st.active && st.key === "algues" ? "visible" : "none");
   for (const k of BRUIT_KEYS) if (map.getLayer(`bruit-${k}`)) map.setLayoutProperty(`bruit-${k}`, "visibility", st.active && st.key === k ? "visible" : "none");
+  const metal = st.active && isMetal(st.key) && !st.metal?.volume;
+  map.setLayoutProperty("metaux", "visibility", metal ? "visible" : "none");
   if (!st.active) return;
   const seen = done.get(map) ?? new Set<object>();
   done.set(map, seen);
@@ -494,14 +854,14 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
     seen.add(b);
     const c = b.columns;
     (map.getSource("baignade") as GeoJSONSource | undefined)?.setData(
-      pointsGeoJSON(b, (r, i) => ({ i, q: r[c.indexOf("qualite")] })),
+      pointsGeoJSON(b, (r, i) => ({ i, q: r[c.indexOf("qualite")], precis: r[c.indexOf("precis")] ?? 1 })),
     );
   }
   const s = st.data.sis;
   if (s && !seen.has(s)) {
     seen.add(s);
     const c = s.columns;
-    (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")] })));
+    (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")], precis: r[c.indexOf("precis")] ?? 1 })));
   }
   const zv = st.data.nitrates_zv;
   if (zv && !isAbsent(zv) && !seen.has(zv)) {
@@ -524,19 +884,90 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
       features: ro.rows.map((r, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r[2], r[3]] }, properties: { i, c: rocchClass(rocchRatio(ro, r[6])) } })),
     });
   }
-  if (fills) {
-    let byId: unknown = "rgba(255,255,255,0.03)";
-    let byCode: unknown = byId;
-    if (isBiv(st.key)) {
-      const b = bivariate(st.key, st.data);
-      if (b) [byId, byCode] = bivExprs(b);
-    } else {
-      const vals = communeValues(st.key, st.data);
-      if (vals) [byId, byCode] = fillExprs(st.key, st.sol ? (solDesVilles(st.data) ?? classify(st.key, vals)) : classify(st.key, vals));
-    }
-    map.setPaintProperty("tc-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
-    map.setPaintProperty("tc-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
+  if (metal && st.metal && isMetal(st.key) && poses.get(map) !== st.metal.liste) {
+    poses.set(map, st.metal.liste);
+    const { vif, terne } = METAUX[st.key];
+    (map.getSource("metaux") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: st.metal.liste.map((c) => ({ type: "Feature", geometry: { type: "Point", coordinates: (st.data.metaux as MetauxData).rows[c.ligne].slice(2, 4) as number[] }, properties: { r: c.r, f: c.fort ? 1 : 0 } })),
+    });
+    map.setPaintProperty("metaux", "circle-color", ["match", ["get", "f"], 1, vif, terne]);
   }
+  const ep = st.data.steu;
+  if (ep && !seen.has(ep)) {
+    seen.add(ep);
+    (map.getSource("steu") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: ep.rows.map((_, i) => {
+        const s = ligneSteu(ep, i);
+        return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { i, e: steuEtat(s), t: Math.cbrt(s.charge ?? s.capacite) } };
+      }),
+    });
+  }
+  const md = st.data.medicaments;
+  if (md && !seen.has(md)) {
+    seen.add(md);
+    (map.getSource("medic") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: md.rows.map((_, i) => {
+        const m = ligneMedic(md, i);
+        return { type: "Feature", geometry: { type: "Point", coordinates: [m.lon, m.lat] }, properties: { i, c: medicClass(m.n8) } };
+      }),
+    });
+  }
+  const mi = st.data.mines;
+  if (mi && !seen.has(mi)) {
+    seen.add(mi);
+    (map.getSource("mines-titres") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: contoursMines(mi).map((coordinates, i) => ({ type: "Feature", geometry: { type: "MultiPolygon", coordinates }, properties: { i, k: mi.titres.rows[i][2] } })),
+    });
+    const point = (lon: number, lat: number, properties: Record<string, string | number>): GeoJSON.Feature => ({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties });
+    (map.getSource("mines-points") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: [
+        ...mi.uranium.rows.map((u) => point(u[2], u[3], { cle: `u:${u[0]}`, k: 8, t: u[6] >= 2 ? 1 : 0 })),
+        ...mi.secteurs.rows.map((s) => point(s[2], s[3], { cle: `s:${s[0]}`, k: s[8], t: 1 + CLASSES_MINE[s[9]].rang })),
+      ],
+    });
+  }
+  const al = st.data.algues;
+  if (al && !seen.has(al)) {
+    seen.add(al);
+    (map.getSource("algues") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: al.rows.map((_, i) => {
+        const s = ligneAlgues(al, i);
+        return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { i, m: s.milieu, r: Math.sqrt(s.ha) } };
+      }),
+    });
+  }
+  if (fills) colorier(map, st);
+}
+
+/** Ce dont dépendent les couleurs de l'aplat : tant que rien n'y change, elles ne sont pas refaites. */
+const sources = ({ key, data: d, sol }: State & { sol?: boolean }): unknown[] => [
+  key,
+  !!sol,
+  encrePapier(),
+  ...(isBiv(key) ? [d.eau, d.casias, d.pesticides] : isArtif(key) ? [d.artif] : isLum(key) ? [d.lumiere] : key === "niveau" ? [d.niveau_vie] : [d[key as "pesticides"]]),
+];
+const coloriees = new WeakMap<maplibregl.Map, unknown[]>();
+
+function colorier(map: maplibregl.Map, st: State & { sol?: boolean }) {
+  const de = sources(st);
+  if (coloriees.get(map)?.every((x, i) => x === de[i])) return;
+  coloriees.set(map, de);
+  let [byId, byCode]: [unknown, unknown] = ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.03)"];
+  if (isBiv(st.key)) {
+    const b = bivariate(st.key, st.data);
+    if (b) [byId, byCode] = bivExprs(b);
+  } else {
+    const vals = communeValues(st.key, st.data);
+    if (vals) [byId, byCode] = fillExprs(st.key, st.sol ? (solDesVilles(st.data) ?? classify(st.key, vals, st.data)) : classify(st.key, vals, st.data));
+  }
+  map.setPaintProperty("tc-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
+  map.setPaintProperty("tc-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
 }
 
 export { POINT_LAYERS };

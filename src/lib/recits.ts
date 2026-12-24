@@ -1,10 +1,12 @@
-// Chiffres et points des récits (nitrates, pesticides, friches, NO₂), tous calculés à partir des fichiers de données du site.
+// Chiffres et points des récits (nitrates, pesticides, friches, NO₂, niveau de vie), tous calculés à partir des fichiers de données du site.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
 import { loadData } from "@/lib/indice";
+import { kilosPropres } from "@/lib/pesticides";
 import type { Pt } from "@/lib/recit-types";
 import { depOfInsee } from "@/lib/server-data";
+import { type NiveauData, type PartNiveau, partsNiveau } from "@/lib/territoire";
 
 type Row = (string | number | null | unknown[])[];
 type Table = { columns: string[]; rows: Row[]; [k: string]: unknown };
@@ -182,6 +184,7 @@ export async function recitPesticides() {
   const seen = new Set<string>();
   let tot: [number, number, number] = [0, 0, 0];
   const deps = new Map<string, number>();
+  const propres = kilosPropres(pest?.rows ?? []);
   const rows = [...(pest?.rows ?? [])].sort((a, b) => a[0].split("+").length - b[0].split("+").length);
   for (const [cp, kgkm2, kg, cmr, gly, , communes] of rows) {
     const cps = cp.split("+");
@@ -191,8 +194,8 @@ export async function recitPesticides() {
     if (fresh) {
       cps.forEach((c) => seen.add(c));
       tot = [tot[0] + kg, tot[1] + cmr, tot[2] + gly];
-      deps.set(dep, (deps.get(dep) ?? 0) + kg);
     }
+    deps.set(dep, (deps.get(dep) ?? 0) + (propres.get(cp) ?? 0));
     if (!locs.length) continue;
     const lon = locs.reduce((s, l) => s + l.lon, 0) / locs.length;
     const lat = locs.reduce((s, l) => s + l.lat, 0) / locs.length;
@@ -205,10 +208,12 @@ export async function recitPesticides() {
   const depsTop = [...deps.entries()].map(([code, kg]) => ({ code, nom: terr?.dep[code]?.nom ?? code, kg })).sort((a, b) => b.kg - a.kg);
 
   // Zooms sur deux vignobles : on additionne les groupes de codes postaux autour d'un point
+  // (chaque code postal une seule fois, comme pour le total national)
   const zone = (lon: number, lat: number, km: number) => {
     const g = groupes.filter((x) => Math.hypot((x.lon - lon) * Math.cos((lat * Math.PI) / 180), x.lat - lat) * 111 <= km);
-    const kg = g.reduce((s, x) => s + x.kg, 0);
-    return { n: g.length, kg, top: g.slice(0, 5).map((x) => ({ nom: x.noms[0], plus: x.noms.length - 1, kgkm2: x.kgkm2 })) };
+    const kg = g.reduce((s, x) => s + (propres.get(x.cp) ?? 0), 0);
+    const n = new Set(g.flatMap((x) => x.cp.split("+"))).size;
+    return { n, kg, top: g.slice(0, 5).map((x) => ({ nom: x.noms[0], plus: x.noms.length - 1, kgkm2: x.kgkm2 })) };
   };
   const libournais = zone(-0.16, 44.9, 15);
   const champagne = zone(4.0, 49.1, 25);
@@ -274,23 +279,32 @@ type Casias = { total: number; v: Record<string, [number, number, number]> };
 export async function recitFriches() {
   "use cache";
   cacheLife("days");
-  const [cas, sols, sis, eau] = await Promise.all([loadData<Casias>("casias"), loadData<Table>("sols"), loadData<Table>("sis"), loadData<Table>("eau")]);
+  const [cas, sols, sis, eau, artif] = await Promise.all([
+    loadData<Casias>("casias"),
+    loadData<Table>("sols"),
+    loadData<Table>("sis"),
+    loadData<Table>("eau"),
+    loadData<{ v: Record<string, unknown> }>("artif"),
+  ]);
   const where = new Map<string, { nom: string; lon: number; lat: number }>();
   for (const r of eau?.rows ?? []) where.set(r[0] as string, { nom: r[1] as string, lon: r[2] as number, lat: r[3] as number });
 
   const casPts: Pt[] = [];
   const villes: { code: string; nom: string; n: number; km2: number }[] = [];
+  // Communes actuelles : la liste complète vient d'artif.json (eau.json n'a que les communes analysées), et
+  // CASIAS garde quelques codes de communes fusionnées, qui ne comptent pas dans la part.
+  const actuelles = artif?.v ? new Set(Object.keys(artif.v)) : null;
   let communes = 0;
   for (const [code, [n, , km2]] of Object.entries(cas?.v ?? {})) {
     if (!n) continue;
-    communes++;
+    if (!actuelles || actuelles.has(code)) communes++;
     const w = where.get(code);
     if (!w) continue;
     casPts.push([r3(w.lon), r3(w.lat), km2 > 0 ? r1(n / km2) : 0]);
     villes.push({ code, nom: w.nom, n, km2 });
   }
   villes.sort((a, b) => b.n - a.n);
-  const totalCom = eau?.rows.length ?? 0;
+  const totalCom = actuelles?.size ?? 0;
 
   const solPts: Pt[] = [];
   const statuts = { enCours: 0, cloturee: 0 };
@@ -318,7 +332,7 @@ export async function recitFriches() {
     sols: sols?.rows.length ?? 0,
     statuts,
     polluants: [...polluants.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7),
-    sis: sisPts.length,
+    sis: (sis as { total?: number } | null)?.total ?? sisPts.length, // un secteur a une ligne par commune
     usinesGaz,
   };
 }
@@ -415,18 +429,47 @@ export async function recitNo2() {
   };
 }
 
+// ── Niveau de vie ─────────────────────────────────────────────────────────
+
+/** Qui vit près d'un site Seveso ou dans un air au-dessus du repère de l'OMS, selon le niveau de vie de sa commune. */
+export async function recitNiveauVie() {
+  "use cache";
+  cacheLife("days");
+  const d = await loadData<NiveauData>("niveau_vie");
+  if (!d) throw new Error("niveau_vie.json absent");
+  const deps = (...l: string[]) => partsNiveau(d, (c) => l.includes(depOfInsee(c.insee)));
+  const part = (g: PartNiveau[], k: "usine" | "air") => g.reduce((s, x) => s + x[k] * x.pop, 0) / g.reduce((s, x) => s + x.pop, 0);
+  const [tout, ville, campagne] = [partsNiveau(d), partsNiveau(d, (c) => !!c.ville), partsNiveau(d, (c) => !c.ville)];
+  const [seineSaintDenis, hautsDeSeine, rhone] = [deps("93"), deps("92"), deps("69")];
+  const poids = (g: PartNiveau[], k: number) => g[k].pop / g.reduce((s, x) => s + x.pop, 0);
+  const parts = (k: "usine" | "air") => ({ tout: tout.map((g) => g[k]), ville: ville.map((g) => g[k]), campagne: campagne.map((g) => g[k]) });
+  return {
+    annee: d.annee,
+    air: d.annees_air,
+    sites: d.sites,
+    bornes: d.bornes,
+    sansNiveau: d.sans_niveau / d.population,
+    parts: { usine: parts("usine"), air: parts("air") },
+    ville: tout.map((g, k) => ville[k].pop / g.pop),
+    seineSaintDenis: { usine: part(seineSaintDenis, "usine"), modestes: poids(seineSaintDenis, 0) },
+    hautsDeSeine: { air: part(hautsDeSeine, "air"), aises: poids(hautsDeSeine, 4) },
+    rhone: { modestes: rhone[0].usine, aises: rhone[4].usine },
+  };
+}
+
 // ── Index ─────────────────────────────────────────────────────────────────
 
 export async function recitsChiffres() {
   "use cache";
   cacheLife("days");
-  const [n, p, f, a] = await Promise.all([recitNitrates(), recitPesticides(), recitFriches(), recitNo2()]);
+  const [n, p, f, a, v] = await Promise.all([recitNitrates(), recitPesticides(), recitFriches(), recitNo2(), recitNiveauVie()]);
   const paris = a?.villes.find((v) => v.nom === "Paris");
   const creuse = a?.campagne[0];
   return {
     nitrates: { rivBzh: n.medBzh, rivFr: n.medFr, robOver: n.robOverN },
     pesticides: { tonnes: Math.round(p.total[0] / 1000), annee: p.annee },
     friches: { total: f.total, communes: f.communes },
+    niveau: { modestes: v.parts.usine.tout[0], aises: v.parts.usine.tout[4] },
     no2: { ratio: paris?.v && creuse?.v ? Math.round(paris.v / creuse.v) : null },
   };
 }

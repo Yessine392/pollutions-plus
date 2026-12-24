@@ -18,17 +18,13 @@ ENDPOINTS = [
     "https://overpass.private.coffee/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
-# métropole et Corse uniquement (les autres couches de la carte s'y limitent aussi)
-BBOX = "41.2,-5.6,51.3,9.8"
-QUERY = f"""
-[out:json][timeout:600][bbox:{BBOX}];
-(
-  relation["boundary"="national_park"]["name"~"^Parc national"];
-  relation["boundary"="protected_area"]["name"~"^Parc naturel régional"];
-  relation["boundary"="protected_area"]["protection_title"~"^[Pp]arc naturel régional"];
-);
-out geom;
-"""
+# sud, ouest, nord, est : métropole et Corse, puis Antilles, Guyane, La Réunion et Mayotte
+EMPRISES = ["41.2,-5.6,51.3,9.8", "14.2,-62,16.7,-60.6", "2,-54.8,6,-51.4", "-21.6,55,-20.7,56", "-13.2,44.8,-12.4,45.5"]
+# « Parc amazonien de Guyane » est un parc national
+FILTRES = ["""["boundary"="national_park"]["name"~"^Parc (national|amazonien)"]""",
+           """["boundary"="protected_area"]["name"~"^Parc (national|amazonien|naturel régional)"]""",
+           """["boundary"="protected_area"]["protection_title"~"^[Pp]arc naturel régional"]"""]
+QUERY = "[out:json][timeout:600];(" + "".join(f"relation{f}({b});" for b in EMPRISES for f in FILTRES) + ");out geom;"
 WATER_LIM = {"pfas": 0.1, "no3": 50, "pest": 0.5}
 RIVER_REF = {"no3": 50, "gly": 0.1, "ampa": 0.1}
 TOL = 0.003  # simplification des contours, environ 300 m
@@ -130,7 +126,7 @@ def main():
         nom = (tags.get("name") or "").strip()
         if not nom:
             continue
-        kind = "pn" if nom.lower().startswith("parc national") else "pnr"
+        kind = "pn" if nom.lower().startswith(("parc national", "parc amazonien")) else "pnr"
         outers = [[(round(p["lon"], 5), round(p["lat"], 5)) for p in m["geometry"]] for m in el.get("members", []) if m.get("type") == "way" and m.get("role") in ("outer", "") and m.get("geometry")]
         rings = [simplify(r, TOL) for r in stitch(outers)]
         rings = [r for r in rings if len(r) >= 4]

@@ -7,7 +7,7 @@ on:
     - cron: "0 3 8 * *" # le 8 de chaque mois
   workflow_dispatch:
   push:
-    branches: [main, "claude/**"]
+    branches: [main] # ailleurs, à la main : « Run workflow » sur la branche voulue
     paths: ["scripts/build_tendances.py", ".github/workflows/data-tendances.yml"]
 
 permissions:
@@ -78,7 +78,8 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -m "Données tendances : mise à jour $(date +%Y-%m-%d)"
           for i in 1 2 3; do
-            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            git rebase --abort 2>/dev/null || true
             sleep 10
           done
           exit 1

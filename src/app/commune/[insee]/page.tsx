@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
-import { ARIA_FICHE, GRAVITE } from "@/lib/seveso";
+import { GRAVITE, SEVESO_BAS, SEVESO_HAUT, ficheAria } from "@/lib/seveso";
+import { grandAccident } from "@/lib/grandsAccidents";
 import { PLAST_CATS, PLAST_COLOR, PLAST_COURT, PLAST_FEU, PLAST_LABEL, type PlastCat } from "@/lib/plastique";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import { INDUS, RIVER, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
+import { precisionEau } from "@/lib/rejets";
 import { communeContext, communeSummary, featuredCommunes } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
+import { codeActuel } from "@/lib/communes";
 import { depOf, indiceCommune } from "@/lib/indice";
 import { frise } from "@/lib/usages";
 import { Frise } from "@/components/usages/Frise";
@@ -14,6 +17,8 @@ import { Verdict, QueFaire } from "@/components/commune/Verdict";
 import { queFaire } from "@/lib/que-faire";
 import { Rose } from "@/components/viz/Rose";
 import { ShareBar } from "@/components/usages/ShareBar";
+import { SourcesDonnees } from "@/components/site/SourcesDonnees";
+import { PAGE_COMMUNE_SOURCES } from "@/lib/sources";
 import { SiteNav } from "@/components/usages/SiteNav";
 import { SolSection } from "@/components/commune/SolSection";
 import { communeExtra } from "@/lib/commune-extra";
@@ -31,6 +36,7 @@ import { CentCommunes } from "@/components/commune/dessins/CentCommunes";
 import { Billes, LegendeBilles } from "@/components/commune/dessins/Billes";
 import { Eprouvette } from "@/components/commune/dessins/Eprouvette";
 import { HistoriqueCommune } from "@/components/historique/HistoriqueCommune";
+import { encre } from "@/lib/theme";
 
 /** Titre de section avec, à droite, le passage vers la même donnée sur la carte. */
 function TitreCarte({ children, href, id }: { children: React.ReactNode; href: string; id?: string }) {
@@ -82,6 +88,9 @@ function Tile({ label, value, sub, alert }: { label: string; value: string; sub?
 
 async function Content({ params }: { params: PageProps<"/commune/[insee]">["params"] }) {
   const { insee } = await params;
+  // commune fusionnée ou arrondissement : la fiche est celle de la commune actuelle
+  const actuel = await codeActuel(insee);
+  if (actuel) permanentRedirect(`/commune/${actuel}`);
   const [s, ctx] = await Promise.all([communeSummary(insee), communeContext(insee)]);
   if (!s) notFound();
   const crumbs = [
@@ -277,7 +286,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                   key={k}
                   label={RIVER[k].short}
                   value={v == null ? "–" : v > 0 ? `${fmt(v, k === "no3" ? 0 : 2)} ${RIVER[k].unit}` : "non quantifié"}
-                  sub="pire valeur sur 24 mois"
+                  sub={`pire valeur sur ${s.riviere!.periode ?? "24 mois"}`}
                   alert={(v ?? 0) > RIVER[k].ref}
                 />
               );
@@ -335,7 +344,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                   <p className="mt-1 text-xs text-orange-200/80">
                     {[
                       ...(x.co2 > 0 ? [`${INDUS.co2.short} ${fmtMass(x.co2)}`] : []),
-                      ...x.top.slice(0, 3).map(([, p, q]) => `${p.replace(/\s*\(.*$/, "")} ${fmtMass(q)}`),
+                      ...x.top.slice(0, 3).map(([m, p, q]) => `${p.replace(/\s*\(.*$/, "")} ${fmtMass(q)}${precisionEau(m)}`),
                     ].join(" · ")}{" "}
                     par an
                   </p>
@@ -373,7 +382,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                   />
                   <span>
                     <span className="text-white">{x.nom}</span> · {x.commune} · {fmt(x.d, 1)} km ·{" "}
-                    <span className={x.seuil === "haut" ? "text-rose-300" : "text-amber-200"}>seuil {x.seuil}</span>
+                    <span style={{ color: encre(x.seuil === "haut" ? SEVESO_HAUT : SEVESO_BAS) }}>seuil {x.seuil}</span>
                     {x.accidents > 0 && (
                       <span className="text-white/50">
                         {" "}
@@ -404,22 +413,28 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                 </div>
               )}
               <h3 className="mb-2 mt-5 text-sm font-medium text-white/80">
-                {s.accidentsN} accident{s.accidentsN > 1 ? "s" : ""} lié{s.accidentsN > 1 ? "s" : ""} à ces sites, les plus récents
+                {s.accidentsN} accident{s.accidentsN > 1 ? "s" : ""} industriel{s.accidentsN > 1 ? "s" : ""} à moins de 10 km, les plus marquants puis les plus récents
               </h3>
               <ul className="space-y-2">
                 {s.accidents.map((a) => (
                   <li key={a.aria} className="rounded-2xl bg-white/5 px-4 py-2.5 ring-1 ring-white/10">
-                    <a href={ARIA_FICHE.replace("{}", String(a.aria))} target="_blank" rel="noreferrer" className="block hover:text-white">
+                    <a href={ficheAria(a.aria, a.fiche)} target="_blank" rel="noreferrer" className="block hover:text-white">
                       <span className="flex items-baseline justify-between gap-3">
-                        <span className="text-sm text-white/85">{a.titre}</span>
+                        <span className="text-sm text-white/85">{grandAccident(a.aria) ? `${grandAccident(a.aria)!.nom} : ` : ""}{a.titre}</span>
                         <span className="shrink-0 text-xs text-white/45">
                           {new Date(`${a.date}T12:00:00`).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}
                         </span>
                       </span>
-                      <span className="text-xs" style={{ color: `var(--pp-grav-${Math.min(4, a.gravite)})` }}>
+                      <span className="text-xs text-white/65">
+                        <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: `var(--pp-grav-${Math.min(4, a.gravite)})` }} />
                         {GRAVITE[Math.min(4, a.gravite)]}
                       </span>
                       <span className="text-xs text-white/40"> · {a.commune} · fiche ARIA n° {a.aria}</span>
+                      {grandAccident(a.aria) && (
+                        <span className="mt-1.5 block text-xs leading-relaxed text-white/65">
+                          <strong className="font-medium text-white/85">{grandAccident(a.aria)!.bilan}.</strong> {grandAccident(a.aria)!.recit} {grandAccident(a.aria)!.suites}
+                        </span>
+                      )}
                     </a>
                   </li>
                 ))}
@@ -450,7 +465,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                     <span className="h-2.5 w-2.5 shrink-0 translate-y-[1px] rounded-full" style={{ background: PLAST_COLOR[x.cat as PlastCat] }} />
                     <span>
                       <span className="text-white">{x.nom}</span> · {x.commune} · {fmt(x.d, 1)} km ·{" "}
-                      <span>{PLAST_LABEL[x.cat as PlastCat]?.toLowerCase()}</span>
+                      <span style={{ color: encre(PLAST_COLOR[x.cat as PlastCat]) }}>{PLAST_LABEL[x.cat as PlastCat]?.toLowerCase()}</span>
                       {x.q > 0 && <span className="text-white/50"> · {fmt(x.q, 0)} t/jour</span>}
                     </span>
                   </li>
@@ -468,14 +483,14 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
               <ul className="space-y-2">
                 {s.plastAcc.map((a) => (
                   <li key={a.aria} className="rounded-2xl bg-white/5 px-4 py-2.5 ring-1 ring-white/10">
-                    <a href={ARIA_FICHE.replace("{}", String(a.aria))} target="_blank" rel="noreferrer" className="block hover:text-white">
+                    <a href={ficheAria(a.aria, a.fiche)} target="_blank" rel="noreferrer" className="block hover:text-white">
                       <span className="flex items-baseline justify-between gap-3">
                         <span className="text-sm text-white/85">{a.titre}</span>
                         <span className="shrink-0 text-xs text-white/45">
                           {new Date(`${a.date}T12:00:00`).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}
                         </span>
                       </span>
-                      {a.incendie > 0 && <span className="text-xs" style={{ color: PLAST_FEU }}>incendie</span>}
+                      {a.incendie > 0 && <span className="text-xs" style={{ color: encre(PLAST_FEU) }}>incendie</span>}
                       <span className="text-xs text-white/40"> · {a.commune} · fiche ARIA n° {a.aria}</span>
                     </a>
                   </li>
@@ -492,10 +507,10 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
 
       <section className="mb-10">
         <h2 id="sols" className="mb-4 scroll-mt-6 text-xl font-semibold">
-          Les sols pollués à moins de 3 km
+          Les sols pollués à moins de 3 km du centre
         </h2>
         {s.sols.length === 0 ? (
-          <p className="text-white/55">Aucun site recensé par l&apos;État.</p>
+          <p className="text-white/55">Aucun site recensé par l&apos;État à moins de 3 km du centre.</p>
         ) : (
           <ul className="space-y-1.5 text-sm">
             {s.sols.map((x, i) => (
@@ -509,6 +524,12 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
         {s.solsN > s.sols.length && (
           <p className="mt-3 text-sm text-white/65">
             Les {s.sols.length} plus proches, sur {s.solsN}.
+          </p>
+        )}
+        {s.solsLoin.length > 0 && (
+          <p className="mt-3 text-sm text-white/65">
+            Plus loin dans la commune : {s.solsLoin.slice(0, 5).map((x) => `${x.nom} (${fmt(x.d, 1)} km)`).join(", ")}
+            {s.solsLoin.length > 5 && ` et ${s.solsLoin.length - 5} autre${s.solsLoin.length > 6 ? "s" : ""}`}.
           </p>
         )}
         <p className="mt-2 text-xs text-white/40">Sites pollués appelant une action des pouvoirs publics (ex-BASOL, Géorisques).</p>
@@ -544,6 +565,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           )}
         </nav>
       )}
+      <SourcesDonnees ids={PAGE_COMMUNE_SOURCES} />
     </>
   );
 }

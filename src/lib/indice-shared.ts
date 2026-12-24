@@ -95,10 +95,12 @@ export type Indice = {
   /** 0 à 100, 100 = le moins exposé. Suit la note du domaine le plus défavorable (A 81-100, B 61-80, C 41-60, D 21-40, E 0-20). */
   score: number;
   grade: Grade;
-  /** true si l'eau et l'air sont mesurés ; sinon la note est provisoire (elle ne peut que se dégrader) */
+  /** true si l'air et les trois paramètres de l'eau sont mesurés ; sinon la note est provisoire (elle ne peut que se dégrader) */
   complet: boolean;
   mesures: DomainKey[];
   manquants: DomainKey[];
+  /** Paramètres de l'eau du robinet sans analyse publiée pour la commune sur 12 mois (vide si l'eau n'est pas mesurée du tout) */
+  nonAnalyses: ("pfas" | "no3" | "pest")[];
   /** Domaine qui fixe la note */
   determinant: DomainKey;
   /** Part des communes dont le score est strictement meilleur (0 à 1). Donné pour l'API, plus affiché. */
@@ -155,8 +157,14 @@ export function scoreGrade(s: number): Grade {
   return "E";
 }
 
-/** Phrase courte sur la couverture : « Eau et air mesurés » ou « Note provisoire : air non mesuré ». */
-export function couverture(x: Pick<Indice, "complet" | "manquants">) {
+const PARAM_EAU = { pfas: "PFAS", no3: "nitrates", pest: "pesticides" } as const;
+
+/** Phrase courte sur la couverture : « Eau du robinet et air mesurés » ou « Note provisoire : air non mesuré près de la commune ; … ». */
+export function couverture(x: Pick<Indice, "complet" | "manquants" | "nonAnalyses">) {
   if (x.complet) return "Eau du robinet et air mesurés";
-  return `Note provisoire : ${x.manquants.map((k) => DOMAINS[k].label.toLowerCase()).join(" et ")} non mesuré${x.manquants.length > 1 ? "s" : ""} près de la commune`;
+  const trous: string[] = [];
+  if (x.manquants.length)
+    trous.push(`${x.manquants.map((k) => DOMAINS[k].label.toLowerCase()).join(" et ")} non mesuré${x.manquants.length > 1 ? "s" : ""} près de la commune`);
+  if (x.nonAnalyses.length) trous.push(`pas d'analyse de ${x.nonAnalyses.map((k) => PARAM_EAU[k]).join(" ni de ")} publiée pour l'eau`);
+  return `Note provisoire : ${trous.join(" ; ")}`;
 }

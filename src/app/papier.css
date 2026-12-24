@@ -15,8 +15,8 @@ main[data-theme="papier"],
   --color-slate-950: #fffdf8;
   --color-slate-600: #cfc3c8;
   --color-teal-100: #14544d;
-  --color-teal-200: #14625a;
-  --color-teal-300: #0f6f66;
+  --color-teal-200: #125a52;
+  --color-teal-300: #0d655d;
   --color-cyan-300: #0b6a80;
   --color-sky-300: #1f5f94;
   --color-amber-100: #6d4300;
@@ -44,6 +44,9 @@ main[data-theme="papier"],
   --pp-line-strong: rgba(58, 36, 48, 0.24);
   --pp-text: #2a1a28;
   --pp-muted: rgba(42, 26, 40, 0.66);
+  --pp-l-min: 0;
+  --pp-l-max: 0.46;
+  --pp-c-max: 0.17;
   --pp-feuille: rgba(250, 247, 240, 0.94);
 
   --pp-air: 92 56 176;
@@ -107,6 +110,9 @@ main[data-theme="sombre"],
   --pp-line-strong: rgba(255, 255, 255, 0.16);
   --pp-text: #eef2f8;
   --pp-muted: rgba(226, 232, 245, 0.6);
+  --pp-l-min: 0.7;
+  --pp-l-max: 1;
+  --pp-c-max: 0.4;
   --pp-air: 94 234 212;
   --pp-eau: 251 113 133;
   --pp-rivieres: 56 189 248;
@@ -456,6 +462,26 @@ html[data-theme="papier"] body {
   }
   [data-theme="papier"] :is(.text-white\/60, .text-white\/65, .text-white\/70):not(:where([data-theme="sombre"] *)) {
     color: rgb(42 26 40 / 0.78);
+  }
+  /* teintes adoucies par transparence : sur papier elles pâlissent trop, on garde l'encre pleine */
+  [data-theme="papier"] :is(.text-teal-300\/80, .text-teal-300\/90):not(:where([data-theme="sombre"] *)) {
+    color: var(--color-teal-300);
+  }
+  [data-theme="papier"] :is(.text-amber-100\/60, .text-amber-100\/75):not(:where([data-theme="sombre"] *)) {
+    color: var(--color-amber-100);
+  }
+  [data-theme="papier"] :is(.text-amber-200\/70, .text-amber-200\/80):not(:where([data-theme="sombre"] *)) {
+    color: var(--color-amber-200);
+  }
+  [data-theme="papier"] :is(.text-amber-300\/80):not(:where([data-theme="sombre"] *)) {
+    color: var(--color-amber-200);
+  }
+  [data-theme="papier"] :is(.text-orange-200\/80):not(:where([data-theme="sombre"] *)) {
+    color: var(--color-orange-200);
+  }
+  /* couche allumée (Seveso, plastique, sols…) : un lavis clair, pas le voile sombre du mode foncé */
+  [data-theme="papier"] :is(.bg-red-950\/40, .bg-pink-950\/30, .bg-orange-950\/30, .bg-fuchsia-950\/30, .bg-violet-900\/25, .bg-amber-900\/25):not(:where([data-theme="sombre"] *)) {
+    background-color: rgb(var(--accent) / 0.09);
   }
   [data-theme="papier"] .placeholder-white\/40:not(:where([data-theme="sombre"] *))::placeholder {
     color: rgb(42 26 40 / 0.6);

@@ -4,7 +4,7 @@ import { nuageData } from "@/lib/formes";
 import { VizShell } from "@/components/viz/VizShell";
 
 const title = "Le nuage des départements : deux pollutions face à face · Pollutions+";
-const description = "Un point par département, deux mesures au choix : les pesticides achetés et ceux du robinet, les nitrates des rivières et des nappes, l'air et les friches. Avec la corrélation.";
+const description = "Un point par département, deux mesures au choix : les pesticides achetés et ceux du robinet, les nitrates des rivières et des nappes, l'air et les anciens sites industriels. Avec la corrélation.";
 export const metadata: Metadata = { title, description, alternates: { canonical: "/visualisations/nuage" }, openGraph: { title, description, url: "/visualisations/nuage" } };
 
 export default async function Page() {

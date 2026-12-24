@@ -27,7 +27,7 @@ export const ENDPOINTS: Endpoint[] = [
     path: "/api/v1/communes/{insee}",
     titre: "Fiche d'une commune",
     description:
-      "Indice Pollutions+ et ses cinq notes, eau du robinet (PFAS, nitrates, pesticides : pire valeur et dernière analyse sur 12 mois), rivière la plus proche, sites industriels à moins de 10 km, sols pollués à moins de 3 km, data centers.",
+      "Indice Pollutions+ (notes de l'eau du robinet et de l'air, contexte), eau du robinet (PFAS, nitrates, pesticides : pire valeur et dernière analyse sur 12 mois), rivière la plus proche, sites industriels à moins de 10 km, sols pollués à moins de 3 km, data centers.",
     exemple: "/api/v1/communes/13039",
     params: [{ nom: "insee", ou: "chemin", desc: "code INSEE de la commune (5 caractères)" }],
   },
@@ -45,7 +45,7 @@ export const ENDPOINTS: Endpoint[] = [
   {
     path: "/api/v1/industrie",
     titre: "Sites industriels",
-    description: "Les établissements qui déclarent des rejets polluants (registre IREP), leurs rejets annuels et leurs principaux polluants. JSON ou GeoJSON.",
+    description: "Les établissements qui déclarent des rejets polluants (registre IREP), leurs rejets annuels et leurs principaux polluants. Le milieu vaut « air », « eau » (rejet direct dans la rivière ou la mer), « station » (envoyé à une station d'épuration) ou « sol ». JSON ou GeoJSON.",
     exemple: "/api/v1/industrie?dep=13&polluant=pfas",
     params: [
       { nom: "dep", ou: "requête", desc: "limiter à un département" },
@@ -101,7 +101,7 @@ export function openapi() {
       version: API_VERSION,
       description:
         "Données publiques sur la pollution de l'eau, des sols, de l'air et les rejets industriels en France, agrégées par commune et par territoire. Sans clé, ouverte à tous les sites (CORS), mise en cache une heure. Chaque réponse contient un bloc _meta avec les sources, les licences et la mention à reprendre.",
-      license: { name: "Licence Ouverte 2.0 et ODbL selon les sources (voir /api/v1/sources)", url: "https://pollutions-plus.vercel.app/licences" },
+      license: { name: "Licence Ouverte, ODbL et licence Copernicus selon les sources (voir /api/v1/sources)", url: "https://pollutions-plus.vercel.app/licences" },
       contact: { name: "Pollutions+", url: "https://github.com/yessine392/pollutions-plus" },
     },
     servers: [{ url: "https://pollutions-plus.vercel.app" }],

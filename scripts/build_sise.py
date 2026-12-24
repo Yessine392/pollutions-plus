@@ -7,7 +7,8 @@ en cours est remplacée chaque mois), avec trois tables :
 - UDI_COM (inseecommune, nomcommune, cdreseau…) : quelles unités de distribution (UDI) servent
   quelles communes ;
 - PLV (cdreseau, referenceprel, dateprel, plvconformitebacterio, plvconformitechimique…) : un
-  prélèvement et ses conclusions de conformité aux limites de qualité (C conforme, N non conforme) ;
+  prélèvement et ses conclusions de conformité aux limites de qualité (C conforme, N non conforme,
+  D au-dessus de la limite sous dérogation, S sans objet) ;
 - RESULT (referenceprel, cdparametresiseeaux, cdparametre, libmajparametre, valtraduite,
   limitequal…) : chaque analyse.
 
@@ -199,7 +200,7 @@ class Agg:
         self.udi_com = defaultdict(set)  # cdreseau -> {insee}
         self.noms = {}
         self.prel = {}  # referenceprel -> (date, {cdreseau})
-        self.udi = defaultdict(lambda: {"n": 0, "nb": 0, "np": 0, "last": "", "last_nc": ""})
+        self.udi = defaultdict(lambda: {"n": 0, "nb": 0, "np": 0, "nd": 0, "last": "", "last_nc": ""})
         self.params_nc = defaultdict(Counter)  # cdreseau -> libellé -> nb
         self.tfa = defaultdict(list)  # cdreseau -> [(date, valeur)]
 
@@ -232,12 +233,14 @@ class Agg:
                 continue
             p[1].add(res)
             b, pc = r[c["bact"]].strip().upper()[:1], r[c["pc"]].strip().upper()[:1]
-            if b not in "CN" and pc not in "CN":
-                continue  # sans conclusion (S, D…) : ni conforme ni non conforme
+            if b not in "CND" and pc not in "CND":
+                continue  # sans objet (S) : ni conforme ni non conforme
             u = self.udi[res]
             u["n"] += 1
             u["nb"] += b == "N"
             u["np"] += pc == "N"
+            # D : au-dessus de la limite, mais distribuée sous dérogation préfectorale. Ce n'est pas une eau « conforme ».
+            u["nd"] += pc == "D" and b != "N"
             u["last"] = max(u["last"], d)
             if b == "N" or pc == "N":
                 u["last_nc"] = max(u["last_nc"], d)
@@ -272,13 +275,13 @@ class Agg:
         return n_tfa, n_nc
 
     def communes(self):
-        com = defaultdict(lambda: {"n": 0, "nb": 0, "np": 0, "last": "", "last_nc": "", "tfa": [], "nc": Counter()})
+        com = defaultdict(lambda: {"n": 0, "nb": 0, "np": 0, "nd": 0, "last": "", "last_nc": "", "tfa": [], "nc": Counter()})
         for res, insees in self.udi_com.items():
             u = self.udi.get(res)
             for ins in insees:
                 a = com[ins]
                 if u:
-                    for k in ("n", "nb", "np"):
+                    for k in ("n", "nb", "np", "nd"):
                         a[k] += u[k]
                     a["last"] = max(a["last"], u["last"])
                     a["last_nc"] = max(a["last_nc"], u["last_nc"])
@@ -307,7 +310,7 @@ def build(zips, centres, date_min, date_max):
                 print(f"  {n} : {tfa} analyses de TFA, {nc} dépassements de limite")
 
     rows = []
-    fr = {"plv": 0, "nc_bact": 0, "nc_pc": 0, "communes_100": 0, "tfa_communes": 0, "tfa_quantifie": 0, "tfa_repere": 0}
+    fr = {"plv": 0, "nc_bact": 0, "nc_pc": 0, "derog": 0, "communes_100": 0, "tfa_communes": 0, "tfa_quantifie": 0, "tfa_repere": 0}
     top_tfa = []
     for ins, a in sorted(agg.communes().items()):
         if ins not in centres or (a["n"] == 0 and not a["tfa"]):
@@ -318,11 +321,12 @@ def build(zips, centres, date_min, date_max):
         tlast, tdate = (tfa[-1][1], tfa[-1][0]) if tfa else (None, None)
         params = [[lib, k] for lib, k in a["nc"].most_common(3)]
         rows.append([ins, nom, lon, lat, a["n"], a["nb"], a["np"], a["last"] or None, a["last_nc"] or None,
-                     None if tmax is None else round(tmax, 3), None if tlast is None else round(tlast, 3), tdate, len(tfa), params])
+                     None if tmax is None else round(tmax, 3), None if tlast is None else round(tlast, 3), tdate, len(tfa), params, a["nd"]])
         fr["plv"] += a["n"]
         fr["nc_bact"] += a["nb"]
         fr["nc_pc"] += a["np"]
-        fr["communes_100"] += a["n"] > 0 and a["nb"] == 0 and a["np"] == 0
+        fr["communes_100"] += a["n"] > 0 and a["nb"] == 0 and a["np"] == 0 and a["nd"] == 0
+        fr["derog"] += a["nd"]
         if tfa:
             fr["tfa_communes"] += 1
             fr["tfa_quantifie"] += tmax > 0
@@ -331,13 +335,15 @@ def build(zips, centres, date_min, date_max):
     top_tfa.sort(key=lambda x: -x[2])
     fr["communes"] = sum(1 for r in rows if r[4] > 0)
     fr["top_tfa"] = top_tfa[:15]
+    # la période se termine au dernier prélèvement publié, pas au jour de la collecte
+    date_max = max((r[7] for r in rows if r[7]), default=date_max)
     return {
         "updated": dt.date.today().isoformat(),
         "period": {"from": date_min, "to": date_max},
         "source": SOURCE,
         "url": PAGE,
         "tfa_repere": TFA_REPERE,
-        "columns": ["code", "nom", "lon", "lat", "n", "nc_bact", "nc_pc", "derniere", "derniere_nc", "tfa_max", "tfa_last", "tfa_date", "tfa_n", "params_nc"],
+        "columns": ["code", "nom", "lon", "lat", "n", "nc_bact", "nc_pc", "derniere", "derniere_nc", "tfa_max", "tfa_last", "tfa_date", "tfa_n", "params_nc", "derog"],
         "france": fr,
         "rows": rows,
     }

@@ -4,6 +4,7 @@
 import type { CommuneArtif } from "@/lib/commune-artif";
 import { Blocs, surfaceBloc } from "@/components/commune/dessins/Blocs";
 import { ARTIF_RAMP, FOOT_HA } from "@/lib/territoire";
+import { encre } from "@/lib/theme";
 
 const nf = (v: number, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
 const ha = (v: number) => `${nf(v, v < 1 ? 2 : v < 10 ? 1 : 0)} ha`;
@@ -69,7 +70,7 @@ export function ArtifSection({ a, nom, mapUrl }: { a: CommuneArtif | null; nom: 
               <p className="pp-tile-label text-white/45">
                 Consommés du 1er janvier {d0} au 1er janvier {d1}
               </p>
-              <p className="mt-1 text-3xl font-semibold tabular-nums" style={{ color: ARTIF_RAMP[4] }}>
+              <p className="mt-1 text-3xl font-semibold tabular-nums" style={{ color: encre(ARTIF_RAMP[4]) }}>
                 {ha(a.ha)}
               </p>
               <p className="mt-1 text-xs text-white/55">

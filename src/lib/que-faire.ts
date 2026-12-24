@@ -93,7 +93,7 @@ export function prefectureUrl(dep: string, nom: string): string {
 
 export type QueFaireInput = {
   nom: string;
-  s: Pick<CommuneSummary, "eau" | "riviere" | "industrie" | "industrieN" | "seveso" | "sevesoN" | "sols" | "solsN" | "accidentsN">;
+  s: Pick<CommuneSummary, "eau" | "riviere" | "industrie" | "industrieN" | "seveso" | "sevesoN" | "sols" | "solsN" | "accidentsN"> & Partial<Pick<CommuneSummary, "sise" | "solsLoin">>;
   extra: Pick<CommuneExtra, "radon" | "casias" | "chlordecone" | "pesticides"> | null;
   dep: { code: string; nom: string } | null;
   reg: { code: string; nom: string } | null;
@@ -112,6 +112,15 @@ export function aCommune(nom: string): string {
   return `à ${nom}`;
 }
 
+/** « ESCHERICHIA COLI /100ML - MF » → « Escherichia coli ». */
+export function libelleParametre(s: string) {
+  const t = s.split(/ \/| - |\(/)[0].trim().toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** Sous ce taux de prélèvements non conformes, l'écart est signalé sans être présenté comme un point à surveiller (1 sur 880 à Paris). */
+export const NC_MINEUR = 0.01;
+
 const EAU_NOM: Record<WaterKey, string> = { pfas: "PFAS", no3: "nitrates", pest: "pesticides" };
 
 export function queFaire({ nom, s, extra, dep, reg }: QueFaireInput) {
@@ -125,6 +134,12 @@ export function queFaire({ nom, s, extra, dep, reg }: QueFaireInput) {
   const keys = Object.keys(WATER) as WaterKey[];
   const mesures = keys.filter((k) => s.eau[k]);
   const dessus = mesures.filter((k) => s.eau[k]!.max > WATER[k].limit);
+  // Conclusions de l'ARS sur tous les paramètres (bactéries, métaux, chaque pesticide…) : les trois mesures
+  // ci-dessus peuvent être bonnes alors que l'eau a été déclarée non conforme pour autre chose.
+  const sise = s.sise && s.sise.n > 0 ? s.sise : null;
+  const nc = sise ? sise.ncBact + sise.ncPc : 0;
+  const derog = sise?.derog ?? 0;
+  const ncSerieux = !!sise && nc / sise.n >= NC_MINEUR;
   if (dessus.length) {
     for (const k of dessus) {
       const e = s.eau[k]!;
@@ -136,17 +151,42 @@ export function queFaire({ nom, s, extra, dep, reg }: QueFaireInput) {
         ancre: "eau",
       });
     }
-  } else if (mesures.length) {
+  } else if (nc || derog) {
+    // rien à féliciter : le constat officiel est ajouté plus bas
+  } else if (mesures.length || sise) {
     const n = mesures.reduce((a, k) => a + s.eau[k]!.n, 0);
     constats.push({
       ton: "ok",
       titre: "L'eau du robinet respecte les limites",
-      detail: `Aucune des ${nf(n)} analyses de ${mesures.map((k) => EAU_NOM[k]).join(", ")} des 12 derniers mois ne dépasse la limite.`,
+      detail: [
+        mesures.length ? `Aucune des ${nf(n)} analyses de ${mesures.map((k) => EAU_NOM[k]).join(", ")} des 12 derniers mois ne dépasse la limite.` : "",
+        sise ? `${sise.n > 1 ? `Les ${nf(sise.n)} prélèvements contrôlés par l'ARS sont conformes` : "Le seul prélèvement contrôlé par l'ARS est conforme"}.` : "",
+        mesures.length < keys.length ? `Pas d'analyse de ${keys.filter((k) => !s.eau[k]).map((k) => EAU_NOM[k]).join(" ni de ")} publiée au nom de cette commune.` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
       ancre: "eau",
     });
   } else {
     constats.push({ ton: "info", titre: "Pas d'analyse récente de l'eau du robinet ici", detail: "Aucun résultat publié sur 12 mois pour cette commune dans Hub'Eau.", ancre: "eau" });
   }
+
+  // avec un dépassement déjà signalé, la chimie ne se répète pas : seules les bactéries ajoutent une information
+  if (sise && nc && (!dessus.length || sise.ncBact)) {
+    const noms = sise.paramsNc.map(([l]) => libelleParametre(l)).join(", ");
+    constats.push({
+      ton: ncSerieux ? "vigilance" : "info",
+      titre: `Eau du robinet : ${pl(nc, "non-conformité")} sur ${pl(sise.n, "prélèvement")}`,
+      detail: `Conclusions de l'ARS sur 12 mois : ${[sise.ncBact ? `${nf(sise.ncBact)} en bactéries` : "", sise.ncPc ? `${nf(sise.ncPc)} en chimie` : ""].filter(Boolean).join(", ")}${noms ? ` (${noms})` : ""}. Un réseau d'eau peut servir plusieurs communes.`,
+      ancre: "eau",
+    });
+  } else if (sise && derog && !dessus.length)
+    constats.push({
+      ton: "vigilance",
+      titre: "Eau du robinet distribuée sous dérogation",
+      detail: `${pl(derog, "prélèvement")} sur ${nf(sise.n)} au-dessus d'une limite chimique en 12 mois, avec une dérogation accordée le temps de traiter le problème.`,
+      ancre: "eau",
+    });
 
   const eauGestes: Geste[] = [];
   if (dessus.includes("no3"))
@@ -154,14 +194,15 @@ export function queFaire({ nom, s, extra, dep, reg }: QueFaireInput) {
       texte:
         "Nitrates au-dessus de 50 mg/L : l'eau est déconseillée aux femmes enceintes et aux nourrissons. Préparez les biberons avec une eau en bouteille portant la mention « convient pour la préparation des aliments des nourrissons ».",
     });
-  if (dessus.includes("pfas") || dessus.includes("pest"))
+  const surveiller = dessus.length > 0 || ncSerieux || derog > 0;
+  if (dessus.includes("pfas") || dessus.includes("pest") || (!dessus.length && surveiller))
     eauGestes.push({
       texte:
         "Un dépassement ne veut pas toujours dire qu'il faut arrêter de boire l'eau : c'est l'ARS qui le décide, selon le niveau et la durée, et la mairie affiche ses consignes. Regardez s'il y a une restriction en cours avant de changer vos habitudes.",
       lien: arsLien,
     });
   eauGestes.push({
-    texte: dessus.length
+    texte: surveiller
       ? "Lisez le dernier bulletin d'analyse de votre réseau : il dit si l'eau est jugée conforme et ce que l'ARS recommande."
       : "Les bulletins d'analyse de votre réseau sont publics, affichés en mairie et joints une fois par an à la facture d'eau.",
     lien: { label: "Résultats commune par commune", href: LIENS.eauResultats },
@@ -170,7 +211,7 @@ export function queFaire({ nom, s, extra, dep, reg }: QueFaireInput) {
     texte: "Une question sur une odeur, une couleur ou un goût inhabituel : appelez d'abord le service des eaux indiqué sur votre facture, ou la mairie.",
     lien: { label: "Trouver sa mairie", href: LIENS.mairies },
   });
-  blocs.push({ id: "eau", titre: "Pour l'eau du robinet", ton: dessus.length ? "alerte" : "ok", gestes: eauGestes });
+  blocs.push({ id: "eau", titre: "Pour l'eau du robinet", ton: dessus.length ? "alerte" : surveiller ? "vigilance" : mesures.length || sise ? "ok" : "info", gestes: eauGestes });
 
   // Rivière proche : pas de l'eau potable, mais utile pour la baignade, la pêche, l'arrosage.
   if (s.riviere) {
@@ -254,8 +295,16 @@ export function queFaire({ nom, s, extra, dep, reg }: QueFaireInput) {
       detail: `Le plus proche : ${s.sols[0].nom}, à ${km(s.sols[0].d)}. ${/cl[oô]tur/i.test(s.sols[0].statut) ? "Son dossier est clôturé, mais des restrictions d'usage peuvent rester." : /en cours/i.test(s.sols[0].statut) ? "L'État suit encore son dossier." : "L'état de son dossier n'est pas renseigné."}`,
       ancre: "sols",
     });
+  const loin = s.solsLoin ?? [];
+  if (!s.sols.length && loin.length)
+    constats.push({
+      ton: "info",
+      titre: `${pl(loin.length, "sol pollué")} recensé${loin.length > 1 ? "s" : ""} par l'État dans la commune, loin du centre`,
+      detail: `Aucun à moins de 3 km du centre. Le plus proche : ${loin[0].nom}, à ${km(loin[0].d)}.`,
+      ancre: "sols",
+    });
   const chl = extra?.chlordecone;
-  if (s.sols.length || casias > 0) {
+  if (s.sols.length || loin.length || casias > 0) {
     blocs.push({
       id: "sols",
       titre: "Pour le jardin et le sol",

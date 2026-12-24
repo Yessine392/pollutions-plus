@@ -8,6 +8,7 @@ const PAGES = [
   ["/comparer", /Comparer des communes/],
   ["/territoires", /territoire par territoire/],
   ["/recits/pfas", /polluants éternels/],
+  ["/recits/niveau-de-vie", /à côté des usines/],
   ["/donnees", /État des données/],
   ["/commune/01276", /Pollution à/],
 ] as const;
@@ -84,4 +85,13 @@ test("suivi des visites : fermé sans mot de passe réglé, et hors des moteurs 
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await expect(page.getByText("Pages les plus vues")).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("commune sans analyse d'eau, commune fusionnée, arrondissement : une fiche, jamais « introuvable »", async ({ page }) => {
+  // Illiat n'est pas dans eau.json ; Châtillon-en-Michaille a rejoint Valserhône ; Paris 1er renvoie à Paris
+  for (const [code, titre] of [["01188", "Illiat"], ["01091", "Valserhône"], ["75101", "Paris"]]) {
+    await open(page, `/commune/${code}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Pollution à ${titre}`);
+    await expect(page.getByTestId("commune-verdict")).toBeVisible();
+  }
 });

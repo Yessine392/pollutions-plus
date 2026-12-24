@@ -3,27 +3,23 @@
 // première collecte (data-sise.yml) n'a pas tourné.
 import { communeSise } from "@/lib/server-data";
 import { fmt } from "@/lib/pollutants";
+import { libelleParametre as lib } from "@/lib/que-faire";
 
 const jour = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-
-/** « ESCHERICHIA COLI /100ML - MF » → « Escherichia coli ». */
-function lib(s: string) {
-  const t = s.split(/ \/| - |\(/)[0].trim().toLowerCase();
-  return t.charAt(0).toUpperCase() + t.slice(1);
-}
 
 export async function SiseSection({ insee }: { insee: string }) {
   const s = await communeSise(insee);
   if (!s || (s.n === 0 && !s.tfa)) return null;
   const nc = s.ncBact + s.ncPc;
+  const reserve = nc > 0 || s.derog > 0;
   const tfaOver = !!s.tfa && s.tfa.max > s.tfaRepere;
   return (
     <div className="mt-4 grid gap-3 sm:grid-cols-2" data-testid="commune-sise">
       {s.n > 0 && (
-        <div className={`rounded-2xl p-4 ring-1 ${nc ? "bg-amber-400/10 ring-amber-300/20" : "bg-emerald-400/10 ring-emerald-300/20"}`}>
+        <div className={`rounded-2xl p-4 ring-1 ${reserve ? "bg-amber-400/10 ring-amber-300/20" : "bg-emerald-400/10 ring-emerald-300/20"}`}>
           <p className="pp-tile-label text-white/45">Conformité, verdict de l&apos;ARS</p>
-          <p className={`pp-tile-num mt-1 text-[1.9rem] leading-tight ${nc ? "text-amber-200" : "text-emerald-200"}`}>
-            {nc ? `${nc} non-conformité${nc > 1 ? "s" : ""}` : "100 % conforme"}
+          <p className={`pp-tile-num mt-1 text-[1.9rem] leading-tight ${reserve ? "text-amber-200" : "text-emerald-200"}`}>
+            {nc ? `${nc} non-conformité${nc > 1 ? "s" : ""}` : s.derog ? "Sous dérogation" : "100 % conforme"}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-white/60">
             Sur {s.n.toLocaleString("fr-FR")} prélèvement{s.n > 1 ? "s" : ""} en 12 mois
@@ -37,6 +33,8 @@ export async function SiseSection({ insee }: { insee: string }) {
               </>
             )}
             .
+            {s.derog > 0 &&
+              ` ${s.derog} prélèvement${s.derog > 1 ? "s" : ""} au-dessus d'une limite chimique, distribué${s.derog > 1 ? "s" : ""} avec une dérogation.`}
             {s.paramsNc.length > 0 && <> Paramètres en dépassement : {s.paramsNc.map(([l, n]) => `${lib(l)} (${n})`).join(", ")}.</>}
           </p>
         </div>
@@ -49,7 +47,8 @@ export async function SiseSection({ insee }: { insee: string }) {
           </p>
           <p className="mt-1 text-xs leading-relaxed text-white/60">
             Pire valeur sur {s.tfa.n} analyse{s.tfa.n > 1 ? "s" : ""}, la dernière le {jour(s.tfa.date)}. Aucune limite légale en France
-            (surveillance obligatoire en 2027) ; repère néerlandais : {fmt(s.tfaRepere, 1)} µg/L.
+            (recherche obligatoire à partir de 2027). Repère néerlandais : {fmt(s.tfaRepere, 1)} µg/L ; valeur sanitaire indicative retenue par
+            le ministère de la Santé : 60 µg/L.
           </p>
         </div>
       )}

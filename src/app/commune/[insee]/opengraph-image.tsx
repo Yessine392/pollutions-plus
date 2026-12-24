@@ -39,6 +39,7 @@ export default async function Image({ params }: { params: Promise<{ insee: strin
     (
       <div
         style={{
+          position: "relative",
           width: "100%",
           height: "100%",
           display: "flex",
@@ -46,6 +47,7 @@ export default async function Image({ params }: { params: Promise<{ insee: strin
           background: `radial-gradient(circle at 78% 30%, ${color}55, transparent 45%), radial-gradient(circle at 10% 100%, rgba(45,212,191,0.25), transparent 45%), #070a12`,
         }}
       >
+        <div style={{ position: "absolute", left: 64, bottom: 18, display: "flex", fontSize: 17, opacity: 0.6 }}>{"Sources : Hub'Eau (ARS), LCSQA, Géorisques · contours IGN"}</div>
         {metro && (
           <div style={{ position: "absolute", right: 0, top: 30, display: "flex", opacity: 0.75 }}>
             <OgFrance paths={paths} highlight={ctx.dep ? [ctx.dep.code] : []} point={pt} color={color} size={400} />
@@ -86,7 +88,7 @@ export default async function Image({ params }: { params: Promise<{ insee: strin
                   <span style={{ fontSize: 28, opacity: 0.5, marginLeft: 6 }}>/ 100</span>
                 </div>
                 <div style={{ fontSize: 24, opacity: 0.7 }}>
-                  {x.complet ? "Eau du robinet et air, seuils sanitaires" : `Note provisoire : ${x.manquants.includes("air") ? "air non mesuré" : "eau non mesurée"}`}
+                  {x.complet ? "Eau du robinet et air, seuils sanitaires" : `Note provisoire : ${x.manquants.includes("air") ? "air non mesuré" : x.manquants.includes("eau") ? "eau non mesurée" : "eau analysée en partie"}`}
                 </div>
                 <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
                   {DOMAIN_KEYS.map((k) => {

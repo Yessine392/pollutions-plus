@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
+import { kilosPropres } from "@/lib/pesticides";
 
 const read = <T>(rel: string) =>
   readFile(join(process.cwd(), "public", "data", rel), "utf8")
@@ -70,7 +71,7 @@ export async function depShapes(): Promise<DepShape[]> {
 export type DepMetricKey = "pest" | "casias" | "co2" | "nox" | "pfas" | "no3";
 export const DEP_METRICS: Record<DepMetricKey, { label: string; short: string; unit: string; how: string; color: string }> = {
   pest: { label: "Pesticides achetés", short: "Pesticides", unit: "t", how: "tonnes de substances actives achetées (BNV-D)", color: "#f472b6" },
-  casias: { label: "Anciens sites industriels", short: "Friches", unit: "sites", how: "anciens sites industriels et activités de service recensés (CASIAS)", color: "#fbbf24" },
+  casias: { label: "Anciens sites industriels", short: "Anciens sites", unit: "sites", how: "anciens sites industriels et activités de service recensés (CASIAS)", color: "#fbbf24" },
   co2: { label: "CO₂ rejeté par l'industrie", short: "CO₂", unit: "kt", how: "milliers de tonnes de CO₂ déclarées par les sites industriels (IREP)", color: "#fb923c" },
   nox: { label: "Oxydes d'azote industriels", short: "NOx", unit: "t", how: "tonnes d'oxydes d'azote déclarées par les sites industriels (IREP)", color: "#f87171" },
   pfas: { label: "Communes au-dessus de la limite PFAS", short: "PFAS", unit: "communes", how: "communes dont l'eau du robinet a dépassé 0,1 µg/L de PFAS en un an", color: "#a78bfa" },
@@ -104,21 +105,8 @@ export async function depMetrics(): Promise<{ v: Record<string, Partial<Record<D
   if (pest) {
     sources.push(pest.source);
     annees.pest = pest.annee;
-    // les groupes de grandes villes réunissent plusieurs codes postaux déjà présents seuls : on ne garde que le reste
-    const known = new Map<string, number>();
-    for (const r of pest.rows) if (!r[0].includes("+")) known.set(r[0], r[2]);
-    const seen = new Set<string>();
-    for (const r of pest.rows) {
-      const dep = depOf(r[6][0]);
-      if (!r[0].includes("+")) add(dep, "pest", r[2] / 1000);
-      else {
-        const cps = r[0].split("+");
-        const unk = cps.filter((c) => !known.has(c)).join("+");
-        if (!unk || seen.has(unk)) continue;
-        seen.add(unk);
-        add(dep, "pest", Math.max(0, r[2] - cps.reduce((s, c) => s + (known.get(c) ?? 0), 0)) / 1000);
-      }
-    }
+    const propres = kilosPropres(pest.rows);
+    for (const r of pest.rows) add(depOf(r[6][0]), "pest", (propres.get(r[0]) ?? 0) / 1000);
   }
   const cas = await read<{ source: string; v: Record<string, [number, number, number]> }>("casias.json");
   if (cas) {
@@ -210,7 +198,7 @@ export async function escales(): Promise<Escale[]> {
       out.push({
         titre: "Le record de PFAS au robinet",
         lieu: String(p[ix("nom")]),
-        texte: `Le pire résultat de l'année pour la somme de 20 PFAS dans l'eau du robinet, mesuré le ${dateFr(String(p[ix("pfas_date")]))}. La limite est de 0,1 µg/L.`,
+        texte: `Le pire résultat de l'année en métropole pour la somme de 20 PFAS dans l'eau du robinet, mesuré le ${dateFr(String(p[ix("pfas_date")]))}. La limite est de 0,1 µg/L.`,
         valeur: `${nf(p[ix("pfas_max")] as number, 3)} µg/L, ${nf((p[ix("pfas_max")] as number) / 0.1, 1)} fois la limite`,
         lon: p[ix("lon")] as number,
         lat: p[ix("lat")] as number,
@@ -223,7 +211,7 @@ export async function escales(): Promise<Escale[]> {
       out.push({
         titre: "Le plus de nitrates au robinet",
         lieu: String(n[ix("nom")]),
-        texte: `Héritage des engrais et des lisiers : le pire taux de nitrates de l'année dans l'eau distribuée, mesuré le ${dateFr(String(n[ix("no3_date")]))}. La limite est de 50 mg/L.`,
+        texte: `Héritage des engrais et des lisiers : le pire taux de nitrates de l'année dans l'eau distribuée en métropole, mesuré le ${dateFr(String(n[ix("no3_date")]))}. La limite est de 50 mg/L.`,
         valeur: `${nf(n[ix("no3_max")] as number, 1)} mg/L`,
         lon: n[ix("lon")] as number,
         lat: n[ix("lat")] as number,

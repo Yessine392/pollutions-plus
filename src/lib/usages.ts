@@ -81,21 +81,34 @@ export async function classements() {
       sols: t.sols,
     });
   }
-  const pires = [...list].sort((a, b) => a.score - b.score || a.nom.localeCompare(b.nom)).slice(0, 30);
+  // Des centaines de communes partagent le score 0 : sans départage, la liste serait simplement alphabétique.
+  // On les range par ampleur du dépassement (pire valeur rapportée à la limite) dans le domaine qui fait la note.
+  const depassement = (x: (typeof list)[number]) =>
+    (x.notes[x.determinant]?.parametres ?? []).reduce((m, p) => (p.valeur / p.seuil > m.fois ? { label: p.label, fois: p.valeur / p.seuil } : m), { label: "", fois: 0 });
+  const plancher = list.reduce((m, x) => Math.min(m, x.score), 100);
+  const auPlancher = list.filter((x) => x.score === plancher).length;
+  const pires = list
+    .map((x) => ({ code: x.code, nom: x.nom, dep: x.dep, grade: x.grade, score: x.score, pire: depassement(x) }))
+    .sort((a, b) => a.score - b.score || b.pire.fois - a.pire.fois || a.nom.localeCompare(b.nom))
+    .slice(0, 30);
   const eau = await loadData("eau");
   const top = (k: WaterKey) => {
-    if (!eau) return [];
+    if (!eau) return { items: [], total: 0 };
     const c = eau.columns;
     const iMax = c.indexOf(`${k}_max`);
-    return eau.rows
-      .filter((r) => ((r[iMax] as number) ?? 0) > WATER[k].limit)
+    const over = eau.rows.filter((r) => ((r[iMax] as number) ?? 0) > WATER[k].limit);
+    const items = over
       .sort((a, b) => (b[iMax] as number) - (a[iMax] as number))
       .slice(0, 30)
       .map((r) => ({ code: r[0] as string, nom: r[1] as string, v: r[iMax] as number }));
+    return { items, total: over.length };
   };
+  // la collecte couvre 12 mois jusqu'au jour du relevé, mais les dernières analyses publiées sont plus anciennes
+  const iDates = eau ? (Object.keys(WATER) as WaterKey[]).map((k) => eau.columns.indexOf(`${k}_date`)) : [];
+  const derniere = eau ? eau.rows.reduce<string>((m, r) => iDates.reduce((d, i) => (typeof r[i] === "string" && r[i] > d ? (r[i] as string) : d), m), "") : "";
   const total = list.length;
   const repartition = (["A", "B", "C", "D", "E"] as Grade[]).map((g) => list.filter((x) => x.grade === g).length);
-  return { deps, pires, pfas: top("pfas"), no3: top("no3"), pest: top("pest"), total, repartition };
+  return { deps, pires, auPlancher, plancher, derniere: derniere || null, pfas: top("pfas"), no3: top("no3"), pest: top("pest"), total, repartition };
 }
 
 /** Chiffres et points du récit PFAS, tous tirés des fichiers de données. */
@@ -142,7 +155,12 @@ export async function recitPfas() {
       nap.push([r[2] as number, r[3] as number, Math.round(v * 1000) / 1000]);
     }
   }
-  const indPfas = ind ? ind.rows.filter((r) => ((r[ind.columns.indexOf("pfas")] as number) ?? 0) > 0).length : 0;
+  // Un site compte aussi quand le PFOS figure dans ses principaux rejets : quelques grammes, que d'anciennes
+  // collectes arrondissaient à 0 kg dans la colonne « pfas ».
+  const [iPfas, iTop] = ind ? [ind.columns.indexOf("pfas"), ind.columns.indexOf("top")] : [-1, -1];
+  const indPfas = (ind?.rows ?? []).filter(
+    (r) => ((r[iPfas] as number) ?? 0) > 0 || ((r[iTop] as unknown as [string, string, number][] | null) ?? []).some(([, nom]) => /perfluorooct/i.test(nom)),
+  ).length;
   const depsOver = Object.entries(terr?.dep ?? {})
     .map(([code, t]) => ({ code, nom: t.nom, over: t.eau.pfas[1], n: t.eau.pfas[0] }))
     .filter((d) => d.over > 0)
@@ -155,6 +173,6 @@ export async function recitPfas() {
   const centre = foyer.length
     ? ([foyer.reduce((a, p) => a + p.lon, 0) / foyer.length, foyer.reduce((a, p) => a + p.lat, 0) / foyer.length] as [number, number])
     : null;
-  return { pts, nap, testees, detectees, over, napOver, napN: nap.length, pires: pires.slice(0, 12), indPfas, depsOver, centre, foyer: foyer.length };
+  return { pts, nap, testees, detectees, over, napOver, napN: nap.length, pires: pires.slice(0, 12), indPfas, indAnnee: (ind as { annee?: number } | null)?.annee ?? null, depsOver, centre, foyer: foyer.length };
 }
 
