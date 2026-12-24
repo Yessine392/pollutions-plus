@@ -2,10 +2,12 @@ import type { NextRequest } from "next/server";
 import { AIR_FIN, type AirLieu, autourDuLieu, decouperLieu } from "@/lib/airFin";
 import { lireAirFin } from "@/lib/airFinServeur";
 import { GRID } from "@/lib/grid";
+import { openMeteo } from "@/lib/openMeteo";
 
 // Prévision CAMS Europe autour d'un lieu : les 4 × 4 points de 0,1° (environ 10 km) entre lesquels la carte interpole.
 // Le navigateur refait le même calcul que la carte à l'adresse exacte, qu'il n'a donc pas à transmettre.
 // Ils sortent de la grille fine de la carte ; si elle manque, ou hors de France, l'API d'Open-Meteo donne les mêmes points.
+export const maxDuration = 90; // jusqu'à 70 s d'attente si le quota de la minute est dépassé
 const CACHE = { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=7200" };
 
 async function depuisLaGrille(lats: number[], lons: number[]): Promise<AirLieu | null> {
@@ -34,9 +36,9 @@ async function depuisOpenMeteo(lats: number[], lons: number[]): Promise<AirLieu>
     past_days: "1",
     forecast_days: "3",
   });
-  const res = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${params}`);
-  if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
-  const rep = (await res.json()) as { hourly: { time: string[] } & Record<string, (number | null)[]> }[];
+  const rep = await openMeteo<{ hourly: { time: string[] } & Record<string, (number | null)[]> }[]>(
+    `https://air-quality-api.open-meteo.com/v1/air-quality?${params}`,
+  );
   const times = rep[0].hourly.time;
   const cadre = (k: string, t: number) => {
     const f = rep.map((r) => r.hourly[k]?.[t] ?? null);

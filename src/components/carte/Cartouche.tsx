@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { EauKey } from "@/lib/pollutants";
+import LegendeBallons from "./LegendeBallons";
 import LegendeGouttes from "./LegendeGouttes";
+import LegendeMaisons from "./LegendeMaisons";
 
 // Cartouche éditorial posé sur la carte, à la manière des « salles des cartes » de mapped.earth :
 //   un surtitre en capitales espacées, un grand titre en serif, une ligne en machine à écrire qui dit
@@ -30,7 +32,11 @@ export type CartoucheData = {
   } | null;
   /** Carte en gouttes : une ligne de légende par polluant */
   gouttes?: readonly EauKey[] | null;
+  /** Carte en maisons : sa légende, avec les bornes des groupes de niveau de vie */
+  maisons?: { bornes: number[]; clair: boolean } | null;
   /** Barre de répartition : la part de chaque plus gros émetteur, du plus grand au plus petit (somme ≤ 1) */
+  /** carte en ballons : tonnes que vaut un ballon à l'échelle en cours */
+  ballon?: number;
   parts?: { valeurs: number[]; texte: string } | null;
   aide: string;
 };
@@ -78,6 +84,18 @@ function Parts({ p }: { p: NonNullable<CartoucheData["parts"]> }) {
 
 function Paliers({ l }: { l: NonNullable<CartoucheData["legende"]> }) {
   const p = l.paliers!;
+  // des familles, pas des marches : au-delà de sept, chaque nom à côté de sa couleur
+  if (p.length > 7 && p.every((x) => x.mot && !x.seuil))
+    return (
+      <ul className="mt-3 grid w-[288px] max-w-full grid-cols-3 gap-x-3 gap-y-1.5">
+        {p.map((x) => (
+          <li key={x.mot} className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-white/80">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-[2px] ring-1 ring-black/20" style={{ background: x.couleur }} aria-hidden="true" />
+            {x.mot}
+          </li>
+        ))}
+      </ul>
+    );
   return (
     <div className="pp-paliers mt-3 max-w-full" style={{ width: p.length > 4 ? 288 : 236 }}>
       <div className="flex gap-[3px]">
@@ -158,6 +176,8 @@ export default function Cartouche({
       )}
       {data.parts && <Parts p={data.parts} />}
       {data.gouttes && <LegendeGouttes cles={data.gouttes} className="mt-3" />}
+      {data.ballon && <LegendeBallons tonnes={data.ballon} className="mt-3" />}
+      {data.maisons && <LegendeMaisons {...data.maisons} className="mt-3" />}
       {data.legende?.paliers ? (
         <Paliers l={data.legende} />
       ) : data.legende && (

@@ -195,7 +195,7 @@ function Ligne({ p, ouvert, station, onChoisi, onSite, onReleve }: { p: PointAut
               )}
               {p.releve && (
                 <button type="button" className={action} onClick={() => onReleve(p.releve!, p.polluant)}>
-                  {p.cat === "epuration" ? "Voir sa fiche" : "Tous ses relevés"}
+                  {p.cat === "epuration" || p.cat === "industrie" ? "Voir sa fiche" : "Tous ses relevés"}
                 </button>
               )}
             </p>

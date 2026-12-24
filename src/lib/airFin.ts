@@ -74,8 +74,9 @@ export function autourDuLieu(lat: number, lon: number): { lats: number[]; lons: 
 /** Ce que renvoie /api/air/lieu : un morceau de grille de 4 × 4 points ; null : heure sans donnée. */
 export type AirLieu = { source: string; times: string[]; lats: number[]; lons: number[]; values: Record<string, (number[] | null)[]> };
 
-/** Découpe le voisinage d'un lieu dans la grille fine. null si un des points n'est pas collecté (hors de France). */
+/** Découpe le voisinage d'un lieu dans la grille fine. null si un des points n'est pas collecté (hors de France, autre maille). */
 export function decouperLieu(d: AirFinBrut, lats: number[], lons: number[]): (number[] | null)[] | null {
+  if (Math.abs(d.dlat - ORIGINE.pas) > 1e-9 || Math.abs(d.dlon - ORIGINE.pas) > 1e-9) return null;
   const rang = new Map(d.cellules.map((c, i) => [c, i]));
   const rangs = lats.flatMap((lat) =>
     lons.map((lon) => rang.get(Math.round((lat - d.lat0) / d.dlat) * d.nx + Math.round((lon - d.lon0) / d.dlon))),

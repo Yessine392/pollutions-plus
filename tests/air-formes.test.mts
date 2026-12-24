@@ -72,6 +72,8 @@ test("même endroit, même heure : la carte, le classement des villes et la fich
       assert.equal(serieVille(carte, "ozone", 0, lat, lon)[t], v);
     }
   }
+  // une grille d'une autre maille n'a pas ces points : la fiche ne doit pas la lire de travers
+  assert.equal(decouperLieu({ ...d, dlat: 0.2, dlon: 0.25 }, [45.65, 45.75, 45.85, 45.95], [4.75, 4.85, 4.95, 5.05]), null);
   assert.equal(decouperLieu({ ...d, cellules: d.cellules.slice(1) }, [45.45, 45.55, 45.65, 45.75], [4.45, 4.55, 4.65, 4.75]), null);
 });
 
