@@ -5,6 +5,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { INDUS, type IndusKey, RIVER, riverKeys, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
+import { SourcesDonnees } from "@/components/site/SourcesDonnees";
+import { TERRITOIRE_SOURCES } from "@/lib/sources";
 import { allTerritoires, communesOfDep, territoire } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 import { ZoneTendances } from "@/components/tendances/ZoneTendances";
@@ -288,6 +290,7 @@ async function Content({ params }: { params: P["params"] }) {
           </details>
         </section>
       )}
+      <SourcesDonnees ids={TERRITOIRE_SOURCES} />
     </>
   );
 }

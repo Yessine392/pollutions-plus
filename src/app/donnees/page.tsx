@@ -162,7 +162,7 @@ const JEUX: Jeu[] = [
     quoi: "catégorie de potentiel radon de chaque commune (1 à 3)",
     source: "IRSN (ASNR), via data.gouv.fr",
     url: "https://www.data.gouv.fr/datasets/connaitre-le-potentiel-radon-de-ma-commune",
-    licence: "Licence Ouverte 2.0",
+    licence: "Licence Ouverte",
     rythme: "chaque mois, le 10 (cartographie de 2019)",
     maxDays: 45,
   },
@@ -172,7 +172,7 @@ const JEUX: Jeu[] = [
     quoi: "dernier classement sanitaire des sites de baignade surveillés, et chaque prélèvement de leurs quatre dernières saisons",
     source: "Ministère de la Santé (ARS), via data.gouv.fr",
     url: "https://www.data.gouv.fr/datasets/donnees-de-rapportage-de-la-saison-balneaire-1",
-    licence: "Licence Ouverte 2.0",
+    licence: "Licence Ouverte",
     rythme: "chaque mois, le 10 (classement annuel)",
     maxDays: 45,
   },
@@ -411,6 +411,12 @@ export default async function Page() {
           Les valeurs exceptionnelles, par exemple des nitrates au-dessus de 150 mg/L dans une rivière, ne sont pas retirées : elles sont
           parfois réelles (pollution ponctuelle) et parfois des erreurs de saisie. Elles sont signalées pour vérification mais restent
           affichées telles que publiées par la source. Aucune valeur n&apos;est corrigée ni inventée.
+        </p>
+        <p>
+          La position des usines, des sols pollués et des eaux de baignade est comparée au contour de la commune déclarée et, pour les
+          usines, à un second registre officiel. Un point mal placé n&apos;est déplacé que si un registre officiel ou l&apos;adresse déclarée
+          donne mieux. Quand rien ne permet de trancher, un cercle en pointillés entoure le point de près et sa bulle dit pourquoi la
+          position est approximative.
         </p>
         <p>
           Chaque jour, une veille automatique vérifie que les collectes mensuelles ont bien tourné et que les flux en direct répondent. En

@@ -148,10 +148,6 @@ def problemes_site():
     except Exception as exc:  # noqa: BLE001
         out.append(f"`/api/stations` ne répond pas ({exc})")
     try:
-        get(site + "/api/bruit/legende")
-    except Exception as exc:  # noqa: BLE001
-        out.append(f"Cartes de bruit : le serveur de l'Agence européenne pour l'environnement ne répond pas ({exc}). La couche Bruit du site est vide.")
-    try:
         _, raw = get(site + "/api/air", timeout=200)
         d = json.loads(raw)
         if "error" in d or not d.get("times"):

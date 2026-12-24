@@ -45,6 +45,7 @@ import {
   storedPalette,
   waterGradientCss,
 } from "@/lib/pollutants";
+import { encreStation, versStation } from "@/lib/rejets";
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
 import { type CatAutour, RAYON_DEFAUT, autourDe, lireAutour, rayonDepuisParam } from "@/lib/autour";
@@ -61,7 +62,7 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
-import { BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -918,7 +919,8 @@ export default function App() {
       v: r[i] as number,
     }));
     const top10 = list.slice(0, 10).reduce((s, r) => s + (r[i] as number), 0);
-    return { n: list.length, total, top, share10: total ? top10 / total : 0, moitie: moitie(list.map((r) => r[i] as number)) };
+    const station = list.reduce((s, r) => s + versStation(c, r, indusKey), 0);
+    return { n: list.length, total, station, top, share10: total ? top10 / total : 0, moitie: moitie(list.map((r) => r[i] as number)) };
   }, [indus, indusKey]);
   // un pollen hors saison : tout le champ est à zéro sur toute la période
   const pollenVide = useMemo(
@@ -1441,7 +1443,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1594,6 +1596,20 @@ export default function App() {
           unite: "classés vulnérables",
           contexte: `soit environ ${Math.round((km2 / 543940) * 100)} % de la métropole.`,
         };
+      } else if (isBruit(terrKey) && terrData.bruit && !isAbsent(terrData.bruit)) {
+        const c = bruitClasses(terrKey);
+        const km2 = terrData.bruit.km2[BRUIT_TUILES[terrKey]];
+        chiffre = {
+          valeur: Math.round(km2[c[0].cle]).toLocaleString("fr-FR"),
+          unite: "km² exposés",
+          contexte: `à ${c[0].cle} dB ou plus ${isBruitNuit(terrKey) ? "la nuit" : "en moyenne sur 24 heures"}, dont ${Math.round(km2[c[2].cle]).toLocaleString("fr-FR")} km² à ${c[2].cle} dB ou plus.`,
+        };
+        legende = {
+          stops: [],
+          gauche: "",
+          droite: "",
+          paliers: c.map((x, i) => ({ couleur: x.color, mot: "", seuil: i ? `${x.cle} dB` : "" })),
+        };
       } else if (terrKey === "lumiere" && lum && !isAbsent(lum)) {
         const { pratiques } = lum.france;
         const evol = lum.france.evol ?? 0;
@@ -1742,6 +1758,8 @@ export default function App() {
     const t = setTimeout(() => {
       urlReady.current = true;
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres" || vue === "territoire") setMode(vue);
+      // anciens liens : ni les avions ni les industries n'ont de données ouvertes pour tout le pays
+      if ((p === "bruit-ind" || p === "bruit-air") && vue === "territoire") setTerrKey("bruit");
       if (p && p in TERR && vue === "territoire") setTerrKey(p as TerrKey);
       if (vue === "nappes") {
         setMode("rivieres");
@@ -2792,6 +2810,12 @@ export default function App() {
                     {indusStats.n > 20 &&
                       ` Les 10 plus gros en rejettent ${Math.round(indusStats.share10 * 100)} %.`}
                   </p>
+                  {indusStats.station > 0 && (
+                    <p data-testid="indus-station" className="mt-1.5 text-xs leading-relaxed text-white/70">
+                      <span aria-hidden className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full border-2 align-[-1px]" style={{ borderColor: encreStation(themeVu === "papier") }} />
+                      Dont {fmtMass(indusStats.station)} envoyés à une station d&apos;épuration, pas directement à la rivière.{scale === "points" && " Contour bleu : c'est le cas de plus de la moitié du rejet."}
+                    </p>
+                  )}
                 </div>
               )}
               <div>
@@ -2920,7 +2944,7 @@ export default function App() {
               )}
               <p className="text-[11px] text-white/40">
                 Surface des disques proportionnelle aux quantités annuelles déclarées. Seuls les gros sites ont l&apos;obligation de
-                déclarer.
+                déclarer. Un cercle en pointillés signale une position approximative : la bulle du site dit pourquoi.
               </p>
             </div>
           ) : (
@@ -3287,7 +3311,8 @@ export default function App() {
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,
               Bassins, Départements, Régions et Tuiles sont des moyennes ou des parts de dépassement calculées sur les mesures, et
               un territoire avec trop peu de mesures reste gris. Les rubans de rivière relient les stations d&apos;un même cours
-              d&apos;eau : entre deux stations la couleur est interpolée, et le tracé (Natural Earth, domaine public) est simplifié.
+              d&apos;eau : entre deux stations la couleur est interpolée, et le tracé est simplifié (HydroRIVERS, © WWF ; Natural Earth
+              pour les grands fleuves).
               Les panaches industriels suivent le vent réel mais ne sont pas un modèle de dispersion. Contours : IGN Admin Express
               (communes), france-geojson d&apos;après l&apos;IGN (départements, régions), OpenStreetMap (parcs nationaux et régionaux,
               recensement incomplet).
@@ -3303,8 +3328,12 @@ export default function App() {
               : date de dernière mise à jour de chaque source, contrôles appliqués et éléments écartés.
             </p>
             <p className="text-white/50">
-              Données sous Licence Ouverte 2.0 (Hub&apos;Eau) et CC BY 4.0 (Copernicus, Open-Meteo). Fond de carte © CARTO, ©
-              OpenStreetMap. Adresses : Géoplateforme IGN.
+              Données publiques françaises sous Licence Ouverte, air prévu sous CC BY 4.0 (Copernicus CAMS, Open-Meteo), OpenStreetMap et
+              indice ATMO sous ODbL, accidents de la base ARIA (BARPI) réservés aux usages non commerciaux. Fond de carte © CARTO, © les
+              contributeurs d&apos;OpenStreetMap. Adresses : Géoplateforme IGN.{" "}
+              <a href="/licences" className="underline underline-offset-2 hover:text-white">
+                Toutes les sources et licences
+              </a>
             </p>
           </div>
         </div>

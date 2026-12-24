@@ -4,7 +4,7 @@
 import { couleurCommune } from "./tableCommunes.ts";
 
 export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | ArtifKey | LumKey | BruitKey | BivKey;
-export type BruitKey = "bruit" | "bruit-rail" | "bruit-air" | "bruit-ind";
+export type BruitKey = "bruit" | "bruit-nuit" | "bruit-rail" | "bruit-rail-nuit";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
 export type BivKey = "x-pest" | "x-no3" | "x-pfas";
@@ -70,28 +70,28 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     label: "Bruit des routes",
     short: "Routes",
     blurb:
-      "Niveau de bruit moyen sur 24 heures (Lden, soirée et nuit pondérées) le long des grands axes routiers et dans les grandes agglomérations, calculé pour les cartes de bruit stratégiques que la France remet à l'Union européenne. Au-delà de 53 dB, l'OMS considère que le bruit routier nuit à la santé : sommeil, stress, maladies cardiovasculaires.",
-    files: [],
+      "Niveau de bruit moyen sur 24 heures (Lden, soirée et nuit pondérées) le long des routes les plus fréquentées, calculé pour les cartes de bruit que la France remet tous les cinq ans à l'Union européenne. Au-delà de 53 dB, l'OMS considère que le bruit routier nuit à la santé : sommeil, stress, maladies cardiovasculaires.",
+    files: ["bruit"],
+  },
+  "bruit-nuit": {
+    label: "Bruit des routes la nuit",
+    short: "Routes, la nuit",
+    blurb:
+      "Niveau de bruit moyen entre 22 h et 6 h (Ln) le long des routes les plus fréquentées. C'est le bruit qui réveille ou empêche de s'endormir : l'OMS recommande de rester sous 45 dB la nuit pour les routes.",
+    files: ["bruit"],
   },
   "bruit-rail": {
     label: "Bruit des trains",
     short: "Trains",
-    blurb:
-      "Bruit moyen sur 24 heures (Lden) le long des voies ferrées les plus fréquentées et dans les grandes agglomérations. L'OMS recommande de rester sous 54 dB pour le bruit ferroviaire.",
-    files: [],
+    blurb: "Niveau de bruit moyen sur 24 heures (Lden) le long des voies ferrées les plus fréquentées. L'OMS recommande de rester sous 54 dB pour le bruit ferroviaire.",
+    files: ["bruit"],
   },
-  "bruit-air": {
-    label: "Bruit des avions",
-    short: "Avions",
+  "bruit-rail-nuit": {
+    label: "Bruit des trains la nuit",
+    short: "Trains, la nuit",
     blurb:
-      "Bruit moyen sur 24 heures (Lden) autour des grands aéroports. Le bruit aérien est le plus mal supporté : l'OMS recommande de rester sous 45 dB.",
-    files: [],
-  },
-  "bruit-ind": {
-    label: "Bruit des industries",
-    short: "Industrie",
-    blurb: "Bruit moyen sur 24 heures (Lden) autour des grandes installations industrielles et portuaires des agglomérations de plus de 100 000 habitants.",
-    files: [],
+      "Niveau de bruit moyen entre 22 h et 6 h (Ln) le long des voies ferrées les plus fréquentées, où les trains de fret roulent souvent la nuit. L'OMS recommande de rester sous 44 dB la nuit pour le rail.",
+    files: ["bruit"],
   },
   artif: {
     label: "Sols consommés depuis 2011",
@@ -167,22 +167,36 @@ export const ARTIF_KEYS: ArtifKey[] = ["artif", "artif-ocs", "artif-imp"];
 export const isArtif = (k: TerrKey): k is ArtifKey => k.startsWith("artif");
 export const LUM_KEYS: LumKey[] = ["lumiere", "lumiere-evol", "lumiere-ext"];
 export const isLum = (k: TerrKey): k is LumKey => k.startsWith("lumiere");
-export const BRUIT_KEYS: BruitKey[] = ["bruit", "bruit-rail", "bruit-air", "bruit-ind"];
+export const BRUIT_KEYS: BruitKey[] = ["bruit", "bruit-nuit", "bruit-rail", "bruit-rail-nuit"];
 export const isBruit = (k: TerrKey): k is BruitKey => k.startsWith("bruit");
-/** Couches raster de l'Agence européenne pour l'environnement (cartes de bruit stratégiques rapportées
- * par les États, quatrième échéance, pixel de 10 m). Valeurs 1 à 5 : 55-60, 60-65, 65-70, 70-75, plus
- * de 75 dB. Tuiles demandées directement au serveur ArcGIS de l'AEE (exportImage), sans copie. */
-export const BRUIT_SERVICE: Record<BruitKey, string> = {
-  bruit: "NoiseContours_road_lden",
-  "bruit-rail": "NoiseContours_rail_lden",
-  "bruit-air": "NoiseContours_air_lden",
-  "bruit-ind": "NoiseContours_ind_lden",
+export const isBruitNuit = (k: TerrKey) => isBruit(k) && k.endsWith("-nuit");
+/** Tuiles vectorielles du site (scripts/build_bruit.py), un dossier par source et par période. */
+export const BRUIT_TUILES: Record<BruitKey, string> = {
+  bruit: "route-jour",
+  "bruit-nuit": "route-nuit",
+  "bruit-rail": "rail-jour",
+  "bruit-rail-nuit": "rail-nuit",
 };
-export const bruitTiles = (k: BruitKey) =>
-  `https://noise.discomap.eea.europa.eu/arcgis/rest/services/noiseStoryMap/${BRUIT_SERVICE[k]}/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image`;
-export const BRUIT_BANDES = ["55 à 60 dB", "60 à 65 dB", "65 à 70 dB", "70 à 75 dB", "plus de 75 dB"];
-/** Repères de l'OMS (lignes directrices 2018, Lden) par source de bruit. */
-export const BRUIT_OMS: Record<BruitKey, number | null> = { bruit: 53, "bruit-rail": 54, "bruit-air": 45, "bruit-ind": null };
+export type BruitData = {
+  source: string;
+  updated: string;
+  zmin: number;
+  zmax: number;
+  departements: Record<string, string[]>;
+  /** km² exposés à AU MOINS ce niveau, par couche puis par niveau en dB */
+  km2: Record<string, Record<string, number>>;
+};
+export const BRUIT_COULEURS = ["#F2B63C", "#EE7F33", "#D9413F", "#A3246B", "#5B2A8C"];
+/** Classes d'une carte de bruit, de la plus faible à la plus forte : clé lue dans la tuile, libellé et couleur. */
+export function bruitClasses(k: BruitKey): { cle: number; label: string; color: string }[] {
+  const bas = isBruitNuit(k) ? 50 : 55;
+  return BRUIT_COULEURS.map((color, i) => {
+    const n = bas + 5 * i;
+    return { cle: n, label: i === 4 ? `plus de ${n} dB` : `${n} à ${n + 5} dB`, color };
+  });
+}
+/** Repères de l'OMS (lignes directrices 2018) : Lden le jour, Lnight la nuit. */
+export const BRUIT_OMS: Record<BruitKey, number> = { bruit: 53, "bruit-nuit": 45, "bruit-rail": 54, "bruit-rail-nuit": 44 };
 
 /** Contaminants des coquillages (scripts/build_rocch.py) : par point, la dernière mesure de chaque
  * paramètre [valeur, unité, sous la limite de quantification (1), date, libellé]. */
@@ -272,10 +286,10 @@ export const STEU_ETATS: { label: string; mot: string; color: string }[] = [
 ];
 export const steuEtat = (s: Pick<Steu, "perf" | "perf_avant">) => (s.perf == null ? 3 : s.perf ? 0 : s.perf_avant === 0 ? 2 : 1);
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "bruit";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
-export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch"];
+export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "bruit"];
 export type Absent = { absent: true };
 export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent === true;
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
@@ -346,7 +360,8 @@ export const FOOT_HA = 0.714;
 export type TerrLayers = Partial<{
   pesticides: PestData;
   casias: CasiasData;
-  sis: PointsData;
+  /** total : nombre de secteurs, un secteur ayant une ligne par commune */
+  sis: PointsData & { total?: number };
   radon: RadonData;
   baignade: PointsData;
   eau: EauFile;
@@ -355,6 +370,7 @@ export type TerrLayers = Partial<{
   artif: ArtifData | Absent;
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
+  bruit: BruitData | Absent;
   steu: SteuData;
 }>;
 
@@ -594,7 +610,7 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
   if (key === "steu") return STEU_ETATS.map((e) => ({ color: e.color, label: e.label }));
-  if (isBruit(key)) return [];
+  if (isBruit(key)) return bruitClasses(key).map((c) => ({ color: c.color, label: c.label })).reverse();
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));
   if (key === "lumiere-ext") return PRATIQUE.map((p) => ({ color: p.color, label: p.label }));

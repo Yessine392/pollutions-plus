@@ -1,13 +1,18 @@
 // Sources des données et licences : une seule liste, lue par l'API, les cartes intégrables, la page /licences et les exports.
 // Chaque réponse de l'API et chaque intégration rappelle les sources qu'elle utilise et leurs conditions de réutilisation.
 
-export type LicenceId = "lo2" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "terrain";
+export type LicenceId = "lo2" | "lo1" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "terrain" | "domaine-public";
 
 export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations: string }> = {
   lo2: {
     nom: "Licence Ouverte 2.0 (Etalab)",
     url: "https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
     obligations: "Réutilisation libre, y compris commerciale, à condition de citer la source et la date de dernière mise à jour.",
+  },
+  lo1: {
+    nom: "Licence Ouverte (Etalab, première version)",
+    url: "https://www.etalab.gouv.fr/wp-content/uploads/2014/05/Licence_Ouverte.pdf",
+    obligations: "Réutilisation libre, y compris commerciale, à condition de citer le producteur et la date de dernière mise à jour.",
   },
   odbl: {
     nom: "Open Database License (ODbL 1.0)",
@@ -23,19 +28,24 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
   copernicus: {
     nom: "Licence des données Copernicus (règlement UE 1159/2013)",
     url: "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice",
-    obligations: "Accès libre et gratuit. Mentionner « Contient des données Copernicus Sentinel modifiées [année] ».",
+    obligations: "Accès libre et gratuit. Mentionner « Contient des données Copernicus Sentinel modifiées » et l'année des images.",
   },
   hydrosheds: {
     nom: "Licence HydroSHEDS",
     url: "https://www.hydrosheds.org/products/hydrorivers",
     obligations:
-      "Usage libre, commercial ou non, à condition de citer : Lehner, B., Grill G. (2013). Global river hydrography and network routing. Hydrological Processes, 27(15): 2171–2186.",
+      "Usage libre, commercial ou non, dans un produit dérivé ; les fichiers d'origine ne peuvent pas être redistribués seuls. Citer Lehner, B., Grill G. (2013), Hydrological Processes, 27(15): 2171–2186, et reprendre la mention HydroSHEDS : Pollutions+ incorporates data from the HydroSHEDS version 1 database which is © World Wildlife Fund, Inc. (2006-2022) and has been used herein under license. WWF has not evaluated the data as altered and incorporated within Pollutions+, and therefore gives no warranty regarding its accuracy, completeness, currency or suitability for any particular purpose. Portions of the HydroSHEDS v1 database incorporate data which are the intellectual property rights of © USGS (2006-2008), NASA (2000-2005), ESRI (1992-1998), CIAT (2004-2006), UNEP-WCMC (1993), WWF (2004), Commonwealth of Australia (2007), and Her Royal Majesty and the British Crown and are used under license. The HydroSHEDS v1 database and more information are available at https://www.hydrosheds.org.",
   },
   terrain: {
     nom: "Mentions des Terrain Tiles",
     url: "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
     obligations:
       "Usage libre en citant les producteurs : EU-DEM (données et informations Copernicus financées par l'Union européenne), ETOPO1 (NOAA), SRTM et GMTED2010 (USGS), Environment Agency 2015, offene Daten Österreichs, Kartverket.",
+  },
+  "domaine-public": {
+    nom: "Domaine public",
+    url: "https://www.naturalearthdata.com/about/terms-of-use/",
+    obligations: "Aucune condition. La mention de Natural Earth est appréciée, pas obligatoire.",
   },
   barpi: {
     nom: "Conditions de réutilisation de la base ARIA (BARPI)",
@@ -85,9 +95,13 @@ export type SourceId =
   | "contours"
   | "reseau"
   | "fond"
-  | "relief";
+  | "relief"
+  | "reliefPres"
+  | "zonesNitrates"
+  | "codesPostaux"
+  | "traceFleuves";
 
-export type Source = { titre: string; producteur: string; url: string; licence: LicenceId; mention: string };
+export type Source = { titre: string; producteur: string; url: string; licence: LicenceId; mention: string; court?: { mention: string; url: string } };
 
 export const SOURCES: Record<SourceId, Source> = {
   eau: {
@@ -144,7 +158,7 @@ export const SOURCES: Record<SourceId, Source> = {
     producteur: "Copernicus CAMS, via Open-Meteo",
     url: "https://open-meteo.com/en/docs/air-quality-api",
     licence: "cc-by-4",
-    mention: "Copernicus CAMS, Open-Meteo (CC BY 4.0)",
+    mention: "Copernicus CAMS, via Open-Meteo (CC BY 4.0)",
   },
   datacenters: {
     titre: "Data centers",
@@ -185,7 +199,7 @@ export const SOURCES: Record<SourceId, Source> = {
     titre: "Potentiel radon des communes",
     producteur: "IRSN (ASNR)",
     url: "https://www.data.gouv.fr/datasets/connaitre-le-potentiel-radon-de-ma-commune",
-    licence: "lo2",
+    licence: "lo1",
     mention: "IRSN (ASNR)",
   },
   baignade: {
@@ -199,7 +213,7 @@ export const SOURCES: Record<SourceId, Source> = {
     titre: "Saison balnéaire : prélèvements, classements et interdictions de chaque site",
     producteur: "Ministère de la Santé (ARS)",
     url: "https://www.data.gouv.fr/datasets/donnees-de-rapportage-de-la-saison-balneaire-1",
-    licence: "lo2",
+    licence: "lo1",
     mention: "Ministère de la Santé, contrôle sanitaire des baignades",
   },
   artif: {
@@ -252,11 +266,11 @@ export const SOURCES: Record<SourceId, Source> = {
     mention: "Ministère de la Santé, SISE-Eaux",
   },
   bruit: {
-    titre: "Cartes de bruit stratégiques (routes, voies ferrées, aéroports, industrie)",
-    producteur: "Agence européenne pour l'environnement, d'après les cartes rapportées par la France (directive 2002/49/CE)",
-    url: "https://noise.discomap.eea.europa.eu/arcgis/rest/services/noiseStoryMap",
-    licence: "cc-by-4",
-    mention: "© Agence européenne pour l'environnement (AEE), cartes de bruit",
+    titre: "Cartes de bruit stratégiques 2022 (routes et voies ferrées)",
+    producteur: "Cerema et Université Gustave Eiffel (directive 2002/49/CE)",
+    url: "https://www.data.gouv.fr/datasets/cartes-de-bruit-strategiques-des-reseaux-routiers-et-ferroviaires-non-concedes-directive-europeenne-2002-49-ce",
+    licence: "lo2",
+    mention: "Cerema, cartes de bruit 2022",
   },
   rocch: {
     titre: "Contaminants chimiques dans les coquillages (réseau ROCCH)",
@@ -299,6 +313,36 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://registry.opendata.aws/terrain-tiles/",
     licence: "terrain",
     mention: "Relief : Terrain Tiles (Copernicus EU-DEM, NOAA ETOPO1, USGS SRTM)",
+    // sur la carte, la page liée donne tous les producteurs
+    court: { mention: "relief Terrain Tiles", url: "https://github.com/tilezen/joerd/blob/master/docs/attribution.md" },
+  },
+  reliefPres: {
+    titre: "Relief de près et en 3D (LiDAR HD, RGE ALTI)",
+    producteur: "IGN, assemblé par Mapterhorn",
+    url: "https://mapterhorn.com/attribution/",
+    licence: "lo2",
+    mention: "Relief de près : IGN, Mapterhorn",
+  },
+  zonesNitrates: {
+    titre: "Zones vulnérables aux nitrates",
+    producteur: "Sandre, système d'information sur l'eau (DREAL, OFB)",
+    url: "https://www.data.gouv.fr/datasets/zones-vulnerables-metropole",
+    licence: "lo2",
+    mention: "Sandre, zones vulnérables aux nitrates",
+  },
+  codesPostaux: {
+    titre: "Base officielle des codes postaux",
+    producteur: "La Poste",
+    url: "https://www.data.gouv.fr/datasets/base-officielle-des-codes-postaux",
+    licence: "lo2",
+    mention: "La Poste, codes postaux",
+  },
+  traceFleuves: {
+    titre: "Tracé simplifié des grands cours d'eau",
+    producteur: "Natural Earth",
+    url: "https://www.naturalearthdata.com/",
+    licence: "domaine-public",
+    mention: "Natural Earth",
   },
   fond: {
     titre: "Fond de carte",
@@ -309,8 +353,35 @@ export const SOURCES: Record<SourceId, Source> = {
   },
 };
 
-/** Sources utilisées par la fiche d'une commune et par son indice. */
-export const COMMUNE_SOURCES: SourceId[] = ["eau", "sise", "rivieres", "industrie", "sols", "no2_sat", "datacenters", "atmo"];
+/** Sources de l'indice : l'eau du robinet et les stations de l'air le notent, le reste donne le contexte. */
+const INDICE_SOURCES: SourceId[] = ["eau", "stations", "rivieres", "industrie", "seveso", "sols", "sis", "radon"];
+
+/** Ce que renvoie l'API pour une commune, et ce que montre la fiche à intégrer. */
+export const COMMUNE_SOURCES: SourceId[] = [...INDICE_SOURCES, "datacenters"];
+
+/** Export CSV et JSON : la fiche complète, avec le plastique et les accidents ARIA. */
+export const SOURCES_EXPORT: SourceId[] = [...COMMUNE_SOURCES, "plastique", "accidents"];
+
+/** Page d'une commune : tout ce qu'elle affiche. */
+export const PAGE_COMMUNE_SOURCES: SourceId[] = [
+  ...SOURCES_EXPORT,
+  "sise",
+  "nappes",
+  "atmo",
+  "air",
+  "casias",
+  "pesticides",
+  "codesPostaux",
+  "zonesNitrates",
+  "artif",
+  "ocsge",
+];
+
+/** Page d'un département ou d'une région, et réponse de l'API. */
+export const TERRITOIRE_SOURCES: SourceId[] = ["eau", "rivieres", "nappes", "industrie", "sols", "datacenters"];
+
+/** Classements : l'indice moyen, les dépassements, les sites et les sols. */
+export const CLASSEMENTS_SOURCES: SourceId[] = ["eau", "stations", "industrie", "sols"];
 
 /** Bloc « sources et licences » joint à chaque réponse de l'API. */
 export function credits(ids: SourceId[]) {
@@ -326,6 +397,21 @@ export function credits(ids: SourceId[]) {
         }
       : {}),
   };
+}
+
+/** Noms des licences d'un groupe de sources, sans doublon, pour les pieds de page et les exports. */
+export function nomsLicences(ids: SourceId[]): string {
+  return [...new Set(ids.map((id) => LICENCES[SOURCES[id].licence].nom))].join(", ");
+}
+
+/** Crédits d'une carte : chaque mention mène à sa source (Open-Meteo et OpenStreetMap demandent un lien à côté de la donnée). */
+export function creditsHtml(ids: SourceId[]): string {
+  const vus = new Map<string, string>();
+  for (const id of ids) {
+    const { mention, url } = SOURCES[id].court ?? SOURCES[id];
+    if (!vus.has(mention)) vus.set(mention, url);
+  }
+  return `Données : ${[...vus].map(([m, u]) => `<a href="${u}" target="_blank" rel="noopener">${m}</a>`).join(" ; ")}`;
 }
 
 /** Mention courte à afficher sous un graphique, une carte ou un tableau. */

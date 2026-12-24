@@ -4,9 +4,10 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
+import { cernerApprox, positionHTML } from "./positions.ts";
 import { espece, ligneBaignade } from "./releves.ts";
 import { encre } from "./theme.ts";
-import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { BRUIT_KEYS, BRUIT_TUILES, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu"];
@@ -102,6 +103,8 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
 
+  cernerApprox(map, ["baignade", "sis"], encrePapier() ? "#1b2430" : "#f6f8fc");
+
   // Zones vulnérables aux nitrates : voile couleur de blé et liseré, sous les libellés
   map.addSource("nitrates_zv", { type: "geojson", data: empty, tolerance: 0.6 });
   map.addLayer(
@@ -160,24 +163,27 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
 
-  // Bruit : images de l'Agence européenne pour l'environnement, une source par type de bruit. Une couche
-  // masquée ne demande aucune tuile : rien ne part vers le serveur tant que la couche n'est pas choisie.
+  // Bruit : tuiles vectorielles du site, une source par carte. Une couche masquée ne demande aucune tuile.
   for (const k of BRUIT_KEYS) {
+    const classes = bruitClasses(k);
+    const couleur = ["match", ["get", "n"], ...classes.flatMap((c) => [c.cle, c.color]), "rgba(0,0,0,0)"] as unknown as maplibregl.ExpressionSpecification;
     map.addSource(`bruit-${k}`, {
-      type: "raster",
-      tiles: [bruitTiles(k)],
-      tileSize: 256,
+      type: "vector",
+      tiles: [`${window.location.origin}/data/bruit/${BRUIT_TUILES[k]}/{z}/{x}/{y}.pbf`],
       minzoom: 5,
-      maxzoom: 16,
-      attribution: "© Agence européenne pour l'environnement, cartes de bruit stratégiques",
+      maxzoom: 10,
+      attribution: "Cerema, cartes de bruit stratégiques 2022",
     });
     map.addLayer(
       {
         id: `bruit-${k}`,
-        type: "raster",
+        type: "fill",
         source: `bruit-${k}`,
-        layout: { visibility: "none" },
-        paint: { "raster-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.9, 13, 0.7], "raster-resampling": "nearest" },
+        "source-layer": "bruit",
+        minzoom: 5,
+        layout: { visibility: "none", "fill-sort-key": ["match", ["get", "n"], ...classes.flatMap((c, i) => [c.cle, i]), 0] as unknown as maplibregl.ExpressionSpecification },
+        // de près, le plan ou la photo doit rester lisible sous la couleur
+        paint: { "fill-color": couleur, "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.92, 12, 0.72, 15, 0.55] },
       },
       beforeId,
     );
@@ -280,6 +286,19 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
   };
   const line = (s: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${s}</div>`;
+  for (const k of BRUIT_KEYS) {
+    map.on("mousemove", `bruit-${k}`, (e) => {
+      if (!get().active) return;
+      // là où deux bandes se touchent, la plus forte
+      const classes = bruitClasses(k);
+      const i = Math.max(...(e.features ?? []).map((f) => classes.findIndex((c) => c.cle === f.properties.n)));
+      if (i >= 0) show(e, bruitHtml(k, i));
+    });
+    map.on("mouseleave", `bruit-${k}`, () => {
+      map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
+  }
   map.on("mousemove", ["tc-fill-fr", "tc-fill"], (e) => {
     const st = get();
     if (!st.active) return;
@@ -385,12 +404,12 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const i = Number(e.features?.[0]?.properties?.i);
     // un volume répond lui-même, sur toute sa hauteur
     if (pied(e.point)) return void popup.remove();
-    if (d?.rows[i]) show(e, baignadeHtml(d, i));
+    if (d?.rows[i]) show(e, baignadeHtml(d, i) + positionHTML(d.rows[i][d.columns.indexOf("precis")]));
   });
   map.on("mousemove", "sis", (e) => {
     const p = e.features?.[0]?.properties;
     if (!p) return;
-    show(e, `<div style="font-weight:600">${esc(String(p.nom))}</div>` + line(`${esc(String(p.commune))} · secteur d'information sur les sols : étude de sol obligatoire avant de construire`));
+    show(e, `<div style="font-weight:600">${esc(String(p.nom))}</div>` + line(`${esc(String(p.commune))} · secteur d'information sur les sols : étude de sol obligatoire avant de construire`) + positionHTML(p.precis));
   });
   map.on("mousemove", "chlord", (e) => {
     const p = e.features?.[0]?.properties;
@@ -498,6 +517,17 @@ export function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
   );
 }
 
+/** Bulle d'une carte de bruit : le niveau à cet endroit, comparé au repère de l'OMS. */
+function bruitHtml(k: BruitKey, i: number) {
+  const c = bruitClasses(k)[i];
+  const quoi = `${k.startsWith("bruit-rail") ? "Trains" : "Routes"} · ${isBruitNuit(k) ? "la nuit, de 22 h à 6 h" : "moyenne sur 24 heures"}`;
+  return (
+    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.75">${quoi}</div>` +
+    `<div style="font-weight:600"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:${c.color}"></span>${c.label}</div>` +
+    `<div style="opacity:.8;font-size:12px;margin-top:2px">Repère de l'OMS : ${BRUIT_OMS[k]} dB</div>`
+  );
+}
+
 function pointsGeoJSON(d: PointsData | undefined, props: (r: (string | number)[], i: number) => Record<string, string | number>): GeoJSON.FeatureCollection {
   if (!d) return { type: "FeatureCollection", features: [] };
   const iLon = d.columns.indexOf("lon");
@@ -539,14 +569,14 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
     seen.add(b);
     const c = b.columns;
     (map.getSource("baignade") as GeoJSONSource | undefined)?.setData(
-      pointsGeoJSON(b, (r, i) => ({ i, q: r[c.indexOf("qualite")] })),
+      pointsGeoJSON(b, (r, i) => ({ i, q: r[c.indexOf("qualite")], precis: r[c.indexOf("precis")] ?? 1 })),
     );
   }
   const s = st.data.sis;
   if (s && !seen.has(s)) {
     seen.add(s);
     const c = s.columns;
-    (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")] })));
+    (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")], precis: r[c.indexOf("precis")] ?? 1 })));
   }
   const zv = st.data.nitrates_zv;
   if (zv && !isAbsent(zv) && !seen.has(zv)) {
