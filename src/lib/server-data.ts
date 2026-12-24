@@ -1,6 +1,8 @@
+import { periodeStation } from "@/lib/outremer";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
+import { grandAccident } from "@/lib/grandsAccidents";
 
 type Table = { columns: string[]; rows: (string | number | null | unknown[])[][]; [k: string]: unknown };
 
@@ -34,16 +36,16 @@ export type CommuneSummary = {
   eau: Record<"pfas" | "no3" | "pest", { max: number; last: number; date: string; n: number } | null>;
   industrie: { nom: string; activite: string; d: number; co2: number; top: [string, string, number][] }[];
   sols: { nom: string; statut: string; d: number; polluants: string[] }[];
-  riviere: { nom: string; d: number; no3: number | null; gly: number | null; ampa: number | null } | null;
+  riviere: { nom: string; d: number; no3: number | null; gly: number | null; ampa: number | null; periode: string | null } | null;
   datacenters: number;
   /** établissements Seveso à moins de 10 km (Géorisques) et accidents liés (ARIA) */
   seveso: { nom: string; seuil: string; commune: string; d: number; accidents: number }[];
-  accidents: { aria: number; date: string; titre: string; gravite: number; commune: string; d: number }[];
+  accidents: { aria: number; date: string; titre: string; gravite: number; commune: string; d: number; fiche: string }[];
   accidentsN: number;
   /** sites du plastique à moins de 5 km (Géorisques) et accidents qui citent un plastique à moins de 10 km (ARIA) */
   plastique: { nom: string; cat: string; commune: string; d: number; q: number }[];
   plastiqueN: Record<string, number>;
-  plastAcc: { aria: number; date: string; titre: string; incendie: number; commune: string; d: number }[];
+  plastAcc: { aria: number; date: string; titre: string; incendie: number; commune: string; d: number; fiche: string }[];
   plastAccN: number;
 };
 
@@ -120,6 +122,7 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
         no3: best.r[rc.indexOf("no3_max")] as number | null,
         gly: best.r[rc.indexOf("gly_max")] as number | null,
         ampa: best.r[rc.indexOf("ampa_max")] as number | null,
+        periode: periodeStation(riv as { periodes?: Record<string, [string, string]> }, String(best.r[0]), best.r[2] as number, best.r[3] as number),
       };
   }
   const datacenters = dc ? dc.rows.filter((r) => km(here, { lon: r[2] as number, lat: r[3] as number }) < 10).length : 0;
@@ -140,9 +143,10 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
     for (const r of acc.rows) {
       const d = km(here, { lon: r[c("lon")] as number, lat: r[c("lat")] as number });
       if (d < 10)
-        accidents.push({ aria: r[c("aria")] as number, date: r[c("date")] as string, titre: r[c("titre")] as string, gravite: (r[c("gravite")] as number) || 0, commune: r[c("commune")] as string, d });
+        accidents.push({ aria: r[c("aria")] as number, date: r[c("date")] as string, titre: r[c("titre")] as string, gravite: (r[c("gravite")] as number) || 0, commune: r[c("commune")] as string, d, fiche: (r[c("fiche")] as string) || "" });
     }
-    accidents.sort((a, b) => b.date.localeCompare(a.date));
+    // les grands accidents d'abord, puis les plus récents
+    accidents.sort((a, b) => Number(!!grandAccident(b.aria)) - Number(!!grandAccident(a.aria)) || b.date.localeCompare(a.date));
   }
 
   const plastique: CommuneSummary["plastique"] = [];
@@ -166,7 +170,7 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
       for (const r of pa.rows) {
         const d = km(here, { lon: r[k("lon")] as number, lat: r[k("lat")] as number });
         if (d < 10)
-          plastAcc.push({ aria: r[k("aria")] as number, date: r[k("date")] as string, titre: r[k("titre")] as string, incendie: (r[k("incendie")] as number) || 0, commune: r[k("commune")] as string, d });
+          plastAcc.push({ aria: r[k("aria")] as number, date: r[k("date")] as string, titre: r[k("titre")] as string, incendie: (r[k("incendie")] as number) || 0, commune: r[k("commune")] as string, d, fiche: (r[k("fiche")] as string) || "" });
       }
       plastAcc.sort((a, b) => b.date.localeCompare(a.date));
     }
@@ -213,6 +217,8 @@ export type Territoire = {
   reg?: string;
   eau: Record<"pfas" | "no3" | "pest", [number, number, number]>;
   riv: Partial<Record<string, [number, number, number]>>;
+  /** rivières : période lue quand la publication est en retard */
+  riv_periode?: [string, string];
   ind: Record<string, number>;
   sols: number;
   dc: number;

@@ -19,10 +19,11 @@ const ACCIDENTS = {
   updated: "2026-12-19T00:00:00+00:00",
   fiche: "https://www.aria.developpement-durable.gouv.fr/accident/{}/",
   licence: "non commercial",
-  columns: ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements"],
+  columns: ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements", "fiche"],
   rows: [
-    [60001, "2024-03-01", -2.07, 47.31, "44052", "Donges", "0001", 1, 3, 3, 1, 2, "Incendie d'une unité de distillation", "Raffinage du pétrole", "Incendie"],
-    [50001, "2010-06-12", -2.07, 47.31, "44052", "Donges", "0001", 0, 1, 0, 1, 1, "Fuite d'hydrocarbures", "Raffinage du pétrole", "Rejet prolongé"],
+    [60001, "2024-03-01", -2.07, 47.31, "44052", "Donges", "0001", 1, 3, 3, 1, 2, "Incendie d'une unité de distillation", "Raffinage du pétrole", "Incendie", ""],
+    [50001, "2010-06-12", -2.07, 47.31, "44052", "Donges", "0001", 0, 1, 0, 1, 1, "Fuite d'hydrocarbures", "Raffinage du pétrole", "Rejet prolongé", ""],
+    [21329, "2001-09-21", 1.42919, 43.56402, "31555", "Toulouse", "", 2, 6, 6, 2, 4, "Explosion d'un stock de nitrate d'ammonium", "Engrais", "Explosion", "fiche_detaillee/21329-2/"],
   ],
 };
 
@@ -39,7 +40,7 @@ test("vue Industrie : sites Seveso et accidents liés, masquables", async ({ pag
   const errors = await open(page, "/?vue=industrie&p=co2");
   const panneau = page.getByTestId("seveso-toggles");
   await expect(panneau).toContainText("2 établissements Seveso");
-  await expect(panneau).toContainText("2 accidents liés à un site Seveso depuis 2010");
+  await expect(panneau).toContainText("2 accidents liés à un site Seveso et 1 accident majeur survenu ailleurs, depuis 2001");
   await expectDrawn(page, ["seveso"]);
   await expectDrawn(page, ["accidents"]);
 
@@ -47,6 +48,23 @@ test("vue Industrie : sites Seveso et accidents liés, masquables", async ({ pag
   await expect.poll(() => page.evaluate(() => window.__carte?.getLayoutProperty("accidents", "visibility"))).toBe("none");
   await panneau.getByRole("button", { name: /établissements Seveso/ }).click();
   await expect.poll(() => page.evaluate(() => window.__carte?.getLayoutProperty("seveso", "visibility"))).toBe("none");
+  expect(errors).toEqual([]);
+});
+
+test("vue Industrie : AZF, absent de la liste Seveso, a son cercle et son récit sourcé", async ({ page }) => {
+  await servir(page, true);
+  const errors = await open(page, "/?vue=industrie&p=co2");
+  await expectDrawn(page, ["accidents-grands"]);
+  const liste = page.getByTestId("grands-accidents");
+  await liste.locator("summary").click();
+  await liste.getByRole("button", { name: /AZF/ }).click();
+  const recit = page.getByTestId("grand-accident");
+  await expect(recit).toContainText("31 morts");
+  // l'adresse ordinaire accident/21329/ n'existe pas chez ARIA
+  await expect(recit.getByRole("link", { name: /ARIA n° 21329/ })).toHaveAttribute("href", "https://www.aria.developpement-durable.gouv.fr/fiche_detaillee/21329-2/");
+  await expect(page.locator(".pp-marker")).toBeVisible();
+  await liste.getByRole("button", { name: /AZF/ }).click();
+  await expect(page.locator(".pp-marker")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

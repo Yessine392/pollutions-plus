@@ -1,5 +1,6 @@
 // Silhouette de la France en image, tirée du même contour que le voile (france.json) : les champs calculés
 // sur la carte graphique s'y découpent au pixel, le vent et les valeurs semées savent s'ils sont dedans.
+import { type Etats, resumer } from "./blocs.ts";
 import { OMBRAGE } from "./socle.ts";
 import { contourFrance } from "./masque.ts";
 
@@ -10,6 +11,8 @@ export type MasqueFrance = {
   rect: [number, number, number, number];
   /** présence du pays autour d'un point Mercator, très adoucie : 1 au cœur, 0,5 sur la côte, 0 au large */
   doux: (x: number, y: number) => number;
+  /** où sont la terre et la mer, en gros (calculé au premier appel) */
+  etats: () => Etats;
 };
 
 const T = 2048;
@@ -17,15 +20,19 @@ const N = 96;
 const mercX = (lon: number) => (lon + 180) / 360;
 const mercY = (lat: number) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
 
-let masque: Promise<MasqueFrance | null> | null = null;
+const masques = new Map<string, Promise<MasqueFrance | null>>();
 
-export function masqueFrance(): Promise<MasqueFrance | null> {
-  masque ??= contourFrance().then((polys) => {
+/** `emprise` : la métropole par défaut, ou celle d'un territoire d'outre-mer. */
+export function masqueFrance(emprise: readonly [number, number, number, number] = OMBRAGE): Promise<MasqueFrance | null> {
+  const cle = emprise.join();
+  const deja = masques.get(cle);
+  if (deja) return deja;
+  const masque = contourFrance().then((polys) => {
     if (!polys) {
-      masque = null; // réseau coupé : on pourra réessayer
+      masques.delete(cle); // réseau coupé : on pourra réessayer
       return null;
     }
-    const [o, s, e, n] = OMBRAGE;
+    const [o, s, e, n] = emprise;
     const rect: MasqueFrance["rect"] = [mercX(o), mercY(n), mercX(e), mercY(s)];
     const [x0, y0, x1, y1] = rect;
     const canvas = document.createElement("canvas");
@@ -59,8 +66,10 @@ export function masqueFrance(): Promise<MasqueFrance | null> {
       const ty = fy - j;
       return (v(i, j) * (1 - tx) + v(i + 1, j) * tx) * (1 - ty) + (v(i, j + 1) * (1 - tx) + v(i + 1, j + 1) * tx) * ty;
     };
-    return { canvas, rect, doux };
+    let etats: Etats | null = null;
+    return { canvas, rect, doux, etats: () => (etats ??= resumer(ctx.getImageData(0, 0, T, T).data, T, T / 8)) };
   });
+  masques.set(cle, masque);
   return masque;
 }
 
