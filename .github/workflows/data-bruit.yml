@@ -5,7 +5,7 @@ on:
     - cron: "40 5 18 * *" # le 18 de chaque mois : ne recalcule que si les fichiers du Cerema ont changé
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, claude/project-thread-fdmglc]
     paths: ["scripts/build_bruit.py", ".github/workflows/data-bruit.yml"]
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install geopandas pyogrio shapely mapbox-vector-tile
-      - run: python -u scripts/build_bruit.py
+      - run: python -u scripts/build_bruit.py --inspecter
       - name: Contrôle qualité (rien n'est publié en cas d'erreur)
         run: python scripts/check_data.py --only bruit
       - name: Commit

@@ -27,6 +27,7 @@ import shutil
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -60,6 +61,48 @@ def lire(url, essais=4, timeout=180):
                 raise
             print(f"  nouvel essai ({exc}) : {url[:120]}", flush=True)
             time.sleep(5 * (i + 1))
+
+
+def lots_metropole():
+    """Métropole du Grand Paris : un lot par département, publié par la DRIEAT (Licence Ouverte 2.0). [(titre, url)]"""
+    q = urllib.parse.urlencode({"q": "cartes de bruit stratégiques métropole Grand Paris DRIEAT", "page_size": 100})
+    q2 = urllib.parse.urlencode({"q": "Lot de données relatives aux cartes de bruit stratégiques", "page_size": 100})
+    lots = {}
+    for r in (q, q2):
+        for d in json.loads(lire(f"https://www.data.gouv.fr/api/1/datasets/?{r}"))["data"]:
+            if not re.match(r"lot de donn.es relatives aux cartes de bruit strat.giques", d["title"], re.I):
+                continue
+            url = next((x["url"] for x in d["resources"] if "atomArchive" in x["url"] and "intranet" not in x["title"].lower()), None)
+            if url:
+                lots[d["title"]] = url
+                print(f"{d['title']} | {d.get('license')} | {(d.get('organization') or {}).get('name')} | {d.get('last_modified', '')[:10]}", flush=True)
+    return sorted(lots.items())
+
+
+def inspecter():
+    """Affiche le contenu des lots de la métropole, sans rien écrire."""
+    for titre, url in lots_metropole():
+        with tempfile.TemporaryDirectory() as tmp:
+            z = os.path.join(tmp, "a.zip")
+            with open(z, "wb") as f:
+                f.write(lire(url))
+            print(f"\n== {titre} : {os.path.getsize(z) / 1e6:.1f} Mo", flush=True)
+            d = os.path.join(tmp, "d")
+            os.makedirs(d)
+            ouvrir_zip(z, d)
+            for racine, _, fs in sorted(os.walk(d)):
+                for nom in sorted(fs):
+                    if not nom.lower().endswith((".shp", ".gpkg", ".tab", ".geojson")):
+                        if not nom.lower().endswith((".dbf", ".shx", ".prj", ".cpg", ".qix", ".sbn", ".sbx")):
+                            print("  autre :", nom)
+                        continue
+                    try:
+                        g = pyogrio.read_dataframe(os.path.join(racine, nom))
+                        col = next((c for c in g.columns if c.upper() == "LEGENDE"), None)
+                        print(f"  {nom} → {couche_du_fichier(os.path.splitext(nom)[0])} : {len(g)} objets, {g.crs and g.crs.to_string()[:16]}, {list(g.columns)}")
+                        print("     ", sorted(set(map(str, g[col])))[:12] if col else g.drop(columns="geometry").head(2).to_dict("records"), flush=True)
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"  ✗ {nom} : {exc}")
 
 
 def couche_du_fichier(nom):
@@ -352,4 +395,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    inspecter() if "--inspecter" in sys.argv else main()
