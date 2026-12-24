@@ -633,6 +633,7 @@ export default function PlaceCard({
                     <>
                       <strong className="text-amber-300">{polluted.length}</strong> site{polluted.length > 1 ? "s" : ""} ou sol
                       {polluted.length > 1 ? "s" : ""} pollué{polluted.length > 1 ? "s" : ""} à moins de 2 km
+                      {polluted.some((x) => x.statut === "Clôturée") && `, dont ${polluted.filter((x) => x.statut === "Clôturée").length} à l'instruction clôturée`}
                     </>
                   )}
                 </p>

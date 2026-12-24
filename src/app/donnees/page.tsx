@@ -79,7 +79,7 @@ const JEUX: Jeu[] = [
   {
     file: "sols",
     titre: "Sols pollués",
-    quoi: "sites appelant une action des pouvoirs publics (ex-BASOL)",
+    quoi: "sites où une pollution est connue ou suspectée par l'État (ex-BASOL), instruction en cours ou clôturée",
     source: "Géorisques, service WFS",
     url: "https://www.data.gouv.fr/datasets/information-de-ladministration-concernant-une-pollution-suspectee-ou-averee-ex-basol",
     licence: "Licence Ouverte 2.0",
