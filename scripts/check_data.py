@@ -176,7 +176,7 @@ SPECS: dict[str, dict] = {
     },
     "accidents": {
         "keys": ["source", "updated", "fiche", "licence", "columns", "rows"],
-        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements"],
+        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements", "fiche"],
         "min_rows": 300,
         "values": {"gravite": (6, None), "humain": (6, None), "environnement": (6, None), "matieres": (6, None)},
         "max_age": MENSUEL,
