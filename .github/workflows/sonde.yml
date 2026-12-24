@@ -1,0 +1,13 @@
+name: sonde
+on:
+  push:
+    branches: [claude/project-thread-xkw0ce]
+permissions:
+  contents: read
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/build_dechets.py && python3 scripts/check_data.py --only dechets
