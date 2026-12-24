@@ -141,9 +141,10 @@ def ouvrir_zip(chemin, dossier):
 
 
 def departement(arg):
-    """Un département : isophones cumulées par couche et par niveau, en Web Mercator."""
+    """Un département : isophones cumulées par couche et par niveau, en Web Mercator, déjà allégées pour
+    chaque zoom. Les formes d'origine ne sortent pas d'ici : celles du Grand Paris saturaient la mémoire."""
     titre, url = arg
-    out, journal, deps = {}, [], {}
+    out, aires, journal, deps = {}, {}, [], {}
     with tempfile.TemporaryDirectory() as tmp:
         z = os.path.join(tmp, "a.zip")
         with open(z, "wb") as f:
@@ -183,11 +184,14 @@ def departement(arg):
                         brut[couche][int(b)].append(polygones(s))
         for couche, par in brut.items():
             cumul, plus = {}, shapely.MultiPolygon()
+            aires[couche] = {}
             for n in sorted(NIVEAUX[couche.split("-")[1]], reverse=True):
                 plus = polygones(shapely.union_all(par.get(n, []) + [plus]))
-                cumul[n] = plus
+                if not plus.is_empty:
+                    cumul[n] = {z: generaliser(plus, z) for z in range(ZMIN, ZMAX + 1)}
+                    aires[couche][n] = km2(plus)
             out[couche] = cumul
-    return titre, out, journal, deps
+    return titre, out, aires, journal, deps
 
 
 def tuiles_de(z, b):
@@ -261,14 +265,14 @@ def invalides(fichiers):
 
 
 def tuiler(arg):
-    """Une couche à un zoom. formes : {clé: [géométries]} de la bande la plus forte à la plus faible."""
+    """Une couche à un zoom. formes : [(clé, [géométries allégées])] de la bande la plus forte à la plus faible."""
     nom, z, formes = arg
     dossier = os.path.join(OUT, nom)
     par_tuile = collections.defaultdict(lambda: collections.defaultdict(list))
     for cle, geoms in formes:
         for g in geoms:
             # polygone par polygone : l'emprise d'un département couvre bien plus de tuiles que ses routes
-            for p in shapely.get_parts(generaliser(g, z)):
+            for p in shapely.get_parts(g):
                 xs, ys = tuiles_de(z, p.bounds)
                 for x in xs:
                     for y in ys:
@@ -314,7 +318,7 @@ def main():
             return
     print(f"{len(res)} fichiers ; licence {jeu.get('license')}", flush=True)
 
-    formes = {c: collections.defaultdict(list) for c in COUCHES}
+    formes = {c: collections.defaultdict(lambda: collections.defaultdict(list)) for c in COUCHES}
     deps = {c: [] for c in COUCHES}
     surfaces = {c: collections.Counter() for c in COUCHES}
     echecs = []
@@ -323,7 +327,7 @@ def main():
         for i, t in enumerate(cf.as_completed(taches)):
             titre = taches[t]
             try:
-                _, out, journal, codes = t.result()
+                _, out, aires, journal, codes = t.result()
             except Exception as exc:  # noqa: BLE001
                 echecs.append(titre)
                 print(f"✗ {titre} : {exc}", flush=True)
@@ -332,10 +336,10 @@ def main():
                 print(f"{titre}\n  " + "\n  ".join(journal[:40]), flush=True)
             for couche, cumul in out.items():
                 deps[couche] += [c for c in codes[couche] if c]
-                for n, g in cumul.items():
-                    if not g.is_empty:
-                        formes[couche][n].append(g)
-                        surfaces[couche][n] += km2(g)
+                for n, zooms in cumul.items():
+                    surfaces[couche][n] += aires[couche][n]
+                    for z, g in zooms.items():
+                        formes[couche][n][z].append(g)
     print("Départements :", {c: len(v) for c, v in deps.items()}, "échecs :", echecs, flush=True)
     if echecs or any(len(set(deps[c])) < MIN_DEPS or not {"75", "92", "93", "94"} <= set(deps[c]) for c in ("route-jour", "route-nuit")):
         sys.exit("Collecte incomplète : rien n'est publié.")
@@ -344,7 +348,7 @@ def main():
     travaux = []
     for z in range(ZMAX, ZMIN - 1, -1):
         for c in COUCHES:
-            travaux.append((c, z, [(n, formes[c][n]) for n in sorted(formes[c], reverse=True)]))
+            travaux.append((c, z, [(n, formes[c][n][z]) for n in sorted(formes[c], reverse=True)]))
     total, enfants = 0, []
     with cf.ProcessPoolExecutor() as pool:
         for nom, z, n, octets, pleines in pool.map(tuiler, travaux):
