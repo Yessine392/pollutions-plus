@@ -93,7 +93,7 @@ export function Feuille({ s, ctx, x, extra, artif, dix, places, billes, sise, de
   // l'air dépend du jour : sur le papier, il n'a pas sa place parmi les constats
   const constats = qf.constats.filter((c) => c.ancre !== "alertes").slice(0, 5);
   const gestes = [...qf.blocs.filter((b) => b.ton === "alerte"), ...qf.blocs.filter((b) => b.ton !== "alerte")].slice(0, 4);
-  const mesures = (Object.keys(WATER) as WaterKey[]).map((k) => ({ k, w: WATER[k], e: s.eau[k] }));
+  const mesures = (Object.keys(WATER) as WaterKey[]).map((k) => ({ k, w: WATER[k], e: s.eau[k], ars: s.eau[k] ? 0 : (sise?.depasse[k] ?? 0) }));
 
   return (
     <>
@@ -146,17 +146,18 @@ export function Feuille({ s, ctx, x, extra, artif, dix, places, billes, sise, de
           <div>
             <h2 className={f.h2}>L&apos;eau du robinet</h2>
             <div className="mt-[2mm] grid grid-cols-3 gap-[2mm]">
-              {mesures.map(({ k, w, e }) => (
+              {mesures.map(({ k, w, e, ars }) => (
                 <div key={k} className="min-w-0">
                   <Eprouvette
                     id={`p-${k}`}
                     ratio={e ? e.max / w.limit : null}
                     dernier={e ? e.last / w.limit : null}
+                    depasse={ars > 0}
                     className="h-[46mm]"
-                    label={`${w.short} : ${e ? `${fmt(e.max, 3)} ${w.unit}, limite ${fmt(w.limit, 3)} ${w.unit}` : "aucune analyse sur 12 mois"}`}
+                    label={`${w.short} : ${e ? `${fmt(e.max, 3)} ${w.unit}, limite ${fmt(w.limit, 3)} ${w.unit}` : ars ? "limite dépassée selon l'ARS, valeur non publiée pour la commune" : "pas de mesure dans la commune sur 12 mois"}`}
                   />
                   <p className="mt-[1mm] font-semibold">{w.short}</p>
-                  <p style={{ color: e && e.max > w.limit ? "var(--pp-palier-3)" : undefined }}>{!e ? "pas d'analyse" : e.max > 0 ? `${fmt(e.max, 3)} ${w.unit}` : "non détecté"}</p>
+                  <p style={{ color: ars || (e && e.max > w.limit) ? "var(--pp-palier-3)" : undefined }}>{ars ? "limite dépassée" : !e ? "pas mesuré ici" : e.max > 0 ? `${fmt(e.max, 3)} ${w.unit}` : "non détecté"}</p>
                 </div>
               ))}
             </div>

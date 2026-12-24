@@ -224,22 +224,25 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           {(Object.keys(WATER) as WaterKey[]).map((k) => {
             const e = s.eau[k];
             const w = WATER[k];
-            const over = !!e && e.max > w.limit;
-            const valeur = !e ? "–" : e.max > 0 ? `${fmt(e.max, 3)} ${w.unit}` : "non détecté";
+            // sans valeur dans la commune, le contrôle de l'ARS sur le même réseau peut signaler un dépassement
+            const ars = e ? 0 : (s.sise?.depasse[k] ?? 0);
+            const over = ars > 0 || (!!e && e.max > w.limit);
+            const valeur = ars ? "limite dépassée" : !e ? "–" : e.max > 0 ? `${fmt(e.max, 3)} ${w.unit}` : "non détecté";
             return (
               <div key={k} className={`flex items-center gap-3 rounded-2xl p-4 ring-1 ${over ? "bg-rose-500/10 ring-rose-400/25" : "bg-white/5 ring-white/10"}`}>
                 <Eprouvette
                   id={k}
                   ratio={e ? e.max / w.limit : null}
                   dernier={e ? e.last / w.limit : null}
+                  depasse={ars > 0}
                   className="w-[84px] shrink-0"
-                  label={`${w.short} : ${e ? `${valeur} au plus sur 12 mois, limite ${fmt(w.limit, 3)} ${w.unit}` : "aucune analyse sur 12 mois"}`}
+                  label={`${w.short} : ${e ? `${valeur} au plus sur 12 mois, limite ${fmt(w.limit, 3)} ${w.unit}` : ars ? "limite dépassée selon l'ARS, valeur non publiée pour la commune" : "pas de mesure dans la commune sur 12 mois"}`}
                 />
                 <div className="min-w-0">
                   <p className="pp-tile-label text-white/45">{w.short}</p>
                   <p className={`pp-tile-num mt-1 text-[1.45rem] leading-tight ${over ? "text-rose-300" : "text-white"}`}>{valeur}</p>
                   <p className="mt-1 text-xs leading-snug text-white/55">
-                    {!e ? "aucune analyse sur 12 mois" : `pire de ${e.n > 1 ? `${e.n} analyses` : "la seule analyse"} sur 12 mois, limite ${fmt(w.limit, 3)} ${w.unit}`}
+                    {ars ? `selon l'ARS, dans ${ars > 1 ? `${ars} prélèvements` : "un prélèvement"} du réseau sur 12 mois ; pas de valeur publiée pour la commune` : !e ? "pas de mesure dans la commune sur 12 mois" : `pire de ${e.n > 1 ? `${e.n} analyses` : "la seule analyse"} sur 12 mois, limite ${fmt(w.limit, 3)} ${w.unit}`}
                   </p>
                   {e && e.n > 1 && e.last < e.max && <p className="mt-1 text-xs leading-snug text-white/55">Dernière : {e.last > 0 ? `${fmt(e.last, 3)} ${w.unit}` : "non détecté"}</p>}
                 </div>

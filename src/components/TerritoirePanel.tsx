@@ -1,7 +1,7 @@
 "use client";
 
 import { type Releve, cleBaignade } from "@/lib/releves";
-import { margesTelephone } from "@/lib/panneau";
+import { margePays, margesTelephone, panneauMasque } from "@/lib/panneau";
 import { useEffect, useMemo } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import Link from "next/link";
@@ -60,7 +60,7 @@ export default function TerritoirePanel({
       const dedans = c.lng > o - 1 && c.lng < e + 1 && c.lat > s - 1 && c.lat < n + 1;
       if (dedans && (zone === ANTILLES || map.getZoom() > 6.4)) return;
       const wide = window.innerWidth >= 640;
-      map.fitBounds(zone, { padding: wide ? { top: zone === BRETAGNE ? 170 : 60, bottom: 60, left: 430, right: 60 } : { ...margesTelephone(), left: 20, right: 20 }, duration: 1800, essential: true, ...(zone === BRETAGNE && { maxZoom: 7.5 }) });
+      map.fitBounds(zone, { padding: wide ? { top: zone === BRETAGNE ? 170 : 60, bottom: 60, left: Math.max(430, margePays(panneauMasque()) + 10), right: 60 } : { ...margesTelephone(), left: 20, right: 20 }, duration: 1800, essential: true, ...(zone === BRETAGNE && { maxZoom: 7.5 }) });
     };
     fly();
     return () => window.clearTimeout(timer);

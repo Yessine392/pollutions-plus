@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { cacheLife } from "next/cache";
 import { grandAccident } from "@/lib/grandsAccidents";
 import { communes } from "@/lib/communes";
+import { depassementsArs } from "@/lib/controle";
+import type { WaterKey } from "@/lib/pollutants";
 
 type Table = { columns: string[]; rows: (string | number | null | unknown[])[][]; [k: string]: unknown };
 
@@ -382,6 +384,8 @@ export type CommuneSise = {
   /** prélèvements au-dessus d'une limite chimique, distribués sous dérogation (compris dans n, pas dans ncPc) */
   derog: number;
   paramsNc: [string, number][];
+  /** prélèvements où l'ARS a constaté un dépassement, par polluant de la fiche (src/lib/controle.ts) */
+  depasse: Record<WaterKey, number>;
   period: { from: string; to: string };
   updated: string;
   url: string;
@@ -395,6 +399,7 @@ export async function communeSise(insee: string): Promise<CommuneSise | null> {
   if (!row) return null;
   const at = (k: string) => row[c.indexOf(k)];
   const tfaN = (at("tfa_n") as number) || 0;
+  const params = (at("params_nc") as [string, number][] | null) ?? [];
   return {
     n: (at("n") as number) || 0,
     ncBact: (at("nc_bact") as number) || 0,
@@ -404,7 +409,8 @@ export async function communeSise(insee: string): Promise<CommuneSise | null> {
     tfa: tfaN ? { max: at("tfa_max") as number, last: at("tfa_last") as number, date: at("tfa_date") as string, n: tfaN } : null,
     derog: (at("derog") as number) || 0,
     tfaRepere: (d.tfa_repere as number) ?? 2.2,
-    paramsNc: ((at("params_nc") as [string, number][] | null) ?? []).slice(0, 3),
+    paramsNc: params.slice(0, 3),
+    depasse: { pfas: depassementsArs("pfas", params), no3: depassementsArs("no3", params), pest: depassementsArs("pest", params) },
     period: d.period as { from: string; to: string },
     updated: d.updated as string,
     url: (d.url as string) ?? "",

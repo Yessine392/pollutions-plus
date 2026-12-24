@@ -17,6 +17,24 @@ test("cartouche : titre, codage et chiffre clé de la vue ; France détachée", 
   expect(errors).toEqual([]);
 });
 
+// Fenêtre d'un petit ordinateur, panneau ouvert : le cartouche couvrait la Bretagne et coupait les mots de sa légende
+for (const [largeur, hauteur] of [
+  [1086, 622],
+  [1280, 700],
+])
+  test(`cartouche à ${largeur} px : il laisse voir l'ouest du pays, sans mot coupé`, async ({ page }) => {
+    await page.setViewportSize({ width: largeur, height: hauteur });
+    const errors = await open(page, "/?vue=territoire&p=plages");
+    const c = page.getByRole("complementary", { name: "Ce que montre la carte" });
+    await expect(c.locator(".pp-palier-mot").first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => !!window.__carte && !window.__carte.isMoving())).toBe(true);
+    const pointe = await page.evaluate(() => window.__carte!.project([-4.8, 48.4]).x + window.__carte!.getCanvas().getBoundingClientRect().left);
+    for (const boite of await c.locator(".pp-cartouche-num, .pp-palier-mot").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().right))) expect(boite).toBeLessThan(pointe);
+    // un mot simple tient sur une ligne
+    for (const lignes of await c.locator(".pp-palier-mot").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))) expect(lignes).toBeLessThan(1.5);
+    expect(errors).toEqual([]);
+  });
+
 test("relief : les départements s'élèvent et la carte s'incline", async ({ page }) => {
   const errors = await open(page, "/?vue=rivieres&p=no3&echelle=dep");
   const relief = page.getByRole("switch", { name: "Relief" });

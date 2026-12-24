@@ -292,6 +292,8 @@ export const isMetal = (k: TerrKey): k is MetalKey => k.startsWith("metaux");
 export const BRUIT_KEYS: BruitKey[] = ["bruit", "bruit-nuit", "bruit-rail", "bruit-rail-nuit"];
 export const isBruit = (k: TerrKey): k is BruitKey => k.startsWith("bruit");
 export const isBruitNuit = (k: TerrKey) => isBruit(k) && k.endsWith("-nuit");
+/** Premier zoom où les bandes ont leur vraie largeur ; avant, un niveau résume les environs (scripts/bruit_loin.py). */
+export const BRUIT_ZOOM_VRAI = 9;
 /** Tuiles vectorielles du site (scripts/build_bruit.py), un dossier par source et par période. */
 export const BRUIT_TUILES: Record<BruitKey, string> = {
   bruit: "route-jour",

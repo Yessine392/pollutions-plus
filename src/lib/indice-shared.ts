@@ -165,6 +165,6 @@ export function couverture(x: Pick<Indice, "complet" | "manquants" | "nonAnalyse
   const trous: string[] = [];
   if (x.manquants.length)
     trous.push(`${x.manquants.map((k) => DOMAINS[k].label.toLowerCase()).join(" et ")} non mesuré${x.manquants.length > 1 ? "s" : ""} près de la commune`);
-  if (x.nonAnalyses.length) trous.push(`pas d'analyse de ${x.nonAnalyses.map((k) => PARAM_EAU[k]).join(" ni de ")} publiée pour l'eau`);
+  if (x.nonAnalyses.length) trous.push(`pas de mesure de ${x.nonAnalyses.map((k) => PARAM_EAU[k]).join(" ni de ")} dans la commune`);
   return `Note provisoire : ${trous.join(" ; ")}`;
 }

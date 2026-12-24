@@ -12,7 +12,7 @@ Géoplateforme (dgac_peb_arrete_wfs) ne donne que les arrêtés, pas les zones d
 Chaque isophone est cumulée (« au moins 55 dB », « au moins 60 dB »…), simplifiée, puis redécoupée en bandes
 qui ne se recouvrent pas : ni trou entre deux bandes, ni couleur doublée là où deux routes se croisent.
 
-Dépendances : pip install geopandas pyogrio shapely mapbox-vector-tile
+Dépendances : pip install geopandas pyogrio shapely mapbox-vector-tile pillow
 Sorties : public/data/bruit/{route,rail}-{jour,nuit}/{z}/{x}/{y}.pbf (gzip,
 couche « bruit », propriété « n » = borne basse en dB), public/data/bruit.json"""
 import collections
@@ -38,6 +38,8 @@ import mapbox_vector_tile
 import pyogrio
 import shapely
 
+import bruit_loin
+
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", "data")
 OUT = os.path.join(DATA, "bruit")
 JEU = "cartes-de-bruit-strategiques-des-reseaux-routiers-et-ferroviaires-non-concedes-directive-europeenne-2002-49-ce"
@@ -46,7 +48,7 @@ VERSION = 3  # à augmenter quand le traitement change : force une nouvelle coll
 NIVEAUX = {"jour": [55, 60, 65, 70, 75], "nuit": [50, 55, 60, 65, 70]}
 COUCHES = ["route-jour", "route-nuit", "rail-jour", "rail-nuit"]
 MIN_DEPS = 95
-ZMIN, ZMAX = 5, 10
+ZMIN, ZMAX = 9, 10  # les zooms plus lointains viennent de bruit_loin.py
 EXTENT = 4096
 MARGE = 64 / EXTENT
 MONDE = 2 * math.pi * 6378137.0
@@ -240,28 +242,11 @@ def alleger(g, tolerance, trou=0):
     return shapely.multipolygons([shapely.Polygon(r[0], r[1:]) for r in np.split(anneaux, debuts[1:])])
 
 
-def elargir(g, rayon):
-    """Élargit par petits pas. En une fois, les milliers d'îlots d'une grande ville se recouvrent tous et le
-    calcul demande des dizaines de Go ; pas à pas, ils fusionnent au fur et à mesure."""
-    fait, pas = 0, rayon / 32
-    while fait < rayon:
-        pas = min(pas, rayon - fait)
-        # un trou de moins de π·r² se referme forcément quand on élargit de r
-        g = shapely.buffer(alleger(g, pas / 8, math.pi * (rayon - fait) ** 2), pas, quad_segs=2)
-        fait += pas
-        pas *= 2
-    return g
-
-
 def generaliser(g, z):
-    """Forme allégée pour un zoom, en morceaux à réunir. De loin, une bande de 200 m ferait moins d'un pixel :
-    elle est élargie d'un demi-pixel pour que le tracé des axes reste lisible. À partir du zoom 9, la largeur
-    est la vraie."""
+    """Forme allégée pour un zoom, en morceaux à réunir, à sa vraie largeur."""
     pixel = MONDE / 2**z / 512
     parts = []
     for m in decouper(g, 2 * pixel):
-        if z < 9:
-            m = elargir(m, pixel / 2)
         m = shapely.make_valid(alleger(m, pixel / 8 if z == ZMAX else pixel / 3))
         parts += list(shapely.get_parts(polygones(m)))
     parts = np.array(parts, dtype=object)
@@ -296,9 +281,8 @@ def au_pixel(g, x0, y0, t, grille):
 def ecrire_tuile(dossier, z, x, y, objets):
     t = MONDE / 2**z
     x0, y1 = -MONDE / 2 + x * t, MONDE / 2 - y * t
-    grille = EXTENT if z >= 9 else 2048
-    entiers = [{**o, "geometry": au_pixel(o["geometry"], x0, y1 - t, t, grille)} for o in objets]
-    data = mapbox_vector_tile.encode([{"name": "bruit", "features": [o for o in entiers if not o["geometry"].is_empty]}], default_options={"extents": grille})
+    entiers = [{**o, "geometry": au_pixel(o["geometry"], x0, y1 - t, t, EXTENT)} for o in objets]
+    data = mapbox_vector_tile.encode([{"name": "bruit", "features": [o for o in entiers if not o["geometry"].is_empty]}], default_options={"extents": EXTENT})
     data = gzip.compress(data, compresslevel=9, mtime=0)
     os.makedirs(os.path.join(dossier, str(z), str(x)), exist_ok=True)
     with open(os.path.join(dossier, str(z), str(x), f"{y}.pbf"), "wb") as f:
@@ -417,6 +401,7 @@ def main():
             ecrire_tuile(os.path.join(OUT, nom), z, x, y, [])
             vides += 1
     print(f"{vides} tuiles vides")
+    bruit_loin.main(COUCHES)
     # contrôle d'un tirage régulier des tuiles avant de publier
     tout = sorted(os.path.join(r, f) for r, _, fs in os.walk(OUT) for f in fs)
     n, faux = invalides(tout[::7])
@@ -430,7 +415,7 @@ def main():
             "source": "Cerema et DRIEAT Île-de-France, cartes de bruit stratégiques 2022",
             "updated": aujourdhui,
             "empreinte": empreinte,
-            "zmin": ZMIN,
+            "zmin": bruit_loin.ZLOIN,
             "zmax": ZMAX,
             "departements": {c: sorted(set(v)) for c, v in deps.items()},
             # surface exposée à AU MOINS ce niveau, en km²
