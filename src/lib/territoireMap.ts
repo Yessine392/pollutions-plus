@@ -178,7 +178,7 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
       tiles: [`${window.location.origin}/data/bruit/${BRUIT_TUILES[k]}/{z}/{x}/{y}.pbf`],
       minzoom: 5,
       maxzoom: 10,
-      attribution: "Cerema, cartes de bruit stratégiques 2022",
+      attribution: "Cerema, DRIEAT, cartes de bruit stratégiques 2022",
     });
     map.addLayer(
       {

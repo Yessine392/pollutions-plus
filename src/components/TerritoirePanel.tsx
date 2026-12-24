@@ -939,7 +939,7 @@ function BruitNote({ k }: { k: BruitKey }) {
   return (
     <p className="text-[11px] leading-relaxed text-white/45" data-testid="bruit-note">
       Repère de l&apos;OMS : {BRUIT_OMS[k]} dB. La carte ne commence qu&apos;à {isBruitNuit(k) ? 50 : 55} dB et ne couvre que les grands axes. Il manque
-      Paris et sa petite couronne, les autoroutes à péage, les avions et les industries : sans couleur ne veut pas dire silencieux. De loin, les
+      la plupart des autoroutes à péage, les avions et les industries : sans couleur ne veut pas dire silencieux. De loin, les
       bandes sont élargies pour rester visibles ; leur vraie largeur apparaît en zoomant.
     </p>
   );

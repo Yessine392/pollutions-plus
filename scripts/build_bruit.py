@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Cartes de bruit des routes et des voies ferrées, jour (Lden) et nuit (Ln).
 
-Source : Cerema, cartes de bruit stratégiques 2022 (4e échéance) des réseaux routiers et ferroviaires non
-concédés, un zip de Shapefile par département sur data.gouv.fr (Licence Ouverte 2.0). Seules les cartes
-de type A (zones exposées) servent ; celles de type C (dépassement des valeurs limites) sont écartées.
+Sources, sur data.gouv.fr (Licence Ouverte 2.0), 4e échéance, 2022 :
+- Cerema, réseaux routiers et ferroviaires non concédés : un zip de Shapefile par département ;
+- DRIEAT Île-de-France, Métropole du Grand Paris : un lot par département (routes, SNCF, RATP, une partie de l'A4).
+Seules les cartes de type A (zones exposées) servent ; celles de type C (dépassement des valeurs limites) sont écartées.
 
-Non couverts : autoroutes concédées, Métropole du Grand Paris, avions et industries. La couche PEB de la
+Non couverts : presque toutes les autoroutes concédées, les avions et les industries. La couche PEB de la
 Géoplateforme (dgac_peb_arrete_wfs) ne donne que les arrêtés, pas les zones de bruit.
 
 Chaque isophone est cumulée (« au moins 55 dB », « au moins 60 dB »…), simplifiée, puis redécoupée en bandes
@@ -27,9 +28,11 @@ import shutil
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 
+import numpy as np
 import geopandas as gpd
 import mapbox_vector_tile
 import pyogrio
@@ -39,10 +42,10 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", 
 OUT = os.path.join(DATA, "bruit")
 JEU = "cartes-de-bruit-strategiques-des-reseaux-routiers-et-ferroviaires-non-concedes-directive-europeenne-2002-49-ce"
 API = f"https://www.data.gouv.fr/api/1/datasets/{JEU}/"
-VERSION = 2  # à augmenter quand le traitement change : force une nouvelle collecte
+VERSION = 3  # à augmenter quand le traitement change : force une nouvelle collecte
 NIVEAUX = {"jour": [55, 60, 65, 70, 75], "nuit": [50, 55, 60, 65, 70]}
 COUCHES = ["route-jour", "route-nuit", "rail-jour", "rail-nuit"]
-MIN_DEPS = 85
+MIN_DEPS = 95
 ZMIN, ZMAX = 5, 10
 EXTENT = 4096
 MARGE = 64 / EXTENT
@@ -62,6 +65,22 @@ def lire(url, essais=4, timeout=180):
             time.sleep(5 * (i + 1))
 
 
+def lots_metropole():
+    """Métropole du Grand Paris : un lot par département, publié par la DRIEAT (Licence Ouverte 2.0). [(titre, url)]"""
+    q = urllib.parse.urlencode({"q": "cartes de bruit stratégiques métropole Grand Paris DRIEAT", "page_size": 100})
+    q2 = urllib.parse.urlencode({"q": "Lot de données relatives aux cartes de bruit stratégiques", "page_size": 100})
+    lots = {}
+    for r in (q, q2):
+        for d in json.loads(lire(f"https://www.data.gouv.fr/api/1/datasets/?{r}"))["data"]:
+            if not re.match(r"lot de donn.es relatives aux cartes de bruit strat.giques", d["title"], re.I):
+                continue
+            url = next((x["url"] for x in d["resources"] if "atomArchive" in x["url"] and "intranet" not in x["title"].lower()), None)
+            if url:
+                lots[d["title"]] = url
+                print(f"{d['title']} | {d.get('license')} | {(d.get('organization') or {}).get('name')} | {d.get('last_modified', '')[:10]}", flush=True)
+    return sorted(lots.items())
+
+
 def couche_du_fichier(nom):
     """« N_BRUIT_ZBR_INFRA_R_A_LD_S_076 » → route-jour. None si ce n'est pas une zone exposée (type A)."""
     m = re.search(r"_([RF])_(?:.*_)?([ABCD])_(LD|LDEN|LN)(?:_|$)", nom.upper())
@@ -70,11 +89,22 @@ def couche_du_fichier(nom):
     return ("route" if m[1] == "R" else "rail") + ("-nuit" if m[3] == "LN" else "-jour")
 
 
+# Codes du standard CNIG, employés à la place des décibels par un gestionnaire d'autoroute (Sanef)
+CODES_CNIG = {"01": 50, "02": 55, "03": 60, "04": 65, "05": 70, "06": 70, "07": 75}
+
+
 def niveau(texte, indice):
-    """Borne basse de la bande, en dB : « Lden 55-60 », « 5559 », « >= 75 »… None si illisible."""
-    m = re.search(r"(?<!\d)([5-7][05])(?=\D|$|\d\d(?!\d))", str(texte))
-    v = int(m[1]) if m else None
+    """Borne basse de la bande, en dB : « 55 », « Lden 55-60 », « 5559 », « >= 75 », code « 02 »… None si illisible."""
+    t = str(texte).strip()
+    m = re.search(r"(?<!\d)([5-7][05])(?=\D|$|\d\d(?!\d))", t)
+    v = CODES_CNIG.get(t) or (int(m[1]) if m else None)
     return v if v in NIVEAUX[indice] else None
+
+
+def code_departement(nom):
+    """« N_BRUIT_ZBR_INFRA_R_A_LD_S_076 » → « 76 »."""
+    m = re.search(r"_S_0?(2[AB]|\d{2,3})$", nom.upper())
+    return m and m[1]
 
 
 def polygones(g):
@@ -112,9 +142,10 @@ def ouvrir_zip(chemin, dossier):
 
 
 def departement(arg):
-    """Un département : isophones cumulées par couche et par niveau, en Web Mercator."""
+    """Un département : isophones cumulées par couche et par niveau, en Web Mercator, déjà allégées pour
+    chaque zoom. Les formes d'origine ne sortent pas d'ici : celles du Grand Paris saturaient la mémoire."""
     titre, url = arg
-    out, journal = {}, []
+    out, aires, journal, deps = {}, {}, [], {}
     with tempfile.TemporaryDirectory() as tmp:
         z = os.path.join(tmp, "a.zip")
         with open(z, "wb") as f:
@@ -131,30 +162,40 @@ def departement(arg):
                 journal.append(f"{nom} → {couche or 'écarté'}")
                 if not couche:
                     continue
-                g = pyogrio.read_dataframe(os.path.join(racine, nom))
+                # seule la colonne du niveau est lue : certaines dates, invalides, bloquent la lecture du reste
+                chemin = os.path.join(racine, nom)
+                champs = list(pyogrio.read_info(chemin)["fields"])
+                col = next((c for cherche in ("LEGENDE", "DB_LO") for c in champs if c.upper() == cherche), None)
+                if col is None:
+                    raise ValueError(f"{nom} : pas de colonne de niveau ({champs})")
+                g = pyogrio.read_dataframe(chemin, columns=[col])
                 if g.empty:
                     continue
                 if g.crs is None:
                     raise ValueError(f"{nom} : projection absente")
-                col = next((c for c in g.columns if c.upper() == "LEGENDE"), None)
-                if col is None:
-                    raise ValueError(f"{nom} : pas de colonne LEGENDE ({list(g.columns)})")
                 indice = couche.split("-")[1]
                 bornes = g[col].map(lambda t: niveau(t, indice))
-                journal.append(f"    {len(g)} objets, {g.crs.to_string()[:20]}, LEGENDE {sorted(set(map(str, g[col])))[:12]}")
+                journal.append(f"    {len(g)} objets, {g.crs.to_string()[:20]}, {col} {sorted(set(map(str, g[col])))[:12]}")
                 if bornes.isna().any():
                     journal.append(f"    ! {int(bornes.isna().sum())} objets sans niveau lisible : {sorted(set(map(str, g[col][bornes.isna()])))[:8]}")
+                deps.setdefault(couche, set()).add(code_departement(os.path.splitext(nom)[0]))
                 geo = shapely.make_valid(g.geometry.to_crs(3857).values)
                 for b, s in zip(bornes, geo):
                     if b == b and b is not None and s is not None:
                         brut[couche][int(b)].append(polygones(s))
         for couche, par in brut.items():
             cumul, plus = {}, shapely.MultiPolygon()
+            aires[couche] = {}
+            debut = time.time()
             for n in sorted(NIVEAUX[couche.split("-")[1]], reverse=True):
                 plus = polygones(shapely.union_all(par.get(n, []) + [plus]))
-                cumul[n] = plus
+                if not plus.is_empty:
+                    cumul[n] = {z: generaliser(plus, z) for z in range(ZMIN, ZMAX + 1)}
+                    aires[couche][n] = km2(plus)
             out[couche] = cumul
-    return titre, out, journal
+            if time.time() - debut > 60:
+                print(f"  {titre[-40:]} {couche} : {time.time() - debut:.0f} s", flush=True)
+    return titre, out, aires, journal, deps
 
 
 def tuiles_de(z, b):
@@ -165,15 +206,66 @@ def tuiles_de(z, b):
     )
 
 
+def decouper(g, marge, cadre=None):
+    """Morceaux de 20 000 sommets au plus, qui se chevauchent de `marge`. Simplifier et réparer prend un temps
+    quadratique en nombre de trous : Paris d'un seul tenant dépassait le temps et la mémoire du serveur.
+    Le chevauchement évite un filet entre deux morceaux ; il disparaît quand la tuile les réunit."""
+    if shapely.get_num_coordinates(g) <= 20000:
+        return [g]
+    x0, y0, x1, y1 = cadre or g.bounds
+    if max(x1 - x0, y1 - y0) < 8 * marge:
+        return [g]
+    if x1 - x0 > y1 - y0:
+        m = (x0 + x1) / 2
+        moities = [(x0, y0, m, y1), (m, y0, x1, y1)]
+    else:
+        m = (y0 + y1) / 2
+        moities = [(x0, y0, x1, m), (x0, m, x1, y1)]
+    out = []
+    for c in moities:
+        q = polygones(shapely.make_valid(shapely.clip_by_rect(g, c[0] - marge, c[1] - marge, c[2] + marge, c[3] + marge)))
+        if not q.is_empty:
+            out += decouper(q, marge, c)
+    return out
+
+
+def alleger(g, tolerance, trou=0):
+    """Simplifie contour par contour et bouche les trous de moins de `trou` m² (Web Mercator). Le résultat peut se croiser par endroits : le réparer ou l'élargir ensuite."""
+    anneaux, de = shapely.get_rings(shapely.get_parts(polygones(g)), return_index=True)
+    if not len(anneaux):
+        return shapely.MultiPolygon()
+    dehors = np.r_[True, de[1:] != de[:-1]]
+    garde = dehors | (shapely.area(shapely.polygons(anneaux)) >= trou)
+    anneaux, debuts = shapely.simplify(anneaux[garde], tolerance), np.flatnonzero(dehors[garde])
+    return shapely.multipolygons([shapely.Polygon(r[0], r[1:]) for r in np.split(anneaux, debuts[1:])])
+
+
+def elargir(g, rayon):
+    """Élargit par petits pas. En une fois, les milliers d'îlots d'une grande ville se recouvrent tous et le
+    calcul demande des dizaines de Go ; pas à pas, ils fusionnent au fur et à mesure."""
+    fait, pas = 0, rayon / 32
+    while fait < rayon:
+        pas = min(pas, rayon - fait)
+        # un trou de moins de π·r² se referme forcément quand on élargit de r
+        g = shapely.buffer(alleger(g, pas / 8, math.pi * (rayon - fait) ** 2), pas, quad_segs=2)
+        fait += pas
+        pas *= 2
+    return g
+
+
 def generaliser(g, z):
-    """Forme allégée pour un zoom. De loin, une bande de 200 m ferait moins d'un pixel : elle est élargie
-    d'un demi-pixel pour que le tracé des axes reste lisible. À partir du zoom 9, la largeur est la vraie."""
+    """Forme allégée pour un zoom, en morceaux à réunir. De loin, une bande de 200 m ferait moins d'un pixel :
+    elle est élargie d'un demi-pixel pour que le tracé des axes reste lisible. À partir du zoom 9, la largeur
+    est la vraie."""
     pixel = MONDE / 2**z / 512
-    if z < 9:
-        g = shapely.buffer(shapely.simplify(g, pixel / 4), pixel / 2, quad_segs=1)
-    g = shapely.make_valid(shapely.simplify(g, pixel / 8 if z == ZMAX else pixel / 3))
-    parts = shapely.get_parts(polygones(g))
-    return shapely.multipolygons(parts[shapely.area(parts) > pixel * pixel]) if len(parts) else shapely.MultiPolygon()
+    parts = []
+    for m in decouper(g, 2 * pixel):
+        if z < 9:
+            m = elargir(m, pixel / 2)
+        m = shapely.make_valid(alleger(m, pixel / 8 if z == ZMAX else pixel / 3))
+        parts += list(shapely.get_parts(polygones(m)))
+    parts = np.array(parts, dtype=object)
+    return list(parts[shapely.area(parts) > pixel * pixel]) if len(parts) else []
 
 
 def morceler(p):
@@ -228,14 +320,14 @@ def invalides(fichiers):
 
 
 def tuiler(arg):
-    """Une couche à un zoom. formes : {clé: [géométries]} de la bande la plus forte à la plus faible."""
+    """Une couche à un zoom. formes : [(clé, [géométries allégées])] de la bande la plus forte à la plus faible."""
     nom, z, formes = arg
     dossier = os.path.join(OUT, nom)
     par_tuile = collections.defaultdict(lambda: collections.defaultdict(list))
     for cle, geoms in formes:
         for g in geoms:
             # polygone par polygone : l'emprise d'un département couvre bien plus de tuiles que ses routes
-            for p in shapely.get_parts(generaliser(g, z)):
+            for p in g:
                 xs, ys = tuiles_de(z, p.bounds)
                 for x in xs:
                     for y in ys:
@@ -268,6 +360,7 @@ def tuiler(arg):
 def main():
     jeu = json.loads(lire(API))
     res = sorted({(r["title"], r["url"]) for r in jeu["resources"] if ".zip" in (r["url"] + r["title"]).lower()})
+    res += lots_metropole()
     empreinte = hashlib.sha256(json.dumps([VERSION, res]).encode()).hexdigest()[:16]
     aujourdhui = dt.date.today().isoformat()
     chemin = os.path.join(DATA, "bruit.json")
@@ -280,7 +373,7 @@ def main():
             return
     print(f"{len(res)} fichiers ; licence {jeu.get('license')}", flush=True)
 
-    formes = {c: collections.defaultdict(list) for c in COUCHES}
+    formes = {c: collections.defaultdict(lambda: collections.defaultdict(list)) for c in COUCHES}
     deps = {c: [] for c in COUCHES}
     surfaces = {c: collections.Counter() for c in COUCHES}
     echecs = []
@@ -289,30 +382,28 @@ def main():
         for i, t in enumerate(cf.as_completed(taches)):
             titre = taches[t]
             try:
-                _, out, journal = t.result()
+                _, out, aires, journal, codes = t.result()
             except Exception as exc:  # noqa: BLE001
                 echecs.append(titre)
                 print(f"✗ {titre} : {exc}", flush=True)
                 continue
-            if i < 3 or not out or any("!" in j for j in journal):
+            if i < 3 or not out or "Lot" in titre or any("!" in j for j in journal):
                 print(f"{titre}\n  " + "\n  ".join(journal[:40]), flush=True)
-            m = re.search(r"(?<![0-9])0?(2[AB]|\d{2,3})(?![0-9])", re.sub(r"CBS\s*2022", "", titre, flags=re.I))
             for couche, cumul in out.items():
-                if m:
-                    deps[couche].append(m[1])
-                for n, g in cumul.items():
-                    if not g.is_empty:
-                        formes[couche][n].append(g)
-                        surfaces[couche][n] += km2(g)
+                deps[couche] += [c for c in codes[couche] if c]
+                for n, zooms in cumul.items():
+                    surfaces[couche][n] += aires[couche][n]
+                    for z, g in zooms.items():
+                        formes[couche][n][z].append(g)
     print("Départements :", {c: len(v) for c, v in deps.items()}, "échecs :", echecs, flush=True)
-    if echecs or len(deps["route-jour"]) < MIN_DEPS or len(deps["route-nuit"]) < MIN_DEPS:
+    if echecs or any(len(set(deps[c])) < MIN_DEPS or not {"75", "92", "93", "94"} <= set(deps[c]) for c in ("route-jour", "route-nuit")):
         sys.exit("Collecte incomplète : rien n'est publié.")
 
     shutil.rmtree(OUT, ignore_errors=True)
     travaux = []
     for z in range(ZMAX, ZMIN - 1, -1):
         for c in COUCHES:
-            travaux.append((c, z, [(n, formes[c][n]) for n in sorted(formes[c], reverse=True)]))
+            travaux.append((c, z, [(n, formes[c][n][z]) for n in sorted(formes[c], reverse=True)]))
     total, enfants = 0, []
     with cf.ProcessPoolExecutor() as pool:
         for nom, z, n, octets, pleines in pool.map(tuiler, travaux):
@@ -336,7 +427,7 @@ def main():
 
     json.dump(
         {
-            "source": "Cerema, cartes de bruit stratégiques 2022",
+            "source": "Cerema et DRIEAT Île-de-France, cartes de bruit stratégiques 2022",
             "updated": aujourdhui,
             "empreinte": empreinte,
             "zmin": ZMIN,
