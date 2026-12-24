@@ -9,8 +9,11 @@ import { SEUILS_NAVIRES, couleursNavires, type NaviresData } from "./navires.ts"
 import { encresPlages, PLAGES_CLASSES, type PlagesData } from "./plages.ts";
 import { epciParCommune, somme, type GesData } from "./ges.ts";
 import type { DechetsData } from "./dechets.ts";
+import type { EvolutionData } from "./evolution.ts";
 
-export type TerrKey = "ges" | "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "plages" | "steu" | "navires" | "medicaments" | "mines" | "niveau" | "algues" | "radio" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
+export type TerrKey = "ges" | "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "plages" | "steu" | "navires" | "medicaments" | "mines" | "niveau" | "algues" | "radio" | ArtifKey | LumKey | BruitKey | MetalKey | EvolutionKey | BivKey;
+/** Vingt ans de nitrates : rivières, puis nappes. */
+export type EvolutionKey = "evolution" | "evolution-nap";
 export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
 export type BruitKey = "bruit" | "bruit-nuit" | "bruit-rail" | "bruit-rail-nuit";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
@@ -80,6 +83,20 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Ce que la mer et les visiteurs laissent sur 100 m de sable. Quatre fois par an, les équipes de la surveillance officielle ramassent et comptent tout ce qui dépasse 2,5 cm, sur une soixantaine de plages.",
     files: ["plages"],
+  },
+  evolution: {
+    label: "Nitrates dans les rivières depuis 2000",
+    short: "Rivières",
+    blurb:
+      "Où les nitrates ont baissé, où ils ont monté. La carte compare les cinq premières et les cinq dernières années, aux seuls points de mesure suivis du début à la fin. Dans l'eau, les nitrates viennent surtout des engrais et des élevages.",
+    files: ["carte/evolution"],
+  },
+  "evolution-nap": {
+    label: "Nitrates dans les nappes depuis 2000",
+    short: "Nappes",
+    blurb:
+      "Où les nitrates ont baissé, où ils ont monté dans l'eau souterraine. L'eau met souvent des années, parfois des dizaines d'années, à descendre jusqu'à la nappe : ce qu'on y mesure aujourd'hui peut venir de pratiques anciennes.",
+    files: ["carte/evolution"],
   },
   metaux: {
     label: "Cuivre dans les sols",
@@ -289,6 +306,8 @@ export const LUM_KEYS: LumKey[] = ["lumiere", "lumiere-evol", "lumiere-ext"];
 export const isLum = (k: TerrKey): k is LumKey => k.startsWith("lumiere");
 export const METAUX_KEYS: MetalKey[] = ["metaux", "metaux-pb", "metaux-cd", "metaux-hg", "metaux-as", "metaux-zn", "metaux-ni", "metaux-cr"];
 export const isMetal = (k: TerrKey): k is MetalKey => k.startsWith("metaux");
+export const EVOLUTION_KEYS: EvolutionKey[] = ["evolution", "evolution-nap"];
+export const isEvolution = (k: TerrKey): k is EvolutionKey => k.startsWith("evolution");
 export const BRUIT_KEYS: BruitKey[] = ["bruit", "bruit-nuit", "bruit-rail", "bruit-rail-nuit"];
 export const isBruit = (k: TerrKey): k is BruitKey => k.startsWith("bruit");
 export const isBruitNuit = (k: TerrKey) => isBruit(k) && k.endsWith("-nuit");
@@ -600,10 +619,10 @@ export const RADIO_RAMPE = { seuils: [0, 20, 40, 60, 80, 110], couleurs: ["#FFDF
 /** Part venue du sol surtout, ou null si la balise ne se compare pas aux autres. */
 export const radioSol = (b: Pick<Balise, "med" | "ciel">) => (b.med == null || b.ciel == null ? null : Math.max(0, b.med - b.ciel));
 
-export type TerrFile = "ges" | "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "navires" | "medicaments" | "mines" | "algues" | "algues_grille" | "bruit" | "plages" | "metaux" | "niveau_vie" | "radio";
+export type TerrFile = "ges" | "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "navires" | "medicaments" | "mines" | "algues" | "algues_grille" | "bruit" | "plages" | "metaux" | "niveau_vie" | "radio" | "carte/evolution";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
-export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "bruit", "metaux"];
+export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "bruit", "metaux", "carte/evolution"];
 export type Absent = { absent: true };
 export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent === true;
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
@@ -686,6 +705,7 @@ export type TerrLayers = Partial<{
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
   metaux: MetauxData | Absent;
+  "carte/evolution": EvolutionData | Absent;
   bruit: BruitData | Absent;
   steu: SteuData;
   navires: NaviresData;
@@ -978,7 +998,7 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
     return NAVIRES_COULEURS.map((color, i) => ({ color, label: i === 0 ? `moins de ${s[0]} t par km²` : i === s.length ? `plus de ${s[i - 1]} t par km²` : `${s[i - 1]} à ${s[i]} t par km²` })).reverse();
   }
   if (key === "mines") return MINERAIS.map((m) => ({ color: m.color, label: m.label }));
-  if (isMetal(key)) return [];
+  if (isMetal(key) || isEvolution(key)) return [];
   if (key === "algues") return Object.values(ALGUES_MILIEUX).map((m) => ({ color: m.color, label: m.label }));
   if (key === "radio") {
     const du = RADIO_RAMPE.seuils.map((s, i) => ({ color: RADIO_RAMPE.couleurs[i], label: i ? `${s} nSv/h venus du sol` : "presque rien venu du sol" }));

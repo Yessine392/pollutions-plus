@@ -117,8 +117,10 @@ export default async function Page() {
             consommation : l&apos;ARS en décide au cas par cas.
           </p>
           <p className="mt-3 text-xs text-white/45">
-            La note ne porte que sur ces trois mesures. Les autres paramètres du contrôle sanitaire (bactéries, métaux, chaque pesticide pris
-            séparément) n&apos;y entrent pas : la fiche de la commune affiche à part les non-conformités déclarées par l&apos;ARS et les dérogations.
+            Les autres paramètres du contrôle sanitaire (bactéries, métaux, chaque pesticide pris séparément) ne sont pas notés un par un. Mais
+            quand les non-conformités déclarées par l&apos;ARS dépassent 5 % des prélèvements sur 12 mois, et qu&apos;il y en a au moins deux, la note de l&apos;eau ne peut pas être
+            meilleure que D. En dessous, elles sont affichées sur la fiche de la commune sans changer la note. Un écart isolé ne
+            suffit donc pas, même dans un village où l&apos;eau est peu contrôlée.
           </p>
         </section>
 
@@ -255,7 +257,7 @@ export default async function Page() {
             La première version faisait la moyenne de cinq notes, dont trois étaient des rangs parmi les communes (NO₂ vu par satellite, nombre
             de sites industriels à 10 km, nombre de sols pollués à 3 km). Elle mesurait surtout la densité urbaine : Paris sortait en E avec une
             eau conforme, et un thème non mesuré disparaissait de la moyenne sans le dire. La version 2 ne garde que des mesures comparées à des
-            seuils, prend le domaine le plus défavorable et affiche ce qui manque. L&apos;API indique la version dans <code className="font-mono text-teal-200">indice.version</code>.
+            seuils, prend le domaine le plus défavorable et affiche ce qui manque. La version 2.1 (décembre 2026) ajoute les non-conformités de l&apos;ARS à la note de l&apos;eau. L&apos;API indique la version dans <code className="font-mono text-teal-200">indice.version</code>.
           </p>
         </section>
       </div>

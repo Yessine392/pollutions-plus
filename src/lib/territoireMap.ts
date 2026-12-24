@@ -12,12 +12,13 @@ import { MEDIC_CLASSES, type MedicData, fmtMedic, ligneMedic, medicClass, plusTr
 import { espece, ligneBaignade, titresEn, trouverMine } from "./releves.ts";
 import { teinteRampe } from "./volumes.ts";
 import { METAUX, depasse, fmtTeneur, mesureMetal, pxParKm, type Coulee } from "./metaux.ts";
+import { ecart, fmtEcart, type EvolutionData, type LigneEvolution, milieuEvolution, motEcart, nomPoint, PORTEE_KM, rayonPlat, teinteEcart, type Vise } from "./evolution.ts";
 import { encre } from "./theme.ts";
-import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, BRUIT_KEYS, BRUIT_TUILES, BRUIT_ZOOM_VRAI, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ALGUES_MILIEUX, ligneAlgues, type AlguesData, type AlguesGrille, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, RADIO_RAMPE, ligneRadio, radioSol, type RadioData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv, type LigneNiveau, type NiveauData, ligneNiveau, niveauClasse, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, NIVEAU_NO2 } from "./territoire";
+import { EVOLUTION_KEYS, isEvolution, type EvolutionKey, METAUX_KEYS, isMetal, type MetalKey, type MetauxData, BRUIT_KEYS, BRUIT_TUILES, BRUIT_ZOOM_VRAI, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ALGUES_MILIEUX, ligneAlgues, type AlguesData, type AlguesGrille, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, RADIO_RAMPE, ligneRadio, radioSol, type RadioData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv, type LigneNiveau, type NiveauData, ligneNiveau, niveauClasse, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, NIVEAU_NO2 } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "plages", "medic", "mines-points", "algues", "radio"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "navires", "plages", "medicaments", "mines", "algues", "radio", ...BRUIT_KEYS, ...METAUX_KEYS]; // couches sans aplat communal
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "navires", "plages", "medicaments", "mines", "algues", "radio", ...BRUIT_KEYS, ...METAUX_KEYS, ...EVOLUTION_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -236,6 +237,24 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], ...Array.from({ length: 23 }, (_, i) => 4 + i / 2).flatMap((z) => [z, ["*", pxParKm(z), ["get", "r"]]])] as unknown as maplibregl.ExpressionSpecification,
         "circle-opacity": 0.92,
+        "circle-stroke-color": encrePapier() ? "rgba(255,253,248,0.9)" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": 0.6,
+      },
+    },
+    pointsBefore,
+  );
+  // Vingt ans de nitrates, à plat : un disque par point suivi, de la couleur de son écart
+  const ecarts = [-10, -6, -3, -1, -0.01, 0.01, 1, 3, 6, 10];
+  map.addSource("evolution", { type: "geojson", data: empty });
+  map.addLayer(
+    {
+      id: "evolution",
+      type: "circle",
+      source: "evolution",
+      layout: { visibility: "none", "circle-sort-key": ["abs", ["get", "e"]] },
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], ...Array.from({ length: 15 }, (_, i) => 5 + i / 2).flatMap((z) => [z, rayonPlat(z)])] as unknown as maplibregl.ExpressionSpecification,
+        "circle-color": ["interpolate", ["linear"], ["get", "e"], ...ecarts.flatMap((v) => [v, `rgb(${teinteEcart(v, !encrePapier()).join(",")})`])] as unknown as maplibregl.ExpressionSpecification,
         "circle-stroke-color": encrePapier() ? "rgba(255,253,248,0.9)" : "rgba(5,8,14,0.85)",
         "circle-stroke-width": 0.6,
       },
@@ -888,6 +907,17 @@ export function metauxHtml(d: MetauxData, c: Coulee, k: MetalKey) {
   );
 }
 
+/** Bulle d'un sequin : la moyenne des points voisins, de loin ; avant et après à un point de mesure, de près. */
+export function evolutionHtml(d: EvolutionData, vu: Vise, k: EvolutionKey) {
+  const lieu = k === "evolution" ? "les rivières" : "les nappes";
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  const tete = (t: string) => `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.7">Nitrates dans ${lieu}</div><div style="font-weight:600">${t}</div>`;
+  const { sequin: s } = vu;
+  if (s) return tete(`${fmtEcart(s.v)} mg par litre`) + ligne(`Moyenne de ${s.n} points à moins de ${PORTEE_KM} km, ${motEcart(s.v)}`) + ligne("Cliquer : la fiche du point le plus proche");
+  const r = d[milieuEvolution(k)][vu.ligne];
+  return tete(esc(nomPoint(r))) + ligne(`<b>${fmtN(r[5], 1)}</b> puis <b>${fmtN(r[6], 1)}</b> mg par litre (${fmtEcart(ecart(r))})`) + ligne(`${d.avant.join("-")}, puis ${d.apres.join("-")}`) + LIGNE_FICHE;
+}
+
 /** Bulle d'une carte de bruit : le niveau à cet endroit, comparé au repère de l'OMS. */
 function bruitHtml(k: BruitKey, i: number, loin: boolean) {
   const c = bruitClasses(k)[i];
@@ -920,10 +950,11 @@ function solDesVilles(d: TerrLayers) {
 }
 
 const poses = new WeakMap<maplibregl.Map, Coulee[]>();
+const evolPosee = new WeakMap<maplibregl.Map, LigneEvolution[]>();
 const done = new WeakMap<maplibregl.Map, Set<object>>();
 
 /** Met la carte à jour pour l'état courant. Retourne les classes de l'aplat (pour la légende). */
-export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean; maisons?: boolean; sansAplat?: boolean; metal?: { liste: Coulee[]; volume: boolean } | null }): void {
+export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean; maisons?: boolean; sansAplat?: boolean; metal?: { liste: Coulee[]; volume: boolean } | null; evol?: { points: LigneEvolution[]; volume: boolean } | null }): void {
   // des maisons ou des ballons dessinés remplacent les aplats
   const fills = st.active && !st.maisons && !st.sansAplat && !POINT_KEYS.includes(st.key);
   for (const l of FILL_LAYERS) map.setLayoutProperty(l, "visibility", fills ? "visible" : "none");
@@ -941,6 +972,8 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean;
   for (const k of BRUIT_KEYS) if (map.getLayer(`bruit-${k}`)) map.setLayoutProperty(`bruit-${k}`, "visibility", st.active && st.key === k ? "visible" : "none");
   const metal = st.active && isMetal(st.key) && !st.metal?.volume;
   map.setLayoutProperty("metaux", "visibility", metal ? "visible" : "none");
+  const evol = st.active && isEvolution(st.key) && st.evol && !st.evol.volume ? st.evol.points : null;
+  map.setLayoutProperty("evolution", "visibility", evol ? "visible" : "none");
   map.setLayoutProperty("radio", "visibility", st.active && st.key === "radio" ? "visible" : "none");
   if (!st.active) return;
   const seen = done.get(map) ?? new Set<object>();
@@ -988,6 +1021,13 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean;
       features: st.metal.liste.map((c) => ({ type: "Feature", geometry: { type: "Point", coordinates: (st.data.metaux as MetauxData).rows[c.ligne].slice(2, 4) as number[] }, properties: { r: c.r, f: c.fort ? 1 : 0 } })),
     });
     map.setPaintProperty("metaux", "circle-color", ["match", ["get", "f"], 1, vif, terne]);
+  }
+  if (evol && evolPosee.get(map) !== evol) {
+    evolPosee.set(map, evol);
+    (map.getSource("evolution") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: evol.map((r) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r[3], r[4]] }, properties: { e: ecart(r) } })),
+    });
   }
   const ep = st.data.steu;
   if (ep && !seen.has(ep)) {
