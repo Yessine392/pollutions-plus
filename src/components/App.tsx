@@ -1669,9 +1669,9 @@ export default function App() {
   const ouvrirReleve = (r: Releve, polluant?: RiverKey) => {
     retourAutour.current = place;
     // la fiche d'un relevé s'ouvre sur la carte qui montre son point
-    if (r.quoi === "riviere" || r.quoi === "nappe") {
+    if (r.quoi === "riviere" || r.quoi === "nappe" || r.quoi === "masse") {
       setMode("rivieres");
-      setMilieu(r.quoi === "nappe" ? "nap" : "riv");
+      setMilieu(r.quoi === "riviere" ? "riv" : "nap");
       if (polluant) setRivKey(polluant);
     } else {
       setMode("territoire");
