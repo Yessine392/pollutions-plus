@@ -41,9 +41,10 @@ export const waybackTiles = (release: number) =>
 export const eoxTiles = (year: number) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${year}_3857/default/g/{z}/{y}/{x}.jpg`;
 
 const IGN_ATTR = '<a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">© IGN</a> orthophotographies';
-const ESRI_ATTR = "Imagerie © Esri, Vantor, Earthstar Geographics";
-const EOX_ATTR =
-  'Sentinel-2 cloudless © <a href="https://s2maps.eu" target="_blank" rel="noopener">EOX</a> (CC BY-NC-SA 4.0), données Copernicus Sentinel modifiées';
+export const ESRI_ATTR = "Imagerie : Esri, Vantor, Earthstar Geographics, and the GIS User Community";
+// Texte demandé par EOX, année par année : https://cloudless.eox.at/license-non-commercial
+const eoxAttr = (y: number) =>
+  `<a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data ${y === 2018 ? "2017 & 2018" : y}), <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>`;
 
 /** Orthophoto IGN la plus récente du département : toujours présente en métropole et outre-mer. */
 export const IGN_ACTUELLE: Epoque = {
@@ -117,7 +118,7 @@ export function eoxAnnees(depuis = 2017, jusqua = 2025): Epoque[] {
       tiles: eoxTiles(y),
       maxzoom: 15,
       resolution: "10 m",
-      attribution: EOX_ATTR,
+      attribution: eoxAttr(y),
       quand: `mosaïque Sentinel-2 ${y} sans nuages`,
     });
   return out;

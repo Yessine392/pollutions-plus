@@ -1,17 +1,18 @@
 "use client";
 
 import * as maplibregl from "maplibre-gl";
+import { couleurCommune } from "@/lib/tableCommunes";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import { tuneBasemap } from "@/lib/basemap";
 import { WATER, fmt, fmtMass, waterGradientCss, waterRamp } from "@/lib/pollutants";
-import { attribution } from "@/lib/sources";
+import { periodeAnalyses } from "@/lib/fraicheur";
+import { creditsHtml } from "@/lib/sources";
 import { EMBED_THEMES, type EmbedTheme } from "@/lib/embed";
+import { STYLE_CARTO } from "@/lib/carto";
 
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
-const comIdNum = (code: string) => Number(code.replace("2A", "200").replace("2B", "201"));
 const mix = (ramp: [number, [number, number, number]][], t: number) => {
   let i = 0;
   while (i < ramp.length - 2 && t > ramp[i + 1][0]) i++;
@@ -37,6 +38,7 @@ type Props = {
 export default function EmbedMap({ theme, center, zoom, insee, titre, legende, lien, apercu = false }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [stat, setStat] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,11 +47,11 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
     try {
       map = new maplibregl.Map({
         container: ref.current,
-        style: STYLE,
+        style: STYLE_CARTO,
         ...(zoom < 5.5 && !insee ? { bounds: [-5.2, 41.3, 9.6, 51.1] as [number, number, number, number], fitBoundsOptions: { padding: 24 } } : { center, zoom }),
         minZoom: 3,
         maxZoom: 12,
-        attributionControl: { compact: true, customAttribution: attribution(theme === "industrie" ? ["industrie"] : ["eau", "contours"]) },
+        attributionControl: { compact: true, customAttribution: creditsHtml(theme === "industrie" ? ["industrie"] : ["eau", "contours"]) },
         cooperativeGestures: true,
         locale: {
           "CooperativeGesturesHandler.WindowsHelpText": "Ctrl + molette pour zoomer",
@@ -122,7 +124,7 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
           const limit = WATER[k].limit;
           const rows: [string, string, number, number, number, number, string, number][] = d.communes;
           const bounds = [0, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2.5];
-          const classes: number[][] = bounds.map(() => []);
+          const classes: string[][] = bounds.map(() => []);
           const byCode = new Map<string, (typeof rows)[number]>();
           let over = 0;
           for (const r of rows) {
@@ -131,13 +133,10 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
             if (ratio > 1) over++;
             let j = 0;
             while (j < bounds.length - 1 && ratio > bounds[j]) j++;
-            classes[j].push(comIdNum(r[0]));
+            classes[j].push(r[0]);
           }
-          const fill: unknown[] = ["match", ["id"]];
-          classes.forEach((ids, j) => {
-            if (ids.length) fill.push(ids, mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
-          });
-          fill.push("rgba(255,255,255,0.03)");
+          const couleurs = bounds.map((_, j) => mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
+          const fill = couleurCommune(classes, couleurs, "rgba(255,255,255,0.03)", "id");
           map.addSource("com", {
             type: "vector",
             tiles: [`${window.location.origin}/data/geo/communes/{z}/{x}/{y}.pbf`],
@@ -146,7 +145,7 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
             bounds: [-5.2, 41.3, 9.6, 51.1],
           });
           map.addLayer(
-            { id: "com-fill", type: "fill", source: "com", "source-layer": "commune", paint: { "fill-color": fill as maplibregl.ExpressionSpecification, "fill-opacity": 0.88, "fill-antialias": false } },
+            { id: "com-fill", type: "fill", source: "com", "source-layer": "commune", paint: { "fill-color": fill, "fill-opacity": 0.88, "fill-antialias": false } },
             firstSymbol,
           );
           map.addLayer(
@@ -164,6 +163,8 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
             },
           });
           map.addLayer({ id: "dom", type: "circle", source: "dom", paint: { "circle-radius": 5, "circle-color": ["get", "c"], "circle-stroke-color": "#0b0f17", "circle-stroke-width": 1 } });
+          // d.communes : [code, nom, lon, lat, max, dernière valeur, date du dernier prélèvement, analyses]
+          setDate(periodeAnalyses({ period: d.periode, derniere: rows.reduce((m, r) => (r[6] > m ? r[6] : m), "") || null }));
           setStat(`${over.toLocaleString("fr-FR")} communes au-dessus de la limite sur ${rows.length.toLocaleString("fr-FR")} analysées`);
           const show = (code: string, ll: maplibregl.LngLat) => {
             const r = byCode.get(code);
@@ -223,6 +224,7 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
         <h1 className="text-sm font-semibold leading-snug sm:text-base">{titre || t.titre}</h1>
         <p className="text-[11px] text-white/60">{t.sous}</p>
         {stat && <p className="mt-0.5 text-[11px] font-medium text-teal-200/90">{stat}</p>}
+        {date && <p className="mt-0.5 text-[11px] text-white/60">{date}</p>}
         <a href={lien} target="_blank" rel="noopener" className="mt-1.5 inline-block text-[11px] font-medium text-white hover:text-teal-200">
           Pollutions<span className="text-teal-300">+</span> · explorer la carte complète →
         </a>

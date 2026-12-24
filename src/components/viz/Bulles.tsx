@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DepMetricKey, DepShape } from "@/lib/depviz";
+import { encre } from "@/lib/theme";
 
 type Meta = { label: string; short: string; unit: string; how: string; color: string };
 type Props = {
@@ -148,7 +149,7 @@ export default function Bulles({ shapes, values, metrics, w, h }: Props) {
               {hv.nom} <span className="text-white/40">{hv.code}</span>
             </div>
             <div className="text-white/70">
-              <b className="pp-num" style={{ color: m.color }}>
+              <b className="pp-num" style={{ color: encre(m.color) }}>
                 {fmt(values[hv.code]?.[key] ?? 0)}
               </b>{" "}
               {m.unit}
@@ -168,7 +169,7 @@ export default function Bulles({ shapes, values, metrics, w, h }: Props) {
           ))}
         </div>
         <div className="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
-          <p className="text-3xl font-semibold pp-num" style={{ color: m.color }}>
+          <p className="text-3xl font-semibold pp-num" style={{ color: encre(m.color) }}>
             {fmt(total)} <span className="text-base text-white/50">{m.unit}</span>
           </p>
           <p className="mt-1 text-xs leading-relaxed text-white/60">{m.how}, en métropole. L&apos;aire de chaque cercle est proportionnelle à la valeur du département.</p>

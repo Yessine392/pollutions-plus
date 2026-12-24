@@ -3,7 +3,7 @@
 // Encarts des territoires d'outre-mer : cinq vignettes (silhouettes tirées des contours IGN) qui
 // emmènent la carte en Guadeloupe, Martinique, Guyane, à La Réunion ou à Mayotte, et une vignette
 // « Métropole » pour revenir. Les données de ces territoires sont sur la même carte : il suffit d'y aller.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import { territoireEn } from "@/lib/outremer";
 import { margeGauche, margesTelephone } from "@/lib/panneau";
@@ -26,6 +26,9 @@ export default function OutreMer({ hidden = false, onIci, note = null }: { hidde
   const [list, setList] = useState<Terr[] | null>(null);
   const [here, setHere] = useState<string | null>("fx");
   const [open, setOpen] = useState(false); // téléphone et tablette : vignettes repliées derrière un bouton
+
+  const attente = useRef(0);
+  useEffect(() => () => window.clearTimeout(attente.current), []);
 
   useEffect(() => {
     fetch("/data/geo/outremer.json")
@@ -59,8 +62,14 @@ export default function OutreMer({ hidden = false, onIci, note = null }: { hidde
 
   if (!list || hidden) return null;
   const go = (t: Terr) => {
+    window.clearTimeout(attente.current);
+    setOpen(false);
     const map = getMap();
-    if (!map) return;
+    // les vignettes s'affichent avant que la carte soit chargée : un clic trop tôt attend, il n'est pas perdu
+    if (!map) {
+      attente.current = window.setTimeout(() => go(t), 200);
+      return;
+    }
     const wide = window.innerWidth >= 640;
     map.fitBounds(t.bbox, {
       padding: wide ? { top: 70, bottom: 90, left: margeGauche(20, 430), right: 120 } : { ...margesTelephone(), left: 20, right: 60 },
@@ -68,7 +77,6 @@ export default function OutreMer({ hidden = false, onIci, note = null }: { hidde
       duration: 1600,
       essential: true,
     });
-    setOpen(false);
   };
   const shown = list.filter((t) => t.code !== here);
 

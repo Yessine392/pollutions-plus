@@ -3,7 +3,8 @@ import { tropVite } from "@/lib/debit";
 import { apiError, apiJson, isInsee, preflight } from "@/lib/api";
 import { CONTEXTE_KEYS, CONTEXTES, DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
 import { RIVER, WATER, type WaterKey } from "@/lib/pollutants";
-import { communeContext, communeSise, communeSummary } from "@/lib/server-data";
+import { codeActuel } from "@/lib/communes";
+import { communeContext, communeSummary } from "@/lib/server-data";
 import { COMMUNE_SOURCES } from "@/lib/sources";
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -12,10 +13,12 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/communes/[insee]">) {
   const stop = tropVite(req);
   if (stop) return stop;
-  const insee = (await ctx.params).insee.toUpperCase();
-  if (!isInsee(insee)) return apiError(400, "Code INSEE invalide (5 caractères, par exemple 69123 ou 2A004).");
-  const [s, x, c, sise] = await Promise.all([communeSummary(insee), indiceCommune(insee), communeContext(insee), communeSise(insee)]);
+  const demande = (await ctx.params).insee.toUpperCase();
+  if (!isInsee(demande)) return apiError(400, "Code INSEE invalide (5 caractères, par exemple 69123 ou 2A004).");
+  const insee = (await codeActuel(demande)) ?? demande;
+  const [s, x, c] = await Promise.all([communeSummary(insee), indiceCommune(insee), communeContext(insee)]);
   if (!s) return apiError(404, `Aucune commune ${insee} dans les données.`, "/api/v1/communes?q=nom");
+  const sise = s.sise;
   const eau = Object.fromEntries(
     (Object.keys(WATER) as WaterKey[]).map((k) => {
       const e = s.eau[k];
@@ -56,6 +59,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/communes/
             complet: x.complet,
             domaines_mesures: x.mesures,
             domaines_manquants: x.manquants,
+            eau_non_analyses: x.nonAnalyses,
             domaine_determinant: x.determinant,
             plus_expose_que: Math.round(x.rang * 1000) / 1000,
             methode: "https://pollutions-plus.vercel.app/methode/indice",
@@ -85,6 +89,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/v1/communes/
             prelevements: sise.n,
             non_conformes_bacteriologie: sise.ncBact,
             non_conformes_physico_chimie: sise.ncPc,
+            sous_derogation: sise.derog,
             derniere_non_conformite: sise.derniereNc,
             parametres_en_depassement: sise.paramsNc.map(([libelle, n]) => ({ libelle, depassements: n })),
             tfa: sise.tfa

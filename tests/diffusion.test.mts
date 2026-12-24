@@ -1,7 +1,9 @@
 // Tests de la diffusion : licences des sources, paramètres des cartes intégrables, code d'intégration
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LICENCES, SOURCES, attribution, credits } from "../src/lib/sources.ts";
+import { COMMUNE_SOURCES, LICENCES, SOURCES, attribution, credits, creditsHtml, nomsLicences } from "../src/lib/sources.ts";
+import { sourcesCarte } from "../src/lib/creditsCarte.ts";
+import { eoxAnnees } from "../src/lib/imagerie.ts";
 import { carteQuery, iframeCode, parseCarte } from "../src/lib/embed.ts";
 
 test("chaque source a une licence connue et une mention", () => {
@@ -44,4 +46,31 @@ test("code d'intégration : attributs échappés, script seulement si demandé",
   assert.ok(!c.includes("<script>"));
   const a = iframeCode({ src: "https://x", titre: "t", hauteur: 500, id: "pp-1", auto: true });
   assert.ok(a.includes("<script>") && a.includes("pollutions-plus:hauteur") && a.includes('e.origin==="https://pollutions-plus.vercel.app"'));
+});
+
+test("la carte crédite ce qu'elle montre", () => {
+  const vue = {
+    modes: ["air" as const], sat: false, atmo: false, feux: false, waterKey: "pfas", nappes: false, trace: null, terrKey: "radon" as const,
+    sols: true, datacenters: true, seveso: true, accidents: true, plastique: false, parcs: false, relief: false,
+  };
+  assert.deepEqual(sourcesCarte(vue), ["air", "stations", "contours"]);
+  assert.deepEqual(sourcesCarte({ ...vue, atmo: true }), ["atmo", "contours"]);
+  assert.deepEqual(sourcesCarte({ ...vue, feux: true }), ["feux", "fumee", "stations", "contours"]);
+  const ind = sourcesCarte({ ...vue, modes: ["industrie"] });
+  for (const id of ["industrie", "sols", "datacenters", "seveso", "accidents"] as const) assert.ok(ind.includes(id), id);
+  assert.ok(sourcesCarte({ ...vue, modes: ["eau", "territoire"], waterKey: "tfa" }).includes("sise"));
+  assert.ok(sourcesCarte({ ...vue, modes: ["rivieres"], trace: "reseau" }).includes("reseau"));
+  assert.match(creditsHtml(["air"]), /href="https:\/\/open-meteo\.com/); // lien exigé par Open-Meteo
+});
+
+test("l'indice crédite les stations de l'air, pas le satellite", () => {
+  assert.ok(COMMUNE_SOURCES.includes("stations"));
+  assert.ok(!COMMUNE_SOURCES.includes("no2_sat"));
+  assert.match(nomsLicences(["accidents"]), /BARPI/);
+});
+
+test("EOX : la mention porte l'année des images", () => {
+  const [a2018, a2019] = eoxAnnees(2018, 2019);
+  assert.match(a2018.attribution, /data 2017 & 2018/);
+  assert.match(a2019.attribution, /data 2019\).*CC BY-NC-SA/);
 });

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["scripts/build_eau.py", "scripts/build_stations.py", ".github/workflows/data-eau.yml"]
+    paths: ["scripts/build_eau.py", "scripts/build_stations.py", "scripts/build_communes.py", ".github/workflows/data-eau.yml"]
 
 permissions:
   contents: write
@@ -26,14 +26,15 @@ jobs:
           python-version: "3.12"
       - run: python scripts/build_stations.py
       - run: python scripts/build_eau.py
+      - run: python scripts/build_communes.py
       - run: python scripts/build_territoires.py
       - name: Contrôle qualité (rien n'est publié en cas d'erreur)
-        run: python scripts/check_data.py --fix --only eau,stations,territoires
+        run: python scripts/check_data.py --fix --only eau,stations,territoires,communes
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add public/data/eau.json public/data/stations.json public/data/territoires.json
+          git add public/data/eau.json public/data/communes.json public/data/stations.json public/data/territoires.json
           git diff --cached --quiet || git commit -m "Données eau : mise à jour $(date +%Y-%m-%d)"
           # un autre fichier a pu être publié entre-temps ; en cas de conflit, la collecte la plus récente l'emporte
           for essai in 1 2 3 4 5; do

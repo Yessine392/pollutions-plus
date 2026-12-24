@@ -3,6 +3,7 @@
 // loi Climat et résilience, et quelle part de son sol est aujourd'hui artificialisée ou imperméable (OCS GE).
 import type { CommuneArtif } from "@/lib/commune-artif";
 import { ARTIF_RAMP, FOOT_HA } from "@/lib/territoire";
+import { encre } from "@/lib/theme";
 
 const nf = (v: number, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
 const ha = (v: number) => `${nf(v, v < 1 ? 2 : v < 10 ? 1 : 0)} ha`;
@@ -59,7 +60,7 @@ function Years({ a }: { a: CommuneArtif }) {
       {cap != null && i21 > 0 && (
         <>
           <line x1={i21 * W} x2={v.length * W} y1={y(cap)} y2={y(cap)} stroke="color-mix(in srgb, var(--color-white) 60%, transparent)" strokeDasharray="3 3" />
-          <text x={v.length * W - 4} y={y(cap) - 4} fontSize={8.5} textAnchor="end" fill="color-mix(in srgb, var(--color-white) 60%, transparent)">
+          <text x={v.length * W - 4} y={y(cap) - 4} fontSize={8.5} textAnchor="end" fill="color-mix(in srgb, var(--color-white) 72%, transparent)">
             moitié du rythme 2011-2021
           </text>
         </>
@@ -92,7 +93,7 @@ export function ArtifSection({ a, nom, mapUrl }: { a: CommuneArtif | null; nom: 
               <p className="pp-tile-label text-white/45">
                 Consommés du 1er janvier {d0} au 1er janvier {d1}
               </p>
-              <p className="mt-1 text-3xl font-semibold tabular-nums" style={{ color: ARTIF_RAMP[4] }}>
+              <p className="mt-1 text-3xl font-semibold tabular-nums" style={{ color: encre(ARTIF_RAMP[4]) }}>
                 {ha(a.ha)}
               </p>
               <p className="mt-1 text-xs text-white/55">

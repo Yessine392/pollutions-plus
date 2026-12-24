@@ -6,10 +6,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { tuneBasemap } from "@/lib/basemap";
 import type { Escale } from "@/lib/depviz";
+import { STYLE_CARTO } from "@/lib/carto";
 
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-const STYLE =
-  "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 const DUREE = 9000;
 
 /** Visite guidée : la carte vole d'un record à l'autre, avec une légende par escale. */
@@ -26,7 +25,7 @@ export default function Visite({ escales }: { escales: Escale[] }) {
     try {
       map = new maplibregl.Map({
         container: ref.current,
-        style: STYLE,
+        style: STYLE_CARTO,
         center: [2.4, 46.6],
         zoom: 4.6,
         attributionControl: { compact: true },
