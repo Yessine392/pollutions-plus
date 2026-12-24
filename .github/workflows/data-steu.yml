@@ -16,5 +16,5 @@ jobs:
       - name: Format des sources
         run: |
           B="https://assainissement.developpement-durable.gouv.fr"
-          curl -sSL -m 60 "$B/pages/data/basededonneesteu.php" | tr '\n\t' '  ' | grep -oE '<button class="fr-btn" onClick="getDataExport.{0,900}'; echo
-          curl -sSL -m 60 "$B/public/js/exportbasededonnee_min.js" | fold -w 1400 | head -40
+          curl -sSL --connect-timeout 8 -m 25 --retry 3 --retry-all-errors "$B/pages/data/basededonneesteu.php" | tr '\n\t' '  ' | grep -oE '<button class="fr-btn" onClick="getDataExport.{0,900}'; echo
+          curl -sSL --connect-timeout 8 -m 25 --retry 3 --retry-all-errors "$B/public/js/exportbasededonnee_min.js" | fold -w 1400 | head -40
