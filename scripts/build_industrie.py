@@ -26,7 +26,7 @@ UA = {"User-Agent": "pollutions-plus-data-build"}
 KEYS = {
     "co2": (r"CO2\) total", "air"),
     "nox": (r"^Oxydes d'azote|\(NOx", "air"),
-    "so2": (r"^Oxydes de soufre|\(SOx", "air"),
+    "so2": (r"^(oxydes?|dioxyde|anhydride) (de soufre|sulfureux)|\bSO[x2]\b", "air"),
     "pm10": (r"PM10", "air"),
     "nh3": (r"ammoniac", "air"),
     "cov": (r"COVNM|compos.s organiques volatils", "air"),

@@ -111,8 +111,8 @@ export async function seriesZone(zone: string): Promise<{ partielle: number | nu
 
 export type Classement = { zone: string; nom: string; t: Tendance; dernier: number | null; fiche: boolean };
 
-// départements d'outre-mer absents du fichier des territoires (pas encore de fiche)
-const DROM: Record<string, string> = { d971: "Guadeloupe", d972: "Martinique", d973: "Guyane", d974: "La Réunion", d976: "Mayotte" };
+// collectivités présentes dans les sources mais sans fiche de territoire
+const COLLECTIVITES: Record<string, string> = { d975: "Saint-Pierre-et-Miquelon", d977: "Saint-Barthélemy", d978: "Saint-Martin" };
 
 /** Départements classés par tendance pour un indicateur (hausses d'abord, puis baisses). */
 export async function classementTendances(key: string): Promise<{ hausse: Classement[]; baisse: Classement[]; stable: number; court: number } | null> {
@@ -122,10 +122,11 @@ export async function classementTendances(key: string): Promise<{ hausse: Classe
   const ind = f?.indicateurs[key];
   if (!f || !ind) return null;
   const rows: Classement[] = Object.entries(ind.zones)
+    .filter(([z]) => z in f.noms || z in COLLECTIVITES) // « d99 » : communes sans département reconnu
     .filter(([z]) => z.startsWith("d"))
     .map(([z, v]) => {
       const last = [...v].reverse().find((x) => x != null) ?? null;
-      return { zone: z, nom: f.noms[z] ?? DROM[z] ?? z.slice(1), t: tendance(ind.annees, v, f.annee_partielle), dernier: last, fiche: z in f.noms };
+      return { zone: z, nom: f.noms[z] ?? COLLECTIVITES[z], t: tendance(ind.annees, v, f.annee_partielle), dernier: last, fiche: z in f.noms };
     });
   const rel = (c: Classement) => c.t.penteRel ?? 0;
   return {

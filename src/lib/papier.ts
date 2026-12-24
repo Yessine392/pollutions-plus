@@ -5,6 +5,7 @@
 //   artif        piles de blocs sur une motte de terre ;
 //   radon, zones  socle soulevé par classe de radon, plateau labouré des zones vulnérables aux nitrates ;
 //   baignade     une perle par site ; littoral : une éprouvette par point de suivi des coquillages ;
+//   steu         un bassin rond par station d'épuration, son volume suit la pollution reçue ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
 //   nappes-*     la France creusée en terrasses, transparente hors du bloc, en clair et en foncé (-sombre) ;
 //   billes       une bille par accident industriel, sur son propre sol, opaque en clair comme en foncé ;
@@ -13,15 +14,15 @@
 // Ils portent la carte jusqu'à l'échelle d'une région, puis s'effacent devant les mêmes volumes dessinés en
 // direct, qui s'adaptent à l'échelle : volumesPres.ts, plateaux.ts et, pour les nappes, strateLayer.ts. Les strates de l'air, elles, sont calculées en direct (strateLayer.ts).
 import { deplier, indexer, type Colonnes } from "./colonnes.ts";
-import { BAIGNADE_Q } from "./territoire.ts";
+import { BAIGNADE_Q, STEU_ETATS } from "./territoire.ts";
 import type { ExpressionSpecification, GeoJSONSource, Map as MLMap } from "maplibre-gl";
 import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
 type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
-export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "zones" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
-const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
+export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "steu" | "zones" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
+const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "steu", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -151,9 +152,9 @@ const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [
 /** Jusqu'ici on lit les colonnes ; au-delà, les communes */
 export const ZOOM_COLONNES = 7.9;
 
-type Volume = "pesticides" | "artif" | "baignade" | "littoral";
-const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral"];
-export type Survol = { html: string; commune?: { code: string; nom: string }; /** point de mesure que représente le volume : sa fiche s'ouvre au clic */ point?: { quoi: "baignade"; nom: string; insee: string } | { quoi: "littoral"; nom: string; lonlat: [number, number] } };
+type Volume = "pesticides" | "artif" | "baignade" | "littoral" | "steu";
+const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral", "steu"];
+export type Survol = { html: string; commune?: { code: string; nom: string }; /** point de mesure que représente le volume : sa fiche s'ouvre au clic */ point?: { quoi: "baignade"; nom: string; insee: string } | { quoi: "littoral"; nom: string; lonlat: [number, number] } | { quoi: "steu"; code: string } };
 const FICHE = `<div style="opacity:.6;font-size:11px;margin-top:3px">Cliquer : la fiche des relevés</div>`;
 type Lot = { col: Colonnes; lire: (i: number) => Survol };
 const lots: Partial<Record<Volume, Lot | "attente">> = {};
@@ -216,9 +217,23 @@ function lotLittoral(d: { rows: [string, number, "CD" | "PB", number, number, nu
   };
 }
 
-const LOTS = { pesticides: lotPesticides, artif: lotArtif, baignade: lotBaignade, littoral: lotLittoral } as Record<Volume, (d: never) => Lot>;
+function lotSteu(d: { annee: number; rows: [string, string, string, number, number | null, number, number[]][] }): Lot {
+  return {
+    col: indexer(d.rows.map((r) => deplier(r[6]))),
+    lire: (i) => {
+      const [code, nom, commune, etat, charge, capacite] = d.rows[i];
+      const { label, color } = STEU_ETATS[etat];
+      return {
+        html: `<div style="font-weight:600">${esc(nom)}</div>${sous(esc(commune))}<div><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${color}"></span> Rejets en ${d.annee} : <b>${label}</b></div>${sous(charge ? `Reçoit jusqu'à la pollution de ${nb(charge)} habitants` : `Taille : ${nb(capacite)} équivalents-habitants`)}${FICHE}`,
+        point: { quoi: "steu", code },
+      };
+    },
+  };
+}
+
+const LOTS = { pesticides: lotPesticides, artif: lotArtif, baignade: lotBaignade, littoral: lotLittoral, steu: lotSteu } as Record<Volume, (d: never) => Lot>;
 /** Points exacts qui prennent la suite d'un rendu : cachés tant que celui-ci les remplace */
-const POINTS: Partial<Record<Volume, string[]>> = { baignade: ["baignade", "baignade-glow"], littoral: ["rocch", "rocch-glow"] };
+const POINTS: Partial<Record<Volume, string[]>> = { baignade: ["baignade", "baignade-glow"], littoral: ["rocch", "rocch-glow"], steu: ["steu"] };
 
 /** Les colonnes se lisent-elles en ce moment (vue en volume, vue d'assez loin) ? */
 export const colonnesLisibles = (map: MLMap) => volume !== null && map.getZoom() < ZOOM_COLONNES;
