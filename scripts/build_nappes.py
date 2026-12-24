@@ -16,7 +16,7 @@ OUT = Path(__file__).resolve().parent.parent / "public" / "data" / "nappes.json"
 UA = {"User-Agent": "pollutions-plus-data-build"}
 # clé -> (code Sandre du paramètre, codes Sandre des unités attendues : 162 mg/L, 173 mg de nitrate/L, 133 µg/L)
 PARAMS = {"nno3": ("1340", ("162", "173")), "ades": ("1108", ("133",)), "npfas": ("8847", ("133",))}
-FIELDS = "bss_id,nom_commune_actuel,noms_masse_eau_edl,longitude,latitude,date_debut_prelevement,resultat,code_remarque_analyse,code_unite"
+FIELDS = "bss_id,nom_commune_actuel,noms_masse_eau_edl,codes_masse_eau_edl,longitude,latitude,date_debut_prelevement,resultat,code_remarque_analyse,code_unite"
 
 
 def get(params, tries=4):
@@ -78,7 +78,7 @@ def main():
                 nom = (r.get("nom_commune_actuel") or "").strip()
                 if masses:
                     nom = f"{nom} · {masses[0]}" if nom else masses[0]
-                points[pid] = {"nom": nom, "lon": lon, "lat": lat}
+                points[pid] = {"nom": nom, "lon": lon, "lat": lat, "masses": r.get("codes_masse_eau_edl") or []}
             # remarque 1 : résultat quantifié ; sinon la valeur n'est que le seuil du laboratoire
             quant = str(r.get("code_remarque_analyse")) == "1"
             val = float(v) if quant else 0.0
@@ -102,6 +102,8 @@ def main():
     cols = ["code", "nom", "lon", "lat"]
     for k in PARAMS:
         cols += [f"{k}_max", f"{k}_moy", f"{k}_n", f"{k}_nq", f"{k}_date"]
+    # codes des masses d'eau captées, séparés par une espace : le lien avec public/data/geo/nappes.json
+    cols.append("masses")
     out = []
     for pid, s in points.items():
         row = [pid, s["nom"][:80], round(s["lon"], 5), round(s["lat"], 5)]
@@ -111,6 +113,7 @@ def main():
                 row += [round(a["max"], 3), round(a["sum"] / a["n"], 3), a["n"], a["nq"], a["date"]]
             else:
                 row += [None, None, 0, 0, None]
+        row.append(" ".join(s["masses"]))
         out.append(row)
     OUT.write_text(json.dumps({
         "source": "Hub'Eau, qualité des nappes d'eau souterraine (ADES : BRGM, agences de l'eau, ARS)",

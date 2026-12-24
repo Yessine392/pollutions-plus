@@ -93,7 +93,7 @@ SPECS: dict[str, dict] = {
     },
     "nappes": {
         "keys": ["updated", "debut", "source", "columns", "rows"],
-        "columns": ["code", "nom", "lon", "lat"] + [f"{k}_{s}" for k in NAP for s in ("max", "moy", "n", "nq", "date")],
+        "columns": ["code", "nom", "lon", "lat"] + [f"{k}_{s}" for k in NAP for s in ("max", "moy", "n", "nq", "date")] + ["masses"],
         "min_rows": 5000,
         "values": {f"{k}_{s}": NAP[k] for k in NAP for s in ("max", "moy")},
         "dates": [f"{k}_date" for k in NAP],
@@ -123,6 +123,7 @@ SPECS: dict[str, dict] = {
     },
     "no2_sat": {"keys": ["source", "updated", "debut", "fin", "unite", "lats", "lons", "values"], "max_age": HEBDO},
     # trois passages par jour, mais une journée n'est publiée qu'une fois presque toutes les régions présentes
+    "ammoniac": {"keys": ["source", "url", "updated", "annee", "pas", "bat", "champs", "km2", "departements", "mailles"], "max_age": MENSUEL},
     "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
     # PhytAtmo, base annuelle relue chaque mois (le fichier est redaté à chaque lecture)
     "pesticides-air": {"keys": ["source", "updated", "annees", "substances", "prelevements", "tete", "lindane", "lieux"], "max_age": MENSUEL},
@@ -295,6 +296,15 @@ SPECS: dict[str, dict] = {
         "max_age": MENSUEL,
     },
     "algues_grille": {"keys": ["source", "url", "updated", "inventaires", "pas", "total", "traces", "di", "dj", "parts"], "max_age": MENSUEL},
+    # Balises de radioactivité (scripts/build_radio.py) : un fichier par semaine
+    "radio": {
+        "keys": ["source", "url", "updated", "debut", "fin", "pas_h", "columns", "rows"],
+        "columns": ["code", "nom", "commune", "insee", "lat", "lon", "alt", "med", "min", "max", "n", "valides", "ciel", "serie"],
+        "min_rows": 380,
+        # l'aiguille du Midi, à 3 842 m, tourne autour de 250 nSv/h
+        "values": {"med": (1e5, 400), "max": (1e6, 1000)},
+        "max_age": HEBDO,
+    },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
@@ -668,6 +678,26 @@ def check_other(name: str, d: dict, b: Bilan):
                 b.err(f"{j.get('date')} : {len(m)} classes pour {n} mailles, ou classe inconnue")
             if j.get("communes", 0) < 25000 or sum(j.get("classes", [])) != j.get("communes"):
                 b.err(f"{j.get('date')} : {j.get('communes')} communes, ou comptes incohérents")
+    elif name == "ammoniac":
+        m, deps = d["mailles"], d["departements"]
+        b.info["rows"] = len(m) // 6
+        if len(m) % 6 or len(m) // 6 < 6500:
+            b.err(f"{len(m)} nombres : il en faut six par maille, et la métropole compte environ 6 800 mailles")
+        if len(deps) != 96:
+            b.err(f"{len(deps)} départements au lieu de 96")
+        if m and (min(m[5::6]) < 0 or max(m[5::6]) >= len(deps)):
+            b.err("rang de département inconnu")
+        # l'inventaire national tourne autour de 550 000 t et baisse lentement
+        total = d["bat"] + d["champs"]
+        if not 350_000 <= total <= 750_000:
+            b.err(f"{total} t au total, attendu entre 350 000 et 750 000")
+        for quoi, somme in (("mailles", (sum(m[3::6]) + sum(m[4::6])) / 1000), ("départements", sum(x["bat"] + x["champs"] for x in deps))):
+            if abs(somme - total) > 0.01 * total:
+                b.err(f"la somme des {quoi} ({somme:.0f} t) s'écarte du total ({total} t)")
+        if any(v < 0 for k in (2, 3, 4) for v in m[k::6]):
+            b.err("valeur négative")
+        if not 500_000 <= d["km2"] <= 600_000:
+            b.err(f"{d['km2']} km² de terre")
     elif name == "pesticides-air":
         lieux = d["lieux"]
         b.info["rows"] = len(lieux)

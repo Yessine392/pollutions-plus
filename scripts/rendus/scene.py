@@ -88,6 +88,7 @@ def maillage(v, f, m, couleur=None, lisse=False):
     me.materials.append(m)
     o = bpy.data.objects.new("o", me)
     bpy.context.collection.objects.link(o)
+    return o
 
 
 def grille(Z, r, m, couleur=None):
@@ -197,6 +198,35 @@ def copies(v, f, x, y, z, ech, couleur, m, lisse=False):
     V = v[None] * ech[:, None] + np.stack([x, y, z], -1)[:, None]
     F = f[None] + (np.arange(n) * len(v))[:, None, None]
     maillage(V.reshape(-1, 3), F.reshape(-1, f.shape[1]), m, np.repeat(couleur, len(v), 0), lisse)
+
+
+def plaque(XX, YY, Z, C, m, garde, fond, couleur_tranche):
+    """Le pays en plaque épaisse, posée sur une mer invisible qui ne reçoit que son ombre (rendu transparent).
+
+    Z, C : altitude et couleur de chaque sommet de la grille ; garde : sommets à conserver."""
+    i = np.arange(Z.size, dtype="i4").reshape(Z.shape)
+    f = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
+    f = f[garde.ravel()[f].all(1)]
+    g, f2 = np.unique(f, return_inverse=True)
+    P = np.stack([XX, YY, Z], -1).reshape(-1, 3)
+    maillage(P[g], f2.reshape(-1, 4), m, C.reshape(-1, C.shape[-1])[g], lisse=True)
+    # la tranche : ses arêtes sont celles qui n'appartiennent qu'à une maille
+    a = np.concatenate([f[:, [k, (k + 1) % 4]] for k in range(4)])
+    _, un, nb = np.unique(np.sort(a, 1) @ np.array([Z.size, 1], "i8"), return_index=True, return_counts=True)
+    haut = P[a[un[nb == 1]]]
+    bas = haut.copy()
+    bas[..., 2] = fond
+    V = np.stack([haut[:, 0], bas[:, 0], bas[:, 1], haut[:, 1]], 1).reshape(-1, 3)
+    maillage(V, np.arange(len(V)).reshape(-1, 4), matiere(couleur_tranche, rugosite=1, brillant=0))
+    b = 2500
+    mer = maillage([(X0 - b, Y0 - b, fond), (X1 + b, Y0 - b, fond), (X1 + b, Y1 + b, fond), (X0 - b, Y1 + b, fond)], [(0, 1, 2, 3)], matiere((0.8, 0.8, 0.8), rugosite=1, brillant=0))
+    mer.is_shadow_catcher = True
+
+
+def detourer(im, seuil=9):
+    """Efface l'ombre imperceptible qui, sinon, dessinerait en mer le cadre de l'image."""
+    a = im[..., 3].astype("f4")
+    return np.dstack([im[..., :3], (np.clip((a - seuil) / (255 - seuil), 0, 1) * 255 + 0.5).astype("u1")])
 
 
 def boule(n=16, k=10):

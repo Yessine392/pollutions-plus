@@ -247,12 +247,13 @@ export class VagueLayer {
     this.avancee = 0;
     this.lentes = 0;
     this.pavage(map);
-    // les volumes et l'animation temporelle s'ajoutent au sommet : la vague repasse devant
-    if (map.getLayersOrder().at(-1) !== "vague") map.moveLayer("vague");
+    // une fois la nouvelle carte mise en place (dans la même tâche), donc avant l'image suivante
+    queueMicrotask(() => this.remonter());
     const debut = performance.now();
     const limite = ATTENTE_MS[ouverture ? "ouverture" : "changement"];
     clearTimeout(this.minuteur);
     const voir = () => {
+      this.remonter();
       // deux images au moins : les tuiles de la nouvelle vue ne sont demandées qu'au dessin suivant
       if ((this.images >= 2 && this.pret()) || performance.now() - debut > limite) {
         this.etat = "vague";
@@ -266,6 +267,10 @@ export class VagueLayer {
     };
     this.minuteur = setTimeout(voir, 30);
     map.triggerRepaint();
+  }
+  /** Des couches s'ajoutent ou se rangent au sommet : la vague repasse devant. */
+  private remonter() {
+    if (this.map?.getLayer("vague") && this.map.getLayersOrder().at(-1) !== "vague") this.map.moveLayer("vague");
   }
   private finir() {
     clearTimeout(this.minuteur);

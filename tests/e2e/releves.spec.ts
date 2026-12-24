@@ -89,6 +89,31 @@ test("nappes : un point de mesure ouvre ses trois polluants", async ({ page, req
   expect(errors).toEqual([]);
 });
 
+test("nappes nommées : un clic ouvre la fiche de la nappe, puis celle d'un de ses points", async ({ page }) => {
+  const errors = await open(page, "/?vue=nappes");
+  const lieu: [number, number] = [4.3, 49.05]; // Craie de Champagne
+  await aller(page, lieu, 6.5);
+  await expectDrawn(page, ["masses-eau"]); // avant leur dessin, un clic ouvre la fiche du lieu
+  const fiche = await cliquer(page, lieu);
+  await expect(fiche).toContainText("Nappe d'eau souterraine");
+  await expect(fiche.getByRole("heading", { level: 2 })).toContainText("Champagne");
+  await expect(fiche).toContainText("points de mesure");
+  await expect(fiche).toContainText("plus profonde");
+  await expect(page).toHaveURL(/releve=masse/);
+  await fiche.getByRole("listitem").first().getByRole("button").click();
+  await expect(fiche).toContainText("Point d'eau souterraine");
+  expect(errors).toEqual([]);
+});
+
+test("puits : de loin, un clic ouvre la fiche du point médian", async ({ page, request }) => {
+  const d = (await (await request.get("/data/rendus/puits-no3.json")).json()) as Points;
+  const [nom, lon, lat, , , , code] = d.rows.find((r) => Number(r[4]) > 3)!;
+  const errors = await open(page, "/?vue=nappes&echelle=puits");
+  await aller(page, [Number(lon), Number(lat)], 7);
+  const fiche = await cliquer(page, [Number(lon), Number(lat)]);
+  await expect(fiche, String(nom)).toContainText(`avec son code : ${code}`);
+  expect(errors).toEqual([]);
+});
 for (const plat of [false, true])
   test(`stations d'épuration : un clic ouvre l'avis de l'État${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
     const d: Points = await (await request.get("/data/steu.json")).json();
@@ -233,5 +258,21 @@ for (const plat of [false, true])
     await expect(fiche).toContainText("217 hectares");
     await expect(fiche).toContainText("32,8 mg/L");
     await expect(page).toHaveURL(/releve=algues/);
+    expect(errors).toEqual([]);
+  });
+
+for (const plat of [false, true])
+  test(`radioactivité : un clic ouvre la balise et sa mesure en direct${plat ? ", à plat aussi" : ""}`, async ({ page }) => {
+    await page.route("**/api/radioactivite/1103", (r) => r.fulfill({ json: { mesures: [["2026-12-24T09:50:23+00:00", 96, true], ["2026-12-24T09:40:23+00:00", 104, true]] } }));
+    const errors = await open(page, `/?vue=territoire&p=radio${plat ? "&plat=1" : ""}`);
+    const lieu: [number, number] = [-4.256, 48.455];
+    await aller(page, lieu, 10);
+    const fiche = await cliquer(page, lieu, plat ? 0 : 3);
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(/landerneau/i);
+    await expect(fiche).toContainText("Niveau habituel");
+    await expect(fiche).toContainText("Relevée jeudi");
+    await expect(fiche).toContainText("de 96 à 104 nSv/h");
+    await expect(fiche).toContainText("Rayons cosmiques");
+    await expect(page).toHaveURL(/releve=radio/);
     expect(errors).toEqual([]);
   });

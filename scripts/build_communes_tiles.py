@@ -56,58 +56,50 @@ def tile_range(z, minx, miny, maxx, maxy):
     return range(tx0, tx1 + 1), range(ty0, ty1 + 1)
 
 
-def main():
-    with open(os.path.join(ROOT, "communes.geojson"), encoding="utf-8") as f:
-        fc = json.load(f)
-    feats = []
-    for ft in fc["features"]:
-        if not ft.get("geometry"):
-            continue
-        g = make_valid(transform(lambda x, y, z=None: merc(x, y), shape(ft["geometry"])))
-        if g.is_empty:
-            continue
-        feats.append((ft["properties"]["code_insee"], g))
-    print(f"{len(feats)} communes")
-
-    shutil.rmtree(OUT, ignore_errors=True)
+def decouper(feats, out, zmin, zmax, couche, marge=BUFFER):
+    """Tuiles d'une couche, débordant de `marge` (part de tuile). `feats` : [(identifiant numérique ou None, propriétés, géométrie en longitude et latitude)]."""
+    feats = [(i, p, make_valid(transform(lambda x, y, z=None: merc(x, y), g))) for i, p, g in feats]
+    feats = [f for f in feats if not f[2].is_empty]
+    print(f"{len(feats)} contours")
+    shutil.rmtree(out, ignore_errors=True)
     total = 0
     count = 0
-    for z in range(ZMIN, ZMAX + 1):
+    for z in range(zmin, zmax + 1):
         size = WORLD / 2**z
         # un demi-pixel d'une tuile affichée en 512 px : invisible, mais divise le poids des petits zooms
         tol = size / 1024
         tiles: dict[tuple[int, int], list] = {}
-        for code, g in feats:
-            s = g.simplify(tol, preserve_topology=True) if z < ZMAX else g
+        for i, p, g in feats:
+            s = g.simplify(tol, preserve_topology=True) if z < zmax else g
             if s.is_empty:
                 continue
             xs, ys = tile_range(z, *s.bounds)
             for tx in xs:
                 for ty in ys:
-                    tiles.setdefault((tx, ty), []).append((code, s))
+                    tiles.setdefault((tx, ty), []).append((i, p, s))
         zbytes = 0
         for (tx, ty), items in tiles.items():
             minx, miny, maxx, maxy = tile_bounds(z, tx, ty)
-            pad = size * BUFFER
+            pad = size * marge
             clip = box(minx - pad, miny - pad, maxx + pad, maxy + pad)
             features = []
-            for code, g in items:
+            for i, p, g in items:
                 c = g.intersection(clip) if not clip.contains(g) else g
                 if c.is_empty or c.geom_type not in ("Polygon", "MultiPolygon", "GeometryCollection"):
                     continue
                 if c.geom_type == "GeometryCollection":
-                    polys = [p for p in c.geoms if p.geom_type in ("Polygon", "MultiPolygon")]
+                    polys = [q for q in c.geoms if q.geom_type in ("Polygon", "MultiPolygon")]
                     if not polys:
                         continue
                     c = unary_union(polys)
-                features.append({"geometry": c, "properties": {}, "id": num_id(code)})
+                features.append({"geometry": c, "properties": p, **({} if i is None else {"id": i})})
             if not features:
                 continue
             data = mapbox_vector_tile.encode(
-                [{"name": "commune", "features": features}],
-                default_options={"quantize_bounds": (minx, miny, maxx, maxy), "extents": EXTENT if z == ZMAX else 2048},
+                [{"name": couche, "features": features}],
+                default_options={"quantize_bounds": (minx, miny, maxx, maxy), "extents": EXTENT if z == zmax else 2048},
             )
-            path = os.path.join(OUT, str(z), str(tx))
+            path = os.path.join(out, str(z), str(tx))
             os.makedirs(path, exist_ok=True)
             # compressées d'avance : le site les sert avec Content-Encoding: gzip (next.config.ts),
             # le navigateur les décompresse seul. mtime=0 : fichiers identiques d'une exécution à l'autre
@@ -119,6 +111,12 @@ def main():
         total += zbytes
         print(f"z{z}: {len(tiles)} tuiles, {zbytes / 1e6:.2f} Mo")
     print(f"{count} tuiles, {total / 1e6:.2f} Mo")
+
+
+def main():
+    with open(os.path.join(ROOT, "communes.geojson"), encoding="utf-8") as f:
+        fc = json.load(f)
+    decouper([(num_id(ft["properties"]["code_insee"]), {}, shape(ft["geometry"])) for ft in fc["features"] if ft.get("geometry")], OUT, ZMIN, ZMAX, "commune")
 
 
 if __name__ == "__main__":

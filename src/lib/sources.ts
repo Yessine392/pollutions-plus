@@ -113,7 +113,9 @@ export type SourceId =
   | "airCommunes"
   | "algues"
   | "alguesGrille"
+  | "radio"
   | "atmo"
+  | "ammoniac"
   | "pesticidesAir"
   | "feux"
   | "fumee"
@@ -123,6 +125,7 @@ export type SourceId =
   | "relief"
   | "reliefPres"
   | "zonesNitrates"
+  | "contoursNappes"
   | "codesPostaux"
   | "traceFleuves";
 
@@ -395,12 +398,26 @@ export const SOURCES: Record<SourceId, Source> = {
     licence: "lo2",
     mention: "DREAL Bretagne",
   },
+  radio: {
+    titre: "Radioactivité gamma ambiante mesurée par les balises Téléray",
+    producteur: "Autorité de sûreté nucléaire et de radioprotection (ASNR)",
+    url: "https://www.data.gouv.fr/datasets/6a68a0403419b8952afd95bc",
+    licence: "lo2",
+    mention: "ASNR, Téléray",
+  },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",
     producteur: "Atmo France et les associations régionales agréées de surveillance de la qualité de l'air (AASQA)",
     url: "https://www.data.gouv.fr/datasets/indice-de-la-qualite-de-lair-quotidien-par-commune-indice-atmo",
     licence: "odbl",
     mention: "Atmo France et AASQA, indice ATMO",
+  },
+  ammoniac: {
+    titre: "Émissions d'ammoniac de l'agriculture, sur la grille EMEP",
+    producteur: "EMEP/CEIP, d'après l'inventaire officiel de la France (Citepa)",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions/nh3",
+    licence: "cc-by-4",
+    mention: "EMEP/CEIP, émissions d'ammoniac",
   },
   pesticidesAir: {
     titre: "Pesticides mesurés dans l'air ambiant (base PhytAtmo)",
@@ -459,6 +476,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/zones-vulnerables-metropole",
     licence: "lo2",
     mention: "Sandre, zones vulnérables aux nitrates",
+  },
+  contoursNappes: {
+    titre: "Contours et noms des nappes",
+    producteur: "Sandre, masses d'eau souterraine (rapportage 2022)",
+    url: "https://services.sandre.eaufrance.fr/telechargement/geo/MDO/MasseDEau/vrap_2022",
+    licence: "lo2",
+    mention: "Sandre, masses d'eau souterraine",
   },
   codesPostaux: {
     titre: "Base officielle des codes postaux",

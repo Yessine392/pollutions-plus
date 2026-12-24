@@ -3,7 +3,7 @@
 Images calculées d'avance (Blender Cycles et Skia), découpées en tuiles WebP dans `public/data/rendus/` :
 le site les affiche de la France entière jusqu'à l'échelle d'une région (zoom 8 environ), puis les mêmes volumes,
 dessinés en direct, prennent le relais et s'adaptent à l'échelle. Côté navigateur : `src/lib/papier.ts` pour les
-images ; de près, `volumesPres.ts` (colonnes, blocs, perles, éprouvettes, bassins, objets flottants, plaquettes, ulves, billes), `plateaux.ts` (radon, zones
+images ; de près, `volumesPres.ts` (colonnes, blocs, perles, éprouvettes, bassins, objets flottants, plaquettes, ulves, gerbes, billes), `plateaux.ts` (radon, zones
 nitrates) et `strateLayer.ts` (nappes). Changer une grille, une hauteur ou une couleur ici demande de la changer
 aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 
@@ -20,9 +20,12 @@ aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 | `medicaments.py` | `medicaments/`, `medicaments-sombre/`, `medicaments.json` (valeurs, points et contour de chaque alvéole) | `medicaments.json` |
 | `mines.py` | `mines/`, `mines-sombre/` (géodes des anciens titres miniers, gerbes des déchets classés) | `mines.json` |
 | `algues.py` | `algues/`, `algues-sombre/`, `algues.json` (secteur et contour de chaque feuille) | `algues.json`, `carte/reseau.json` |
+| `radio.py` | `radio/`, `radio-sombre/`, `radio.json` (code et contour de chaque gerbe) | `radio.json` |
 | `zones.py` | `zones/`, `zones-sombre/` | `nitrates_zv.json` |
 | `rivieres.py` | `rivieres-no3/`, `rivieres-gly/`, `rivieres-ampa/` | `carte/reseau.json`, `carte/rivieres-*.json` |
 | `nappes.py` | `nappes-{no3,ades,pfas}/` et leur version foncée `-sombre/` | `nappes.json` |
+| `puits.py` | `puits-{no3,ades,pfas}/`, `-sombre/`, et `puits-*.json` (place, médiane et point médian de chaque puits) | `nappes.json` |
+| `masses.py` | `masses-{no3,ades,pfas}/` et `-sombre/` : une étendue d'eau par nappe | `nappes.json`, `geo/nappes.json` |
 | `pesticides.py sombre` | `pesticides-sombre/` | `pesticides.json` |
 | `rivieres.py sombre` | `rivieres-no3-sombre/`, etc. | comme en clair |
 | `papier.py` | `papier/`, le fond en relief de toutes les vues | relief seul |
@@ -39,7 +42,7 @@ altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
     python pesticides.py && python artif.py && python rivieres.py && python papier.py && python nuit.py && python billes.py
     python pesticides.py sombre && python rivieres.py sombre
     python nappes.py no3 && RENDUS_PX_KM=2.6 python nappes.py ades pfas
-    for n in radon baignade littoral steu plages medicaments mines dechets algues zones; do python $n.py && RENDUS_THEME=sombre python $n.py; done
+    for n in radon baignade littoral steu plages medicaments mines dechets algues radio zones; do python $n.py && RENDUS_THEME=sombre python $n.py; done
     python plages.py objets && RENDUS_THEME=sombre python plages.py objets
 
 Le mode foncé montre les mêmes cartes en noir : ses tuiles vont dans `<nom>-sombre/`, transparentes, et se
@@ -54,6 +57,12 @@ vers le nord de leur hauteur × tan 30°. La hauteur et la couleur suivent la m�
 Les nappes sont creusées, vues exactement à la verticale. Profondeur : moyenne locale des points de mesure, par
 paliers. Perles : points dont le maximum dépasse le repère. Les nitrates vont jusqu'au zoom 8, les deux autres jusqu'au
 zoom 7 (`RENDUS_PX_KM=2.6`), leurs formes sont larges.
+
+Puits et nappes nommées se calculent à part, douze images en parallèle (`data-rendus-nappes.yml`) :
+`python puits.py no3 papier`, `python masses.py pfas sombre`, etc. Un puits est plein quand la médiane de ses points
+atteint le repère, et déborde au-delà ; il réunit les points d'une maille de 17,5 km. Une nappe a la couleur de la médiane
+de ses points de mesure, trois au moins. On voit la première nappe sous le sol (horizon 1 du Sandre) ; un point peut capter
+une nappe plus profonde, il compte alors pour celle-là. De près : `vuePuits` et `nappesNommees.ts`.
 
 Les billes suivent la même règle (27°). Une bille par accident, posée au plus bas près de son lieu, les plus
 graves en dernier ; un gros tas déborde donc jusqu'à une cinquantaine de kilomètres.
@@ -81,6 +90,9 @@ Ce que montrent ces cartes en clair et en foncé :
   peu sensibles pour comparer, une bulle vide qu'on n'y trouve le plus souvent rien, l'aluminium lisse qu'il n'y a pas de mesure.
 - algues vertes : une feuille d'ulve par secteur breton. Son aire est exactement cent fois la surface échouée moyenne ;
   sa place en mer, sa forme et ses plis sont des choix de dessin. `ulve.ts` refait le même contour de près.
+- radioactivité mesurée : une gerbe par balise, une trace par nSv/h, écartée de ses voisines (3 km en médiane, 25 km
+  au plus). Bleu : part des rayons cosmiques, estimée d'après l'altitude ; chaud : le reste. Perle grise : balise non
+  comparable. La direction des traces n'est pas une donnée. L'infobulle lit les mesures de la semaine, pas celles du dessin.
 - zones vulnérables : un plateau d'une seule hauteur. Les sillons sont un motif, pas une donnée.
 
 `RENDUS_THEME=sombre` écrit la version foncée dans `<nom>-sombre/`, transparente autour du pays (`scene.finir`).

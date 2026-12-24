@@ -10,7 +10,7 @@ import { encresPlages, PLAGES_CLASSES, type PlagesData } from "./plages.ts";
 import { epciParCommune, somme, type GesData } from "./ges.ts";
 import type { DechetsData } from "./dechets.ts";
 
-export type TerrKey = "ges" | "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "plages" | "steu" | "navires" | "medicaments" | "mines" | "niveau" | "algues" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
+export type TerrKey = "ges" | "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "plages" | "steu" | "navires" | "medicaments" | "mines" | "niveau" | "algues" | "radio" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
 export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
 export type BruitKey = "bruit" | "bruit-nuit" | "bruit-rail" | "bruit-rail-nuit";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
@@ -179,6 +179,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
       "Les ulves échouées sur les côtes bretonnes, nourries surtout par les nitrates des rivières. Une feuille par secteur suivi : son aire est cent fois la surface échouée moyenne depuis 2008. En approchant, la grille de 25 mètres montre où elles pourrissent.",
     files: ["algues", "algues_grille"],
   },
+  radio: {
+    label: "Radioactivité mesurée",
+    short: "Radioactivité",
+    blurb:
+      "Le rayonnement gamma de l'air ambiant, relevé toutes les dix minutes par les balises du réseau d'alerte Téléray de l'ASNR. Il est presque partout naturel : il vient des roches et du ciel. La carte montre le niveau habituel de chaque lieu, pas une pollution.",
+    files: ["radio"],
+  },
   bruit: {
     label: "Bruit des routes",
     short: "Routes",
@@ -271,7 +278,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["ges", "pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "navires", "plages", "medicaments", "mines", "niveau", "algues"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["ges", "pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "navires", "plages", "medicaments", "mines", "niveau", "algues", "radio"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -552,7 +559,46 @@ export const ALGUES_MILIEUX: Record<Algues["milieu"], { label: string; mot: stri
 /** Aire dessinée / aire réelle ; FACTEUR dans scripts/rendus/algues.py */
 export const ALGUES_FACTEUR = 100;
 
-export type TerrFile = "ges" | "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "navires" | "medicaments" | "mines" | "algues" | "algues_grille" | "bruit" | "plages" | "metaux" | "niveau_vie";
+/** Balises Téléray (scripts/build_radio.py), en nSv/h : médiane, plus bas et plus haut de la dernière semaine publiée. */
+export type RadioData = {
+  source: string;
+  url: string;
+  updated: string;
+  debut: string;
+  fin: string;
+  /** durée d'une tranche de `serie`, en heures */
+  pas_h: number;
+  columns: string[];
+  rows: (string | number | null | (number | null)[])[][];
+};
+export type Balise = {
+  code: string;
+  nom: string;
+  commune: string;
+  insee: string;
+  lat: number;
+  lon: number;
+  alt: number | null;
+  /** null : trop peu de mesures valides cette semaine-là */
+  med: number | null;
+  min: number | null;
+  max: number | null;
+  n: number;
+  valides: number;
+  /** part estimée des rayons cosmiques ; null : la balise ne se compare pas aux autres */
+  ciel: number | null;
+  serie: (number | null)[];
+};
+/** Dernières 24 heures d'une balise (/api/radioactivite/[code]), de la plus récente à la plus ancienne : date, nSv/h, validée ou non. */
+export type RadioDirect = { mesures: [string, number, boolean][] };
+export const ligneRadio = (d: RadioData, i: number) => Object.fromEntries(d.columns.map((c, k) => [c, d.rows[i][k]])) as Balise;
+/** Couleur d'une gerbe : ce qui vient du sol, en nSv/h ; bleu : la part du ciel ; gris : balise non comparable.
+ * Mêmes valeurs que scripts/rendus/radio.py. */
+export const RADIO_RAMPE = { seuils: [0, 20, 40, 60, 80, 110], couleurs: ["#FFDF8A", "#FFC24F", "#FF8E3C", "#FF5A45", "#FF3B78", "#F23BC0"], ciel: "#6FC3FF", nc: "#7F8A9C" };
+/** Part venue du sol surtout, ou null si la balise ne se compare pas aux autres. */
+export const radioSol = (b: Pick<Balise, "med" | "ciel">) => (b.med == null || b.ciel == null ? null : Math.max(0, b.med - b.ciel));
+
+export type TerrFile = "ges" | "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "navires" | "medicaments" | "mines" | "algues" | "algues_grille" | "bruit" | "plages" | "metaux" | "niveau_vie" | "radio";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "bruit", "metaux"];
@@ -649,6 +695,7 @@ export type TerrLayers = Partial<{
   niveau_vie: NiveauData;
   algues: AlguesData;
   algues_grille: AlguesGrille;
+  radio: RadioData;
 }>;
 
 /** Emprise de la Bretagne, pour y cadrer la carte des algues vertes */
@@ -692,6 +739,12 @@ export function encresTerritoire(papier: boolean) {
   ).forEach((c, i) => (MINERAIS[i].color = c));
   Object.assign(ALGUES_MILIEUX.plage, papier ? { color: "#8CC22E", crete: "#B4DE45" } : { color: "#9AD43A", crete: "#C4F550" });
   Object.assign(ALGUES_MILIEUX.vasiere, papier ? { color: "#3F8460", crete: "#7DBE86" } : { color: "#3FA87A", crete: "#66D29A" });
+  Object.assign(
+    RADIO_RAMPE,
+    papier
+      ? { couleurs: ["#E9B94A", "#E99A36", "#DE6A2C", "#C73A32", "#971D45", "#560F46"], ciel: "#2C79A8", nc: "#8D8778" }
+      : { couleurs: ["#FFDF8A", "#FFC24F", "#FF8E3C", "#FF5A45", "#FF3B78", "#F23BC0"], ciel: "#6FC3FF", nc: "#7F8A9C" },
+  );
 }
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
@@ -904,6 +957,7 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "medicaments") return paliersMedic();
   if (key === "mines") return MINERAIS.map((m) => ({ couleur: m.color, mot: m.mot, seuil: "" }));
   if (key === "algues") return Object.values(ALGUES_MILIEUX).map((m) => ({ couleur: m.color, mot: m.mot, seuil: "" }));
+  if (key === "radio") return RADIO_RAMPE.couleurs.map((couleur, i) => ({ couleur, mot: ["sol", "", "", "", "", "fort"][i], seuil: i ? String(RADIO_RAMPE.seuils[i]) : "" }));
   if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
   if (key === "niveau") return NIVEAU_COULEURS.map((couleur, k) => ({ couleur, mot: NIVEAU_MOTS[k], seuil: "" }));
   const v = communeValues(key, d);
@@ -924,6 +978,10 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "mines") return MINERAIS.map((m) => ({ color: m.color, label: m.label }));
   if (isMetal(key)) return [];
   if (key === "algues") return Object.values(ALGUES_MILIEUX).map((m) => ({ color: m.color, label: m.label }));
+  if (key === "radio") {
+    const du = RADIO_RAMPE.seuils.map((s, i) => ({ color: RADIO_RAMPE.couleurs[i], label: i ? `${s} nSv/h venus du sol` : "presque rien venu du sol" }));
+    return [...du.reverse(), { color: RADIO_RAMPE.ciel, label: "part du ciel, estimée (en volume)" }, { color: RADIO_RAMPE.nc, label: "balise non comparable aux autres" }];
+  }
   if (isBruit(key)) return bruitClasses(key).map((c) => ({ color: c.color, label: c.label })).reverse();
   if (key === "medicaments") return [5, 4, 3, 2, 1, 0, 6].map((i) => ({ color: MEDIC_CLASSES[i].color, label: MEDIC_CLASSES[i].label }));
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
