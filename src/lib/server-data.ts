@@ -1,3 +1,4 @@
+import { periodeStation } from "@/lib/outremer";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
@@ -34,7 +35,7 @@ export type CommuneSummary = {
   eau: Record<"pfas" | "no3" | "pest", { max: number; last: number; date: string; n: number } | null>;
   industrie: { nom: string; activite: string; d: number; co2: number; top: [string, string, number][] }[];
   sols: { nom: string; statut: string; d: number; polluants: string[] }[];
-  riviere: { nom: string; d: number; no3: number | null; gly: number | null; ampa: number | null } | null;
+  riviere: { nom: string; d: number; no3: number | null; gly: number | null; ampa: number | null; periode: string | null } | null;
   datacenters: number;
   /** établissements Seveso à moins de 10 km (Géorisques) et accidents liés (ARIA) */
   seveso: { nom: string; seuil: string; commune: string; d: number; accidents: number }[];
@@ -120,6 +121,7 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
         no3: best.r[rc.indexOf("no3_max")] as number | null,
         gly: best.r[rc.indexOf("gly_max")] as number | null,
         ampa: best.r[rc.indexOf("ampa_max")] as number | null,
+        periode: periodeStation(riv as { periodes?: Record<string, [string, string]> }, String(best.r[0]), best.r[2] as number, best.r[3] as number),
       };
   }
   const datacenters = dc ? dc.rows.filter((r) => km(here, { lon: r[2] as number, lat: r[3] as number }) < 10).length : 0;
@@ -213,6 +215,8 @@ export type Territoire = {
   reg?: string;
   eau: Record<"pfas" | "no3" | "pest", [number, number, number]>;
   riv: Partial<Record<string, [number, number, number]>>;
+  /** rivières : période lue quand la publication est en retard */
+  riv_periode?: [string, string];
   ind: Record<string, number>;
   sols: number;
   dc: number;

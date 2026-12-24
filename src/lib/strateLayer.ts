@@ -280,6 +280,7 @@ export class StrateLayer implements CustomLayerInterface {
   private blocs: Blocs | null = null;
   private blocsTex: WebGLTexture | null = null;
   private masque: MasqueFrance | null = null;
+  private masqueSale = false;
   private echec = false;
   private champ: Champ | null = null;
   private avant: Float32Array | null = null;
@@ -310,6 +311,7 @@ export class StrateLayer implements CustomLayerInterface {
   }
   setMasque(m: MasqueFrance | null) {
     if (m !== this.masque) this.blocs = null;
+    this.masqueSale ||= m !== this.masque;
     this.masque = m;
     this.map?.triggerRepaint();
   }
@@ -386,7 +388,11 @@ export class StrateLayer implements CustomLayerInterface {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
-    if (this.masque && !this.masqueTex) this.masqueTex = textureMasque(gl, this.masque);
+    if (this.masque && (this.masqueSale || !this.masqueTex)) {
+      gl.deleteTexture(this.masqueTex);
+      this.masqueTex = textureMasque(gl, this.masque);
+      this.masqueSale = false;
+    }
 
     const [o, s, e, n] = champ.emprise;
     const rect: [number, number, number, number] = [mercX(o), mercY(n), mercX(e), mercY(s)];
