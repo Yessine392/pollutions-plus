@@ -55,3 +55,13 @@ test("pesticides dans l'air : sans fichier, le site le dit", async ({ page }) =>
   await expect(page.getByText("ne sont pas disponibles pour le moment")).toBeVisible();
   expect(await dessine(page)).toBe(false);
 });
+
+test("pesticides dans l'air au clavier : le viseur lit un moulin, Entrée ouvre sa fiche", async ({ page }) => {
+  await open(page, "/?vue=air&moulins=1");
+  await expect.poll(() => dessine(page), { timeout: 30_000 }).toBe(true);
+  await page.locator(".maplibregl-canvas").first().focus();
+  await page.keyboard.press("n");
+  await expect(page.locator(".maplibregl-map > [role=status]").filter({ hasText: /pic en/ })).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/releve=pesticides-air/);
+});
