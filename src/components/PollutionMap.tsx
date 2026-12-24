@@ -17,6 +17,8 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
+import { libelleDureeGuide } from "@/lib/guideOms";
+import { type Mesure, heureDuLieu, trancheHoraire } from "@/lib/mesures";
 import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
 import { type Releve, cleBaignade, ligneBaignade, mesureEau } from "@/lib/releves";
 import { SpikeLayer } from "@/lib/spikeLayer";
@@ -97,7 +99,7 @@ export type Station = {
   zone: string;
   lon: number;
   lat: number;
-  values: Record<string, [number, string]>;
+  values: Record<string, Mesure>;
 };
 
 export type IndusData = {
@@ -498,12 +500,12 @@ function stationsGeoJSON(st: Station[], key: AirKey): GeoJSON.FeatureCollection 
     features: st
       .filter((s) => s.values[key])
       .map((s) => {
-        const [v, t] = s.values[key];
+        const [v, t, moy] = s.values[key];
         const [r, g, b] = airColor(key, v);
         return {
           type: "Feature",
           geometry: { type: "Point", coordinates: [s.lon, s.lat] },
-          properties: { nom: s.nom, commune: s.commune, zone: s.zone, v, t, color: `rgb(${r},${g},${b})`, ratio: v / AIR[key].who },
+          properties: { nom: s.nom, commune: s.commune, zone: s.zone, v, moy, t: `${trancheHoraire(t)}${heureDuLieu(s.code) ? ", heure locale" : ""}`, color: `rgb(${r},${g},${b})`, ratio: v / AIR[key].who },
         };
       }),
   };
@@ -1748,11 +1750,12 @@ export default function PollutionMap({
         const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
         if (!p) return;
         const k = AIR[stateRef.current.airKey];
-        const h = String(p.t).slice(11, 16);
+        // la moyenne, elle, se compare au guide de l'OMS ; une propriété nulle disparaît du GeoJSON
+        const moy = p.moy == null ? "" : `<br/><span style="opacity:.7">${libelleDureeGuide(stateRef.current.airKey)} : ${fmt(+p.moy, 1)} µg/m³, guide OMS ${k.who}</span>`;
         stPopup
           .setLngLat(e.lngLat)
           .setHTML(
-            `<strong>${p.nom}</strong><br/><span style="opacity:.7">Station ${String(p.zone || "").replace("suburban", "périurbaine").replace("urban", "urbaine").replace("rural", "rurale")} · ${p.commune}</span><br/>${k.short} mesuré : <strong>${fmt(+p.v, 1)} µg/m³</strong> à ${h}`,
+            `<strong>${p.nom}</strong><br/><span style="opacity:.7">Station ${String(p.zone || "").replace("suburban", "périurbaine").replace("urban", "urbaine").replace("rural", "rurale")} · ${p.commune}</span><br/>${k.short} mesuré : <strong>${fmt(+p.v, 1)} µg/m³</strong> ${p.t}${moy}`,
           )
           .addTo(map);
       });

@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { LATS, LONS, type AirGrid } from "@/lib/grid";
+import { VILLES } from "@/lib/villes";
 
 // Prévisions CAMS Europe (Copernicus, ~10 km) via l'API ouverte Open-Meteo.
 // La réponse est mise en cache 3 h par le CDN.
@@ -16,7 +17,7 @@ const VARS = [
   "mugwort_pollen",
   "ragweed_pollen",
 ] as const;
-const CHUNK = 120; // 486 points au total, sous la limite de 600 appels/min d'Open-Meteo
+const CHUNK = 120; // 486 points de grille et 30 villes, sous la limite de 600 appels/min d'Open-Meteo
 
 type OMResponse = { hourly: { time: string[] } & Record<string, (number | null)[]> };
 
@@ -78,8 +79,20 @@ export async function GET() {
   try {
     const chunks: [number, number][][] = [];
     for (let i = 0; i < points.length; i += CHUNK) chunks.push(points.slice(i, i + CHUNK));
-    const results = (await Promise.all(chunks.map(fetchChunk))).flat();
-    const times = results[0].hourly.time;
+    const [results, villes] = await Promise.all([
+      Promise.all(chunks.map(fetchChunk)).then((r) => r.flat()),
+      // les grandes villes à leur emplacement exact : entre deux points de la grille, elles seraient lissées
+      fetchChunk(VILLES.map(([, lat, lon]) => [lat, lon])).catch((e) => {
+        console.error(e);
+        return null;
+      }),
+    ]);
+    // Dernières heures pas encore calculées par le modèle : on les retire, un zéro passerait pour de l'air pur
+    const calculee = (t: number) => results.some((r) => r.hourly.nitrogen_dioxide?.[t] != null);
+    let fin = results[0].hourly.time.length;
+    while (fin > 0 && !calculee(fin - 1)) fin--;
+    if (!fin) throw new Error("Open-Meteo : aucune heure calculée");
+    const times = results[0].hourly.time.slice(0, fin);
     const wind = await fetchWind(times).catch((e) => {
       console.error(e);
       return undefined;
@@ -108,6 +121,9 @@ export async function GET() {
       values,
       wind,
       zeros,
+      villes: villes
+        ? Object.fromEntries(VARS.filter((v) => !zeros.includes(v)).map((v) => [v, villes.map((r) => times.map((_, t) => r.hourly[v]?.[t] ?? null))]))
+        : undefined,
     };
     return Response.json(body, {
       headers: { "Cache-Control": "public, s-maxage=10800, stale-while-revalidate=3600" },
