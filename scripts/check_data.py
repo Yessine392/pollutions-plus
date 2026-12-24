@@ -22,6 +22,7 @@ et on ajoute la date « updated » aux fichiers qui n'en ont pas.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import json
 import subprocess
@@ -121,6 +122,8 @@ SPECS: dict[str, dict] = {
     "no2_sat": {"keys": ["source", "updated", "debut", "fin", "unite", "lats", "lons", "values"], "max_age": HEBDO},
     # trois passages par jour, mais une journée n'est publiée qu'une fois presque toutes les régions présentes
     "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
+    # rien de nouveau hors saison (d'octobre à février) : la fraîcheur est vérifiée semaine par semaine plus bas
+    "pollens": {"keys": ["source", "updated", "annee", "debut", "semaines", "especes", "seuils", "points", "niveaux", "jours"], "max_age": 400},
     "territoires": {"keys": ["dep"], "max_age": MENSUEL},
     "rivieres_mois": {"keys": ["months", "refs", "fr", "dep"], "max_age": MENSUEL},
     "rubans": {"keys": ["source", "fleuves", "troncons"], "max_age": MENSUEL},
@@ -579,6 +582,27 @@ def check_other(name: str, d: dict, b: Bilan):
                 b.err(f"{j.get('date')} : {len(m)} classes pour {n} mailles, ou classe inconnue")
             if j.get("communes", 0) < 25000 or sum(j.get("classes", [])) != j.get("communes"):
                 b.err(f"{j.get('date')} : {j.get('communes')} communes, ou comptes incohérents")
+    elif name == "pollens":
+        pts, ne, ns = d["points"], len(d["especes"]), d["semaines"]
+        niveaux, jours = (base64.b64decode(d[k]) for k in ("niveaux", "jours"))
+        n = len(pts)
+        b.info["rows"] = n
+        if n < 1000:
+            b.err(f"{n} fleurs seulement (1 201 attendues)")
+        if len(niveaux) != n * ne * ns or len(jours) != n * ne * ns:
+            b.err("tableaux incohérents avec le nombre de points")
+            return
+        if any(not en_france(p[0], p[1]) for p in pts):
+            b.err("des points hors de France")
+        if max(jours) > 7:
+            b.err("plus de sept jours dans une semaine")
+        # semaines entièrement passées depuis plus de trois semaines : elles doivent être lues presque partout
+        dues = min(ns, max(0, (today() - parse_date(d["debut"])).days // 7 - 3))
+        trous = sum(niveaux[p * ne * ns + s] == 255 for p in range(n) for s in range(dues))
+        if trous > 0.02 * n * dues:
+            b.warn(f"{trous / (n * dues):.0%} des semaines passées restent à lire")
+        if dues == ns and max(v for v in niveaux if v != 255) < 60:
+            b.err("aucun pollen sur toute une saison")
     elif name == "bruit":
         b.info["rows"] = len(d["departements"].get("route-jour", []))
         for couche in ("route-jour", "route-nuit"):
