@@ -142,7 +142,12 @@ export async function recitPfas() {
       nap.push([r[2] as number, r[3] as number, Math.round(v * 1000) / 1000]);
     }
   }
-  const indPfas = ind ? ind.rows.filter((r) => ((r[ind.columns.indexOf("pfas")] as number) ?? 0) > 0).length : 0;
+  // Un site compte aussi quand le PFOS figure dans ses principaux rejets : quelques grammes, que d'anciennes
+  // collectes arrondissaient à 0 kg dans la colonne « pfas ».
+  const [iPfas, iTop] = ind ? [ind.columns.indexOf("pfas"), ind.columns.indexOf("top")] : [-1, -1];
+  const indPfas = (ind?.rows ?? []).filter(
+    (r) => ((r[iPfas] as number) ?? 0) > 0 || ((r[iTop] as unknown as [string, string, number][] | null) ?? []).some(([, nom]) => /perfluorooct/i.test(nom)),
+  ).length;
   const depsOver = Object.entries(terr?.dep ?? {})
     .map(([code, t]) => ({ code, nom: t.nom, over: t.eau.pfas[1], n: t.eau.pfas[0] }))
     .filter((d) => d.over > 0)
