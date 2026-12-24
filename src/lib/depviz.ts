@@ -198,7 +198,7 @@ export async function escales(): Promise<Escale[]> {
       out.push({
         titre: "Le record de PFAS au robinet",
         lieu: String(p[ix("nom")]),
-        texte: `Le pire résultat de l'année pour la somme de 20 PFAS dans l'eau du robinet, mesuré le ${dateFr(String(p[ix("pfas_date")]))}. La limite est de 0,1 µg/L.`,
+        texte: `Le pire résultat de l'année en métropole pour la somme de 20 PFAS dans l'eau du robinet, mesuré le ${dateFr(String(p[ix("pfas_date")]))}. La limite est de 0,1 µg/L.`,
         valeur: `${nf(p[ix("pfas_max")] as number, 3)} µg/L, ${nf((p[ix("pfas_max")] as number) / 0.1, 1)} fois la limite`,
         lon: p[ix("lon")] as number,
         lat: p[ix("lat")] as number,
@@ -211,7 +211,7 @@ export async function escales(): Promise<Escale[]> {
       out.push({
         titre: "Le plus de nitrates au robinet",
         lieu: String(n[ix("nom")]),
-        texte: `Héritage des engrais et des lisiers : le pire taux de nitrates de l'année dans l'eau distribuée, mesuré le ${dateFr(String(n[ix("no3_date")]))}. La limite est de 50 mg/L.`,
+        texte: `Héritage des engrais et des lisiers : le pire taux de nitrates de l'année dans l'eau distribuée en métropole, mesuré le ${dateFr(String(n[ix("no3_date")]))}. La limite est de 50 mg/L.`,
         valeur: `${nf(n[ix("no3_max")] as number, 1)} mg/L`,
         lon: n[ix("lon")] as number,
         lat: n[ix("lat")] as number,

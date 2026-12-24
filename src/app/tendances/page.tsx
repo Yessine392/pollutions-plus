@@ -130,7 +130,7 @@ export default async function Page() {
                             : last[0]!.toLocaleString("fr-FR", { maximumFractionDigits: s.ind.dec ?? 1 })}
                         <span className="ml-1.5 font-sans text-sm font-normal tracking-normal text-white/45">{last && mega(last[0]!, s.ind.unite) ? "millions de t/an" : s.ind.unite}</span>
                       </p>
-                      <p className="text-xs text-white/40">{last ? `en ${last[1]}${manque > 0.1 ? `, avec ${Math.round(manque * 100)} % de mesures en moins qu'en ${last[1] - 1}` : ""}` : ""}</p>
+                      <p className="text-xs text-white/40">{last ? `en ${last[1]}${manque > 0.1 ? `, avec ${Math.round(manque * 100)} % de ${s.ind.milieu === "industrie" ? "déclarants" : "mesures"} en moins qu'en ${last[1] - 1}` : ""}` : ""}</p>
                       <div className="mt-2">
                         <Sparkline v={s.zone} annees={s.ind.annees} partielle={fr.partielle} color={accent[s.ind.milieu]} wide />
                       </div>

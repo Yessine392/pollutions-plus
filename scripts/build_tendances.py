@@ -50,7 +50,7 @@ def log(*a):
     print(*a, flush=True)
 
 
-def get_bytes(url, tries=5, timeout=180):
+def get_bytes(url, tries=5, timeout=180, pause=3):
     for k in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
@@ -63,7 +63,7 @@ def get_bytes(url, tries=5, timeout=180):
         except Exception:  # noqa: BLE001
             if k == tries - 1:
                 raise
-        time.sleep(3 * (k + 1))
+        time.sleep(pause * (k + 1))
     return None
 
 
@@ -354,7 +354,7 @@ def part_industrie():
     stat: dict = defaultdict(lambda: defaultdict(dict))
     nsites = {}
     for y in range(IREP_DEBUT, TODAY.year + 1):
-        data = get_bytes(f"https://files.georisques.fr/irep/{y}.zip", timeout=600)
+        data = get_bytes(f"https://files.georisques.fr/irep/{y}.zip", tries=8, timeout=600, pause=20)
         if not data:
             log("IREP absent :", y)
             continue
@@ -526,6 +526,10 @@ def assemble():
             parts[name] = json.loads(p.read_text())
         else:
             log("partie absente :", name)
+    absentes = sorted({"eau", "rivieres", "nappes", "air", "industrie"} - set(parts))
+    if absentes:
+        # publier sans une partie effacerait ses courbes du site : on garde le fichier précédent
+        raise SystemExit(f"assemblage refusé, collecte en échec : {', '.join(absentes)}")
     terr = json.loads((DATA / "territoires.json").read_text())
     dep_reg = {d: v.get("reg") for d, v in terr["dep"].items()}
     noms_dep = {d: v["nom"] for d, v in terr["dep"].items()}
