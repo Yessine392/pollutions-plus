@@ -66,6 +66,7 @@ import LegendeGouttes from "./carte/LegendeGouttes";
 import AtmoPanneau from "./carte/AtmoPanneau";
 import { ATMO_NOM, ATMO_PILE, dominante, jourAtmo, joursAMontrer, maillesDuJour, nomClasse, polluantsDuJour, teintesAtmo, type AtmoCarte as AtmoCarteData } from "@/lib/atmoCarte";
 import { ATMO_SOUS } from "@/lib/atmo";
+import { dateAria, dateTerritoire, periodeAnalyses } from "@/lib/fraicheur";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
 import { coursParNom } from "@/lib/cours";
 import CalquesPanel from "./CalquesPanel";
@@ -1621,7 +1622,23 @@ export default function App() {
           };
       }
     }
+    // de quand datent les données, quand la ligne ne le dit pas déjà
+    const date =
+      mode === "eau"
+        ? periodeAnalyses(ensemble ? robinet : eau, waterKey)
+        : mode === "rivieres"
+          ? moisOn && mois
+            ? null
+            : periodeAnalyses(rivData, rivKey)
+          : mode === "industrie"
+            ? billes && lesAccidents
+              ? dateAria(lesAccidents)
+              : indus && `Déclarations ${indus.annee}`
+            : mode === "territoire"
+              ? dateTerritoire(terrKey, terrData)
+              : null;
     return {
+      date,
       surtitre: atmoVu ? "Air · indice officiel" : surtitre,
       titre,
       ligne,
@@ -1632,7 +1649,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents, robinet, eau, rivData, indus]);
 
   const terrVue = mode === "territoire" || calques.includes("territoire");
   const releveTrouve = useMemo(() => {
@@ -2162,6 +2179,7 @@ export default function App() {
               )}
             </button>
           </div>
+          <p className="mb-1.5 truncate text-[10px] text-white/60 sm:hidden">{cartouche.date ?? cartouche.ligne}</p>
           {cartouche.legende && (
             <div className="mb-1 flex items-center gap-2 text-[10px] text-white/60 sm:hidden">
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.[0].mot ?? cartouche.legende.gauche}</span>
