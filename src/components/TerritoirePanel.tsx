@@ -6,7 +6,8 @@ import { useEffect, useMemo } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
-import { type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { METAUX, bilanMetal, deMetal, fmtTeneur, pxParKm, rayonKm } from "@/lib/metaux";
+import { METAUX_KEYS, isMetal, type MetalKey, type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -186,6 +187,17 @@ export default function TerritoirePanel({
           })),
       };
     }
+    if (isMetal(terrKey) && data.metaux && !isAbsent(data.metaux)) {
+      const d = data.metaux;
+      const m = METAUX[terrKey];
+      const b = bilanMetal(d, m.id);
+      return {
+        big: fmt(b.forts),
+        text: `prélèvements contiennent plus ${deMetal(m)} que d'ordinaire dans leur région, sur ${fmt(b.compares)} comparés. La moitié des sols du pays en contiennent moins de ${fmtTeneur(b.mediane)} mg/kg.`,
+        topTitle: "Les teneurs les plus fortes",
+        top: b.tete.map((r) => ({ key: String(d.rows[r.ligne][0]), label: `Secteur de ${r.nom}`, value: `${fmtTeneur(r.surf)} mg/kg`, releve: { quoi: "metaux", cle: String(d.rows[r.ligne][0]) } as Releve })),
+      };
+    }
     if (terrKey === "littoral" && data.rocch && !isAbsent(data.rocch)) {
       const d = data.rocch;
       const scored = d.rows.map((r) => ({ r, ratio: rocchRatio(d, r[6]) }));
@@ -260,13 +272,13 @@ export default function TerritoirePanel({
     <div className="pp-stagger space-y-3">
       <div className="flex flex-wrap gap-1.5">
         {terrKeys
-          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere") && (!isBruit(k) || k === "bruit"))
+          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere") && (!isBruit(k) || k === "bruit") && (!isMetal(k) || k === "metaux"))
           .map((k) => {
-            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : isBruit(k) ? isBruit : null;
+            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : isBruit(k) ? isBruit : isMetal(k) ? isMetal : null;
             const on = grp ? grp(terrKey) : terrKey === k;
             return (
               <button key={k} onClick={() => !(grp && on) && setTerrKey(k)} data-active={on} aria-pressed={on} className="pp-chip">
-                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : isBruit(k) ? "Bruit" : TERR[k].short}
+                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : isBruit(k) ? "Bruit" : isMetal(k) ? "Métaux des sols" : TERR[k].short}
               </button>
             );
           })}
@@ -328,6 +340,15 @@ export default function TerritoirePanel({
           </div>
         </div>
       )}
+      {isMetal(terrKey) && (
+        <div className="pp-seg grid grid-cols-4 gap-1 rounded-xl p-0.5" role="group" aria-label="Métal">
+          {METAUX_KEYS.map((k) => (
+            <button key={k} onClick={() => setTerrKey(k)} data-active={terrKey === k} aria-pressed={terrKey === k} className="pp-seg-btn rounded-lg px-1.5 py-1.5 text-[11px]">
+              {TERR[k].short}
+            </button>
+          ))}
+        </div>
+      )}
       {volume && (
         <div className="flex items-center gap-2 text-[11px]">
           <span className="pp-eyebrow">Carte</span>
@@ -341,6 +362,7 @@ export default function TerritoirePanel({
         </div>
       )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
+      {isMetal(terrKey) && <MetauxLegende k={terrKey} />}
       {absent ? (
         <p className="text-xs leading-relaxed text-white/50">
           Nouvelle couche : les données arrivent avec la prochaine collecte automatique (le 12 du mois, ou dès la mise en ligne).
@@ -451,6 +473,13 @@ export default function TerritoirePanel({
           .
         </p>
       )}
+      {isMetal(terrKey) && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur une coulée pour tous les métaux du prélèvement. Chaque valeur vient d&apos;une seule parcelle de 400 m², placée au centre de sa
+          maille de 16 km sans dire où elle se trouve : elle ne dit rien d&apos;une adresse ou d&apos;un jardin. L&apos;ordinaire de la région est calculé par
+          INRAE sur les prélèvements situés à moins de 50 km. Une forte teneur peut venir de la roche seule.
+        </p>
+      )}
       {terrKey === "steu" && data.steu && (
         <p className="text-[11px] leading-relaxed text-white/40">
           Cliquez sur une station pour le détail de l&apos;avis et l&apos;endroit de son rejet. Un équivalent-habitant (EH) est la pollution
@@ -472,6 +501,42 @@ export default function TerritoirePanel({
           Sources : {sources.join(" · ")}.
         </p>
       )}
+    </div>
+  );
+}
+
+/** Taille des coulées pour quelques teneurs repères, et sens des deux teintes. */
+function MetauxLegende({ k }: { k: MetalKey }) {
+  const m = METAUX[k];
+  // tailles de la carte au zoom 6,4 : le pays en grand sur un ordinateur
+  const r = m.reperes.map((v) => rayonKm(v, m) * pxParKm(6.4));
+  const haut = Math.max(...r) * 2;
+  return (
+    <div className="text-[11px] text-white/65">
+      <ul className="flex items-end justify-between gap-1" aria-label={`Taille selon la teneur en ${m.nom.toLowerCase()}, en milligrammes par kilo de terre`}>
+        {m.reperes.map((v, i) => (
+          <li key={v} className="flex flex-1 flex-col items-center gap-1">
+            <span className="flex items-center" style={{ height: haut }}>
+              <span className="rounded-full ring-1 ring-black/15" style={{ width: r[i] * 2, height: r[i] * 2, background: `radial-gradient(circle at 35% 30%, ${m.vif}, ${m.terne} 75%)` }} />
+            </span>
+            <span className="pp-num">{v.toLocaleString("fr-FR")}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-white/45">Milligrammes par kilo de terre. L&apos;échelle change d&apos;un métal à l&apos;autre.</p>
+      <ul className="mt-2 space-y-1">
+        {(
+          [
+            [m.vif, "plus que l'ordinaire de la région"],
+            [m.terne, "dans l'ordinaire, ou sans repère publié"],
+          ] as const
+        ).map(([c, t]) => (
+          <li key={t} className="flex items-center gap-2">
+            <span className="h-2.5 w-5 shrink-0 rounded-sm ring-1 ring-white/20" style={{ background: c }} />
+            {t}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

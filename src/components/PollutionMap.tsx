@@ -43,7 +43,7 @@ import { poserOmbrage, poserSocle, surSocle } from "@/lib/socle";
 import { placerAnnots } from "@/lib/placerAnnots";
 import { type ReseauCarte, decodeTrace, reseauPaths, rubansPaths, widthFromDischarge } from "@/lib/rivers";
 import { coursDuReseau, coursSelection, emprise, nomCours } from "@/lib/cours";
-import { type EN_VOLUME, isVolume, communeValues, isAbsent, isLum, ligneSteu, type TerrLayers, type TerrKey } from "@/lib/territoire";
+import { type EN_VOLUME, isVolume, communeValues, isAbsent, isLum, isMetal, ligneSteu, type TerrLayers, type TerrKey } from "@/lib/territoire";
 import { type AutourCarte, cadrerAutour, dansLeCercle, dessinerAutour, infobulleAutour, pointSous } from "@/lib/autourMap";
 import type { Site } from "@/lib/vueSite";
 import type { Annot } from "@/lib/annotations";
@@ -51,7 +51,9 @@ import { PLAST_ACC, PLAST_CATS, PLAST_COLOR, PLAST_FEU, PLAST_LABEL, plastAccide
 import { ACC_RAMP, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsGeoJSON, ficheAria, sevesoGeoJSON, sevesoHTML } from "@/lib/seveso";
 import { encre } from "@/lib/theme";
 import { AIDE_CLAVIER, clavierCarte } from "@/lib/clavierCarte";
-import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
+import { MetauxLayer } from "@/lib/metauxLayer";
+import { METAUX, couleeSous, coulees, type Coulee } from "@/lib/metaux";
+import { metauxHtml, addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
 import { syncPlateaux } from "@/lib/plateaux";
 import { adapterFinesse } from "@/lib/finesse";
 import { couleurCommune } from "@/lib/tableCommunes";
@@ -245,6 +247,8 @@ type Props = {
   ensemble?: boolean;
   /** la carte graphique ne sait pas dessiner les gouttes : la page reprend le champ */
   onSansGouttes?: () => void;
+  /** la carte graphique ne sait pas dessiner le métal en volume */
+  onSansMetal?: () => void;
   place: Place | null;
   onPick: (p: Place) => void;
   /** Un second clic sur le point choisi, ou sur son repère, le désélectionne */
@@ -347,6 +351,10 @@ function renduVoulu(st: { mode: Mode; calques: Mode[]; scale: Scale; terrKey: Te
   if (st.mode === "rivieres" && st.scale === "rubans" && !st.coursSel && (st.rivKey === "no3" || st.rivKey === "gly" || st.rivKey === "ampa")) return `rivieres-${st.rivKey}`;
   return null;
 }
+
+/** Métaux des sols en volume : dessinés en direct, sur les deux fonds du site comme les autres volumes. */
+const metalEnVolume = (st: { mode: Mode; calques: Mode[]; terrKey: TerrKey; aPlat: boolean }, f: FondState) =>
+  st.mode === "territoire" && isMetal(st.terrKey) && !st.aPlat && !st.calques.includes("air") && (f.fond === "papier" || f.fond === "sombre") && !f.hab.relief3d;
 
 // Rend l'image du NO2 satellite : une maille par pixel en longitude, lignes rééchantillonnées en Mercator
 function renderSat(d: SatData): string {
@@ -808,6 +816,7 @@ export default function PollutionMap({
   robinet = null,
   ensemble = false,
   onSansGouttes,
+  onSansMetal,
   place,
   onPick,
   onUnpick,
@@ -896,6 +905,8 @@ export default function PollutionMap({
   const syncAllRef = useRef<() => void>(() => {});
   const flowRef = useRef<FlowLayer | null>(null);
   const gouttesRef = useRef<GouttesLayer | null>(null);
+  const metauxRef = useRef<MetauxLayer | null>(null);
+  const couleesRef = useRef<{ data: unknown; key: TerrKey; liste: Coulee[] } | null>(null);
   /** libellés des villages, bourgs et villes du fond de carte, avec leurs zooms d'origine */
   const bourgsRef = useRef<[string, [number, number]][]>([]);
   const airRef = useRef<StrateLayer | null>(null);
@@ -937,6 +948,8 @@ export default function PollutionMap({
   }
   const onSansGouttesRef = useRef(onSansGouttes);
   onSansGouttesRef.current = onSansGouttes;
+  const onSansMetalRef = useRef(onSansMetal);
+  onSansMetalRef.current = onSansMetal;
   const onReleveRef = useRef(onReleve);
   onReleveRef.current = onReleve;
   const autourRef = useRef(autour);
@@ -955,12 +968,49 @@ export default function PollutionMap({
 
   const goutteSous = (ll: maplibregl.LngLat) => gouttesRef.current?.toucher(mercX(ll.lng), mercY(ll.lat)) ?? null;
 
+  /** Coulées du métal choisi, recalculées seulement quand il change ; null hors de cette vue. */
+  function couleesVues(): Coulee[] | null {
+    const { terrKey: key, terrData } = stateRef.current;
+    const data = terrData.metaux;
+    if (!vueOn(stateRef.current, "territoire") || !isMetal(key) || !data || isAbsent(data)) return null;
+    if (couleesRef.current?.data !== data || couleesRef.current.key !== key) couleesRef.current = { data, key, liste: coulees(data, key) };
+    return couleesRef.current.liste;
+  }
+  const couleeEn = (ll: maplibregl.LngLat) => {
+    const l = couleesVues();
+    return l && mapRef.current ? couleeSous(l, mercX(ll.lng), mercY(ll.lat), mapRef.current.getZoom()) : null;
+  };
+  const etatTerritoire = () => {
+    const st = stateRef.current;
+    const liste = couleesVues();
+    return {
+      active: vueOn(st, "territoire"),
+      key: st.terrKey,
+      data: st.terrData,
+      sol: renduVoulu(st, fondRef.current) === "artif",
+      metal: liste && { liste, volume: metalEnVolume(st, fondRef.current) },
+    };
+  };
+  const metalPoseRef = useRef<Coulee[] | null>(null);
+  function syncMetaux() {
+    const layer = metauxRef.current;
+    if (!layer || !readyRef.current) return;
+    const { terrKey: key } = stateRef.current;
+    const liste = metalEnVolume(stateRef.current, fondRef.current) ? couleesVues() : null;
+    layer.setVisible(!!liste);
+    if (!liste || !isMetal(key) || metalPoseRef.current === liste) return;
+    metalPoseRef.current = liste;
+    layer.setCoulees(liste, METAUX[key].vif, METAUX[key].terne);
+  }
+
   // Point de mesure sous le clic : un volume (sur toute sa hauteur), un point à quelques pixels près, ou de loin la
   // perle ou l'éprouvette du rendu
   function releveSous(map: MLMap, e: maplibregl.MapMouseEvent, pres: { cle?: unknown } | null | undefined): Releve | null {
     const volume = presRef.current?.releve(pres ?? null);
     if (volume) return volume;
     const { terrData: d, rivKey: k } = stateRef.current;
+    const metal = couleeEn(e.lngLat);
+    if (metal && d.metaux && !isAbsent(d.metaux)) return { quoi: "metaux", cle: String(d.metaux.rows[metal.ligne][0]) };
     const couches = ["baignade", "rocch", "chlord", "steu", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
     const { x, y } = e.point;
     const autour = couches.length ? map.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], { layers: couches }) : [];
@@ -1031,7 +1081,9 @@ export default function PollutionMap({
       const sonde = probeRef.current;
       return [...bulles, sonde?.style.opacity === "1" ? sonde.innerText : ""].join("\n");
     }, (a, b) => {
-      const places = [...milieuxColonnes(map), ...(gouttesRef.current?.centres() ?? []), ...(fleursRef.current?.centres() ?? [])];
+      const sols = stateRef.current.terrData.metaux;
+      const metal = sols && !isAbsent(sols) ? (couleesVues() ?? []).map((c) => sols.rows[c.ligne].slice(2, 4) as [number, number]) : [];
+      const places = [...milieuxColonnes(map), ...(gouttesRef.current?.centres() ?? []), ...(fleursRef.current?.centres() ?? []), ...metal];
       if (!map.getLayer("reseau-hit") || map.getLayoutProperty("reseau-hit", "visibility") === "none") return places;
       // un point par cours d'eau dessiné : son sommet le plus proche du milieu
       const milieu = map.unproject([(a.x + b.x) / 2, (a.y + b.y) / 2]);
@@ -2332,6 +2384,31 @@ export default function PollutionMap({
         });
       });
       map.on("mouseout", quitter);
+      // Coulées de métal, en volume comme à plat : même recherche, une fois par image
+      const popMetal = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 14 });
+      let metalVu: Coulee | null = null;
+      let demandeMetal = 0;
+      const quitterMetal = () => {
+        cancelAnimationFrame(demandeMetal);
+        if (!metalVu) return;
+        metalVu = null;
+        map.getCanvas().style.cursor = "";
+        popMetal.remove();
+      };
+      map.on("mousemove", (e) => {
+        if (!couleesVues()) return quitterMetal();
+        cancelAnimationFrame(demandeMetal);
+        demandeMetal = requestAnimationFrame(() => {
+          const c = couleeEn(e.lngLat);
+          const { terrKey: k, terrData: d, calques: sup } = stateRef.current;
+          if (!c || !isMetal(k) || !d.metaux || isAbsent(d.metaux) || (sup.length && map.getCanvas().style.cursor === "pointer" && !metalVu)) return quitterMetal();
+          if (c !== metalVu) popMetal.setHTML(metauxHtml(d.metaux, c, k));
+          metalVu = c;
+          map.getCanvas().style.cursor = "pointer";
+          popMetal.setLngLat(e.lngLat).addTo(map);
+        });
+      });
+      map.on("mouseout", quitterMetal);
       // Autour de chez moi : ses points passent avant tout ce que la vue montre dessous
       const bulleAutour = infobulleAutour(map);
       bulleAutourRef.current = bulleAutour;
@@ -2450,6 +2527,8 @@ export default function PollutionMap({
       const volumes = new VolumeLayer("volumes-pres", !papier);
       map.addLayer(volumes, firstSymbol?.id);
       presRef.current = new VolumesPres(map, volumes);
+      metauxRef.current = new MetauxLayer("metal", !papier, () => setTimeout(() => onSansMetalRef.current?.(), 0));
+      map.addLayer(metauxRef.current, "volumes-pres");
       windRef.current?.setPapier(papier);
       void chargerMasque();
       // outre-mer, le socle n'existe pas : l'eau du fond vectoriel y revient
@@ -2472,7 +2551,8 @@ export default function PollutionMap({
     syncAllRef.current = syncAll;
     function syncAll() {
       syncMode();
-      if (mapRef.current) syncTerritoire(mapRef.current, { active: vueOn(stateRef.current, "territoire"), key: stateRef.current.terrKey, data: stateRef.current.terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif" });
+      if (mapRef.current) syncTerritoire(mapRef.current, etatTerritoire());
+      syncMetaux();
       syncPres();
       syncAtmo();
       syncAir();
@@ -2543,6 +2623,7 @@ export default function PollutionMap({
     airRef.current?.setMasque(m);
     satRef.current?.setMasque(m);
     creuxRef.current?.setMasque(m);
+    metauxRef.current?.setMasque(m);
     brumeRef.current?.setMasque(m);
     fieldRef.current?.setMasque(m, fondRef.current.hab.france !== false);
     syncAirRendu();
@@ -3195,7 +3276,8 @@ export default function PollutionMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
-    syncTerritoire(map, { active: mode === "territoire" || calquesKey.split(",").includes("territoire"), key: terrKey, data: terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif" });
+    syncTerritoire(map, etatTerritoire());
+    syncMetaux();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- l'état se lit dans stateRef
   }, [mode, terrKey, terrData, calquesKey, fond, aPlat]);
   useEffect(syncPres, [mode, rivKey, riv, scale, terrKey, terrData, calquesKey, coursSel, billes, accidents, fond, aPlat]);
