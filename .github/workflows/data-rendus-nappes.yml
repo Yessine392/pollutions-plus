@@ -6,9 +6,6 @@ on:
   schedule:
     - cron: "0 5 21 1,4,7,10 *"
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-z2m14y]
-    paths: ["scripts/rendus/puits.py", "scripts/rendus/masses.py", ".github/workflows/data-rendus-nappes.yml"]
 
 permissions:
   contents: write
