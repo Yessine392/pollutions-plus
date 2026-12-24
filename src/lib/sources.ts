@@ -97,6 +97,7 @@ export type SourceId =
   | "rocch"
   | "metaux"
   | "steu"
+  | "dechets"
   | "camino"
   | "ddie"
   | "mimausa"
@@ -303,6 +304,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
     licence: "assainissement",
     mention: "Ministère chargé de l'écologie, assainissement collectif",
+  },
+  dechets: {
+    titre: "Décharges et incinérateurs : méthane et CO₂ déclarés",
+    producteur: "Géorisques, registre des émissions polluantes (IREP, ministère de la Transition écologique)",
+    url: "https://www.georisques.gouv.fr/risques/registre-des-emissions-polluantes",
+    licence: "lo2",
+    mention: "Géorisques, registre des émissions polluantes",
   },
   camino: {
     titre: "Titres miniers expirés : contours, minerais et dates",

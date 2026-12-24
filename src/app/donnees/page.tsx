@@ -257,6 +257,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "dechets",
+    titre: "Décharges et incinérateurs",
+    quoi: "méthane déclaré par les décharges et CO₂ déclaré par les incinérateurs, site par site et année par année depuis 2003",
+    source: "Géorisques, registre des émissions polluantes (IREP)",
+    url: "https://www.georisques.gouv.fr/risques/registre-des-emissions-polluantes",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 18 (déclarations annuelles)",
+    maxDays: 45,
+  },
+  {
     file: "mines",
     titre: "Anciennes mines",
     quoi: "2 912 titres miniers expirés de métropole, 45 secteurs de déchets miniers classés par l'État et 254 anciens sites d'uranium",

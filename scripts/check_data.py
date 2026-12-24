@@ -236,6 +236,13 @@ SPECS: dict[str, dict] = {
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
     },
+    # Décharges et incinérateurs (scripts/build_dechets.py) : rejets déclarés au registre IREP
+    "dechets": {
+        "keys": ["source", "url", "annee", "annees", "periodes", "updated", "seuil_ch4", "ch4_france", "columns", "rows"],
+        "columns": ["id", "sorte", "nom", "commune", "insee", "lon", "lat", "centre_commune", "ch4", "co2", "bio", "reunis"],
+        "min_rows": 320,
+        "max_age": MENSUEL,
+    },
     # Anciennes mines (scripts/build_mines.py) : titres expirés, déchets miniers classés, sites d'uranium
     "mines": {"keys": ["source", "updated", "km2", "part", "substances", "titres", "secteurs", "uranium"], "max_age": MENSUEL},
     # Niveau de vie, air et sites Seveso par commune (scripts/build_niveau_vie.py) : un millésime Insee par an

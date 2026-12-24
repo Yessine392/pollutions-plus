@@ -56,6 +56,7 @@ territoire:{pesticides:["/data/pesticides.json"],casias:["/data/casias.json","/d
 }[v];
 if(!f)f=["/api/air","/data/stations.json","/api/stations"];
 if(!f.push)f=f[p]||f.pesticides;
+if(v==="industrie"&&q.get("dechets"))f=f.concat(["/data/dechets.json"]);
 if(v!=="air"&&q.get("lat"))f=f.concat(["/api/air","/data/rivieres.json"]);
 f.forEach(function(u){var l=document.createElement("link");l.rel="preload";l.as="fetch";l.crossOrigin="anonymous";l.fetchPriority="low";l.href=u;document.head.appendChild(l)});
 }catch(e){}})()`;

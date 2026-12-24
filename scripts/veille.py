@@ -68,6 +68,7 @@ def problemes_fichiers(path):
 FICHIERS = {
     "data-artif.yml": ["artif", "artif-communes"],
     "data-chlordecone-nitrates.yml": ["chlordecone", "nitrates_zv"],
+    "data-dechets.yml": ["dechets"],
     "data-eau.yml": ["eau", "stations"],
     "data-industrie.yml": ["industrie", "sols", "datacenters"],
     "data-lumiere.yml": ["lumiere", "lumiere-communes"],

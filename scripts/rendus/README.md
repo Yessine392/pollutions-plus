@@ -14,6 +14,7 @@ aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 | `radon.py` | `radon/`, `radon-sombre/` | `radon.json` |
 | `baignade.py` | `baignade/`, `baignade-sombre/`, `baignade.json` (site et silhouette de chaque perle) | `baignade.json` |
 | `littoral.py` | `littoral/`, `littoral-sombre/`, `littoral.json` (valeur et silhouette de chaque éprouvette) | `rocch.json` |
+| `dechets.py` | `dechets/`, `dechets-sombre/`, `dechets.json` (site et silhouette de chaque butte et cheminée) | `dechets.json` |
 | `steu.py` | `steu/`, `steu-sombre/`, `steu.json` (station et silhouette de chaque bassin) | `steu.json` |
 | `mines.py` | `mines/`, `mines-sombre/` (géodes des anciens titres miniers, gerbes des déchets classés) | `mines.json` |
 | `zones.py` | `zones/`, `zones-sombre/` | `nitrates_zv.json` |
@@ -35,7 +36,7 @@ altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
     python pesticides.py && python artif.py && python rivieres.py && python papier.py && python nuit.py && python billes.py
     python pesticides.py sombre && python rivieres.py sombre
     python nappes.py no3 && RENDUS_PX_KM=2.6 python nappes.py ades pfas
-    for n in radon baignade littoral steu mines zones; do python $n.py && RENDUS_THEME=sombre python $n.py; done
+    for n in radon baignade littoral steu mines dechets zones; do python $n.py && RENDUS_THEME=sombre python $n.py; done
 
 Le mode foncé montre les mêmes cartes en noir : ses tuiles vont dans `<nom>-sombre/`, transparentes, et se
 posent sur le relief foncé du site (`public/data/geo/socle.webp`). `nuit` n'a qu'un jeu, déjà noir. Les

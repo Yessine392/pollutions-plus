@@ -4,6 +4,8 @@
 import { MAISON } from "./maison.ts";
 import { couleurCommune } from "./tableCommunes.ts";
 
+import type { DechetsData } from "./dechets.ts";
+
 export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "mines" | "niveau" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
 export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
 export type BruitKey = "bruit" | "bruit-nuit" | "bruit-rail" | "bruit-rail-nuit";
@@ -556,6 +558,8 @@ export type TerrLayers = Partial<{
   metaux: MetauxData | Absent;
   bruit: BruitData | Absent;
   steu: SteuData;
+  /** vue Industrie : décharges et incinérateurs (dechets.ts) */
+  dechets: DechetsData;
   mines: MinesData;
   niveau_vie: NiveauData;
 }>;

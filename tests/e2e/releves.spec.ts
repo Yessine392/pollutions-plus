@@ -106,6 +106,34 @@ for (const plat of [false, true])
     expect(errors).toEqual([]);
   });
 
+for (const plat of [false, true])
+  test(`décharges : un clic ouvre la fiche du site${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
+    const d: Points = await (await request.get("/data/dechets.json")).json();
+    const errors = await open(page, `/?vue=industrie&dechets=1${plat ? "&plat=1" : ""}`);
+    const v = (r: Points["rows"][number], c: string) => r[d.columns.indexOf(c)];
+    const r = d.rows.find((l) => v(l, "commune") === "Fresnes-sur-Marne")!;
+    const place: [number, number] = [Number(v(r, "lon")), Number(v(r, "lat"))];
+    await aller(page, place, 10);
+    const fiche = await cliquer(page, place, plat ? 0 : 3);
+    await expect(fiche).toContainText("Fresnes-sur-Marne");
+    await expect(fiche).toContainText("de méthane depuis 2006");
+    await expect(page).toHaveURL(/dechets=1.*releve=dechets/);
+    expect(errors).toEqual([]);
+  });
+
+test("décharges et incinérateurs : le bouton remplace les autres sites, un polluant les ramène", async ({ page }) => {
+  const errors = await open(page, "/?vue=industrie&p=co2");
+  const visible = (l: string) => page.evaluate((id) => window.__carte?.getLayer(id) && window.__carte.getLayoutProperty(id, "visibility"), l);
+  await page.getByTestId("dechets-toggle").click();
+  await expect(page.getByRole("heading", { name: "Enterrer ou brûler nos déchets" })).toBeVisible();
+  await expect.poll(() => visible("rendu-dechets")).toBe("visible");
+  await expect.poll(() => visible("industrie")).toBe("none");
+  await page.getByRole("button", { name: "NOx", exact: true }).click();
+  await expect.poll(() => visible("rendu-dechets")).toBe("none");
+  await expect.poll(() => visible("industrie")).toBe("visible");
+  expect(errors).toEqual([]);
+});
+
 for (const [mode, zoom, plat] of [["en cristaux, de près", 10, false], ["de loin, sur l'image", 7, false], ["à plat", 10, true]] as const)
   test(`anciennes mines : un clic ouvre la fiche du secteur, ${mode}`, async ({ page, request }) => {
     const { secteurs } = (await (await request.get("/data/mines.json")).json()) as { secteurs: Points };
