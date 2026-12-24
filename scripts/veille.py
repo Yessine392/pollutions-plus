@@ -70,6 +70,7 @@ FICHIERS = {
     "data-eau.yml": ["eau", "stations"],
     "data-industrie.yml": ["industrie", "sols", "datacenters"],
     "data-lumiere.yml": ["lumiere", "lumiere-communes"],
+    "data-metaux.yml": ["metaux"],
     "data-nappes.yml": ["nappes"],
     "data-niveau-vie.yml": ["niveau_vie"],
     "data-no2.yml": ["no2_sat"],

@@ -14,6 +14,7 @@ type Fichier = {
   annees_air?: [number, number];
   annees?: (string | number)[];
   publie?: string;
+  campagne?: [number, number];
   millesimes_ocs?: [number, number] | null;
   columns?: string[];
   rows?: readonly (readonly unknown[])[];
@@ -69,6 +70,10 @@ export function dateTerritoire(k: TerrKey, donnees: Partial<Record<TerrFile, unk
   if (k === "niveau") {
     const d = f("niveau_vie");
     return d?.annees_air ? `Revenus ${d.annee}, air ${d.annees_air[0]}-${d.annees_air[1]}` : null;
+  }
+  if (k.startsWith("metaux")) {
+    const c = f("metaux")?.campagne;
+    return c ? `Prélèvements ${c[0]}-${c[1]}` : null;
   }
   if (k === "casias") return f("casias") && releve("Inventaire", f("casias")!);
   if (k === "radon") return f("radon") && "Classement publié en 2019";

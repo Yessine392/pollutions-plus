@@ -237,6 +237,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "metaux",
+    titre: "Métaux mesurés dans les sols",
+    quoi: "cuivre, plomb, cadmium, mercure, arsenic, zinc, nickel et chrome dans la terre, un prélèvement tous les 16 km en métropole entre 2000 et 2009, avec la borne haute habituelle de chaque région",
+    source: "Gis Sol, réseau de mesures de la qualité des sols (RMQS), INRAE Info&Sols (DOI 10.15454/QSXKGA et 10.15454/UEZXBY)",
+    url: "https://geodata.inrae.fr/geonetwork/srv/api/records/26f6c739-8601-5849-94b5-f5fb06cb79ed",
+    licence: "Licence Ouverte 2.0",
+    rythme: "deux fois par an, en janvier et en juillet (une seule campagne publiée)",
+    maxDays: 250,
+  },
+  {
     file: "steu",
     titre: "Stations d'épuration",
     quoi: "avis annuel de l'État sur les rejets, l'équipement et la collecte des stations de 2 000 équivalents-habitants et plus, avec la pollution reçue et le point de rejet",
