@@ -3,9 +3,9 @@
 // est dans components/ReleveCard.tsx.
 import { type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "nappe" | "riviere";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "nappe" | "riviere" | "feu";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "nappe", "riviere"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "nappe", "riviere", "feu"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -88,6 +88,7 @@ export function memeEndroit(d: Tableau, i: number, k: string): { cle: string; no
 export type Trouve = { nom: string; lon: number; lat: number; ligne: number };
 /** Le point de la carte que désigne une fiche, ou null s'il n'est pas (encore) dans les données chargées. */
 export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }): Trouve | null {
+  if (r.quoi === "feu") return null; // les feux ont leur propre fichier (feux.ts)
   const { terr } = d;
   if (r.quoi === "baignade") {
     const b = terr.baignade;

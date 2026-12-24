@@ -64,6 +64,10 @@ import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
 import LegendeGouttes from "./carte/LegendeGouttes";
 import AtmoPanneau from "./carte/AtmoPanneau";
+import FeuCard from "./carte/FeuCard";
+import FeuxPanneau from "./carte/FeuxPanneau";
+import { useFeux } from "./carte/useFeux";
+import { PALIERS_PM10, hectares, jourCourt, jourLong, moisCourt } from "@/lib/feux";
 import { ATMO_NOM, ATMO_PILE, dominante, jourAtmo, joursAMontrer, maillesDuJour, nomClasse, polluantsDuJour, teintesAtmo, type AtmoCarte as AtmoCarteData } from "@/lib/atmoCarte";
 import { ATMO_SOUS } from "@/lib/atmo";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
@@ -833,10 +837,16 @@ export default function App() {
   const atmoJour = atmoJours.find((j) => j.date === atmoDate) ?? atmoJours[0] ?? null;
   const atmoVu = showAtmo && !sansAtmo && mode === "air" && scale === "points" ? atmoJour : null;
   const atmoCarte = useMemo(() => (atmoVu && atmo && atmo !== "absent" ? { mailles: maillesDuJour(atmo, atmoVu), pas: atmo.pas } : null), [atmo, atmoVu]);
+  // feux de l'année et leur fumée, jour par jour
+  const [showFeux, setShowFeux] = useState(false);
+  const [sansFeux, setSansFeux] = useState(false); // la carte graphique ne sait pas les dessiner
+  const feux = useFeux(showFeux && mode === "air");
+  const feuxVu = showFeux && !sansFeux && mode === "air" && scale === "points" ? feux.carte : null;
   // choisir un polluant ramène à la carte de ses concentrations
   const choisirAir = (k: AirKey) => {
     setAirKey(k);
     setShowAtmo(false);
+    setShowFeux(false);
   };
   const satTop = useMemo(
     () =>
@@ -1142,6 +1152,9 @@ export default function App() {
     } else if (atmoVu) {
       for (const l of atmoVu.lieux)
         cands.push({ lon: l.lon, lat: l.lat, v: l.classe * 1e5 + l.communes, nom: l.nom, valeur: `${l.communes} commune${l.communes > 1 ? "s" : ""}`, note: `« ${nomClasse(l.classe)} »${l.polluant ? ` : ${ATMO_NOM[l.polluant]}` : ""}` });
+    } else if (feuxVu) {
+      const date = feuxVu.data.jours[feuxVu.jour][0];
+      for (const f of feuxVu.data.feux) if (f.date <= date) cands.push({ lon: f.lon, lat: f.lat, v: f.ha, nom: court(f.commune), valeur: hectares(f.ha), note: `feu du ${jourCourt(f.date)}` });
     } else if (mode === "air" && showSat) {
       for (const c of satTop) cands.push({ lon: c.lon, lat: c.lat, v: c.v, nom: c.nom, valeur: `${fmt(c.v, 0)} µmol/m²`, note: "moyenne de 30 jours" });
     } else if (mode === "air" && stations.length) {
@@ -1151,7 +1164,7 @@ export default function App() {
       }
     }
     return cands.length ? extremes(cands, 4) : null;
-  }, [place, releve, anim, site, coupe, billes, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu]);
+  }, [place, releve, anim, site, coupe, billes, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu, feuxVu]);
 
   // Profil le long de la coupe : champ d'air échantillonné, ou mesures ponctuelles dans un couloir de 8 km
   const profil = useMemo<Profil | null>(() => {
@@ -1194,7 +1207,7 @@ export default function App() {
   }, [coupe, mode, airGrid, airKey, timeIdx, ensemble, robinet, eau, waterKey, rivData, rivKey, indus, indusKey]);
   const coupeOk = !billes && (mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie");
   // Hors des vues qui savent faire une coupe, on la referme (ajustement pendant le rendu).
-  if ((!coupeOk || atmoVu) && coupe) setCoupe(null);
+  if ((!coupeOk || atmoVu || feuxVu) && coupe) setCoupe(null);
   useEffect(() => {
     if (!coupe?.trace) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setCoupe(null);
@@ -1259,6 +1272,19 @@ export default function App() {
           droite: "",
           paliers: ATMO_PILE.filter((p) => atmoVu.polluants[p]).map((p) => ({ couleur: teintes[p], mot: ATMO_SOUS[p] === "O₃" ? "ozone" : ATMO_SOUS[p], seuil: "" })),
         };
+    } else if (feuxVu) {
+      const [date, , mesurees, depassements] = feuxVu.data.jours[feuxVu.jour];
+      const passes = feuxVu.data.feux.filter((f) => f.date <= date);
+      titre = "Un feu, une allumette";
+      ligne = `Feux et fumée · ${jourLong(date)}`;
+      codage = `${aPlat ? "Un disque" : "Une allumette"} par feu de plus de ${feuxVu.data.seuil_ha} hectares. La fumée est calculée par un modèle, les points sont mesurés. Tête rougeoyante : feu parti depuis moins d'une semaine.${fin}`;
+      if (aPlat) codage = codage.replace("Tête rougeoyante", "Cercle orange");
+      chiffre = {
+        valeur: hectares(passes.reduce((s, f) => s + f.ha, 0)),
+        unite: `brûlés depuis le ${jourCourt(feuxVu.data.jours[0][0])}`,
+        contexte: `${passes.length} feux de plus de ${feuxVu.data.seuil_ha} hectares.${mesurees ? ` Ce jour-là, ${depassements} station${depassements > 1 ? "s" : ""} sur ${mesurees} au-dessus de ${feuxVu.data.limite} µg/m³ de PM10.` : ""}`,
+      };
+      legende = { stops: [], gauche: "", droite: "", paliers: PALIERS_PM10.map((p) => ({ couleur: p.couleur, mot: p.mot, seuil: "" })) };
     } else if (mode === "air" && showSat && sat) {
       // moyenne d'un mois vue de l'espace : ni l'heure, ni la prévision, ni les stations n'ont leur place ici
       const jour = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
@@ -1620,7 +1646,7 @@ export default function App() {
       }
     }
     return {
-      surtitre: atmoVu ? "Air · indice officiel" : surtitre,
+      surtitre: atmoVu ? "Air · indice officiel" : feuxVu ? "Air · feux de forêt" : surtitre,
       titre,
       ligne,
       codage,
@@ -1630,7 +1656,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, feuxVu, aPlat, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
 
   const terrVue = mode === "territoire" || calques.includes("territoire");
   const releveTrouve = useMemo(() => {
@@ -1640,9 +1666,12 @@ export default function App() {
     const visible = releve.quoi === "nappe" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : terrVue && terrKey === releve.quoi;
     return visible ? trouver(releve, { terr: terrData, eaux: rivData }) : null;
   }, [releve, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData]);
-  const fiche = !!place || !!releveTrouve;
+  const feuOuvert = feuxVu && releve?.quoi === "feu" ? (feuxVu.data.feux.find((f) => String(f.id) === releve.cle) ?? null) : null;
+  const fiche = !!place || !!releveTrouve || !!feuOuvert;
   // la fiche d'un point suit ses seules coordonnées : des données qui finissent de charger ne relancent pas le vol
-  const { lon: lonReleve, lat: latReleve } = releveTrouve ?? {};
+  const releveFeu = !!feuOuvert;
+  const feuxDate = feux.date;
+  const { lon: lonReleve, lat: latReleve } = releveTrouve ?? feuOuvert ?? {};
   const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve]);
   const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
   const fermerReleve = useCallback(() => {
@@ -1677,6 +1706,7 @@ export default function App() {
     [environs, place, rayon, autourChoisi, catsMasquees],
   );
   const ouvrirReleve = (r: Releve, polluant?: RiverKey) => {
+    if (r.quoi === "feu") return; // les feux ne sont pas dans « Autour de chez moi »
     retourAutour.current = place;
     // la fiche d'un relevé s'ouvre sur la carte qui montre son point
     if (r.quoi === "riviere" || r.quoi === "nappe") {
@@ -1731,7 +1761,11 @@ export default function App() {
         setAPlatState(q.get("plat") === "1" || !!localStorage.getItem(PLAT_KEY));
       } catch {}
       if (q.get("atmo") === "1") setShowAtmo(true);
-      else if (q.get("sat") === "1") setShowSat(true);
+      else if (q.get("feux") === "1") {
+        setShowFeux(true);
+        const jour = q.get("jour");
+        if (jour && /^\d{4}-\d\d-\d\d$/.test(jour)) feux.choisir(jour);
+      } else if (q.get("sat") === "1") setShowSat(true);
       if (q.get("anim") === "1") setAnim(true);
       const ech = q.get("echelle");
       if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes" || ech === "champ" || ech === "creux" || ech === "gouttes" || ech === "points") setScale(ech);
@@ -1791,9 +1825,13 @@ export default function App() {
     q.set("p", mode === "air" ? airKey : ensemble ? "tous" : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey);
     if (scale !== defaultScale) q.set("echelle", scale);
     if (showParcs) q.set("parcs", "1");
-    if (volumeOk && aPlat) q.set("plat", "1");
+    if ((volumeOk || (showFeux && mode === "air")) && aPlat) q.set("plat", "1");
     if (showSat && mode === "air") q.set("sat", "1");
     if (showAtmo && mode === "air") q.set("atmo", "1");
+    if (showFeux && mode === "air") {
+      q.set("feux", "1");
+      if (feuxDate) q.set("jour", feuxDate);
+    }
     // la position de l'appareil ne s'écrit nulle part : ni dans l'adresse de la page, ni dans le retour à la carte
     if (place && !place.appareil) {
       if (autourOn) q.set("r", String(rayon));
@@ -1802,7 +1840,7 @@ export default function App() {
       q.set("lieu", place.label);
       if (place.citycode) q.set("insee", place.citycode);
     }
-    if (releveTrouve && releve) q.set("releve", releveVersParam(releve));
+    if ((releveTrouve || releveFeu) && releve) q.set("releve", releveVersParam(releve));
     if (calquesParam) q.set("c", calquesParam);
     if (site) siteToQuery(site, q);
     // le mode animation écrit ses propres réglages dans l'adresse : on les garde
@@ -1814,18 +1852,18 @@ export default function App() {
       }
     }
     window.history.replaceState(null, "", `?${q}`);
-    compterCarte(q.get("vue") ?? "", showAtmo && mode === "air" ? "atmo" : (q.get("p") ?? ""));
+    compterCarte(q.get("vue") ?? "", showAtmo && mode === "air" ? "atmo" : showFeux && mode === "air" ? "feux" : (q.get("p") ?? ""));
     // les autres pages proposent « Retour à la carte » vers cette vue exacte
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.appareil ? undefined : place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, calquesParam, anim, volumeOk, aPlat, releve, releveTrouve]);
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showFeux, feuxDate, calquesParam, anim, volumeOk, aPlat, releve, releveTrouve, releveFeu]);
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
   const pUrl = mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey;
 
-  const friseOuverte = !anim && (moisOn ? !!mois : mode === "air" && !!airGrid && !showSat && !atmoVu);
+  const friseOuverte = !anim && (moisOn ? !!mois : !!feuxVu || (mode === "air" && !!airGrid && !showSat && !atmoVu && !feuxVu));
   const friseVue = friseOuverte && !fiche;
 
   return (
@@ -1838,7 +1876,7 @@ export default function App() {
       data-nuit={nuit || undefined}
       data-creux={scale === "creux" || undefined}
       data-menu={menuFerme ? "ferme" : undefined}
-      data-atmo={atmoVu ? "" : undefined}
+      data-atmo={atmoVu || feuxVu ? "" : undefined}
       data-anim={anim ? "" : undefined}
       data-frise={friseVue ? "" : undefined}
       data-frise-lieu={friseOuverte && fiche ? "" : undefined}
@@ -1904,6 +1942,9 @@ export default function App() {
         showSat={showSat}
         atmo={atmoCarte}
         onAtmoFail={() => setSansAtmo(true)}
+        feux={feuxVu}
+        feuxPlat={aPlat}
+        onFeuxFail={() => setSansFeux(true)}
         terrKey={terrKey}
         terrData={terrData}
         aPlat={aPlat}
@@ -1920,7 +1961,7 @@ export default function App() {
         onIci={setIci}
         note={
           ici && !anim && !site
-            ? noteOutremer(ici, { mode, terrKey, airKey, pollen: !!AIR[airKey].pollen, sat: showSat, satMax: satLocal ? Math.max(...satLocal.values) : null, airLocal: !!zoneAir && !!airZones[zoneAir], atmo: !!atmoVu, rubans: scale === "rubans", stations: stationsIci(rivData, ici, rivKey), retard: periodeEnRetard(rivData?.periodes?.[ici]) })
+            ? noteOutremer(ici, { mode, terrKey, airKey, pollen: !!AIR[airKey].pollen, sat: showSat, satMax: satLocal ? Math.max(...satLocal.values) : null, airLocal: !!zoneAir && !!airZones[zoneAir], atmo: !!atmoVu, feux: !!feuxVu, rubans: scale === "rubans", stations: stationsIci(rivData, ici, rivKey), retard: periodeEnRetard(rivData?.periodes?.[ici]) })
             : null
         }
       />
@@ -1928,10 +1969,10 @@ export default function App() {
         <Cartouche
           data={cartouche}
           panneauFerme={menuFerme}
-          frise={(mode === "air" && !!airGrid && !showSat && !atmoVu) || moisOn}
+          frise={(mode === "air" && !!airGrid && !showSat && !atmoVu && !feuxVu) || !!feuxVu || moisOn}
           relief={scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
-          aPlat={volumeOk ? { on: aPlat, onToggle: () => setAPlat(!aPlat) } : null}
-          coupe={coupeOk && !atmoVu ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
+          aPlat={volumeOk || feuxVu ? { on: aPlat, onToggle: () => setAPlat(!aPlat) } : null}
+          coupe={coupeOk && !atmoVu && !feuxVu ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
         />
       )}
       {mode === "industrie" && scale === "points" && indus && !anim && !fiche && !site && !coupe && !moisOn && !billes && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
@@ -2479,6 +2520,7 @@ export default function App() {
                 onClick={() => {
                   setShowAtmo(!showAtmo);
                   setShowSat(false);
+                  setShowFeux(false);
                   if (!showAtmo && scale !== "points") setScale("points");
                 }}
                 aria-pressed={showAtmo}
@@ -2493,9 +2535,26 @@ export default function App() {
               {showAtmo && (
                 <AtmoPanneau etat={sansAtmo ? "sans" : atmo === "absent" ? "absent" : atmo ? "ok" : "attente"} jours={atmoJours} jour={atmoJour} total={atmo && atmo !== "absent" ? atmo.total : 0} onJour={setAtmoDate} />
               )}
+              <button
+                onClick={() => {
+                  setShowFeux(!showFeux);
+                  setShowAtmo(false);
+                  setShowSat(false);
+                  if (!showFeux && scale !== "points") setScale("points");
+                }}
+                aria-pressed={showFeux}
+                className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-xs ring-1 transition ${
+                  showFeux ? "bg-orange-500/10 ring-orange-300/40" : "bg-white/5 ring-white/10"
+                }`}
+              >
+                <span className={`h-3 w-3 shrink-0 rounded-full ${showFeux ? "bg-[#e8481c] shadow-[0_0_8px_#e8481c]" : "bg-white/20"}`} />
+                <span className="flex-1 text-white/80">Feux de forêt et leur fumée, jour par jour</span>
+                <span className="text-white/40">{showFeux ? "masquer" : "afficher"}</span>
+              </button>
+              {showFeux && <FeuxPanneau feux={feux} sans={sansFeux} plat={aPlat} onPlat={setAPlat} onFeu={(f) => onReleve({ quoi: "feu", cle: String(f.id) })} />}
               <div className="flex flex-wrap gap-1.5">
                 {airKeys(false).map((k) => (
-                  <Pill key={k} active={airKey === k && !showAtmo} onClick={() => choisirAir(k)}>
+                  <Pill key={k} active={airKey === k && !showAtmo && !showFeux} onClick={() => choisirAir(k)}>
                     {AIR[k].short}
                   </Pill>
                 ))}
@@ -2503,7 +2562,7 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="pp-eyebrow">Pollens</span>
                 {airKeys(true).map((k) => (
-                  <Pill key={k} active={airKey === k && !showAtmo} onClick={() => choisirAir(k)}>
+                  <Pill key={k} active={airKey === k && !showAtmo && !showFeux} onClick={() => choisirAir(k)}>
                     {AIR[k].short}
                   </Pill>
                 ))}
@@ -2512,6 +2571,7 @@ export default function App() {
                 onClick={() => {
                   setShowSat(!showSat);
                   setShowAtmo(false);
+                  setShowFeux(false);
                   if (!showSat && scale !== "points") setScale("points");
                 }}
                 className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-xs ring-1 transition ${
@@ -2565,82 +2625,86 @@ export default function App() {
                   )}
                 </div>
               )}
-              {AIR[airKey].pollen && airGrid && pollenVide && (
-                <p className="rounded-xl bg-white/5 px-3 py-2 text-xs leading-relaxed text-white/60">
-                  Hors saison : le modèle ne prévoit aucun pollen de ce type sur la France d&apos;ici trois jours. La carte se
-                  remplira d&apos;elle-même au retour de la saison.
-                </p>
+              {!feuxVu && (
+                <>
+                  {AIR[airKey].pollen && airGrid && pollenVide && (
+                    <p className="rounded-xl bg-white/5 px-3 py-2 text-xs leading-relaxed text-white/60">
+                      Hors saison : le modèle ne prévoit aucun pollen de ce type sur la France d&apos;ici trois jours. La carte se
+                      remplira d&apos;elle-même au retour de la saison.
+                    </p>
+                  )}
+                  <div>
+                    <p className="text-sm font-medium">{a.label}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-white/55">{a.blurb}</p>
+                  </div>
+                  <div>
+                    <div className="relative">
+                      <div
+                        className="h-2 rounded-full"
+                        style={{
+                          background: `linear-gradient(90deg, ${AIR_COLORS.map((c) => `rgb(${c.join(",")})`).join(",")})`,
+                        }}
+                      />
+                      <div className="absolute -top-1 left-1/2 h-4 w-0.5 -translate-x-1/2 rounded bg-white shadow-[0_0_6px_white]" />
+                    </div>
+                    <div className="mt-1 flex justify-between text-[10px] tabular-nums text-white/45">
+                      {a.bands.map((b) => (
+                        <span key={b}>{b}</span>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-[11px] text-white/40">{airUnit(airKey)} · repère : {a.pollen ? a.whoLabel.replace("Exposition", "exposition") : a.whoLabel.toLowerCase()}</p>
+                  </div>
+                  {stations.length > 0 && (
+                    <p className="flex items-center gap-2 text-[11px] text-white/55">
+                      <span className="inline-block h-2.5 w-2.5 rounded-full border border-white/90 bg-teal-400" />
+                      {stations.filter((s) => s.values[airKey]).length} stations officielles · mesure de{" "}
+                      {stationsUpdated ? stationsUpdated.slice(11, 16) : "–"}
+                    </p>
+                  )}
+                  {airGrid?.wind && (
+                    <button
+                      onClick={() => setShowWind((v) => !v)}
+                      className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
+                        showWind ? "bg-white/10 ring-white/20" : "bg-white/5 ring-white/10"
+                      }`}
+                    >
+                      <svg viewBox="0 0 24 24" className="h-4 w-4 text-white/80" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                        <path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5" />
+                      </svg>
+                      <span className="flex-1 text-white/75">Vent : les particules montrent où part la pollution</span>
+                      <span className="text-white/40">{showWind ? "masquer" : "afficher"}</span>
+                    </button>
+                  )}
+                  {airTop.length > 0 && (
+                    <div>
+                      <p className="mb-1 pp-eyebrow">
+                        Grandes villes les plus exposées · {timeIdx === nowIdx ? "maintenant" : formatHour(airGrid!.times[timeIdx])}
+                      </p>
+                      <ol className="space-y-0.5">
+                        {airTop.map((t, i) => {
+                          const [r, g, b] = airColor(airKey, t.v);
+                          const x = t.v / AIR[airKey].who;
+                          return (
+                            <li key={t.nom}>
+                              <button
+                                onClick={() => onPick({ label: t.nom, lat: t.lat, lon: t.lon })}
+                                className="flex w-full items-center gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs"
+                              >
+                                <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
+                                <span className="h-2 w-2 rounded-full" style={{ background: `rgb(${r},${g},${b})`, boxShadow: `0 0 8px rgb(${r},${g},${b})` }} />
+                                <span className="flex-1 truncate text-white/80">{t.nom}</span>
+                                {x >= 1 && <span className="text-[10px] text-white/40">{fmt(x, 1)} × le repère{AIR[airKey].pollen ? "" : " OMS"}</span>}
+                                <span className="pp-num text-white/90">{Math.round(t.v)} {airUnit(airKey)}</span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    </div>
+                  )}
+                  {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
+                </>
               )}
-              <div>
-                <p className="text-sm font-medium">{a.label}</p>
-                <p className="mt-1 text-xs leading-relaxed text-white/55">{a.blurb}</p>
-              </div>
-              <div>
-                <div className="relative">
-                  <div
-                    className="h-2 rounded-full"
-                    style={{
-                      background: `linear-gradient(90deg, ${AIR_COLORS.map((c) => `rgb(${c.join(",")})`).join(",")})`,
-                    }}
-                  />
-                  <div className="absolute -top-1 left-1/2 h-4 w-0.5 -translate-x-1/2 rounded bg-white shadow-[0_0_6px_white]" />
-                </div>
-                <div className="mt-1 flex justify-between text-[10px] tabular-nums text-white/45">
-                  {a.bands.map((b) => (
-                    <span key={b}>{b}</span>
-                  ))}
-                </div>
-                <p className="mt-1 text-[11px] text-white/40">{airUnit(airKey)} · repère : {a.pollen ? a.whoLabel.replace("Exposition", "exposition") : a.whoLabel.toLowerCase()}</p>
-              </div>
-              {stations.length > 0 && (
-                <p className="flex items-center gap-2 text-[11px] text-white/55">
-                  <span className="inline-block h-2.5 w-2.5 rounded-full border border-white/90 bg-teal-400" />
-                  {stations.filter((s) => s.values[airKey]).length} stations officielles · mesure de{" "}
-                  {stationsUpdated ? stationsUpdated.slice(11, 16) : "–"}
-                </p>
-              )}
-              {airGrid?.wind && (
-                <button
-                  onClick={() => setShowWind((v) => !v)}
-                  className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-xs ring-1 transition ${
-                    showWind ? "bg-white/10 ring-white/20" : "bg-white/5 ring-white/10"
-                  }`}
-                >
-                  <svg viewBox="0 0 24 24" className="h-4 w-4 text-white/80" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                    <path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5" />
-                  </svg>
-                  <span className="flex-1 text-white/75">Vent : les particules montrent où part la pollution</span>
-                  <span className="text-white/40">{showWind ? "masquer" : "afficher"}</span>
-                </button>
-              )}
-              {airTop.length > 0 && (
-                <div>
-                  <p className="mb-1 pp-eyebrow">
-                    Grandes villes les plus exposées · {timeIdx === nowIdx ? "maintenant" : formatHour(airGrid!.times[timeIdx])}
-                  </p>
-                  <ol className="space-y-0.5">
-                    {airTop.map((t, i) => {
-                      const [r, g, b] = airColor(airKey, t.v);
-                      const x = t.v / AIR[airKey].who;
-                      return (
-                        <li key={t.nom}>
-                          <button
-                            onClick={() => onPick({ label: t.nom, lat: t.lat, lon: t.lon })}
-                            className="flex w-full items-center gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs"
-                          >
-                            <span className="w-3 tabular-nums text-white/35">{i + 1}</span>
-                            <span className="h-2 w-2 rounded-full" style={{ background: `rgb(${r},${g},${b})`, boxShadow: `0 0 8px rgb(${r},${g},${b})` }} />
-                            <span className="flex-1 truncate text-white/80">{t.nom}</span>
-                            {x >= 1 && <span className="text-[10px] text-white/40">{fmt(x, 1)} × le repère{AIR[airKey].pollen ? "" : " OMS"}</span>}
-                            <span className="pp-num text-white/90">{Math.round(t.v)} {airUnit(airKey)}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </div>
-              )}
-              {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
             </div>
           ) : mode === "rivieres" ? (
             <div className="pp-stagger space-y-3">
@@ -2992,6 +3056,11 @@ export default function App() {
 
         <div className="flex-1" />
 
+        {!place && feuOuvert && (
+          <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
+            <FeuCard key={feuOuvert.id} feu={feuOuvert} carte={feuxVu} onClose={fermerReleve} />
+          </div>
+        )}
         {!place && releve && releveTrouve && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
             <ReleveCard key={releveVersParam(releve)} releve={releve} trouve={releveTrouve} terr={terrData} eaux={rivData} rivKey={rivKey} onClose={fermerReleve} onPick={onPick} onSite={setSite} onReleve={setReleve} />
@@ -3085,7 +3154,7 @@ export default function App() {
         </div>
       )}
 
-      {mode === "air" && airGrid && !anim && !showSat && !atmoVu && (
+      {mode === "air" && airGrid && !anim && !showSat && !atmoVu && !feuxVu && (
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${fiche ? "hidden xl:flex xl:pr-[420px]" : "flex xl:pr-[190px]"}`}
         >
@@ -3117,6 +3186,26 @@ export default function App() {
                 bas: d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" }),
               };
             })()}
+          />
+        </div>
+      )}
+
+      {feuxVu && feux.data && !anim && (
+        <div
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${fiche ? "hidden xl:flex xl:pr-[420px]" : "flex xl:pr-[190px]"}`}
+        >
+          <Frise
+            serie={feux.data.jours.map((j) => j[1] ?? 0)}
+            idx={feux.jour}
+            onIdx={(i) => feux.choisir(feux.data!.jours[i][0])}
+            playing={feux.joue}
+            onPlay={feux.jouer}
+            date={jourLong(feux.data.jours[feux.jour][0])}
+            etat="fumée calculée, France"
+            valeur={feux.data.jours[feux.jour][1] == null ? "pas de calcul ce jour-là" : `${fmt(feux.data.jours[feux.jour][1]!, 1)} µg/m³ de fumée en moyenne`}
+            reperes={[0, 0.25, 0.5, 0.75, 1].map((p) => [p, moisCourt(feux.data!.jours[Math.round(p * (feux.data!.jours.length - 1))][0], p === 0 || p === 1)])}
+            label="Jour affiché"
+            valueText={jourLong(feux.data.jours[feux.jour][0])}
           />
         </div>
       )}
@@ -3217,6 +3306,13 @@ export default function App() {
               TROPOMI du satellite européen Sentinel-5P (Copernicus), moyenne des trente derniers jours disponibles, mesures de
               qualité d&apos;au moins 75 % seulement (ciel dégagé). Fichiers convertis par MEEO et diffusés sur le registre de
               données ouvertes d&apos;AWS.
+            </p>
+            <p className="mb-3">
+              <strong className="text-white">Feux et fumée.</strong> Surfaces brûlées de plus de 100 hectares cartographiées par satellite (EFFIS,
+              Copernicus) sur les douze derniers mois ; elles comptent aussi les brûlages de landes et de pâtures, et peuvent différer du bilan
+              des préfectures. Fumée : particules PM10 des feux au ras du sol, calculées par le modèle européen CAMS (Copernicus), via Open-Meteo ;
+              Copernicus précise que cette donnée est expérimentale et non validée. Points : PM10 de toutes origines mesurées par les stations
+              (LCSQA et AASQA), en moyenne sur le jour.
             </p>
             <p className="mb-3">
               <strong className="text-white">Pollens.</strong> Prévisions de concentration de six pollens par le modèle européen CAMS
