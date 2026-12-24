@@ -8,7 +8,7 @@ const VUES = [
   { onglet: "Robinet", fichier: "/data/carte/robinet.json", couches: [] },
   // par défaut, les rivières s'écoulent : les rubans (invisibles) portent les infobulles
   { onglet: "Rivières", fichier: "/data/carte/reseau.json", couches: ["reseau-hit"] },
-  { onglet: "Nappes", fichier: "/data/carte/nappes-nno3.json", couches: ["riv-dots"] },
+  { onglet: "Nappes", fichier: "/data/carte/nappes-nno3.json", couches: ["masses-eau"] },
   { onglet: "Industrie", fichier: "/data/industrie.json", couches: ["industrie"] },
   { onglet: "Territoire", fichier: "/data/pesticides.json", rendu: "pesticides" },
 ] as const;
@@ -134,7 +134,7 @@ test("Territoire : la pollution lumineuse et ses trois mesures", async ({ page, 
 });
 
 test("le lien partagé rouvre la bonne vue et le bon polluant", async ({ page }) => {
-  await open(page, "/?vue=nappes&p=npfas");
+  await open(page, "/?vue=nappes&p=npfas&echelle=points");
   await expect(page.getByRole("tab", { name: "Nappes", exact: true })).toHaveAttribute("aria-selected", "true");
   await expectDrawn(page, ["riv-dots"]);
   // le fichier du polluant demandé est parti avec le HTML (préchargement), sans le champ d'air
@@ -172,8 +172,8 @@ test("recherche d'une commune : la fiche lieu s'ouvre", async ({ page }) => {
   await page.getByRole("option").first().click();
   await expect(page.getByRole("heading", { level: 2, name: /Lyon/ })).toBeVisible();
   await rivieres;
-  // l'air de la fiche vient de la maille du lieu (série factice à 33 µg/m³), pas de la grille lâche de la carte
-  await expect(page.getByText("maille du lieu")).toBeAttached();
+  // l'air de la fiche vient des points voisins du lieu (série factice à 33 µg/m³), pas de la grille lâche de la carte
+  await expect(page.getByText("un point tous les 10 km")).toBeAttached();
   await expect(page.getByText(/33 µg\/m³/).first()).toBeAttached();
   // la station donne aussi sa moyenne, seule comparable au guide de l'OMS
   await expect(page.getByText("24 h : 18", { exact: true })).toBeAttached();

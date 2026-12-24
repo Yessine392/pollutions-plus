@@ -54,13 +54,19 @@ const VOLUMES = [
   { p: "baignade", rendu: "baignade", titre: "Un collier de perles", site: "LAC D'AYDAT" },
   { p: "littoral", rendu: "littoral", titre: "Le littoral en éprouvettes", site: "Comprian" },
   { p: "steu", rendu: "steu", titre: "Que rejettent nos stations d'épuration ?", site: "AURILLAC (SOULEYRIE N°2)" },
+  { p: "medicaments", rendu: "medicaments", titre: "Ce que nos rivières avalent" },
+  { p: "mines", rendu: "mines", titre: "Ce que la mine a laissé" },
+  { p: "algues", rendu: "algues", titre: "Où s'échouent les algues vertes ?", site: "Golfe du Morbihan" },
+  { p: "radio", rendu: "radio", titre: "La radioactivité de tous les jours", site: "1103", bulle: "LANDERNEAU" },
   { p: "nitrates", rendu: "zones", titre: "La terre sous surveillance" },
 ];
-for (const { p, rendu, titre, site } of VOLUMES)
+for (const { p, rendu, titre, site, bulle } of VOLUMES)
   test(`${p} : la carte en volume`, async ({ page }) => {
     const errors = await open(page, `/?vue=territoire&p=${p}`);
     await expect.poll(() => visible(page, `rendu-${rendu}`)).toBe(true);
     await expect(page.locator(".pp-cartouche h2")).toContainText(titre);
+    // la carte vole vers la Bretagne à l'ouverture : un survol pendant le vol perdrait son infobulle
+    if (p === "algues") await expect.poll(() => page.evaluate(() => window.__carte!.getZoom() > 6.5 && !window.__carte!.isMoving())).toBe(true);
     if (site) {
       // le survol lit le dessin, puis les points exacts prennent la suite de près
       const { rows } = await (await page.request.get(`/data/rendus/${rendu}.json`)).json();
@@ -74,7 +80,7 @@ for (const { p, rendu, titre, site } of VOLUMES)
       }
       await survoler(page, [sx / (d.length / 2) / 1000, sy / (d.length / 2) / 1000]);
       await expect(page.locator(".pp-popup")).toHaveCount(1);
-      await expect(page.locator(".pp-popup")).toContainText(site);
+      await expect(page.locator(".pp-popup")).toContainText(bulle ?? site);
       const couche = rendu === "littoral" ? "rocch" : rendu;
       expect(await page.evaluate((c) => window.__carte!.getLayer(c)?.minzoom, couche)).toBeGreaterThan(7);
     }
@@ -108,18 +114,27 @@ for (const [vue, couche] of [["nitrates", "no3"], ["glyphosate", "gly"]])
     expect(r.headers()["content-type"]).toContain("image/webp");
   });
 
-test("nappes creusées par défaut, l'ancien champ au choix, un rendu par polluant", async ({ page }) => {
+test("nappes nommées par défaut, puits, nappes creusées et champ au choix, un rendu par polluant", async ({ page }) => {
   const errors = await open(page, "/?vue=nappes");
-  await expect(page.getByRole("button", { name: "Creusée", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const choisir = (name: string) => page.locator(".pp-seg").getByRole("button", { name, exact: true });
+  await expect(choisir("Nappes")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => visible(page, "rendu-masses-no3")).toBe(true);
+  await expect.poll(() => visible(page, "masses-noms")).toBe(true);
+  await choisir("Puits").click();
+  await expect.poll(() => visible(page, "rendu-puits-no3")).toBe(true);
+  expect(await visible(page, "rendu-masses-no3")).toBe(false);
+  expect(await visible(page, "masses-eau")).toBe(false);
+  await expect(page).toHaveURL(/echelle=puits/);
+  await choisir("Creusée").click();
   await expect.poll(() => visible(page, "rendu-nappes-no3")).toBe(true);
   await page.getByRole("button", { name: "Champ", exact: true }).click();
   await expect.poll(() => visible(page, "rendu-nappes-no3")).toBe(false);
   await expect(page).toHaveURL(/echelle=champ/);
-  await page.getByRole("button", { name: "Creusée", exact: true }).click();
+  await choisir("Nappes").click();
   await expect(page).not.toHaveURL(/echelle=/);
   await page.getByRole("button", { name: /PFAS/ }).first().click();
-  await expect.poll(() => visible(page, "rendu-nappes-pfas")).toBe(true);
-  for (const id of ["nappes-no3", "nappes-no3-sombre", "nappes-ades", "nappes-ades-sombre", "nappes-pfas", "nappes-pfas-sombre"]) {
+  await expect.poll(() => visible(page, "rendu-masses-pfas")).toBe(true);
+  for (const id of ["nappes", "puits", "masses"].flatMap((g) => ["no3", "ades", "pfas"].flatMap((p) => [`${g}-${p}`, `${g}-${p}-sombre`]))) {
     const r = await page.request.get(`/data/rendus/${id}/6/32/22.webp`);
     expect(r.headers()["content-type"], id).toContain("image/webp");
   }

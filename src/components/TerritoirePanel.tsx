@@ -4,9 +4,18 @@ import { type Releve, cleBaignade } from "@/lib/releves";
 import { margesTelephone } from "@/lib/panneau";
 import { useEffect, useMemo } from "react";
 import type { Map as MLMap } from "maplibre-gl";
+import Link from "next/link";
+import LegendeMaisons from "./carte/LegendeMaisons";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
-import { type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { total } from "@/lib/navires";
+import { OBJETS, PLAGES_CLASSES, bilanPlages, plageClass, plages } from "@/lib/plages";
+import { teinteRampe } from "@/lib/volumes";
+import { GES_SECTEURS, partsGes, somme, totauxGes } from "@/lib/ges";
+import LegendeBallons from "./carte/LegendeBallons";
+import { METAUX, bilanMetal, deMetal, fmtTeneur, pxParKm, rayonKm } from "@/lib/metaux";
+import { METAUX_KEYS, isMetal, type MetalKey, type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ALGUES_MILIEUX, BRETAGNE, ligneAlgues, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, RADIO_RAMPE, ligneRadio, radioSol, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, type NiveauData, niveauBornes, partsNiveau } from "@/lib/territoire";
+import { MEDIC_CLASSES, fmtMedic, ligneMedic, medicClass } from "@/lib/medicaments";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -18,6 +27,7 @@ export default function TerritoirePanel({
   onPick,
   onReleve,
   volume,
+  gesPres,
 }: {
   terrKey: TerrKey;
   setTerrKey: (k: TerrKey) => void;
@@ -26,14 +36,17 @@ export default function TerritoirePanel({
   onReleve: (r: Releve) => void;
   /** Choix entre la carte en volume et sa version à plat ; null quand la couche n'en a qu'une */
   volume: { on: boolean; set: (v: boolean) => void } | null;
+  /** carte en ballons : bouquets par intercommunalité plutôt que par département */
+  gesPres: boolean;
 }) {
   const t = TERR[terrKey];
   const absent = t.files.some((f) => isAbsent(data[f]));
   const ready = t.files.every((f) => data[f]);
 
-  // La chlordécone ne concerne que les Antilles : la carte s'y rend si elle regarde ailleurs
+  // Chlordécone aux Antilles, algues vertes en Bretagne : la carte s'y rend si elle regarde ailleurs ou de trop loin
   useEffect(() => {
-    if (terrKey !== "chlordecone") return;
+    const zone = terrKey === "chlordecone" ? ANTILLES : terrKey === "algues" ? BRETAGNE : null;
+    if (!zone) return;
     let timer = 0;
     let tries = 0;
     const fly = () => {
@@ -43,9 +56,11 @@ export default function TerritoirePanel({
         return;
       }
       const c = map.getCenter();
-      if (c.lng > -63 && c.lng < -60 && c.lat > 13.5 && c.lat < 17.5) return;
+      const [o, s, e, n] = zone;
+      const dedans = c.lng > o - 1 && c.lng < e + 1 && c.lat > s - 1 && c.lat < n + 1;
+      if (dedans && (zone === ANTILLES || map.getZoom() > 6.4)) return;
       const wide = window.innerWidth >= 640;
-      map.fitBounds(ANTILLES, { padding: wide ? { top: 60, bottom: 60, left: 430, right: 60 } : { ...margesTelephone(), left: 20, right: 20 }, duration: 1800, essential: true });
+      map.fitBounds(zone, { padding: wide ? { top: zone === BRETAGNE ? 170 : 60, bottom: 60, left: 430, right: 60 } : { ...margesTelephone(), left: 20, right: 20 }, duration: 1800, essential: true, ...(zone === BRETAGNE && { maxZoom: 7.5 }) });
     };
     fly();
     return () => window.clearTimeout(timer);
@@ -53,7 +68,7 @@ export default function TerritoirePanel({
   const biv = useMemo(() => (isBiv(terrKey) ? bivariate(terrKey, data) : null), [terrKey, data]);
   const classes = useMemo(() => {
     const v = communeValues(terrKey, data);
-    return v ? classify(terrKey, v) : null;
+    return v ? classify(terrKey, v, data) : null;
   }, [terrKey, data]);
 
   // Chiffre clé et palmarès de la couche en cours
@@ -71,6 +86,24 @@ export default function TerritoirePanel({
           .sort((a, b) => b[1] - a[1])
           .slice(0, 5)
           .map((r) => ({ key: r[0], label: `${r[0].replace(/\+/g, ", ")} (${r[6].length} commune${r[6].length > 1 ? "s" : ""})`, value: `${fmt(Math.round(r[1]))} kg/km²` })),
+      };
+    }
+    if (terrKey === "ges" && data.ges && !isAbsent(data.ges)) {
+      const d = data.ges;
+      const totaux = totauxGes(d);
+      const part = (s: number) => Math.round((100 * totaux[s]) / somme(totaux));
+      return {
+        big: `${Math.round(somme(totaux) / 1e6)} Mt`,
+        text: `de gaz à effet de serre émis en ${d.annee}, outre-mer compris sauf Mayotte, absente des données publiées : ${totaux
+          .map((_, s) => s)
+          .sort((a, b) => totaux[b] - totaux[a])
+          .map((s) => `${GES_SECTEURS[s].mot} ${part(s)} %`)
+          .join(", ")}.`,
+        topTitle: "Intercommunalités qui émettent le plus",
+        top: [...d.epci]
+          .sort((a, b) => somme(b[7]) - somme(a[7]))
+          .slice(0, 6)
+          .map((r) => ({ key: r[0], label: r[1], value: `${(somme(r[7]) / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mt, ${GES_SECTEURS[partsGes(r)[0].secteur].mot}`, releve: { quoi: "ges", cle: r[0] } as Releve })),
       };
     }
     if (terrKey === "casias" && data.casias) {
@@ -186,6 +219,17 @@ export default function TerritoirePanel({
           })),
       };
     }
+    if (isMetal(terrKey) && data.metaux && !isAbsent(data.metaux)) {
+      const d = data.metaux;
+      const m = METAUX[terrKey];
+      const b = bilanMetal(d, m.id);
+      return {
+        big: fmt(b.forts),
+        text: `prélèvements contiennent plus ${deMetal(m)} que d'ordinaire dans leur région, sur ${fmt(b.compares)} comparés. La moitié des sols du pays en contiennent moins de ${fmtTeneur(b.mediane)} mg/kg.`,
+        topTitle: "Les teneurs les plus fortes",
+        top: b.tete.map((r) => ({ key: String(d.rows[r.ligne][0]), label: `Secteur de ${r.nom}`, value: `${fmtTeneur(r.surf)} mg/kg`, releve: { quoi: "metaux", cle: String(d.rows[r.ligne][0]) } as Releve })),
+      };
+    }
     if (terrKey === "littoral" && data.rocch && !isAbsent(data.rocch)) {
       const d = data.rocch;
       const scored = d.rows.map((r) => ({ r, ratio: rocchRatio(d, r[6]) }));
@@ -208,6 +252,30 @@ export default function TerritoirePanel({
           })),
       };
     }
+    if (terrKey === "plages" && data.plages) {
+      const d = data.plages;
+      const b = bilanPlages(d);
+      return {
+        big: fmt(b.mediane),
+        text: `déchets pour 100 m de plage : c'est le relevé médian, sur ${fmt(b.releves)} comptages faits de ${d.annees[0]} à ${d.annees[1]} sur ${b.plages} plages. ${b.sous ? `${fmt(b.sous)} ${b.sous > 1 ? "respectent" : "respecte"}` : "Aucune ne respecte"} la valeur seuil européenne de ${d.seuil}.`,
+        topTitle: "Là où l'on en ramasse le plus",
+        top: plages(d)
+          .sort((x, y) => y.mediane - x.mediane)
+          .slice(0, 6)
+          .map((p) => ({ key: p.code, label: `${p.nom}, ${p.commune}`, value: fmt(Math.round(p.mediane)), color: PLAGES_CLASSES[plageClass(p.mediane)].color, releve: { quoi: "plages", cle: p.code } as Releve })),
+      };
+    }
+    if (terrKey === "niveau" && data.niveau_vie) {
+      const d = data.niveau_vie;
+      const [p, ville, campagne] = [partsNiveau(d), partsNiveau(d, (l) => !!l.ville), partsNiveau(d, (l) => !l.ville)];
+      const pc = (v: number) => `${Math.round(v * 100)} %`;
+      return {
+        big: `${pc(p[0].usine)} contre ${pc(p[4].usine)}`,
+        text: `des habitants vivent dans une commune dont la mairie est à moins de ${NIVEAU_KM} km d'un site Seveso : d'abord le groupe le plus modeste, puis le plus aisé. En ville, l'écart est de ${pc(ville[0].usine)} contre ${pc(ville[4].usine)} ; à la campagne, il s'inverse (${pc(campagne[0].usine)} contre ${pc(campagne[4].usine)}).`,
+        topTitle: "",
+        top: [],
+      };
+    }
     if (terrKey === "steu" && data.steu) {
       const d = data.steu;
       const l = d.rows.map((_, i) => ligneSteu(d, i)).map((s) => ({ s, e: steuEtat(s) }));
@@ -221,6 +289,78 @@ export default function TerritoirePanel({
           .sort((a, b) => (b.s.charge ?? 0) - (a.s.charge ?? 0))
           .slice(0, 6)
           .map(({ s }) => ({ key: s.code, label: s.commune, value: `${fmt(s.charge ?? 0)} EH`, color: STEU_ETATS[2].color, releve: { quoi: "steu", cle: s.code } as Releve })),
+      };
+    }
+    if (terrKey === "navires" && data.navires) {
+      const d = data.navires;
+      const mers = d.mers.map((nom, m) => ({ nom, t: d.serie.nox[m][d.annees.length - 1] }));
+      const tous = total(d, "nox");
+      return {
+        big: `${fmt(Math.round(tous / 1000) * 1000)} t`,
+        text: `d'oxydes d'azote rejetées par les navires dans les eaux françaises de métropole en ${d.annee}, selon l'inventaire européen. Le soufre, lui, est passé de ${fmt(Math.round(total(d, "sox", 2019) / 1000) * 1000)} t en 2019 à ${fmt(Math.round(total(d, "sox", 2020) / 1000) * 1000)} t en 2020, quand un carburant moins soufré est devenu obligatoire dans le monde entier.`,
+        topTitle: "Oxydes d'azote par mer",
+        top: mers.sort((a, b) => b.t - a.t).map(({ nom, t }) => ({ key: nom, label: nom, value: `${Math.round((t / tous) * 100)} %` })),
+      };
+    }
+    if (terrKey === "medicaments" && data.medicaments) {
+      const d = data.medicaments;
+      const l = d.rows.map((_, i) => ligneMedic(d, i));
+      const ok = l.filter((m) => m.n8 != null);
+      const { norme } = d;
+      return {
+        big: `${fmt(norme.depassent)} sur ${fmt(norme.points)}`,
+        text: `points de mesure dépassaient en ${norme.annee} la future norme européenne du diclofénac, un anti-inflammatoire. ${fmt(ok.length)} points se comparent entre eux ; ${fmt(l.length - ok.length)} autres ont des analyses trop peu sensibles ou incomplètes.`,
+        topTitle: "Le plus de médicaments par prélèvement",
+        top: ok
+          .sort((a, b) => b.n8! - a.n8! || b.total! - a.total!)
+          .slice(0, 6)
+          .map((m) => ({ key: m.code, label: m.nom, value: `${m.n8!.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} · ${fmtMedic(m.total!)}`, color: MEDIC_CLASSES[medicClass(m.n8)].color, releve: { quoi: "medicaments", cle: m.code } as Releve })),
+      };
+    }
+    if (terrKey === "mines" && data.mines) {
+      const { titres, secteurs, uranium, part } = data.mines;
+      const graves = secteurs.rows.filter((s) => CLASSES_MINE[s[9]].rang >= 2);
+      return {
+        big: fmt(graves.length),
+        text: `secteurs de déchets miniers au risque potentiel élevé ou très élevé, sur ${secteurs.rows.length} publiés. Dans ${graves.filter((s) => s[11]).length} d'entre eux, l'état des milieux a été étudié sur place. S'y ajoutent ${fmt(uranium.rows.length)} anciens sites d'uranium et ${fmt(titres.rows.length)} titres miniers expirés, sur ${part.toLocaleString("fr-FR")} % du pays.`,
+        topTitle: "Risque potentiel très élevé (classe E)",
+        top: secteurs.rows
+          .filter((s) => s[9] === "E")
+          .sort((a, b) => a[1].localeCompare(b[1], "fr"))
+          .map((s) => ({ key: s[0], label: s[1], value: `${s[7].toLowerCase()} · ${s[6]}`, color: MINERAIS[s[8]].color, releve: { quoi: "mines", cle: `s:${s[0]}` } as Releve })),
+      };
+    }
+    if (terrKey === "algues" && data.algues) {
+      const d = data.algues;
+      const { annees, plages, vasieres } = d.serie;
+      const n = annees.length - 1;
+      return {
+        big: `${fmt(Math.round(vasieres[n]))} ha`,
+        text: `d'algues vertes dans les vasières bretonnes au plus fort de ${annees[n]}, et ${fmt(Math.round(plages[n]))} ha en moyenne sur les plages. En ${annees[0]} : ${fmt(Math.round(vasieres[0]))} et ${fmt(Math.round(plages[0]))} ha.`,
+        topTitle: "Les plus grandes surfaces, en moyenne",
+        top: d.rows
+          .map((_, i) => ligneAlgues(d, i))
+          .sort((a, b) => b.ha - a.ha)
+          .slice(0, 6)
+          .map((s) => ({ key: s.code, label: s.nom, value: `${fmt(s.ha)} ha`, color: ALGUES_MILIEUX[s.milieu].color, releve: { quoi: "algues", cle: s.code } as Releve })),
+      };
+    }
+    if (terrKey === "radio" && data.radio) {
+      const d = data.radio;
+      const l = d.rows.map((_, i) => ligneRadio(d, i));
+      const comparables = l.filter((b) => radioSol(b) != null).sort((a, b) => b.med! - a.med!);
+      if (!comparables.length) return null;
+      return {
+        big: `${fmt(Math.round(comparables[Math.floor(comparables.length / 2)].med!))} nSv/h`,
+        text: `niveau habituel de la balise du milieu, sur ${fmt(comparables.length)} comparables. ${fmt(l.length - comparables.length)} autres sont en gris : trop peu de mesures valides, altitude inconnue, ou des sondes qui lisent plus bas que les autres.`,
+        topTitle: "Les niveaux naturels les plus hauts",
+        top: comparables.slice(0, 6).map((b) => ({
+          key: b.code,
+          label: b.commune,
+          value: `${fmt(Math.round(b.med!))} nSv/h`,
+          color: `rgb(${teinteRampe(RADIO_RAMPE, radioSol(b)!).map((v) => Math.round(v * 255)).join(" ")})`,
+          releve: { quoi: "radio", cle: b.code } as Releve,
+        })),
       };
     }
     if (terrKey === "baignade" && data.baignade) {
@@ -247,7 +387,7 @@ export default function TerritoirePanel({
   }, [terrKey, data]);
 
   const leg = legend(terrKey, classes);
-
+  const ballons = terrKey === "ges" && volume?.on && data.ges && !isAbsent(data.ges) ? data.ges.ballon[gesPres ? "epci" : "dep"] : 0;
   const sources = t.files
     .flatMap((f) => {
       const d = data[f];
@@ -260,13 +400,13 @@ export default function TerritoirePanel({
     <div className="pp-stagger space-y-3">
       <div className="flex flex-wrap gap-1.5">
         {terrKeys
-          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere") && (!isBruit(k) || k === "bruit"))
+          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere") && (!isBruit(k) || k === "bruit") && (!isMetal(k) || k === "metaux"))
           .map((k) => {
-            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : isBruit(k) ? isBruit : null;
+            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : isBruit(k) ? isBruit : isMetal(k) ? isMetal : null;
             const on = grp ? grp(terrKey) : terrKey === k;
             return (
               <button key={k} onClick={() => !(grp && on) && setTerrKey(k)} data-active={on} aria-pressed={on} className="pp-chip">
-                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : isBruit(k) ? "Bruit" : TERR[k].short}
+                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : isBruit(k) ? "Bruit" : isMetal(k) ? "Métaux des sols" : TERR[k].short}
               </button>
             );
           })}
@@ -328,6 +468,15 @@ export default function TerritoirePanel({
           </div>
         </div>
       )}
+      {isMetal(terrKey) && (
+        <div className="pp-seg grid grid-cols-4 gap-1 rounded-xl p-0.5" role="group" aria-label="Métal">
+          {METAUX_KEYS.map((k) => (
+            <button key={k} onClick={() => setTerrKey(k)} data-active={terrKey === k} aria-pressed={terrKey === k} className="pp-seg-btn rounded-lg px-1.5 py-1.5 text-[11px]">
+              {TERR[k].short}
+            </button>
+          ))}
+        </div>
+      )}
       {volume && (
         <div className="flex items-center gap-2 text-[11px]">
           <span className="pp-eyebrow">Carte</span>
@@ -341,6 +490,7 @@ export default function TerritoirePanel({
         </div>
       )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
+      {isMetal(terrKey) && <MetauxLegende k={terrKey} />}
       {absent ? (
         <p className="text-xs leading-relaxed text-white/50">
           Nouvelle couche : les données arrivent avec la prochaine collecte automatique (le 12 du mois, ou dès la mise en ligne).
@@ -357,8 +507,11 @@ export default function TerritoirePanel({
           {"lumYears" in stat && stat.lumYears && <LumYears {...stat.lumYears} />}
         </div>
       )}
+      {ballons > 0 && <LegendeBallons tonnes={ballons} />}
+      {terrKey === "niveau" && volume?.on && data.niveau_vie && <LegendeMaisons clair={encrePapier()} />}
+      {terrKey === "niveau" && data.niveau_vie && <NiveauBarres d={data.niveau_vie} />}
       {isBruit(terrKey) && !absent && <BruitNote k={terrKey} />}
-      {leg.length > 0 && (
+      {ballons === 0 && leg.length > 0 && (
         <ul className="space-y-1">
           {leg.map((l) => (
             <li key={l.label} className="flex items-center gap-2 text-[11px] text-white/65">
@@ -438,6 +591,16 @@ export default function TerritoirePanel({
           Points agrandis : qualité {BAIGNADE_Q[2].label.toLowerCase()} ou {BAIGNADE_Q[1].label.toLowerCase()}. Cliquez sur un point pour tous ses prélèvements.
         </p>
       )}
+      {terrKey === "ges" && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur un bouquet pour sa fiche. L&apos;inventaire vaut à l&apos;échelle de l&apos;intercommunalité, pas de la commune. Les forêts, qui absorbent du CO₂, ne sont pas
+          comptées ; les transports comprennent une part des trajets internationaux. Paris et les trois départements voisins forment un seul bouquet, et une intercommunalité sous 25 000 tonnes n&apos;a pas de ballon. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://www.data.gouv.fr/datasets/6931f06c3a3cc103dae27465" target="_blank" rel="noreferrer">
+            inventaire territorialisé du Citepa
+          </a>
+          , publié par le ministère de la Transition écologique.
+        </p>
+      )}
       {terrKey === "littoral" && (
         <p className="text-[11px] leading-relaxed text-white/40">
           Cliquez sur un point pour ses métaux et le nombre d&apos;autres contaminants mesurés (PCB, HAP, dioxines, PFAS). Les mesures
@@ -451,6 +614,54 @@ export default function TerritoirePanel({
           .
         </p>
       )}
+      {terrKey === "navires" && data.navires && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez en mer pour le détail d&apos;une maille de 8 km sur 11. Ce sont des calculs à partir du trafic et des carburants, pas des
+          mesures. La place des routes est celle de {data.navires.annee_routes} : depuis, seuls les totaux par mer changent. Autour de Marseille,
+          l&apos;inventaire paraît trop bas, et aucun chiffre n&apos;est donné par port. Les rejets dans l&apos;eau ne sont pas
+          comptés, ni la navigation nationale. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.navires.url} target="_blank" rel="noreferrer">
+            inventaire EMEP/CEIP
+          </a>
+          , limites en mer :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://www.marineregions.org/" target="_blank" rel="noreferrer">
+            Marine Regions
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "plages" && data.plages && (
+        <div className="space-y-2">
+          <p className="text-[11px] text-white/50">Ce que l&apos;on trouve, en moyenne sur ces plages</p>
+          <ul className="space-y-1 text-xs">
+            {data.plages.categories
+              .map((c, k) => ({ c, part: plages(data.plages!).reduce((s, p) => s + p.parts[k], 0) / data.plages!.rows.length }))
+              .sort((a, b) => b.part - a.part)
+              .map(({ c, part }) => (
+                <li key={c} className="flex items-center gap-2 text-white/75">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/25" style={{ background: OBJETS[c].color }} aria-hidden="true" />
+                  <span className="min-w-0 flex-1">{OBJETS[c].label}</span>
+                  <span className="pp-num text-white/90">{(part * 100).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} %</span>
+                </li>
+              ))}
+          </ul>
+          <p className="text-[11px] leading-relaxed text-white/40">
+            Cliquez sur une plage pour voir ses relevés un par un. Ces plages sont un échantillon suivi avec la même méthode, pas la liste de
+            toutes les plages sales, et l&apos;outre-mer n&apos;y figure pas. Données :{" "}
+            <a className="underline decoration-white/20 hover:text-white/70" href={data.plages.url} target="_blank" rel="noreferrer">
+              EMODnet Chemistry
+            </a>
+            , relevés du Cedre et de ses partenaires.
+          </p>
+        </div>
+      )}
+      {isMetal(terrKey) && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur une coulée pour tous les métaux du prélèvement. Chaque valeur vient d&apos;une seule parcelle de 400 m², placée au centre de sa
+          maille de 16 km sans dire où elle se trouve : elle ne dit rien d&apos;une adresse ou d&apos;un jardin. L&apos;ordinaire de la région est calculé par
+          INRAE sur les prélèvements situés à moins de 50 km. Une forte teneur peut venir de la roche seule.
+        </p>
+      )}
       {terrKey === "steu" && data.steu && (
         <p className="text-[11px] leading-relaxed text-white/40">
           Cliquez sur une station pour le détail de l&apos;avis et l&apos;endroit de son rejet. Un équivalent-habitant (EH) est la pollution
@@ -460,6 +671,72 @@ export default function TerritoirePanel({
             portail national de l&apos;assainissement collectif
           </a>
           .
+        </p>
+      )}
+      {terrKey === "medicaments" && data.medicaments && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur un point pour le détail des huit médicaments : {data.medicaments.molecules.map(([, nom, usage]) => `${nom.toLowerCase()} (${usage})`).join(", ")}. Ce sont les seuls cherchés dans tous
+          les grands bassins : d&apos;autres circulent aussi. Un médicament est compté à partir du même seuil partout. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://hubeau.eaufrance.fr/page/api-qualite-cours-deau" target="_blank" rel="noreferrer">
+            Hub&apos;Eau, qualité des cours d&apos;eau
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "mines" && data.mines && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur un cristal pour sa fiche. L&apos;État publie son classement sans coordonnées : chaque secteur est posé sur le titre minier
+          ou la commune du même nom, à quelques kilomètres près. Les bassins de charbon n&apos;ont pas reçu de classe. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://camino.beta.gouv.fr" target="_blank" rel="noreferrer">
+            Camino
+          </a>
+          ,{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://www.ecologie.gouv.fr/gestion-lapres-mine" target="_blank" rel="noreferrer">
+            ministère chargé de l&apos;écologie
+          </a>{" "}
+          (état {data.mines.secteurs.etat}) et{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://mimausabdd.asnr.fr" target="_blank" rel="noreferrer">
+            ASNR, MIMAUSA
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "niveau" && data.niveau_vie && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Le niveau de vie est la médiane de toute la commune : ses quartiers peuvent être très différents. Chaque groupe compte un
+          cinquième des habitants de métropole ; {fmt(Math.round(data.niveau_vie.sans_niveau / 1000))} 000 personnes vivent dans une commune
+          trop petite pour être publiée. Pour l&apos;air, les plus modestes et les plus aisés sont les plus exposés, parce qu&apos;ils
+          vivent plus souvent en ville.{" "}
+          <Link className="underline decoration-white/20 hover:text-white/70" href="/recits/niveau-de-vie">
+            Lire le récit
+          </Link>
+        </p>
+      )}
+      {terrKey === "algues" && data.algues && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur une feuille pour sa surface et les nitrates de ses rivières. Elle est posée au large pour rester lisible : l&apos;attache
+          montre l&apos;embouchure. Les plages sont comptées en moyenne de trois survols par an, les vasières à leur maximum de l&apos;année :
+          les deux ne se comparent pas directement. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.algues.url} target="_blank" rel="noreferrer">
+            Cour des comptes, juillet 2026
+          </a>{" "}
+          et, de près,{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.algues_grille?.url ?? "https://geobretagne.fr"} target="_blank" rel="noreferrer">
+            DREAL Bretagne
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "radio" && data.radio && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur une balise pour sa dernière mesure en direct et sa semaine. Le niveau monte avec l&apos;altitude et sur les roches
+          granitiques ou volcaniques. Les balises se serrent autour des sites nucléaires parce que le réseau est fait pour donner
+          l&apos;alerte, pas parce que le niveau y est plus haut. La part du ciel est notre estimation, d&apos;après l&apos;altitude. Le radon des
+          logements, lui, a sa propre carte. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.radio.url} target="_blank" rel="noreferrer">
+            ASNR, réseau Téléray
+          </a>
+          , Licence Ouverte 2.0.
         </p>
       )}
       {terrKey === "chlordecone" && (
@@ -472,6 +749,66 @@ export default function TerritoirePanel({
           Sources : {sources.join(" · ")}.
         </p>
       )}
+    </div>
+  );
+}
+
+/** Part des habitants de chaque groupe près d'un site Seveso, et dans un air au-dessus du repère de l'OMS. */
+function NiveauBarres({ d }: { d: NiveauData }) {
+  const p = partsNiveau(d);
+  return (
+    <div className="space-y-2">
+      {(["usine", "air"] as const).map((k) => (
+        <div key={k}>
+          <p className="mb-1 text-[11px] text-white/65">{k === "usine" ? `À moins de ${NIVEAU_KM} km d'un site Seveso` : "NO₂ au-dessus du repère de l'OMS"}</p>
+          <div className="grid grid-cols-5 gap-1">
+            {p.map((g, i) => (
+              <div key={i} title={`Groupe ${NIVEAU_MOTS[i]} : ${niveauBornes(d, i)}`}>
+                <div className="flex h-9 items-end">
+                  <div className="w-full rounded-t-[3px]" style={{ height: `${g[k] * 100}%`, background: NIVEAU_COULEURS[i] }} />
+                </div>
+                <p className="pp-num mt-0.5 text-center text-[11px] text-white/75">{Math.round(g[k] * 100)} %</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Taille des coulées pour quelques teneurs repères, et sens des deux teintes. */
+function MetauxLegende({ k }: { k: MetalKey }) {
+  const m = METAUX[k];
+  // tailles de la carte au zoom 6,4 : le pays en grand sur un ordinateur
+  const r = m.reperes.map((v) => rayonKm(v, m) * pxParKm(6.4));
+  const haut = Math.max(...r) * 2;
+  return (
+    <div className="text-[11px] text-white/65">
+      <ul className="flex items-end justify-between gap-1" aria-label={`Taille selon la teneur en ${m.nom.toLowerCase()}, en milligrammes par kilo de terre`}>
+        {m.reperes.map((v, i) => (
+          <li key={v} className="flex flex-1 flex-col items-center gap-1">
+            <span className="flex items-center" style={{ height: haut }}>
+              <span className="rounded-full ring-1 ring-black/15" style={{ width: r[i] * 2, height: r[i] * 2, background: `radial-gradient(circle at 35% 30%, ${m.vif}, ${m.terne} 75%)` }} />
+            </span>
+            <span className="pp-num">{v.toLocaleString("fr-FR")}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-white/45">Milligrammes par kilo de terre. L&apos;échelle change d&apos;un métal à l&apos;autre.</p>
+      <ul className="mt-2 space-y-1">
+        {(
+          [
+            [m.vif, "plus que l'ordinaire de la région"],
+            [m.terne, "dans l'ordinaire, ou sans repère publié"],
+          ] as const
+        ).map(([c, t]) => (
+          <li key={t} className="flex items-center gap-2">
+            <span className="h-2.5 w-5 shrink-0 rounded-sm ring-1 ring-white/20" style={{ background: c }} />
+            {t}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

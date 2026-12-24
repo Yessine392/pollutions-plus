@@ -63,7 +63,7 @@ test("autour d'un lieu : triés par distance, décrits, et le premier au-delà",
   assert.equal(large.points.length, 3);
   assert.equal(large.points[2].alerte, "qualité insuffisante");
   assert.equal(large.auDela, null);
-  assert.equal(CATS_AUTOUR.length, 7);
+  assert.equal(CATS_AUTOUR.length, 8);
 });
 
 test("autour d'un lieu : une station d'épuration sans avis n'est ni conforme ni en alerte", () => {
@@ -75,6 +75,14 @@ test("autour d'un lieu : une station d'épuration sans avis n'est ni conforme ni
   assert.equal(b.alerte, null);
   assert.match(b.resume, /sans avis/);
   assert.ok(b.lignes.some((l) => l.startsWith("Taille : 3")));
+});
+
+test("autour d'un lieu : une balise de radioactivité donne son niveau, jamais une alerte", () => {
+  const radio = T(["code", "nom", "commune", "lon", "lat", "med", "ciel"], ["1", "LYON", "Lyon", 4.84, 45.76, 190, 36], ["6001", "SITE", "Lyon", 4.83, 45.76, 60, null]);
+  const { points } = autourDe(LYON, 5, Object.values(casesAutour({ radio }) as Record<string, object>));
+  assert.equal(points.length, 2);
+  assert.ok(points.every((p) => p.alerte === null && p.releve?.quoi === "radio"));
+  assert.match(points.find((p) => p.releve!.cle === "1")!.resume, /190/);
 });
 
 test("caps, distances et rayon partagé", () => {

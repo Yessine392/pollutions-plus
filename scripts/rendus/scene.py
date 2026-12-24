@@ -88,6 +88,7 @@ def maillage(v, f, m, couleur=None, lisse=False):
     me.materials.append(m)
     o = bpy.data.objects.new("o", me)
     bpy.context.collection.objects.link(o)
+    return o
 
 
 def grille(Z, r, m, couleur=None):
@@ -141,12 +142,32 @@ def rendre(inclinaison=0.0, morceaux=2, recouvre=24, transparent=False):
     return np.asarray(Image.fromarray(out).resize((W, H), Image.LANCZOS)) if Hc != H else out
 
 
+def peindre(m, fichier):
+    """Étale une image RGBA du cadre par-dessus la couleur d'une matière."""
+    nt = m.node_tree
+    base = nt.nodes["Principled BSDF"].inputs["Base Color"]
+    place, cadre, image, mix = (nt.nodes.new(n) for n in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexImage", "ShaderNodeMix"))
+    cadre.inputs["Location"].default_value = (-X0 / (X1 - X0), -Y0 / (Y1 - Y0), 0)
+    cadre.inputs["Scale"].default_value = (1 / (X1 - X0), 1 / (Y1 - Y0), 1)
+    image.image, image.extension = bpy.data.images.load(str(fichier)), "EXTEND"
+    mix.data_type = "RGBA"
+    avant = base.links[0].from_socket
+    entree = {e.identifier: e for e in mix.inputs}
+    nt.links.new(place.outputs["Object"], cadre.inputs[0])
+    nt.links.new(cadre.outputs[0], image.inputs[0])
+    nt.links.new(image.outputs["Alpha"], entree["Factor_Float"])
+    nt.links.new(avant, entree["A_Color"])
+    nt.links.new(image.outputs["Color"], entree["B_Color"])
+    nt.links.new({s.identifier: s for s in mix.outputs}["Result_Color"], base)
+
+
 PAYS, HORS = teinte("#F0ECE2", "#46536F"), teinte("#E9E5DC", "#1B2336")
 
 
-def sol(r=0.5, pays=PAYS, hors=HORS, force=1.0):
+def sol(r=0.5, pays=PAYS, hors=HORS, force=1.0, peint=None):
     """Le pays en relief d'argile claire, voisins aplatis, mer unie : le plancher des objets posés dessus.
 
+    `peint` : image RGBA du cadre entier, étalée sur le relief (rivières...).
     Renvoie une fonction (x, y) → altitude de la scène, pour y poser les objets."""
     from PIL import Image
     from scipy.ndimage import gaussian_filter, map_coordinates
@@ -161,7 +182,10 @@ def sol(r=0.5, pays=PAYS, hors=HORS, force=1.0):
     m = np.asarray(Image.open(TMP / "masque.png").resize((w, h), Image.BOX)).astype("f4") / 255
     z = e / 1000 * 9 * (1 + 0.9 * np.exp(-gaussian_filter(e, 6) / 350)) * (0.35 + 0.65 * m) * force + 1.2 * m
     c = lin(hors) + (lin(pays) - lin(hors)) * m[..., None]
-    grille(z, r, matiere(attribut="Col", rugosite=1, brillant=0), c.reshape(-1, 3))
+    mat = matiere(attribut="Col", rugosite=1, brillant=0)
+    if peint is not None:
+        peindre(mat, peint)
+    grille(z, r, mat, c.reshape(-1, 3))
     return lambda x, y: map_coordinates(z, [(Y1 - np.asarray(y)) / r - 0.5, (np.asarray(x) - X0) / r - 0.5], order=1, mode="nearest")
 
 
@@ -174,6 +198,35 @@ def copies(v, f, x, y, z, ech, couleur, m, lisse=False):
     V = v[None] * ech[:, None] + np.stack([x, y, z], -1)[:, None]
     F = f[None] + (np.arange(n) * len(v))[:, None, None]
     maillage(V.reshape(-1, 3), F.reshape(-1, f.shape[1]), m, np.repeat(couleur, len(v), 0), lisse)
+
+
+def plaque(XX, YY, Z, C, m, garde, fond, couleur_tranche):
+    """Le pays en plaque épaisse, posée sur une mer invisible qui ne reçoit que son ombre (rendu transparent).
+
+    Z, C : altitude et couleur de chaque sommet de la grille ; garde : sommets à conserver."""
+    i = np.arange(Z.size, dtype="i4").reshape(Z.shape)
+    f = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
+    f = f[garde.ravel()[f].all(1)]
+    g, f2 = np.unique(f, return_inverse=True)
+    P = np.stack([XX, YY, Z], -1).reshape(-1, 3)
+    maillage(P[g], f2.reshape(-1, 4), m, C.reshape(-1, C.shape[-1])[g], lisse=True)
+    # la tranche : ses arêtes sont celles qui n'appartiennent qu'à une maille
+    a = np.concatenate([f[:, [k, (k + 1) % 4]] for k in range(4)])
+    _, un, nb = np.unique(np.sort(a, 1) @ np.array([Z.size, 1], "i8"), return_index=True, return_counts=True)
+    haut = P[a[un[nb == 1]]]
+    bas = haut.copy()
+    bas[..., 2] = fond
+    V = np.stack([haut[:, 0], bas[:, 0], bas[:, 1], haut[:, 1]], 1).reshape(-1, 3)
+    maillage(V, np.arange(len(V)).reshape(-1, 4), matiere(couleur_tranche, rugosite=1, brillant=0))
+    b = 2500
+    mer = maillage([(X0 - b, Y0 - b, fond), (X1 + b, Y0 - b, fond), (X1 + b, Y1 + b, fond), (X0 - b, Y1 + b, fond)], [(0, 1, 2, 3)], matiere((0.8, 0.8, 0.8), rugosite=1, brillant=0))
+    mer.is_shadow_catcher = True
+
+
+def detourer(im, seuil=9):
+    """Efface l'ombre imperceptible qui, sinon, dessinerait en mer le cadre de l'image."""
+    a = im[..., 3].astype("f4")
+    return np.dstack([im[..., :3], (np.clip((a - seuil) / (255 - seuil), 0, 1) * 255 + 0.5).astype("u1")])
 
 
 def boule(n=16, k=10):

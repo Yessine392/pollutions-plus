@@ -13,7 +13,7 @@ test("la France entière s'ouvre à droite du panneau, sur le socle en relief", 
 });
 
 test("les libellés des valeurs extrêmes ne se recouvrent pas", async ({ page }) => {
-  await open(page, "/?vue=nappes&p=no3");
+  await open(page, "/?vue=nappes&p=no3&echelle=creux");
   await expect(page.locator(".pp-annot[data-pos]").first()).toBeAttached();
   await page.waitForTimeout(2500); // apparition en cascade
   const boites = await page.evaluate(() =>

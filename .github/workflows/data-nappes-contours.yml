@@ -1,0 +1,34 @@
+name: "Données (contours officiels des nappes)"
+
+# Le découpage officiel change tous les six ans : ce workflow se lance à la main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install geopandas pyogrio "shapely>=2.1" mapbox-vector-tile
+      - run: python scripts/build_nappes_contours.py
+      - run: python scripts/build_nappes_tuiles.py
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/geo/nappes.json public/data/geo/nappes-dessous.json public/data/geo/nappes-noms.json public/data/geo/nappes
+          git diff --cached --quiet && exit 0
+          git commit -m "Contours des nappes : mise à jour $(date +%Y-%m-%d)"
+          for essai in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep $((essai * 5))
+          done
+          exit 1

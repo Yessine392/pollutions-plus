@@ -14,8 +14,16 @@ const VUES: { nom: string; url: string; centre: [number, number] }[] = [
   { nom: "sols consommés", url: "/?vue=territoire&p=artif", centre: [1.44, 43.6] },
   { nom: "baignade", url: "/?vue=territoire&p=baignade", centre: [-1.2, 44.5] },
   { nom: "littoral", url: "/?vue=territoire&p=littoral", centre: [-1.2, 46] },
+  { nom: "nappes creusées", url: "/?vue=nappes&echelle=creux", centre: [2.6, 49.2] },
+  { nom: "puits", url: "/?vue=nappes&echelle=puits", centre: [2.6, 49.2] },
+  { nom: "déchets des plages", url: "/?vue=territoire&p=plages", centre: [7.1, 43.5] },
   { nom: "stations d'épuration", url: "/?vue=territoire&p=steu", centre: [2.35, 48.8] },
-  { nom: "nappes", url: "/?vue=nappes", centre: [2.6, 49.2] },
+  { nom: "médicaments", url: "/?vue=territoire&p=medicaments", centre: [3.06, 50.6] },
+  { nom: "décharges et incinérateurs", url: "/?vue=industrie&dechets=1", centre: [2.75, 48.95] },
+  { nom: "anciennes mines", url: "/?vue=territoire&p=mines", centre: [3.94, 44.03] },
+  { nom: "niveau de vie", url: "/?vue=territoire&p=niveau", centre: [2.35, 48.9] },
+  { nom: "algues vertes", url: "/?vue=territoire&p=algues", centre: [-2.75, 48.6] },
+  { nom: "radioactivité", url: "/?vue=territoire&p=radio", centre: [-4.256, 48.455] },
 ];
 for (const { nom, url, centre } of VUES)
   test(`${nom} : les volumes restent de la région à la commune`, async ({ page }) => {
@@ -26,6 +34,15 @@ for (const { nom, url, centre } of VUES)
     }
     expect(errors).toEqual([]);
   });
+
+test("nappes nommées : de près, l'eau garde ses berges et les points de mesure en sortent", async ({ page }) => {
+  const errors = await open(page, "/?vue=nappes");
+  await aller(page, [3.6, 49.1], 9.5);
+  await expect.poll(() => dessines(page)).toBeGreaterThan(0);
+  for (const l of ["masses-eau", "masses-berge"])
+    await expect.poll(() => page.evaluate((id) => (window.__carte!.getLayer(id) ? window.__carte!.queryRenderedFeatures({ layers: [id] }).length : 0), l)).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
 
 for (const [p, toit] of [["radon", "plateau-radon3-toit-fr"], ["nitrates", "plateau-zones-toit"]])
   test(`${p} : le plateau garde sa falaise de près`, async ({ page }) => {

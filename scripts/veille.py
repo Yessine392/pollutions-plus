@@ -11,6 +11,7 @@ import datetime as dt
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -62,16 +63,30 @@ def problemes_fichiers(path):
 # Fichiers que chaque collecte réécrit, date « updated » comprise, à chaque passage réussi. Plusieurs collectes
 # continuent après une source en panne (continue-on-error) et finissent en vert : seule la date du fichier le trahit.
 # data-atmo n'y est pas : elle peut finir sans rien écrire, faute de journée complète (check_data.py la surveille).
+# data-feux non plus : son fichier porte la date de la veille, dernier jour complet (check_data.py la surveille aussi).
+# data-pollens non plus : rien à écrire hors saison (check_data.py compte les semaines manquantes). data-air-fin écrit
+# sur sa propre branche.
 FICHIERS = {
+    "data-ammoniac.yml": ["ammoniac"],
+    "data-algues.yml": ["algues", "algues_grille"],
     "data-artif.yml": ["artif", "artif-communes"],
     "data-chlordecone-nitrates.yml": ["chlordecone", "nitrates_zv"],
+    "data-dechets.yml": ["dechets"],
     "data-eau.yml": ["eau", "stations"],
     "data-industrie.yml": ["industrie", "sols", "datacenters"],
     "data-lumiere.yml": ["lumiere", "lumiere-communes"],
+    "data-medicaments.yml": ["medicaments"],
+    "data-mines.yml": ["mines"],
+    "data-metaux.yml": ["metaux"],
     "data-nappes.yml": ["nappes"],
+    "data-navires.yml": ["navires"],
+    "data-niveau-vie.yml": ["niveau_vie"],
     "data-no2.yml": ["no2_sat"],
     "data-parcs.yml": ["parcs"],
+    "data-pesticides-air.yml": ["pesticides-air"],
+    "data-plages.yml": ["plages"],
     "data-plastique.yml": ["plastique"],
+    "data-radio.yml": ["radio"],
     "data-reseau.yml": ["geo/reseau"],
     "data-rivieres.yml": ["rivieres"],
     "data-rocch.yml": ["rocch"],
@@ -147,13 +162,40 @@ def problemes_site():
     except Exception as exc:  # noqa: BLE001
         out.append(f"`/api/stations` ne répond pas ({exc})")
     try:
-        _, raw = get(site + "/api/air", timeout=120)
+        _, raw = get(site + "/api/air", timeout=200)
         d = json.loads(raw)
         if "error" in d or not d.get("times"):
             out.append(f"`/api/air` : pas de prévision ({d.get('error', 'grille vide')})")
     except Exception as exc:  # noqa: BLE001
         out.append(f"`/api/air` ne répond pas ({exc})")
+    for zone in ZONES_AIR:
+        chemin = f"/api/air?zone={zone}"
+        try:
+            _, raw = get(site + chemin, timeout=200)
+            manque = trous_air(json.loads(raw))
+            if manque:
+                out.append(f"`{chemin}` : {manque}")
+        except urllib.error.HTTPError as exc:
+            # le site explique son échec dans le corps de la réponse (source en panne, quota dépassé…)
+            out.append(f"`{chemin}` répond {exc.code} ({exc.read(300).decode('utf-8', 'replace')})")
+        except Exception as exc:  # noqa: BLE001
+            out.append(f"`{chemin}` ne répond pas ({exc})")
     return out
+
+
+ZONES_AIR = ("antilles", "guyane", "reunion", "mayotte")  # celles de src/lib/outremer.ts
+
+
+def trous_air(d):
+    """Ce qui manque à une prévision d'air outre-mer (heures, polluants ou vent), chaîne vide si tout y est."""
+    if "error" in d or not d.get("times"):
+        return f"pas de prévision ({d.get('error', 'grille vide')})"
+    def vide(series):
+        return not any(v is not None for heure in series or [] for v in heure)
+    vides = [k for k, series in (d.get("values") or {}).items() if vide(series)]
+    if not d.get("values") or vides:
+        return f"polluants sans valeur ({', '.join(vides) or 'tous'})"
+    return "pas de vent" if vide((d.get("wind") or {}).get("u")) else ""
 
 
 SEUIL_ERREURS = 20  # erreurs côté navigateur en 24 h au-delà desquelles on prévient

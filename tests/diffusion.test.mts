@@ -50,15 +50,19 @@ test("code d'intégration : attributs échappés, script seulement si demandé",
 
 test("la carte crédite ce qu'elle montre", () => {
   const vue = {
-    modes: ["air" as const], sat: false, atmo: false, waterKey: "pfas", nappes: false, trace: null, terrKey: "radon" as const,
+    modes: ["air" as const], sat: false, atmo: false, feux: false, waterKey: "pfas", nappes: false, trace: null, terrKey: "radon" as const,
     sols: true, datacenters: true, seveso: true, accidents: true, plastique: false, parcs: false, relief: false,
   };
   assert.deepEqual(sourcesCarte(vue), ["air", "stations", "contours"]);
   assert.deepEqual(sourcesCarte({ ...vue, atmo: true }), ["atmo", "contours"]);
+  assert.deepEqual(sourcesCarte({ ...vue, nh3: true }), ["ammoniac", "contours"]);
+  assert.deepEqual(sourcesCarte({ ...vue, feux: true }), ["feux", "fumee", "stations", "contours"]);
+  assert.deepEqual(sourcesCarte({ ...vue, brume: true }), ["air", "stations", "contours", "relief", "reliefPres"]);
   const ind = sourcesCarte({ ...vue, modes: ["industrie"] });
   for (const id of ["industrie", "sols", "datacenters", "seveso", "accidents"] as const) assert.ok(ind.includes(id), id);
   assert.ok(sourcesCarte({ ...vue, modes: ["eau", "territoire"], waterKey: "tfa" }).includes("sise"));
   assert.ok(sourcesCarte({ ...vue, modes: ["rivieres"], trace: "reseau" }).includes("reseau"));
+  assert.ok(sourcesCarte({ ...vue, modes: ["rivieres"], nappes: true, nappesNommees: true }).includes("contoursNappes"));
   assert.match(creditsHtml(["air"]), /href="https:\/\/open-meteo\.com/); // lien exigé par Open-Meteo
 });
 

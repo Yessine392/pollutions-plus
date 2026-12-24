@@ -1,7 +1,7 @@
 // Sources des données et licences : une seule liste, lue par l'API, les cartes intégrables, la page /licences et les exports.
 // Chaque réponse de l'API et chaque intégration rappelle les sources qu'elle utilise et leurs conditions de réutilisation.
 
-export type LicenceId = "lo2" | "lo1" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "terrain" | "domaine-public";
+export type LicenceId = "lo2" | "lo1" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "ccomptes" | "terrain" | "domaine-public" | "non-precisee";
 
 export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations: string }> = {
   lo2: {
@@ -57,6 +57,16 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
     url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
     obligations: "Réutilisation libre à condition de citer la source et la date des données.",
   },
+  "non-precisee": {
+    nom: "Document public, licence non précisée",
+    url: "https://www.ecologie.gouv.fr/gestion-lapres-mine",
+    obligations: "Tableau publié par le ministère sans licence indiquée : citer la source et la date.",
+  },
+  ccomptes: {
+    nom: "Conditions de reproduction de la Cour des comptes",
+    url: "https://www.ccomptes.fr/fr/mentions-legales",
+    obligations: "Reproduction autorisée en citant www.ccomptes.fr, le titre et la date du document, sans en altérer les chiffres ni le sens.",
+  },
   carto: {
     nom: "Conditions d'usage CARTO et OpenStreetMap",
     url: "https://carto.com/attributions",
@@ -90,14 +100,32 @@ export type SourceId =
   | "sise"
   | "bruit"
   | "rocch"
+  | "ges"
+  | "metaux"
   | "steu"
+  | "navires"
+  | "plages"
+  | "dechets"
+  | "camino"
+  | "ddie"
+  | "mimausa"
+  | "niveauVie"
+  | "airCommunes"
+  | "algues"
+  | "alguesGrille"
+  | "radio"
   | "atmo"
+  | "ammoniac"
+  | "pesticidesAir"
+  | "feux"
+  | "fumee"
   | "contours"
   | "reseau"
   | "fond"
   | "relief"
   | "reliefPres"
   | "zonesNitrates"
+  | "contoursNappes"
   | "codesPostaux"
   | "traceFleuves";
 
@@ -279,6 +307,27 @@ export const SOURCES: Record<SourceId, Source> = {
     licence: "cc-by-4",
     mention: "Ifremer, ROCCH (SEANOE)",
   },
+  plages: {
+    titre: "Déchets comptés sur les plages",
+    producteur: "EMODnet Chemistry ; relevés du Cedre et de ses partenaires",
+    url: "https://emodnet.ec.europa.eu/geonetwork/srv/api/records/15ae0162-f5bd-402a-96a4-fcdf92682817",
+    licence: "cc-by-4",
+    mention: "EMODnet Chemistry, Commission européenne (DG MARE)",
+  },
+  ges: {
+    titre: "Émissions de gaz à effet de serre par territoire et par secteur (inventaire territorialisé 2021)",
+    producteur: "Citepa pour le ministère de la Transition écologique (Ecolab)",
+    url: "https://www.data.gouv.fr/datasets/6931f06c3a3cc103dae27465",
+    licence: "lo2",
+    mention: "Citepa et Ecolab, inventaire territorialisé 2021",
+  },
+  metaux: {
+    titre: "Métaux mesurés dans les sols (réseau RMQS, campagne 2000-2009)",
+    producteur: "Gis Sol, INRAE Info&Sols (réseau de mesures de la qualité des sols)",
+    url: "https://geodata.inrae.fr/geonetwork/srv/api/records/26f6c739-8601-5849-94b5-f5fb06cb79ed",
+    licence: "lo2",
+    mention: "Gis Sol, RMQS, INRAE Info&Sols",
+  },
   steu: {
     titre: "Stations d'épuration : conformité des rejets, de l'équipement et de la collecte",
     producteur: "Ministère chargé de l'écologie, portail national de l'assainissement collectif",
@@ -286,12 +335,110 @@ export const SOURCES: Record<SourceId, Source> = {
     licence: "assainissement",
     mention: "Ministère chargé de l'écologie, assainissement collectif",
   },
+  navires: {
+    titre: "Pollution de l'air par les navires, estimée par maille de 0,1°",
+    producteur: "EMEP/CEIP, inventaire européen des émissions ; limites en mer : Flanders Marine Institute, Marine Regions",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions",
+    licence: "cc-by-4",
+    mention: "EMEP/CEIP ; limites en mer : Marine Regions",
+  },
+  dechets: {
+    titre: "Décharges et incinérateurs : méthane et CO₂ déclarés",
+    producteur: "Géorisques, registre des émissions polluantes (IREP, ministère de la Transition écologique)",
+    url: "https://www.georisques.gouv.fr/risques/registre-des-emissions-polluantes",
+    licence: "lo2",
+    mention: "Géorisques, registre des émissions polluantes",
+  },
+  camino: {
+    titre: "Titres miniers expirés : contours, minerais et dates",
+    producteur: "Camino, cadastre minier numérique (ministères chargés des mines)",
+    url: "https://camino.beta.gouv.fr",
+    licence: "lo2",
+    mention: "Camino, cadastre minier",
+  },
+  ddie: {
+    titre: "Déchets miniers : secteurs classés selon le risque possible (état 2024)",
+    producteur: "Ministère chargé de l'écologie, inventaire de la directive 2006/21/CE établi par Geoderis",
+    url: "https://www.ecologie.gouv.fr/gestion-lapres-mine",
+    licence: "non-precisee",
+    mention: "Ministère chargé de l'écologie, inventaire des déchets miniers 2024",
+  },
+  mimausa: {
+    titre: "Anciens sites miniers d'uranium",
+    producteur: "Autorité de sûreté nucléaire et de radioprotection (ASNR), base MIMAUSA",
+    url: "https://mimausabdd.asnr.fr",
+    licence: "lo2",
+    mention: "ASNR, MIMAUSA",
+  },
+  niveauVie: {
+    titre: "Niveau de vie médian par commune (Filosofi) et grille de densité",
+    producteur: "Insee",
+    url: "https://www.insee.fr/fr/metadonnees/source/serie/s1172",
+    licence: "lo2",
+    mention: "Insee, Filosofi",
+  },
+  airCommunes: {
+    titre: "Concentration de fond du dioxyde d'azote par commune",
+    producteur: "Ineris, via l'Ecolab (ministère de la Transition écologique)",
+    url: "https://www.data.gouv.fr/datasets/concentration-de-polluants-dans-lair",
+    licence: "lo2",
+    mention: "Ineris, air par commune",
+  },
+  algues: {
+    titre: "Algues vertes en Bretagne : surfaces échouées et nitrates des rivières, par secteur",
+    producteur: "Cour des comptes, « La lutte contre la prolifération des algues vertes en Bretagne » (juillet 2026), d'après le CEVA, la DREAL Bretagne et l'agence de l'eau Loire-Bretagne",
+    url: "https://www.ccomptes.fr/fr/publications/la-lutte-contre-la-proliferation-des-algues-vertes-en-bretagne",
+    licence: "ccomptes",
+    mention: "Cour des comptes, juillet 2026 (www.ccomptes.fr)",
+  },
+  alguesGrille: {
+    titre: "Zones de putréfaction d'algues vertes en Bretagne, douze inventaires de 2008 à 2022",
+    producteur: "DREAL Bretagne",
+    url: "https://www.data.gouv.fr/datasets/69b203005b213eaf43a4f8bf",
+    licence: "lo2",
+    mention: "DREAL Bretagne",
+  },
+  radio: {
+    titre: "Radioactivité gamma ambiante mesurée par les balises Téléray",
+    producteur: "Autorité de sûreté nucléaire et de radioprotection (ASNR)",
+    url: "https://www.data.gouv.fr/datasets/6a68a0403419b8952afd95bc",
+    licence: "lo2",
+    mention: "ASNR, Téléray",
+  },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",
     producteur: "Atmo France et les associations régionales agréées de surveillance de la qualité de l'air (AASQA)",
     url: "https://www.data.gouv.fr/datasets/indice-de-la-qualite-de-lair-quotidien-par-commune-indice-atmo",
     licence: "odbl",
     mention: "Atmo France et AASQA, indice ATMO",
+  },
+  ammoniac: {
+    titre: "Émissions d'ammoniac de l'agriculture, sur la grille EMEP",
+    producteur: "EMEP/CEIP, d'après l'inventaire officiel de la France (Citepa)",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions/nh3",
+    licence: "cc-by-4",
+    mention: "EMEP/CEIP, émissions d'ammoniac",
+  },
+  pesticidesAir: {
+    titre: "Pesticides mesurés dans l'air ambiant (base PhytAtmo)",
+    producteur: "Atmo France et les associations régionales agréées de surveillance de la qualité de l'air (AASQA)",
+    url: "https://www.data.gouv.fr/datasets/base-de-donnee-de-surveillance-de-pesticides-dans-l-air-par-les-aasqa-a-partir-de-2002",
+    licence: "odbl",
+    mention: "Atmo France et associations agréées de surveillance de la qualité de l'air, PhytAtmo",
+  },
+  feux: {
+    titre: "Surfaces brûlées de plus de 100 hectares, vues par satellite",
+    producteur: "Commission européenne, système européen d'information sur les feux de forêt (EFFIS, Copernicus)",
+    url: "https://forest-fire.emergency.copernicus.eu/",
+    licence: "cc-by-4",
+    mention: "EFFIS, Copernicus",
+  },
+  fumee: {
+    titre: "Particules PM10 des feux, modèle CAMS Europe (donnée expérimentale, non validée)",
+    producteur: "Service Copernicus de surveillance de l'atmosphère (CAMS), fichiers convertis par Open-Meteo",
+    url: "https://open-meteo.com/en/docs/air-quality-api",
+    licence: "cc-by-4",
+    mention: "CAMS, Copernicus, via Open-Meteo",
   },
   contours: {
     titre: "Contours des communes",
@@ -329,6 +476,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/zones-vulnerables-metropole",
     licence: "lo2",
     mention: "Sandre, zones vulnérables aux nitrates",
+  },
+  contoursNappes: {
+    titre: "Contours et noms des nappes",
+    producteur: "Sandre, masses d'eau souterraine (rapportage 2022)",
+    url: "https://services.sandre.eaufrance.fr/telechargement/geo/MDO/MasseDEau/vrap_2022",
+    licence: "lo2",
+    mention: "Sandre, masses d'eau souterraine",
   },
   codesPostaux: {
     titre: "Base officielle des codes postaux",

@@ -7,11 +7,11 @@ import { nomMilieu } from "./rejets.ts";
 import { PLAST_LABEL, type PlastCat } from "./plastique.ts";
 import { mentionPosition } from "./positions.ts";
 import { type Releve, cleBaignade, jour } from "./releves.ts";
-import { STEU_ETATS, steuEtat } from "./territoire.ts";
+import { STEU_ETATS, radioSol, steuEtat } from "./territoire.ts";
 import type { Site } from "./vueSite.ts";
 
-export type CatAutour = "industrie" | "sols" | "riviere" | "nappe" | "epuration" | "baignade" | "air";
-export const CATS_AUTOUR: CatAutour[] = ["industrie", "sols", "riviere", "nappe", "epuration", "baignade", "air"];
+export type CatAutour = "industrie" | "sols" | "riviere" | "nappe" | "epuration" | "radio" | "baignade" | "air";
+export const CATS_AUTOUR: CatAutour[] = ["industrie", "sols", "riviere", "nappe", "epuration", "radio", "baignade", "air"];
 
 /** Couleurs lisibles sur le papier clair comme sur le fond de nuit, avec un liseré blanc sur la carte */
 export const CAT: Record<CatAutour, { label: string; un: string; plusieurs: string; couleur: string }> = {
@@ -20,6 +20,7 @@ export const CAT: Record<CatAutour, { label: string; un: string; plusieurs: stri
   riviere: { label: "Rivières", un: "point de mesure en rivière", plusieurs: "points de mesure en rivière", couleur: "#0e97b5" },
   nappe: { label: "Nappes", un: "point de mesure en nappe", plusieurs: "points de mesure en nappe", couleur: "#3b63d8" },
   epuration: { label: "Épuration", un: "station d'épuration", plusieurs: "stations d'épuration", couleur: "#c2417c" },
+  radio: { label: "Radioactivité", un: "balise de radioactivité", plusieurs: "balises de radioactivité", couleur: "#b8433a" },
   baignade: { label: "Baignade", un: "eau de baignade", plusieurs: "eaux de baignade", couleur: "#17a673" },
   air: { label: "Air", un: "station de mesure de l'air", plusieurs: "stations de mesure de l'air", couleur: "#8b5cd6" },
 };
@@ -134,8 +135,8 @@ function decrire(cat: CatAutour, l: unknown[]): Detail {
   if (cat === "riviere") return eau(l, "riv");
   if (cat === "nappe") return eau(l, "nap");
   if (cat === "industrie") {
-    const [, , , commune, seveso, plastique, data, activite, rejets, accidents, precis] = l as [string, number, number, string | null, string | null, PlastCat | null, number, string | null, [string, string, number][] | null, number, number];
-    const quoi = [seveso && `Seveso seuil ${seveso}`, rejets && "rejets déclarés", plastique && PLAST_LABEL[plastique].toLowerCase(), data && "centre de données"].filter(Boolean) as string[];
+    const [, , , commune, seveso, plastique, data, activite, rejets, accidents, precis, dechets] = l as [string, number, number, string | null, string | null, PlastCat | null, number, string | null, [string, string, number][] | null, number, number, ["d" | "i", string] | null];
+    const quoi = [dechets && (dechets[0] === "d" ? "décharge" : "incinérateur"), seveso && `Seveso seuil ${seveso}`, rejets && "rejets déclarés", plastique && PLAST_LABEL[plastique].toLowerCase(), data && "centre de données"].filter(Boolean) as string[];
     return {
       resume: maj(quoi.join(", ") || "site industriel"),
       lignes: [
@@ -146,6 +147,7 @@ function decrire(cat: CatAutour, l: unknown[]): Detail {
         ...position(precis),
       ],
       alerte: seveso === "haut" ? "Seveso seuil haut" : null,
+      ...(dechets ? { releve: { quoi: "dechets" as const, cle: dechets[1] } } : {}),
       site: { nom, lat, lon, kind: seveso ? "seveso" : rejets ? "industrie" : plastique ? "plastique" : "datacenter", details: [commune, quoi[0] && maj(quoi[0])].filter(Boolean) as string[] },
     };
   }
@@ -176,6 +178,19 @@ function decrire(cat: CatAutour, l: unknown[]): Detail {
       ],
       alerte: etat === 1 || etat === 2 ? "non conforme" : null,
       releve: { quoi: "steu", cle: code },
+    };
+  }
+  if (cat === "radio") {
+    const [, , , commune, code, med, ciel] = l as [string, number, number, string, string, number | null, number | null];
+    const sol = radioSol({ med, ciel });
+    return {
+      resume: med == null ? "Pas assez de mesures valides cette semaine" : `Niveau habituel : ${fmt(Math.round(med))} nSv/h`,
+      lignes: [
+        commune,
+        ...(sol != null ? [`Dont ${fmt(Math.round(sol))} nSv/h venus surtout du sol.`] : med != null ? ["Cette balise ne se compare pas aux autres."] : []),
+      ],
+      alerte: null,
+      releve: { quoi: "radio", cle: code },
     };
   }
   if (cat === "baignade") {

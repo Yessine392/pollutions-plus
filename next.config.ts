@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   // Les images et les fichiers allégés de la carte sont servis tels quels : aucune page ne les lit côté serveur. Sans
   // cette liste, chaque fonction Vercel les embarque tous et approche la taille maximale (250 Mo).
   outputFileTracingExcludes: {
-    "/*": ["public/data/rendus/**", "public/data/carte/**", "public/data/geo/communes/**", "public/data/geo/nappes/**", "public/data/bruit/**"],
+    "/*": ["public/data/rendus/**", "public/data/carte/**", "public/data/geo/communes/**", "public/data/geo/nappes/**", "public/data/geo/vitrail-*.json", "public/data/geo/brume.webp", "public/data/pollens.json", "public/data/bruit/**", "public/data/feux/**"],
   },
   turbopack: {
     rules: {
@@ -69,11 +69,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/data/geo/communes/:path*",
+        source: "/data/geo/:couche(communes|nappes)/:path*",
         headers: [
           { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
           { key: "Content-Type", value: "application/x-protobuf" },
-          // fichiers déjà compressés par scripts/build_communes_tiles.py
+          // fichiers déjà compressés par scripts/build_communes_tiles.py et build_nappes_tuiles.py
           { key: "Content-Encoding", value: "gzip" },
         ],
       },

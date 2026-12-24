@@ -110,4 +110,6 @@ test("station d'épuration : le code de la carte ouvre sa fiche", () => {
   assert.deepEqual(trouver({ quoi: "steu", cle: r[0] }, { terr: { steu }, eaux: null }), { nom: v("nom"), lon: v("lon"), lat: v("lat"), ligne: 7 });
   assert.equal(trouver({ quoi: "steu", cle: "inconnu" }, { terr: { steu }, eaux: null }), null);
   assert.deepEqual(releveDepuisParam(`steu:${r[0]}`), { quoi: "steu", cle: r[0] });
+  const radio = lire("radio");
+  assert.equal(trouver({ quoi: "radio", cle: radio.rows[3][0] }, { terr: { radio }, eaux: null })?.ligne, 3);
 });

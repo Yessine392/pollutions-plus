@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { prefectureUrl, queFaire, type QueFaireInput } from "../src/lib/que-faire.ts";
 
-const vide: QueFaireInput["s"] = { eau: { pfas: null, no3: null, pest: null }, riviere: null, industrie: [], seveso: [], sols: [], accidentsN: 0 };
+const vide: QueFaireInput["s"] = { eau: { pfas: null, no3: null, pest: null }, riviere: null, industrie: [], industrieN: 0, seveso: [], sevesoN: { haut: 0, bas: 0 }, sols: [], solsN: 0, accidentsN: 0 };
 const base = (s: Partial<QueFaireInput["s"]> = {}, extra: QueFaireInput["extra"] = null): QueFaireInput => ({
   nom: "Testville",
   s: { ...vide, ...s },
@@ -37,13 +37,19 @@ test("Seveso, sols et radon : vigilance et blocs dédiés", () => {
     base(
       {
         seveso: [{ nom: "Usine", seuil: "haut", commune: "X", d: 3.2, accidents: 0 }],
+        sevesoN: { haut: 14, bas: 3 },
         industrie: [{ nom: "Usine", activite: "", d: 3.2, co2: 0, top: [] }],
+        industrieN: 1,
         sols: [{ nom: "Friche", statut: "En cours", d: 1, polluants: [] }],
+        solsN: 23,
       },
       { radon: 3, casias: null, chlordecone: null, pesticides: null },
     ),
   );
   assert.equal(r.ton, "vigilance");
+  // le compte entier, pas la longueur de la liste coupée pour l'affichage
+  assert.ok(r.constats.some((c) => c.titre.startsWith("14 sites Seveso seuil haut")));
+  assert.ok(r.constats.some((c) => c.titre.startsWith("23 sols pollués recensés")));
   assert.deepEqual(r.blocs.map((b) => b.id).sort(), ["air", "eau", "industrie", "radon", "sols"]);
   assert.ok(r.blocs.find((b) => b.id === "industrie")!.gestes.some((g) => /sirène/.test(g.texte)));
 });
@@ -68,7 +74,7 @@ test("accords : pluriel des groupes de mots et article des communes", async () =
   assert.equal(aCommune("Les Abymes"), "aux Abymes");
   assert.equal(aCommune("La Rochelle"), "à la Rochelle");
   assert.equal(aCommune("Paris"), "à Paris");
-  const r = queFaire(base({ sols: [1, 2].map((i) => ({ nom: `F${i}`, statut: "", d: i, polluants: [] })) }));
+  const r = queFaire(base({ solsN: 2, sols: [1, 2].map((i) => ({ nom: `F${i}`, statut: "", d: i, polluants: [] })) }));
   assert.match(r.constats.find((c) => c.ancre === "sols")!.titre, /^2 sols pollués recensés/);
 });
 
