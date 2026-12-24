@@ -14,14 +14,14 @@ const rangees = (d) => {
 const cle = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 
 /**
- * Les sites industriels de quatre fichiers, une seule fois chacun : le même numéro AIOT désigne le même
- * établissement dans les listes Seveso, plastique et rejets (IREP).
- * @param {{ seveso?: any, industrie?: any, plastique?: any, datacenters?: any }} d
+ * Les sites industriels de cinq fichiers, une seule fois chacun : le même numéro AIOT désigne le même
+ * établissement dans les listes Seveso, plastique, rejets (IREP) et déchets.
+ * @param {{ seveso?: any, industrie?: any, plastique?: any, datacenters?: any, dechets?: any }} d
  */
-export function sitesIndustriels({ seveso, industrie, plastique, datacenters }) {
+export function sitesIndustriels({ seveso, industrie, plastique, datacenters, dechets }) {
   const sites = new Map();
   const site = (id, g) => {
-    const s = sites.get(id) ?? { nom: g("nom"), lon: g("lon"), lat: g("lat"), commune: g("commune"), seveso: null, plastique: null, activite: null, rejets: null, accidents: 0, data: 0, precis: g("precis") ?? 1 };
+    const s = sites.get(id) ?? { nom: g("nom"), lon: g("lon"), lat: g("lat"), commune: g("commune"), seveso: null, plastique: null, activite: null, rejets: null, accidents: 0, data: 0, dechets: null, precis: g("precis") ?? 1 };
     sites.set(id, s);
     return s;
   };
@@ -40,13 +40,18 @@ export function sitesIndustriels({ seveso, industrie, plastique, datacenters }) 
     s.plastique = g("cat");
     s.accidents = Math.max(s.accidents, g("accidents") ?? 0);
   }
+  for (const g of rangees(dechets)) {
+    const s = site(g("id"), g);
+    s.dechets = [g("sorte"), g("id")];
+    if (g("centre_commune")) s.precis = 0;
+  }
   for (const g of rangees(datacenters)) {
     const s = site(`d${g("osm")}`, g);
     s.nom ||= "Centre de données";
     s.commune = g("operateur") && g("operateur") !== g("nom") ? g("operateur") : null;
     s.data = 1;
   }
-  return [...sites.values()].map((s) => [s.nom, s.lon, s.lat, s.commune, s.seveso, s.plastique, s.data, s.activite, s.rejets, s.accidents, s.precis]);
+  return [...sites.values()].map((s) => [s.nom, s.lon, s.lat, s.commune, s.seveso, s.plastique, s.data, s.activite, s.rejets, s.accidents, s.precis, s.dechets]);
 }
 
 /**
@@ -64,7 +69,7 @@ export function solsPollues({ sols, sis }) {
       if (sisOn) deja[6] = 1;
       return;
     }
-    const l = [g("nom"), g("lon"), g("lat"), g("commune"), sisOn ? null : g("statut"), sisOn ? [] : (g("polluants") ?? []), sisOn ? 1 : 0];
+    const l = [g("nom"), g("lon"), g("lat"), g("commune"), sisOn ? null : g("statut"), sisOn ? [] : (g("polluants") ?? []), sisOn ? 1 : 0, g("precis") ?? 1];
     parCode.set(code, l);
     vus.set(endroit, l);
   };
@@ -98,7 +103,7 @@ export function casesAutour(d) {
     riviere: stationsEau(d.rivieres, ["no3", "gly", "ampa"]),
     nappe: stationsEau(d.nappes, ["nno3", "ades", "npfas"]),
     epuration: rangees(d.steu).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("code"), g("perf"), g("perf_avant"), g("charge"), g("capacite"), d.steu.annee]),
-    baignade: rangees(d.baignade).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("insee"), g("eau"), g("qualite")]),
+    baignade: rangees(d.baignade).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("insee"), g("eau"), g("qualite"), g("precis") ?? 1]),
     air: rangees(d.stations).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("code"), g("influence")]),
   };
   const cases = {};

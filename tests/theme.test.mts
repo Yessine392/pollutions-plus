@@ -13,5 +13,5 @@ test("thème : le fond suit le mode choisi, les images restent", () => {
 
 test("thème : récits, visite guidée et cartes intégrées restent foncés", () => {
   for (const p of ["/recits/nitrates", "/visualisations/visite", "/integrer/carte", "/integrer/commune/69123"]) assert.equal(themeDePage(p, "papier"), "sombre");
-  for (const p of ["/", "/recits", "/integrer", "/tendances", "/visualisations/tuiles", "/commune/69123"]) assert.equal(themeDePage(p, "papier"), "papier");
+  for (const p of ["/", "/recits", "/recits/niveau-de-vie", "/integrer", "/tendances", "/visualisations/tuiles", "/commune/69123"]) assert.equal(themeDePage(p, "papier"), "papier");
 });

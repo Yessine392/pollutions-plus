@@ -55,6 +55,7 @@ test("la carte crédite ce qu'elle montre", () => {
   };
   assert.deepEqual(sourcesCarte(vue), ["air", "stations", "contours"]);
   assert.deepEqual(sourcesCarte({ ...vue, atmo: true }), ["atmo", "contours"]);
+  assert.deepEqual(sourcesCarte({ ...vue, brume: true }), ["air", "stations", "contours", "relief", "reliefPres"]);
   const ind = sourcesCarte({ ...vue, modes: ["industrie"] });
   for (const id of ["industrie", "sols", "datacenters", "seveso", "accidents"] as const) assert.ok(ind.includes(id), id);
   assert.ok(sourcesCarte({ ...vue, modes: ["eau", "territoire"], waterKey: "tfa" }).includes("sise"));
