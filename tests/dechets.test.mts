@@ -1,5 +1,6 @@
 // Décharges et incinérateurs de la vue Industrie : npm test
 import assert from "node:assert/strict";
+import { sourcesCarte } from "../src/lib/creditsCarte.ts";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { sitesIndustriels } from "../scripts/autour.mjs";
@@ -74,4 +75,10 @@ test("autour de chez moi : une décharge déjà listée pour ses rejets n'appara
     dechets: T(["id", "sorte", "nom", "lon", "lat", "commune", "centre_commune"], ["1", "d", "Site A", 5, 45, "Ici", 0], ["2", "i", "Site B", 5, 45.1, "Ici", 0]),
   });
   assert.deepEqual(l.map((x) => [x[0], x.at(-1)]), [["Site A", ["d", "1"]], ["Site B", ["i", "2"]]]);
+});
+
+test("crédits : la carte des déchets ne cite que ses propres données", () => {
+  const vue = { modes: ["industrie" as const], sat: false, atmo: false, waterKey: "no3", nappes: false, trace: null, terrKey: "radon" as const, sols: true, datacenters: false, seveso: true, accidents: true, plastique: true, parcs: false, relief: false };
+  assert.deepEqual(sourcesCarte({ ...vue, dechets: true }), ["dechets", "contours"]);
+  assert.ok(sourcesCarte(vue).includes("accidents"));
 });

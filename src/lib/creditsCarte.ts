@@ -21,6 +21,8 @@ export type VueCreditee = {
   seveso: boolean;
   accidents: boolean;
   plastique: boolean;
+  /** Décharges et incinérateurs, seuls sur la carte : les autres sites de la vue Industrie sont masqués */
+  dechets?: boolean;
   parcs: boolean;
   /** Le relief calculé pour le site est sous les données (fonds papier, sombre et clair) */
   relief: boolean;
@@ -70,7 +72,8 @@ export function sourcesCarte(v: VueCreditee): SourceId[] {
     else if (m === "rivieres") {
       s.push(v.nappes ? "nappes" : "rivieres");
       if (!v.nappes && v.trace) s.push(v.trace === "reseau" ? "reseau" : "traceFleuves");
-    } else if (m === "industrie") {
+    } else if (m === "industrie" && v.dechets) s.push("dechets");
+    else if (m === "industrie") {
       s.push("industrie");
       if (v.sols) s.push("sols");
       if (v.datacenters) s.push("datacenters");
