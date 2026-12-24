@@ -56,6 +56,7 @@ import ThemeToggle from "./theme/ThemeToggle";
 import { CARTE_KEY, suites } from "@/lib/parcours";
 import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
+import { total } from "@/lib/navires";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
 import { BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
@@ -1205,7 +1206,8 @@ export default function App() {
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
   // les rendus (colonnes, nuit) ne sont dessinés que sur les deux fonds du site
   const surFondDuSite = fond.fond === "papier" || fond.fond === "sombre";
-  const volumeOk = mode === "territoire" && isVolume(terrKey) && surFondDuSite && !fond.hab.relief3d && !calques.includes("air");
+  // le filet des navires se dessine en direct, sur n'importe quel fond
+  const volumeOk = mode === "territoire" && isVolume(terrKey) && !fond.hab.relief3d && (terrKey === "navires" || (surFondDuSite && !calques.includes("air")));
   const enVolume = volumeOk && !aPlat;
   const cartouche = useMemo<CartoucheData>(() => {
     void encres;
@@ -1443,7 +1445,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "navires" ? "L'air au-dessus de la mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1574,6 +1576,20 @@ export default function App() {
           valeur: non.toLocaleString("fr-FR"),
           unite: `stations non conformes en ${d.annee}`,
           contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
+        };
+      } else if (terrKey === "navires" && terrData.navires) {
+        const d = terrData.navires;
+        titre = enVolume ? "Le filet des navires" : "L'air au-dessus de la mer";
+        ligne = `NOx · tonnes par km² · estimation ${d.annee}`;
+        if (enVolume) {
+          codage = `Plus une corde est épaisse et sombre, plus les navires qui passent là rejettent d'oxydes d'azote. La ligne à flotteurs suit la limite des eaux françaises. En approchant, le filet se resserre jusqu'aux mailles de l'inventaire. La place des routes est celle de ${d.annee_routes}.${fin}`;
+          if (theme !== "papier") codage = codage.replace("épaisse et sombre", "épaisse et claire");
+          legende = { stops: [], gauche: "", droite: "", paliers: paliersAPlat("navires", terrData)! };
+        }
+        chiffre = {
+          valeur: `${(Math.round(total(d, "nox") / 1000) * 1000).toLocaleString("fr-FR")} t`,
+          unite: `d'oxydes d'azote en ${d.annee}`,
+          contexte: "dans les eaux de métropole : une estimation, pas une mesure.",
         };
       } else if (terrKey === "nitrates" && terrData.nitrates_zv && !isAbsent(terrData.nitrates_zv)) {
         const { km2 } = terrData.nitrates_zv;
@@ -3246,7 +3262,8 @@ export default function App() {
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
               par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
               2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
-              jamais comptée comme conforme.
+              jamais comptée comme conforme. Navires : émissions dans l&apos;air estimées par l&apos;inventaire européen EMEP/CEIP, par
+              maille de 0,1 degré, dans les eaux françaises de métropole (limites : Marine Regions). La place des routes date de 2019.
             </p>
             <p className="mb-3">
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,

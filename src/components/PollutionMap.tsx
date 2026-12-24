@@ -43,6 +43,8 @@ import { ACC_RAMP, ARIA_FICHE, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsG
 import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
 import { syncPlateaux } from "@/lib/plateaux";
 import { VolumeLayer } from "@/lib/volumeLayer";
+import { EMPRISE_MERS, type VueNavires, poserNavires } from "@/lib/naviresMap";
+import { cleMaille } from "@/lib/navires";
 import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
 import {
@@ -301,8 +303,8 @@ type Props = {
   onFond?: (f: FondState) => void;
 };
 
-/** Couches du territoire dessinées en volume, sur fond clair comme sur fond foncé */
-const TERR_RENDU: Record<(typeof EN_VOLUME)[number], RenduId> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu" };
+/** Couches du territoire dessinées en volume, sur fond clair comme sur fond foncé ; null : aucun rendu, le filet des navires est dessiné en direct */
+const TERR_RENDU: Record<(typeof EN_VOLUME)[number], RenduId | null> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu", navires: null };
 
 // Strates de l'air : trois feuilles par palier de la légende ; la couleur est celle du milieu de la feuille
 function stratesAir(k: AirKey): Strates {
@@ -869,6 +871,7 @@ export default function PollutionMap({
   const syncAllRef = useRef<() => void>(() => {});
   const flowRef = useRef<FlowLayer | null>(null);
   const gouttesRef = useRef<GouttesLayer | null>(null);
+  const naviresRef = useRef<VueNavires | null>(null);
   /** libellés des villages, bourgs et villes du fond de carte, avec leurs zooms d'origine */
   const bourgsRef = useRef<[string, [number, number]][]>([]);
   const airRef = useRef<StrateLayer | null>(null);
@@ -930,6 +933,8 @@ export default function PollutionMap({
     const volume = presRef.current?.releve(pres ?? null);
     if (volume) return volume;
     const { terrData: d, rivKey: k } = stateRef.current;
+    const maille = naviresRef.current?.sous(e.point) ?? -1;
+    if (maille >= 0 && d.navires) return { quoi: "navires", cle: cleMaille(d.navires.rows[maille]) };
     const couches = ["baignade", "rocch", "chlord", "steu", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
     const { x, y } = e.point;
     const autour = couches.length ? map.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], { layers: couches }) : [];
@@ -1185,6 +1190,7 @@ export default function PollutionMap({
           "circle-blur": 0.3,
         },
       });
+      naviresRef.current = poserNavires(map);
       // Eau du robinet en gouttes : au-dessus de la mer et du voile, qui les couperaient au trait de côte
       gouttesRef.current = new GouttesLayer("gouttes", encreGouttes(), !papier, () => setTimeout(() => onSansGouttesRef.current?.(), 0));
       map.addLayer(gouttesRef.current);
@@ -2344,6 +2350,7 @@ export default function PollutionMap({
       syncMode();
       if (mapRef.current) syncTerritoire(mapRef.current, { active: vueOn(stateRef.current, "territoire"), key: stateRef.current.terrKey, data: stateRef.current.terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif" });
       syncPres();
+      syncNavires();
       syncAtmo();
       syncAir();
       syncAirValues();
@@ -3056,6 +3063,32 @@ export default function PollutionMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- l'état se lit dans stateRef
   }, [mode, terrKey, terrData, calquesKey, fond, aPlat]);
   useEffect(syncPres, [mode, rivKey, riv, scale, terrKey, terrData, calquesKey, coursSel, billes, accidents, fond, aPlat]);
+  // Filet des navires : dessiné en direct à tous les zooms ; à plat au choix, en couche superposée et sur le terrain en 3D
+  function syncNavires() {
+    const st = stateRef.current;
+    const f = fondRef.current;
+    const on = vueOn(st, "territoire") && st.terrKey === "navires";
+    const plat = st.mode !== "territoire" || st.aPlat || f.hab.relief3d;
+    naviresRef.current?.montrer(on ? (plat ? "plat" : "filet") : null, st.terrData.navires, f.fond === "papier" || f.fond === "sombre");
+  }
+  useEffect(syncNavires, [mode, terrKey, terrData, calquesKey, fond, aPlat]);
+  // les eaux françaises débordent du cadrage habituel : la carte recule pour les montrer, sauf si l'on s'est déjà approché
+  const surNavires = mode === "territoire" && terrKey === "navires" && !!terrData.navires;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !surNavires) return;
+    const pays = cadrage();
+    const zoom = "bounds" in pays ? map.cameraForBounds(pays.bounds, pays.fitBoundsOptions)?.zoom : pays.zoom;
+    if (zoom == null || Math.abs(map.getZoom() - zoom) > 0.15) return;
+    // à droite, les boutons de la carte ne doivent pas couvrir la Corse
+    const marges = { padding: window.innerWidth < 640 ? { ...margesTelephone(), left: 6, right: 6 } : { left: margeGauche(), right: 70, top: 40, bottom: 60 } };
+    map.fitBounds(EMPRISE_MERS, { ...marges, duration: 900 });
+    return () => {
+      // en partant, on rend le cadrage du pays si la vue n'a pas bougé
+      const large = map.cameraForBounds(EMPRISE_MERS, marges);
+      if (large?.zoom != null && Math.abs(map.getZoom() - large.zoom) < 0.05 && "bounds" in pays) map.fitBounds(pays.bounds, { ...pays.fitBoundsOptions, duration: 900 });
+    };
+  }, [surNavires]);
   useEffect(syncRubans, [rubans, rivKey]);
   useEffect(syncGouttes, [scale, robinet, ensemble, waterKey]);
   useEffect(syncField, [scale, mode, eau, waterKey, riv, rivKey]);

@@ -24,6 +24,8 @@ import {
   qualifier,
 } from "@/lib/releves";
 import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type TerrLayers, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
+import { type NaviresData, densite, densiteFr, rang, teinteNavires, tonnesFr, total, tropBas } from "@/lib/navires";
+import { encrePapier } from "@/lib/pollutants";
 import type { Site } from "@/lib/vueSite";
 import Volet, { Titre } from "./carte/Volet";
 import type { Place } from "./PollutionMap";
@@ -422,6 +424,86 @@ function Station({ d, s }: { d: SteuData; s: Steu }) {
   );
 }
 
+/** Tonnes rejetées dans une mer, année par année : deux courbes sur la même échelle. */
+function SerieMer({ d, mer }: { d: NaviresData; mer: number }) {
+  const [L, H, bas] = [300, 96, 14];
+  const lignes = [
+    { nom: "azote", v: d.serie.nox[mer], c: "#E88A2A" },
+    { nom: "soufre", v: d.serie.sox[mer], c: "#5AA7B0" },
+  ];
+  const haut = Math.max(...lignes.flatMap((l) => l.v)) * 1.12;
+  const x = (i: number) => 4 + (i / (d.annees.length - 1)) * (L - 62);
+  const y = (v: number) => H - bas - (v / haut) * (H - bas - 6);
+  return (
+    <svg viewBox={`0 0 ${L} ${H}`} className="mt-1 w-full" role="img" aria-label={lignes.map((l) => `${l.nom} : ${fmt(l.v[0])} t en ${d.annees[0]}, ${fmt(l.v[l.v.length - 1])} t en ${d.annee}`).join(" ; ")}>
+      <line x1={4} x2={x(d.annees.length - 1)} y1={H - bas} y2={H - bas} stroke="currentColor" strokeOpacity={0.2} />
+      {lignes.map((l) => (
+        <g key={l.nom}>
+          <polyline points={l.v.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke={l.c} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <circle cx={x(l.v.length - 1)} cy={y(l.v[l.v.length - 1])} r={2.6} fill={l.c} />
+          <text x={x(l.v.length - 1) + 7} y={y(l.v[l.v.length - 1]) + 3} fontSize={10} fill="currentColor" fillOpacity={0.8}>
+            {l.nom}
+          </text>
+        </g>
+      ))}
+      {d.annees.map((a, i) =>
+        i === 0 || a === 2020 || i === d.annees.length - 1 ? (
+          <text key={a} x={x(i)} y={H - 3} fontSize={9} textAnchor={i === 0 ? "start" : "middle"} fill="currentColor" fillOpacity={0.5}>
+            {a}
+          </text>
+        ) : null,
+      )}
+    </svg>
+  );
+}
+
+function Maille({ d, i }: { d: NaviresData; i: number }) {
+  const r = d.rows[i];
+  const v = densite(r);
+  const p = rang(d, i);
+  const mer = d.mers[r[3]];
+  const n = d.annees.length - 1;
+  const soufre = d.serie.sox[r[3]];
+  return (
+    <>
+      <section>
+        <Titre n="01" sur={`Oxydes d'azote, estimation ${d.annee}`}>
+          {tonnesFr(r[4])} dans cette maille
+        </Titre>
+        <Jauge part={p} couleur={`rgb(${teinteNavires(v, encrePapier()).map(Math.round).join(",")})`} reperes={[0.5]} />
+        <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+          Plus que {Math.min(99, Math.floor(p * 100))}&nbsp;% des mailles françaises (le trait : celle du milieu). Une maille mesure environ 8 km sur 11
+          {r[2] < 0.99 ? `, dont ${Math.round(r[2] * 100)}\u00a0% dans les eaux françaises` : ""}.
+        </p>
+        {tropBas(r) && <p className="mt-2 text-xs leading-relaxed text-white/70">Autour de Marseille, l&apos;inventaire paraît trop bas : il compte environ six fois moins qu&apos;à Fos, pour une présence de navires voisine.</p>}
+      </section>
+      <section>
+        <Titre n="02" sur="Dans les mêmes fumées">
+          Soufre et particules fines
+        </Titre>
+        <ul className="space-y-1.5 text-sm">
+          {([["Oxydes de soufre", r[5]], ["Particules fines PM2,5", r[6]]] as const).map(([nom, t]) => (
+            <li key={nom} className="flex items-baseline justify-between gap-3">
+              <span className="text-white/80">{nom}</span>
+              <span className="pp-num text-white/90">{tonnesFr(t)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <Titre n="03" sur={`${mer}, eaux françaises, ${d.annees[0]} à ${d.annee}`}>
+          Moins de soufre, {d.serie.nox[r[3]][n] < d.serie.nox[r[3]][0] * 0.8 ? "moins d'azote" : "presque autant d'azote"}
+        </Titre>
+        <SerieMer d={d} mer={r[3]} />
+        <p className="mt-1 text-[11px] leading-relaxed text-white/45">
+          Soufre : {fmt(soufre[d.annees.indexOf(2019)])} t en 2019, {fmt(soufre[n])} t en {d.annee}. Depuis 2020, les navires doivent brûler un carburant bien
+          moins soufré. Cette mer reçoit {Math.round((d.serie.nox[r[3]][n] / total(d, "nox")) * 100)}&nbsp;% de l&apos;azote des navires dans nos eaux.
+        </p>
+      </section>
+    </>
+  );
+}
+
 export default function ReleveCard({
   releve,
   trouve,
@@ -568,6 +650,32 @@ export default function ReleveCard({
             portail national de l&apos;assainissement collectif
           </a>
           , ministère chargé de l&apos;écologie, station {cle}.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "navires" && terr.navires) {
+    const d = terr.navires;
+    const v = densite(d.rows[ligne]);
+    return (
+      <Volet
+        surtitre={`Pollution des navires · ${d.mers[d.rows[ligne][3]]}`}
+        titre={nom}
+        onClose={onClose}
+        entete={
+          <Etat couleur={`rgb(${teinteNavires(v, encrePapier()).map(Math.round).join(",")})`}>
+            Oxydes d&apos;azote : <strong>{densiteFr(v)}</strong> en {d.annee}
+          </Etat>
+        }
+      >
+        <Maille d={d} i={ligne} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Une estimation à partir du trafic et des carburants, pas une mesure. La place des routes est celle de {d.annee_routes}. Source :{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            inventaire européen EMEP/CEIP
+          </a>
+          .
         </p>
       </Volet>
     );

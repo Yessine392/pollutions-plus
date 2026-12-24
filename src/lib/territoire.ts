@@ -2,7 +2,9 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | ArtifKey | LumKey | BruitKey | BivKey;
+import { SEUILS_NAVIRES, couleursNavires, type NaviresData } from "./navires.ts";
+
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "navires" | ArtifKey | LumKey | BruitKey | BivKey;
 export type BruitKey = "bruit" | "bruit-rail" | "bruit-air" | "bruit-ind";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
@@ -64,6 +66,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Ce que l'État pense des eaux rendues aux rivières et à la mer par les stations de 2 000 équivalents-habitants et plus. « Non conforme » peut signaler un rejet trop chargé, mais aussi un suivi incomplet.",
     files: ["steu"],
+  },
+  navires: {
+    label: "Pollution des navires",
+    short: "Navires",
+    blurb:
+      "Les oxydes d'azote que cargos, pétroliers et ferries rejettent dans l'air au-dessus des eaux françaises de métropole. Ce sont des estimations de l'inventaire européen, pas des mesures.",
+    files: ["navires"],
   },
   bruit: {
     label: "Bruit des routes",
@@ -157,7 +166,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "navires"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -271,7 +280,7 @@ export const STEU_ETATS: { label: string; mot: string; color: string }[] = [
 ];
 export const steuEtat = (s: Pick<Steu, "perf" | "perf_avant">) => (s.perf == null ? 3 : s.perf ? 0 : s.perf_avant === 0 ? 2 : 1);
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "navires";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch"];
@@ -354,6 +363,7 @@ export type TerrLayers = Partial<{
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
   steu: SteuData;
+  navires: NaviresData;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -368,6 +378,9 @@ export const chlordClass = (max: number, nq: number) => (nq === 0 || max <= 0 ? 
 export let ZV_COLOR = "#a3e635";
 export const ANTILLES: [number, number, number, number] = [-61.85, 14.38, -60.8, 16.52];
 
+/** Classes de la carte des navires, du moins au plus chargé */
+export let NAVIRES_COULEURS = couleursNavires(false);
+
 /** Encres des aplats sur le fond papier, du clair au foncé ; à appeler avant le premier dessin de la carte. */
 export function encresTerritoire(papier: boolean) {
   const poser = (cible: string[], c: string[]) => c.forEach((x, i) => (cible[i] = x));
@@ -378,6 +391,7 @@ export function encresTerritoire(papier: boolean) {
   // mêmes couleurs que les rendus (scripts/rendus), qui passent la main à ces couches en approchant
   RADON_COLORS[2] = papier ? "#e39c66" : "#c98a3e";
   RADON_COLORS[3] = papier ? "#a3263f" : "#d2365d";
+  NAVIRES_COULEURS = couleursNavires(papier);
   ZV_COLOR = papier ? "#b0852c" : "#d0a24e";
   const qualites = papier ? ["#8d8778", "#c81e3c", "#e0a01c", "#2f9fab", "#1e66b4"] : ["#f4f1ea", "#ff3f62", "#f0b030", "#54dccb", "#3e9bf0"];
   qualites.forEach((c, q) => (BAIGNADE_Q[q].color = c));
@@ -599,6 +613,7 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "baignade") return [0, 1, 2, 3, 4].map((q) => ({ couleur: BAIGNADE_Q[q].color, mot: ["à classer", "insuf\u00adfisante", "suffisante", "bonne", "excellente"][q], seuil: "" }));
   if (key === "littoral") return ROCCH_CLASSES.slice(0, 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" }));
   if (key === "steu") return STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" }));
+  if (key === "navires") return NAVIRES_COULEURS.map((couleur, i) => ({ couleur, mot: "", seuil: i ? fmtN(SEUILS_NAVIRES[i - 1], 1) : "" }));
   if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
   const v = communeValues(key, d);
   const c = v && classify(key, v);
@@ -610,6 +625,10 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
   if (key === "steu") return STEU_ETATS.map((e) => ({ color: e.color, label: e.label }));
+  if (key === "navires") {
+    const s = SEUILS_NAVIRES.map((v) => fmtN(v, 1));
+    return NAVIRES_COULEURS.map((color, i) => ({ color, label: i === 0 ? `moins de ${s[0]} t par km²` : i === s.length ? `plus de ${s[i - 1]} t par km²` : `${s[i - 1]} à ${s[i]} t par km²` })).reverse();
+  }
   if (isBruit(key)) return [];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));

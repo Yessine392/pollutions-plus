@@ -236,6 +236,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "navires",
+    titre: "Pollution de l'air par les navires",
+    quoi: "oxydes d'azote, oxydes de soufre et particules fines rejetés par les navires dans les eaux françaises de métropole, estimés par maille de 0,1 degré ; la place des routes est celle de 2019",
+    source: "EMEP/CEIP, inventaire européen spatialisé ; limites en mer : Marine Regions",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions",
+    licence: "CC BY 4.0",
+    rythme: "chaque année, le 10 juillet",
+    maxDays: 400,
+  },
+  {
     file: "seveso",
     titre: "Établissements Seveso",
     quoi: "sites à risque d'accident majeur, seuil haut et seuil bas, avec leur position et leur état",

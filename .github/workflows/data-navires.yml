@@ -1,0 +1,33 @@
+name: "Données (navires : émissions spatialisées EMEP/CEIP)"
+
+on:
+  schedule:
+    - cron: "20 5 10 7 *" # le 10 juillet (une édition par an, publiée fin juin)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_navires.py", "scripts/navires_eaux.json", ".github/workflows/data-navires.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_navires.py
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: python scripts/check_data.py --fix --only navires
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/navires.json
+          git diff --cached --quiet || git commit -m "Données navires : mise à jour $(date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push
