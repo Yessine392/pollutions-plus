@@ -1,6 +1,7 @@
 // Vue « Territoire » : ce que le sol, l'agriculture et la géologie laissent autour de nous.
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
+import { couleurCommune } from "./tableCommunes.ts";
 
 export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
 export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
@@ -344,7 +345,8 @@ export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
 export type CasiasData = { source: string; updated: string; total: number; v: Record<string, [number, number, number]> };
 export type RadonData = { source: string; updated: string; v: Record<string, 1 | 2 | 3> };
-export type PointsData = { source: string; updated: string; columns: string[]; rows: (string | number)[][] };
+/** classement : saison du classement officiel des eaux de baignade */
+export type PointsData = { source: string; updated: string; classement?: number; columns: string[]; rows: (string | number)[][] };
 export type NitratesData = GeoJSON.FeatureCollection & { source: string; updated: string; km2: number };
 export type ChlordRow = [string, string, "riv" | "nap", number, number, number, number, number, number, number, string, number | null, (number | null)[]];
 export type ChlordData = {
@@ -616,20 +618,10 @@ export function bivExprs(b: Biv): [unknown, unknown] {
     if (g) g.push(code);
     else groups.set(col, [code]);
   }
-  const byId: unknown[] = ["match", ["id"]];
-  const byCode: unknown[] = ["match", ["get", "code_insee"]];
-  for (const [col, codes] of groups) {
-    byId.push(codes.map(comIdNum), col);
-    byCode.push(codes, col);
-  }
-  if (byId.length === 2) return ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.03)"];
-  byId.push("rgba(255,255,255,0.03)");
-  byCode.push("rgba(255,255,255,0.03)");
-  return [byId, byCode];
+  return exprs([...groups.values()], [...groups.keys()]);
 }
 
-// Tuiles communales du site : identifiant numérique (2A004 → 200004), comme comIdNum de PollutionMap
-const comIdNum = (code: string) => Number(code.replace("2A", "200").replace("2B", "201"));
+/** Code INSEE d'un identifiant des tuiles communales du site (200004 → 2A004). */
 export const comCode = (id: number) => {
   const s = String(id);
   return s.length === 6 ? (s.startsWith("200") ? "2A" : "2B") + s.slice(3) : s.padStart(5, "0");
@@ -640,18 +632,10 @@ export const comCode = (id: number) => {
 export function fillExprs(key: TerrKey, c: Classes): [unknown, unknown] {
   const groups: string[][] = c.colors.map(() => []);
   for (const [code, v] of c.byCode) groups[classOf(c, v, key)]?.push(code);
-  const byId: unknown[] = ["match", ["id"]];
-  const byCode: unknown[] = ["match", ["get", "code_insee"]];
-  groups.forEach((codes, j) => {
-    if (!codes.length) return;
-    byId.push(codes.map(comIdNum), c.colors[j]);
-    byCode.push(codes, c.colors[j]);
-  });
-  if (byId.length === 2) return ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.03)"];
-  byId.push("rgba(255,255,255,0.03)");
-  byCode.push("rgba(255,255,255,0.03)");
-  return [byId, byCode];
+  return exprs(groups, c.colors);
 }
+const exprs = (groupes: string[][], couleurs: string[]): [unknown, unknown] => [couleurCommune(groupes, couleurs, SANS_VALEUR, "id"), couleurCommune(groupes, couleurs, SANS_VALEUR, "code_insee")];
+const SANS_VALEUR = "rgba(255,255,255,0.03)";
 
 export const fmtN = (v: number, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
 export const fmtKg = (kg: number) => (kg >= 1000 ? `${fmtN(kg / 1000, kg >= 100000 ? 0 : 1)} t` : `${fmtN(kg)} kg`);
