@@ -226,7 +226,8 @@ export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
 export type CasiasData = { source: string; updated: string; total: number; v: Record<string, [number, number, number]> };
 export type RadonData = { source: string; updated: string; v: Record<string, 1 | 2 | 3> };
-export type PointsData = { source: string; updated: string; columns: string[]; rows: (string | number)[][] };
+/** classement : saison du classement officiel des eaux de baignade */
+export type PointsData = { source: string; updated: string; classement?: number; columns: string[]; rows: (string | number)[][] };
 export type NitratesData = GeoJSON.FeatureCollection & { source: string; updated: string; km2: number };
 export type ChlordRow = [string, string, "riv" | "nap", number, number, number, number, number, number, number, string, number | null, (number | null)[]];
 export type ChlordData = {

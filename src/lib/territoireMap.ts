@@ -422,7 +422,7 @@ export function baignadeHtml(d: PointsData, i: number) {
   const { nom, commune, eau, qualite } = ligneBaignade(d, i);
   const q = BAIGNADE_Q[qualite] ?? BAIGNADE_Q[0];
   const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
-  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité : <b style="color:${q.color}">${q.label}</b>`)}${LIGNE_FICHE}`;
+  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité${d.classement ? ` ${d.classement}` : ""} : <b style="color:${q.color}">${q.label}</b>`)}${LIGNE_FICHE}`;
 }
 
 /** Bulle d'un point ROCCH : métaux réglementés face au maximum autorisé, puis les autres familles mesurées. */

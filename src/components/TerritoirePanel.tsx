@@ -217,7 +217,7 @@ export default function TerritoirePanel({
       const iLon = c.indexOf("lon");
       return {
         big: fmt(bad.length),
-        text: `sites de baignade classés en qualité insuffisante, sur ${fmt(rows.length)} surveillés. ${fmt(rows.filter((r) => r[iQ] === 4).length)} sont excellents.`,
+        text: `sites de baignade classés en qualité insuffisante${data.baignade.classement ? ` en ${data.baignade.classement}` : ""}, sur ${fmt(rows.length)} surveillés. ${fmt(rows.filter((r) => r[iQ] === 4).length)} sont excellents.`,
         topTitle: "Quelques sites insuffisants",
         top: bad.slice(0, 6).map((r) => ({
           key: `${r[iN]}${r[iLon]}`,
