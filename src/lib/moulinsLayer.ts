@@ -165,6 +165,17 @@ export class MoulinsLayer implements CustomLayerInterface {
     this.map?.triggerRepaint();
   }
 
+  /** Place (lon, lat) de chaque moyeu, là où l'on vise un moulin au clavier. */
+  centres(): [number, number][] {
+    const { map } = this;
+    if (!this.visible || !map || !this.tetes.length) return [];
+    return this.lieux.map((l, i) => {
+      const p = map.project([l.lon, l.lat]);
+      const c = map.unproject([p.x + this.tetes[i][0], p.y - this.tetes[i][1]]);
+      return [c.lng, c.lat];
+    });
+  }
+
   /** Le moulin sous un point de l'écran, et la pale touchée ; le plus au sud d'abord, comme il est dessiné. */
   sous(p: { x: number; y: number }): SousMoulin | null {
     const { map } = this;

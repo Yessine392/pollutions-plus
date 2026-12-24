@@ -28,6 +28,7 @@ export default async function Image({ params }: { params: Promise<{ type: string
     (
       <div
         style={{
+          position: "relative",
           width: "100%",
           height: "100%",
           display: "flex",
@@ -35,6 +36,7 @@ export default async function Image({ params }: { params: Promise<{ type: string
           background: `radial-gradient(circle at 80% 40%, ${color}40, transparent 45%), #070a12`,
         }}
       >
+        <div style={{ position: "absolute", left: 64, bottom: 18, display: "flex", fontSize: 17, opacity: 0.6 }}>{"Sources : Hub'Eau (ARS), Géorisques · contours IGN"}</div>
         <div style={{ position: "absolute", right: 20, top: 40, display: "flex" }}>
           <OgFrance paths={paths} highlight={highlight} color={color} size={550} />
         </div>

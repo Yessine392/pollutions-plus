@@ -48,8 +48,11 @@ class RelevesBaignade(unittest.TestCase):
             Path(tmp, "baignade.json").write_text(json.dumps({"columns": colonnes, "rows": [["Plage d'été", "Anglefort", "01010", "douce", 4, 5.81196, 45.90462], ["ÉTANG", "Anglefort", "01010", "douce", 0, 5.9, 45.8]]}))
             ter.build_releves()
             self.assertEqual([f.name for f in Path(tmp, "baignade").iterdir()], ["01.json"])
+            carte = json.loads(Path(tmp, "baignade.json").read_text())
             d = json.loads(Path(tmp, "baignade", "01.json").read_text())
         self.assertEqual(d["saisons"], [2024, 2025])
+        # la carte prend le classement de la dernière saison
+        self.assertEqual((carte["classement"], [r[4] for r in carte["rows"]]), (2025, [4, 2]))
         s = d["sites"]["01010|plage d'ete"]
         self.assertEqual(s["id"], "001000850")
         self.assertEqual([s["eau"], d["sites"]["01010|etang"]["eau"]], ["douce", "mer"])

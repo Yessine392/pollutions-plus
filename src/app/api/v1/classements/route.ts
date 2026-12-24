@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { tropVite } from "@/lib/debit";
 import { apiJson, preflight } from "@/lib/api";
 import { classements } from "@/lib/usages";
+import { CLASSEMENTS_SOURCES } from "@/lib/sources";
 
 // Classement des départements selon l'indice Pollutions+ moyen de leurs communes : /api/v1/classements
 export async function GET(req: NextRequest) {
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
         })),
       communes_les_plus_exposees: c.pires.map((x) => ({ code: x.code, nom: x.nom, score: x.score, note: x.grade })),
     },
-    ["eau", "rivieres", "industrie", "sols", "no2_sat"],
+    CLASSEMENTS_SOURCES,
     { pretty: req.nextUrl.searchParams.has("pretty") },
   );
 }
