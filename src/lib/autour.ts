@@ -6,10 +6,11 @@ import { RIVER, type RiverKey, fmt, fmtMass, isMg, riverKeys } from "./pollutant
 import { PLAST_LABEL, type PlastCat } from "./plastique.ts";
 import { mentionPosition } from "./positions.ts";
 import { type Releve, cleBaignade, jour } from "./releves.ts";
+import { STEU_ETATS, steuEtat } from "./territoire.ts";
 import type { Site } from "./vueSite.ts";
 
-export type CatAutour = "industrie" | "sols" | "riviere" | "nappe" | "baignade" | "air";
-export const CATS_AUTOUR: CatAutour[] = ["industrie", "sols", "riviere", "nappe", "baignade", "air"];
+export type CatAutour = "industrie" | "sols" | "riviere" | "nappe" | "epuration" | "baignade" | "air";
+export const CATS_AUTOUR: CatAutour[] = ["industrie", "sols", "riviere", "nappe", "epuration", "baignade", "air"];
 
 /** Couleurs lisibles sur le papier clair comme sur le fond de nuit, avec un liseré blanc sur la carte */
 export const CAT: Record<CatAutour, { label: string; un: string; plusieurs: string; couleur: string }> = {
@@ -17,6 +18,7 @@ export const CAT: Record<CatAutour, { label: string; un: string; plusieurs: stri
   sols: { label: "Sols pollués", un: "sol pollué", plusieurs: "sols pollués", couleur: "#a16a1c" },
   riviere: { label: "Rivières", un: "point de mesure en rivière", plusieurs: "points de mesure en rivière", couleur: "#0e97b5" },
   nappe: { label: "Nappes", un: "point de mesure en nappe", plusieurs: "points de mesure en nappe", couleur: "#3b63d8" },
+  epuration: { label: "Épuration", un: "station d'épuration", plusieurs: "stations d'épuration", couleur: "#c2417c" },
   baignade: { label: "Baignade", un: "eau de baignade", plusieurs: "eaux de baignade", couleur: "#17a673" },
   air: { label: "Air", un: "station de mesure de l'air", plusieurs: "stations de mesure de l'air", couleur: "#8b5cd6" },
 };
@@ -159,6 +161,20 @@ function decrire(cat: CatAutour, l: unknown[]): Detail {
       ],
       alerte: null,
       site: { nom, lat, lon, kind: statut ? "sol" : "sis", details: statut ? [`instruction ${statut.toLowerCase()}`] : [] },
+    };
+  }
+  if (cat === "epuration") {
+    const [, , , commune, code, perf, perf_avant, charge, capacite, annee] = l as [string, number, number, string, string, 0 | 1 | null, 0 | 1 | null, number | null, number, number];
+    const etat = steuEtat({ perf, perf_avant });
+    return {
+      resume: `Rejets en ${annee} : ${STEU_ETATS[etat].label}`,
+      lignes: [
+        commune,
+        charge ? `Reçoit jusqu'à la pollution de ${fmt(charge)} habitants.` : `Taille : ${fmt(capacite)} équivalents-habitants.`,
+        ...(etat === 1 || etat === 2 ? ["« Non conforme » peut aussi vouloir dire que le suivi était incomplet."] : []),
+      ],
+      alerte: etat === 1 || etat === 2 ? "non conforme" : null,
+      releve: { quoi: "steu", cle: code },
     };
   }
   if (cat === "baignade") {

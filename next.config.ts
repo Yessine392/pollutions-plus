@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Les images et les fichiers allégés de la carte sont servis tels quels : aucune page ne les lit côté serveur. Sans
+  // cette liste, chaque fonction Vercel les embarque tous et approche la taille maximale (250 Mo).
+  outputFileTracingExcludes: {
+    "/*": ["public/data/rendus/**", "public/data/carte/**", "public/data/geo/communes/**", "public/data/geo/nappes/**"],
+  },
   turbopack: {
     rules: {
       "*.css": {
