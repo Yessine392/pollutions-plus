@@ -41,7 +41,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/export/[code
       communes: data.map(({ s, x }) => ({
         ...s,
         indice: x
-          ? { version: x.version, score: x.score, note: x.grade, complet: x.complet, domaines_manquants: x.manquants, plus_expose_que: x.rang, notes: x.notes, contexte: x.contexte }
+          ? { version: x.version, score: x.score, note: x.grade, complet: x.complet, domaines_manquants: x.manquants, eau_non_analyses: x.nonAnalyses, plus_expose_que: x.rang, notes: x.notes, contexte: x.contexte }
           : null,
       })),
     };
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/export/[code
   for (const { s, x } of data) {
     const add = (theme: string, ind: string, v: unknown, unit = "", detail = "") => lines.push([s.code, s.nom, theme, ind, String(v ?? ""), unit, detail]);
     if (x) {
-      add("indice", "score", x.score, "/100", `note ${x.grade}${x.complet ? "" : `, provisoire (${x.manquants.join(", ")} non mesuré)`} · méthode v${x.version}`);
+      add("indice", "score", x.score, "/100", `note ${x.grade}${x.complet ? "" : `, provisoire (${[...x.manquants, ...x.nonAnalyses].join(", ")} non mesuré)`} · méthode v${x.version}`);
       add("indice", "plus_expose_que", Math.round(x.rang * 100), "% des communes");
       for (const k of DOMAIN_KEYS) add("indice", `note_${k}`, x.notes[k]?.grade ?? "", "", `${DOMAINS[k].label} : ${x.notes[k]?.detail ?? "pas de mesure"}`);
       for (const k of CONTEXTE_KEYS) if (x.contexte[k]) add("contexte", k, x.contexte[k]!.statut, "", x.contexte[k]!.detail);
@@ -65,6 +65,12 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/export/[code
       if (!e) continue;
       add("eau du robinet", `${k}_max_12_mois`, e.max, WATER[k].unit, `${e.n} analyses, limite ${WATER[k].limit}`);
       add("eau du robinet", `${k}_derniere`, e.last, WATER[k].unit, e.date);
+    }
+    if (s.sise) {
+      add("eau du robinet", "prelevements_12_mois", s.sise.n, "", `du ${s.sise.period.from} au ${s.sise.period.to}, base SISE-Eaux`);
+      add("eau du robinet", "non_conformites_bacteries", s.sise.ncBact);
+      add("eau du robinet", "non_conformites_chimie", s.sise.ncPc, "", s.sise.paramsNc.map(([l, n]) => `${l} (${n})`).join(", "));
+      add("eau du robinet", "prelevements_sous_derogation", s.sise.derog);
     }
     if (s.riviere) {
       for (const k of ["no3", "gly", "ampa"] as const)

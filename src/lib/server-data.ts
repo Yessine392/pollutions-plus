@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
+import { communes } from "@/lib/communes";
 
 type Table = { columns: string[]; rows: (string | number | null | unknown[])[][]; [k: string]: unknown };
 
@@ -26,6 +27,17 @@ function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
+/** « ST MARTIN DE CRAU » et « Saint-Martin-de-Crau » → même clé. */
+function cleNom(s: string | null) {
+  return (s ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\bst\b/g, "saint")
+    .replace(/\bste\b/g, "sainte")
+    .replace(/[^a-z]/g, "");
+}
+
 export type CommuneSummary = {
   code: string;
   nom: string;
@@ -35,6 +47,10 @@ export type CommuneSummary = {
   industrie: { nom: string; activite: string; d: number; co2: number; top: [string, string, number][] }[];
   sols: { nom: string; statut: string; d: number; polluants: string[] }[];
   riviere: { nom: string; d: number; no3: number | null; gly: number | null; ampa: number | null } | null;
+  /** sols pollués de la commune situés à plus de 3 km de son centre (grandes communes) */
+  solsLoin: { nom: string; statut: string; d: number }[];
+  /** contrôle sanitaire complet de l'eau (conclusions de l'ARS) ; null si aucun prélèvement publié */
+  sise: CommuneSise | null;
   datacenters: number;
   /** établissements Seveso à moins de 10 km (Géorisques) et accidents liés (ARIA) */
   seveso: { nom: string; seuil: string; commune: string; d: number; accidents: number }[];
@@ -54,11 +70,14 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
   if (!eau) return null;
   const c = eau.columns;
   const row = eau.rows.find((r) => r[0] === insee);
-  if (!row) return null;
-  const here = { lon: row[2] as number, lat: row[3] as number };
+  // eau.json ne liste que les communes analysées : les autres ont une fiche aussi, sans mesure d'eau
+  const lieu = row ? ([row[1], row[2], row[3]] as [string, number, number]) : (await communes()).v[insee];
+  if (!lieu) return null;
+  const [nom, lon, lat] = lieu;
+  const here = { lon, lat };
   const eauStat = (k: string) => {
-    const n = (row[c.indexOf(`${k}_n`)] as number) || 0;
-    if (!n) return null;
+    const n = (row?.[c.indexOf(`${k}_n`)] as number) || 0;
+    if (!row || !n) return null;
     return {
       max: row[c.indexOf(`${k}_max`)] as number,
       last: row[c.indexOf(`${k}_last`)] as number,
@@ -94,16 +113,22 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
     industrie.sort((a, b) => a.d - b.d);
   }
   const solsNear: CommuneSummary["sols"] = [];
+  const solsLoin: CommuneSummary["solsLoin"] = [];
   if (sols) {
     for (const r of sols.rows) {
       const d = km(here, { lon: r[4] as number, lat: r[5] as number });
       if (d < 3) solsNear.push({ nom: (r[1] as string) || "Site sans nom", statut: r[3] as string, d, polluants: (r[6] as string[]) ?? [] });
+      // la source donne le nom de la commune sans son code : la distance écarte les homonymes
+      else if (d < 25 && cleNom(r[2] as string) === cleNom(nom)) solsLoin.push({ nom: (r[1] as string) || "Site sans nom", statut: r[3] as string, d });
     }
     solsNear.sort((a, b) => a.d - b.d);
     // un même site peut compter plusieurs fiches (une par parcelle) : on garde la plus proche
     const seen = new Set<string>();
     const unique = solsNear.filter((x) => !seen.has(x.nom) && seen.add(x.nom));
     solsNear.splice(0, solsNear.length, ...unique);
+    solsLoin.sort((a, b) => a.d - b.d);
+    const loin = solsLoin.filter((x) => !seen.has(x.nom) && seen.add(x.nom));
+    solsLoin.splice(0, solsLoin.length, ...loin);
   }
   let riviere: CommuneSummary["riviere"] = null;
   if (riv) {
@@ -174,11 +199,13 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
 
   return {
     code: insee,
-    nom: row[1] as string,
+    nom,
     ...here,
     eau: { pfas: eauStat("pfas"), no3: eauStat("no3"), pest: eauStat("pest") },
     industrie: industrie.slice(0, 8),
     sols: solsNear.slice(0, 8),
+    solsLoin,
+    sise: await communeSise(insee),
     riviere,
     datacenters,
     seveso: seveso.slice(0, 10),
@@ -204,8 +231,8 @@ export async function featuredCommunes(): Promise<string[]> {
 export async function allCommunes(): Promise<string[]> {
   "use cache";
   cacheLife("days");
-  const eau = await load("eau");
-  return eau ? eau.rows.map((r) => r[0] as string) : [];
+  const [eau, com] = await Promise.all([load("eau"), communes()]);
+  return [...new Set([...(eau?.rows ?? []).map((r) => r[0] as string), ...Object.keys(com.v)])];
 }
 
 export type Territoire = {
@@ -260,30 +287,34 @@ export function depOfInsee(insee: string): string {
 export async function communeContext(insee: string) {
   "use cache";
   cacheLife("days");
-  const [eau, terr] = await Promise.all([load("eau"), loadTerr()]);
+  const [com, terr] = await Promise.all([communes(), loadTerr()]);
   const depCode = depOfInsee(insee);
   const dep = terr?.dep[depCode];
   const reg = dep?.reg && terr?.reg[dep.reg] ? { code: dep.reg, nom: terr.reg[dep.reg].nom } : null;
   let voisines: { code: string; nom: string; d: number }[] = [];
-  const row = eau?.rows.find((r) => r[0] === insee);
-  if (eau && row) {
-    const here = { lon: row[2] as number, lat: row[3] as number };
-    voisines = eau.rows
-      .filter((r) => r[0] !== insee && Math.abs((r[3] as number) - here.lat) < 0.25 && Math.abs((r[2] as number) - here.lon) < 0.35)
-      .map((r) => ({ code: r[0] as string, nom: r[1] as string, d: km(here, { lon: r[2] as number, lat: r[3] as number }) }))
+  const moi = com.v[insee];
+  if (moi) {
+    const here = { lon: moi[1], lat: moi[2] };
+    voisines = Object.entries(com.v)
+      .filter(([code, [, lon, lat]]) => code !== insee && Math.abs(lat - here.lat) < 0.25 && Math.abs(lon - here.lon) < 0.35)
+      .map(([code, [nom, lon, lat]]) => ({ code, nom, d: km(here, { lon, lat }) }))
       .sort((a, b) => a.d - b.d)
       .slice(0, 12);
   }
   return { dep: dep ? { code: depCode, nom: dep.nom } : null, reg, voisines };
 }
 
-/** Toutes les communes d'un département, de A à Z, avec un drapeau si une limite est dépassée dans l'eau du robinet. */
+/** Toutes les communes d'un département, de A à Z : limite dépassée dans l'eau du robinet, ou aucune analyse publiée. */
 export async function communesOfDep(dep: string) {
   "use cache";
   cacheLife("days");
-  const eau = await load("eau");
+  const [eau, com] = await Promise.all([load("eau"), communes()]);
   if (!eau) return [];
   const c = eau.columns;
+  const vues = new Set(eau.rows.map((r) => r[0] as string));
+  const sans = Object.entries(com.v)
+    .filter(([code]) => depOfInsee(code) === dep && !vues.has(code))
+    .map(([code, [nom]]) => ({ code, nom, over: false, sans: true }));
   const lim: [number, number][] = [
     [c.indexOf("pfas_max"), 0.1],
     [c.indexOf("no3_max"), 50],
@@ -291,7 +322,8 @@ export async function communesOfDep(dep: string) {
   ];
   return eau.rows
     .filter((r) => depOfInsee(r[0] as string) === dep)
-    .map((r) => ({ code: r[0] as string, nom: r[1] as string, over: lim.some(([i, l]) => i >= 0 && ((r[i] as number) ?? 0) > l) }))
+    .map((r) => ({ code: r[0] as string, nom: r[1] as string, over: lim.some(([i, l]) => i >= 0 && ((r[i] as number) ?? 0) > l), sans: false }))
+    .concat(sans)
     .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
 }
 
@@ -332,6 +364,8 @@ export type CommuneSise = {
   derniereNc: string | null;
   tfa: { max: number; last: number; date: string; n: number } | null;
   tfaRepere: number;
+  /** prélèvements au-dessus d'une limite chimique, distribués sous dérogation (compris dans n, pas dans ncPc) */
+  derog: number;
   paramsNc: [string, number][];
   period: { from: string; to: string };
   updated: string;
@@ -353,6 +387,7 @@ export async function communeSise(insee: string): Promise<CommuneSise | null> {
     derniere: (at("derniere") as string | null) ?? null,
     derniereNc: (at("derniere_nc") as string | null) ?? null,
     tfa: tfaN ? { max: at("tfa_max") as number, last: at("tfa_last") as number, date: at("tfa_date") as string, n: tfaN } : null,
+    derog: (at("derog") as number) || 0,
     tfaRepere: (d.tfa_repere as number) ?? 2.2,
     paramsNc: ((at("params_nc") as [string, number][] | null) ?? []).slice(0, 3),
     period: d.period as { from: string; to: string },
@@ -365,7 +400,6 @@ export async function communeSise(insee: string): Promise<CommuneSise | null> {
 export async function nomsCommunes(codes: string[]): Promise<Record<string, string>> {
   "use cache";
   cacheLife("days");
-  const voulus = new Set(codes);
-  const eau = await load("eau");
-  return Object.fromEntries((eau?.rows ?? []).filter((r) => voulus.has(r[0] as string)).map((r) => [r[0], r[1]]));
+  const { v } = await communes();
+  return Object.fromEntries(codes.filter((c) => v[c]).map((c) => [c, v[c][0]]));
 }

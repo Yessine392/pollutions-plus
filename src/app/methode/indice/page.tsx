@@ -31,13 +31,15 @@ async function stats() {
   const par: Record<Grade, number> = { A: 0, B: 0, C: 0, D: 0, E: 0 };
   const parDom: Record<string, Record<Grade, number>> = { eau: { ...par }, air: { ...par } };
   let complet = 0;
+  let partielle = 0;
   for (const x of list) {
     par[x.grade]++;
     if (x.complet) complet++;
+    if (x.nonAnalyses.length) partielle++;
     for (const k of DOMAIN_KEYS) if (x.notes[k]) parDom[k][x.notes[k]!.grade]++;
   }
   const ex = ["75056", "69123", "13055", "35238", "59350"].map((c) => list.find((x) => x.code === c)).filter((x) => !!x);
-  return { n: list.length, par, parDom, complet, exemples: ex };
+  return { n: list.length, par, parDom, complet, partielle, exemples: ex };
 }
 
 const fr = (v: number) => v.toLocaleString("fr-FR");
@@ -114,6 +116,10 @@ export default async function Page() {
             distingue que conforme et non conforme. Un dépassement de la limite de qualité n&apos;entraîne pas toujours une restriction de
             consommation : l&apos;ARS en décide au cas par cas.
           </p>
+          <p className="mt-3 text-xs text-white/45">
+            La note ne porte que sur ces trois mesures. Les autres paramètres du contrôle sanitaire (bactéries, métaux, chaque pesticide pris
+            séparément) n&apos;y entrent pas : la fiche de la commune affiche à part les non-conformités déclarées par l&apos;ARS et les dérogations.
+          </p>
         </section>
 
         <section id="air" className="mt-12 scroll-mt-8">
@@ -188,8 +194,9 @@ export default async function Page() {
             })}
           </div>
           <p className="mt-4 text-sm text-white/60">
-            {fr(s.complet)} communes sur {fr(s.n)} ({Math.round((s.complet / Math.max(1, s.n)) * 100)} %) ont une note complète. Les autres ne sont
-            notées que sur l&apos;eau du robinet, faute de station de fond à proximité ({fr(s.n - nAir)} communes) : leur lettre est provisoire.
+            {fr(s.complet)} communes sur {fr(s.n)} ({Math.round((s.complet / Math.max(1, s.n)) * 100)} %) ont une note complète. La lettre des
+            autres est provisoire : pas de station de fond à proximité ({fr(s.n - nAir)} communes), ou pas d&apos;analyse de PFAS ou de pesticides publiée
+            pour la commune ({fr(s.partielle)} communes, souvent notées sur les seuls nitrates).
           </p>
           {s.exemples.length > 0 && (
             <ul className="mt-5 grid gap-2 sm:grid-cols-2">
