@@ -25,6 +25,8 @@ import { WindLayer } from "@/lib/windLayer";
 import { FlowLayer, RIVER_STYLE, byZoom, mercX, mercY, type FlowPath } from "@/lib/flowLayer";
 import { FieldLayer, type FieldScale } from "@/lib/fieldLayer";
 import { TROIS, disposer, encreGouttes, goutteHTML, type Goutte, type RobinetData } from "@/lib/gouttes";
+import { DERNIER, cleEn, secteurDe, zoneEn } from "@/lib/cordes";
+import { CordesLayer } from "@/lib/cordesLayer";
 import { GROSSIT, GouttesLayer, ZOOM_PLEIN } from "@/lib/gouttesLayer";
 import { AtmoLayer } from "@/lib/atmoLayer";
 import { type Maille, couleurClasse, lireMaille, teintesAtmo } from "@/lib/atmoCarte";
@@ -40,7 +42,7 @@ import type { Site } from "@/lib/vueSite";
 import type { Annot } from "@/lib/annotations";
 import { PLAST_ACC, PLAST_CATS, PLAST_COLOR, PLAST_FEU, PLAST_LABEL, plastAccidentHTML, plastAccidentsGeoJSON, plastiqueGeoJSON, plastiqueHTML, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 import { ACC_RAMP, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsGeoJSON, ficheAria, sevesoGeoJSON, sevesoHTML } from "@/lib/seveso";
-import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
+import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, ondesHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
 import { syncPlateaux } from "@/lib/plateaux";
 import { adapterFinesse } from "@/lib/finesse";
 import { couleurCommune } from "@/lib/tableCommunes";
@@ -232,6 +234,8 @@ type Props = {
   ensemble?: boolean;
   /** la carte graphique ne sait pas dessiner les gouttes : la page reprend le champ */
   onSansGouttes?: () => void;
+  /** la carte graphique ne sait pas dessiner les cordes des ondes : la page passe à plat */
+  onSansCordes?: () => void;
   place: Place | null;
   onPick: (p: Place) => void;
   /** Un second clic sur le point choisi, ou sur son repère, le désélectionne */
@@ -244,7 +248,7 @@ type Props = {
   /** clic sur un point de mesure : sa fiche s'ouvre à la place de celle du lieu */
   onReleve?: (r: Releve) => void;
   /** endroit marqué sur la carte : le lieu choisi, ou le point de mesure dont la fiche est ouverte */
-  repere?: { lat: number; lon: number } | null;
+  repere?: { lat: number; lon: number; zoom?: number } | null;
   onSite?: (s: Site) => void;
   /** « Autour de chez moi » : le cercle du rayon et ce qu'il contient ; clic sur un point, ou à côté (null) */
   autour?: AutourCarte | null;
@@ -305,7 +309,7 @@ type Props = {
 };
 
 /** Couches du territoire dessinées en volume, sur fond clair comme sur fond foncé */
-const TERR_RENDU: Record<(typeof EN_VOLUME)[number], RenduId> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu" };
+const TERR_RENDU: Record<(typeof EN_VOLUME)[number], RenduId | null> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu", ondes: null };
 
 // Strates de l'air : trois feuilles par palier de la légende ; la couleur est celle du milieu de la feuille
 function stratesAir(k: AirKey): Strates {
@@ -314,6 +318,9 @@ function stratesAir(k: AirKey): Strates {
   for (let i = 0; i < bands.length - 1; i++) for (const t of [1 / 3, 2 / 3, 1]) niveaux.push(bands[i] + (bands[i + 1] - bands[i]) * t);
   return { niveaux, couleurs: [0, ...niveaux].map((v, i, l) => airColor(k, (v + (l[i + 1] ?? v)) / 2)), guide: who };
 }
+/** Les ondes des antennes n'ont pas d'image calculée d'avance : leurs cordes se dessinent en direct à tous les zooms. */
+const cordesVoulues = (st: { mode: Mode; calques: Mode[]; terrKey: TerrKey; aPlat: boolean }, f: FondState) =>
+  st.mode === "territoire" && st.terrKey === "ondes" && !st.aPlat && !f.hab.relief3d && (f.fond === "papier" || f.fond === "sombre") && !st.calques.includes("air");
 /** Rendu calculé d'avance à montrer pour la vue en cours (sur les deux fonds du site, le clair et le foncé). */
 function renduVoulu(st: { mode: Mode; calques: Mode[]; scale: Scale; terrKey: TerrKey; rivKey: RiverKey; coursSel: unknown; billes: boolean; aPlat: boolean }, f: FondState): RenduId | null {
   // le bloc des nappes est détouré : il se pose sur tous les fonds
@@ -788,6 +795,7 @@ export default function PollutionMap({
   robinet = null,
   ensemble = false,
   onSansGouttes,
+  onSansCordes,
   place,
   onPick,
   onUnpick,
@@ -872,6 +880,7 @@ export default function PollutionMap({
   const syncAllRef = useRef<() => void>(() => {});
   const flowRef = useRef<FlowLayer | null>(null);
   const gouttesRef = useRef<GouttesLayer | null>(null);
+  const cordesRef = useRef<CordesLayer | null>(null);
   /** libellés des villages, bourgs et villes du fond de carte, avec leurs zooms d'origine */
   const bourgsRef = useRef<[string, [number, number]][]>([]);
   const airRef = useRef<StrateLayer | null>(null);
@@ -909,6 +918,8 @@ export default function PollutionMap({
   }
   const onSansGouttesRef = useRef(onSansGouttes);
   onSansGouttesRef.current = onSansGouttes;
+  const onSansCordesRef = useRef(onSansCordes);
+  onSansCordesRef.current = onSansCordes;
   const onReleveRef = useRef(onReleve);
   onReleveRef.current = onReleve;
   const autourRef = useRef(autour);
@@ -927,13 +938,23 @@ export default function PollutionMap({
 
   const goutteSous = (ll: maplibregl.LngLat) => gouttesRef.current?.toucher(mercX(ll.lng), mercY(ll.lat)) ?? null;
 
+  /** Secteur de la corde sous ce lieu, à l'écart dessiné ; null si les cordes sont masquées ou sans mesure ici. */
+  function cordeSous(ll: maplibregl.LngLat) {
+    const [couche, d, z] = [cordesRef.current, stateRef.current.terrData.ondes, zoneEn(ll.lng, ll.lat)];
+    const cle = couche?.visible && d && z ? cleEn(ll.lng, ll.lat, couche.niveau(z)) : null;
+    const s = cle && secteurDe(d!, cle);
+    return s && s.n ? s : null;
+  }
+
   // Point de mesure sous le clic : un volume (sur toute sa hauteur), un point à quelques pixels près, ou de loin la
   // perle ou l'éprouvette du rendu
   function releveSous(map: MLMap, e: maplibregl.MapMouseEvent, pres: { cle?: unknown } | null | undefined): Releve | null {
     const volume = presRef.current?.releve(pres ?? null);
     if (volume) return volume;
+    const corde = cordeSous(e.lngLat);
+    if (corde) return { quoi: "ondes", cle: corde.cle };
     const { terrData: d, rivKey: k } = stateRef.current;
-    const couches = ["baignade", "rocch", "chlord", "steu", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
+    const couches = ["baignade", "rocch", "chlord", "steu", "ondes", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
     const { x, y } = e.point;
     const autour = couches.length ? map.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], { layers: couches }) : [];
     const distance = (f: maplibregl.MapGeoJSONFeature) => map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]).dist(e.point);
@@ -948,6 +969,11 @@ export default function PollutionMap({
       }
       if (f.layer.id === "rocch" && d.rocch && !isAbsent(d.rocch)) return { quoi: "littoral", cle: d.rocch.rows[i][0] };
       if (f.layer.id === "chlord" && d.chlordecone && !isAbsent(d.chlordecone)) return { quoi: "chlordecone", cle: d.chlordecone.rows[i][0] };
+      if (f.layer.id === "ondes" && d.ondes) {
+        const [lon, lat] = d.ondes.rows[i];
+        const cle = cleEn(lon, lat, DERNIER);
+        if (cle) return { quoi: "ondes", cle };
+      }
       if (f.layer.id === "steu" && d.steu) return { quoi: "steu", cle: ligneSteu(d.steu, i).code };
     }
     const point = colonneEn(map, e.lngLat.lng, e.lngLat.lat)?.point;
@@ -2254,6 +2280,28 @@ export default function PollutionMap({
         });
       });
       map.on("mouseout", quitter);
+      // Cordes vibrantes : le secteur sous le curseur s'éclaire et dit ses mesures
+      const popCorde = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 14 });
+      let demandeCorde = 0;
+      const quitterCorde = () => {
+        cancelAnimationFrame(demandeCorde);
+        if (!popCorde.isOpen()) return;
+        cordesRef.current?.viser(null);
+        map.getCanvas().style.cursor = "";
+        popCorde.remove();
+      };
+      map.on("mousemove", (e) => {
+        if (!cordesRef.current?.visible) return quitterCorde();
+        cancelAnimationFrame(demandeCorde);
+        demandeCorde = requestAnimationFrame(() => {
+          const s = cordeSous(e.lngLat);
+          if (!s || (stateRef.current.calques.length && map.getCanvas().style.cursor === "pointer" && !popCorde.isOpen())) return quitterCorde();
+          cordesRef.current?.viser(s.cle);
+          map.getCanvas().style.cursor = "pointer";
+          popCorde.setHTML(ondesHtml(stateRef.current.terrData.ondes!, s.nom, s)).setLngLat(e.lngLat).addTo(map);
+        });
+      });
+      map.on("mouseout", quitterCorde);
       // Autour de chez moi : ses points passent avant tout ce que la vue montre dessous
       const bulleAutour = infobulleAutour(map);
       bulleAutourRef.current = bulleAutour;
@@ -2359,6 +2407,8 @@ export default function PollutionMap({
       lierRendu(map);
       const volumes = new VolumeLayer("volumes-pres", !papier);
       map.addLayer(volumes, firstSymbol?.id);
+      cordesRef.current = new CordesLayer("cordes", !papier, () => setTimeout(() => onSansCordesRef.current?.(), 0));
+      map.addLayer(cordesRef.current, firstSymbol?.id);
       presRef.current = new VolumesPres(map, volumes);
       windRef.current?.setPapier(papier);
       void chargerMasque();
@@ -2382,7 +2432,7 @@ export default function PollutionMap({
     syncAllRef.current = syncAll;
     function syncAll() {
       syncMode();
-      if (mapRef.current) syncTerritoire(mapRef.current, { active: vueOn(stateRef.current, "territoire"), key: stateRef.current.terrKey, data: stateRef.current.terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif" });
+      if (mapRef.current) syncTerritoire(mapRef.current, { active: vueOn(stateRef.current, "territoire"), key: stateRef.current.terrKey, data: stateRef.current.terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif", cordes: cordesVoulues(stateRef.current, fondRef.current) });
       syncPres();
       syncAtmo();
       syncAir();
@@ -2423,10 +2473,11 @@ export default function PollutionMap({
     const st = stateRef.current;
     const surPapier = f.fond === "papier";
     const rendu = renduVoulu(st, f);
+    const cordes = cordesVoulues(st, f);
     const nuit = rendu === "nuit" || (surPapier && st.mode === "territoire" && isLum(st.terrKey));
     const strates = vueOn(st, "air");
     syncRendu(map, rendu, surPapier && !nuit);
-    appliquerFond(map, f, { masqueMer: st.mode === "air", centre: map.getCenter(), nuit, sansOmbrage: strates || rendu !== null || (surPapier && st.mode === "industrie" && st.scale === "points"), sansOmbrageFin: strates });
+    appliquerFond(map, f, { masqueMer: st.mode === "air", centre: map.getCenter(), nuit, sansOmbrage: strates || rendu !== null || cordes || (surPapier && st.mode === "industrie" && st.scale === "points"), sansOmbrageFin: strates });
     const profil = nuit ? "sombre" : (FOND_PAR_ID[f.fond] ?? FOND_PAR_ID.papier).profil;
     relief3d(map, f.hab.relief3d, profil);
     map.getContainer().dataset.profil = profil; // le cartouche posé sur la carte s'accorde au fond clair
@@ -2507,6 +2558,8 @@ export default function PollutionMap({
     const avant = vueRef.current;
     if (avant.cle !== cle || avant.donnee !== donnee) vueRef.current = { cle, donnee, vue: donnee ? faire() : null };
     presRef.current?.montrer(vueRef.current.vue);
+    if (d.ondes) cordesRef.current?.setDonnees(d.ondes);
+    cordesRef.current?.setVisible(cordesVoulues(st, f) && !!d.ondes);
     if (beforeRef.current) syncPlateaux(map, rendu === "radon" ? "radon" : rendu === "zones" ? "zones" : null, d.radon?.v, beforeRef.current);
     // les cercles restent sous les volumes, invisibles : ils portent toujours l'infobulle et le clic
     const cacher = (id: string, on: boolean) => {
@@ -3083,7 +3136,7 @@ export default function PollutionMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
-    syncTerritoire(map, { active: mode === "territoire" || calquesKey.split(",").includes("territoire"), key: terrKey, data: terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif" });
+    syncTerritoire(map, { active: mode === "territoire" || calquesKey.split(",").includes("territoire"), key: terrKey, data: terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif", cordes: cordesVoulues(stateRef.current, fondRef.current) });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- l'état se lit dans stateRef
   }, [mode, terrKey, terrData, calquesKey, fond, aPlat]);
   useEffect(syncPres, [mode, rivKey, riv, scale, terrKey, terrData, calquesKey, coursSel, billes, accidents, fond, aPlat]);
@@ -3420,7 +3473,7 @@ export default function PollutionMap({
     if (autourRef.current) return; // le cercle du rayon décide du cadrage
     // téléphone : la fiche couvre la moitié basse, le lieu se pose au milieu de ce qui reste visible
     const offset: [number, number] = [0, window.innerWidth < 640 ? -window.innerHeight * 0.2 : 0];
-    map.flyTo({ center: [repere.lon, repere.lat], zoom: Math.max(map.getZoom(), 9.5), offset, speed: 1.4, curve: 1.6 });
+    map.flyTo({ center: [repere.lon, repere.lat], zoom: Math.max(map.getZoom(), repere.zoom ?? 9.5), offset, speed: 1.4, curve: 1.6 });
   }, [repere]);
 
   // Autour de chez moi : le cercle et ses points, puis le cadrage quand le lieu ou le rayon change

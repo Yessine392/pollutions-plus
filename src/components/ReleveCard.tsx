@@ -2,7 +2,7 @@
 // Fiche d'un point de mesure cliqué sur la carte : ce qu'on y a relevé, face aux limites, avec la source.
 import { periodeStation } from "@/lib/outremer";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { type RiverKey, RIVER, fmt, isMg, riverKeys } from "@/lib/pollutants";
+import { encrePapier, type RiverKey, RIVER, fmt, isMg, riverKeys } from "@/lib/pollutants";
 import {
   type FichierBaignade,
   type Prelevement,
@@ -24,6 +24,7 @@ import {
   qualifier,
 } from "@/lib/releves";
 import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type TerrLayers, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
+import { ATTENTION, LIMITE, PEU, classe, encreCordes, lireNiveau, secteurDe, type OndesData, type Secteur } from "@/lib/cordes";
 import type { Site } from "@/lib/vueSite";
 import Volet, { Titre } from "./carte/Volet";
 import type { Place } from "./PollutionMap";
@@ -422,6 +423,42 @@ function Station({ d, s }: { d: SteuData; s: Steu }) {
   );
 }
 
+function Ondes({ d, s }: { d: OndesData; s: Secteur }) {
+  const encre = encreCordes(encrePapier());
+  const haut = 40;
+  return (
+    <>
+      <section>
+        <Titre n="01" sur="La mesure la plus forte">
+          {lireNiveau(s.max, d.detail)}
+        </Titre>
+        <Jauge part={(s.max >= d.detail ? s.max : s.max + 0.5) / haut} couleur={encre.classes[classe(s)]} reperes={[ATTENTION / haut, LIMITE / haut]} />
+        <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+          Premier trait, {ATTENTION} V/m : l&apos;ANFR fait détailler la mesure fréquence par fréquence. Second trait, {LIMITE} V/m : la plus basse des
+          limites légales, qui vont jusqu&apos;à 87 V/m selon la fréquence.
+        </p>
+        {s.max >= d.detail && (
+          <p className="mt-2 text-xs leading-relaxed text-white/70">
+            {s.nc
+              ? `${fmt(s.nc)} mesure${s.nc > 1 ? "s" : ""} de ce secteur ${s.nc > 1 ? "ont été jugées non conformes" : "a été jugée non conforme"} par le laboratoire ce jour-là. La situation a pu être corrigée depuis.`
+              : `Les mesures de ${d.detail} V/m et plus de ce secteur ont toutes été jugées conformes par le laboratoire.`}
+          </p>
+        )}
+      </section>
+      <section>
+        <Titre n="02" sur="Toutes les mesures du secteur">
+          {s.n1 ? `${fmt(s.n1)} sur ${fmt(s.n)} à 1 V/m et plus` : s.n > 1 ? `Les ${fmt(s.n)} sous 1 V/m` : "La seule mesure est sous 1 V/m"}
+        </Titre>
+        <Jauge part={s.n1 / s.n} couleur={encre.classes[classe(s)]} reperes={[]} />
+        <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+          {s.n < PEU ? "Trop peu de mesures pour en tirer une tendance. " : ""}Mesures faites entre le {jour(d.debut)} et le {jour(d.updated)}, là où un habitant, une
+          commune ou l&apos;ANFR les a demandées. Ce sont des niveaux mesurés, pas un risque pour la santé.
+        </p>
+      </section>
+    </>
+  );
+}
+
 export default function ReleveCard({
   releve,
   trouve,
@@ -567,6 +604,38 @@ export default function ReleveCard({
             portail national de l&apos;assainissement collectif
           </a>
           , ministère chargé de l&apos;écologie, station {cle}.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "ondes" && terr.ondes) {
+    const d = terr.ondes;
+    const s = secteurDe(d, cle)!;
+    const km = (v: number) => fmt(v, 2);
+    return (
+      <Volet
+        surtitre="Ondes des antennes"
+        titre={nom}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">
+              Secteur de {km(s.pas)} km sur {km(2 * s.pas)}
+            </p>
+            <Etat couleur={encreCordes(encrePapier()).classes[classe(s)]}>
+              {fmt(s.n)} mesure{s.n > 1 ? "s" : ""} en cinq ans
+            </Etat>
+          </>
+        }
+      >
+        <Ondes d={d} s={s} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source : {d.source}, données au {jour(d.updated)}. Chaque mesure et son rapport se retrouvent sur{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            cartoradio.fr
+          </a>
+          , où l&apos;on peut aussi demander une mesure chez soi. Les places sont arrondies à un kilomètre.
         </p>
       </Volet>
     );

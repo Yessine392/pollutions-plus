@@ -1,11 +1,12 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
-// du littoral, station d'épuration, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
+// du littoral, station d'épuration, secteur de mesure des ondes, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
+import { secteurDe } from "./cordes.ts";
 import { type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "nappe" | "riviere";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "ondes" | "nappe" | "riviere";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "nappe", "riviere"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "ondes", "nappe", "riviere"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -85,7 +86,8 @@ export function memeEndroit(d: Tableau, i: number, k: string): { cle: string; no
     .sort((a, b) => (b.max ?? -1) - (a.max ?? -1));
 }
 
-export type Trouve = { nom: string; lon: number; lat: number; ligne: number };
+/** `zoom` : celui où la carte dessine ce qui a été cliqué, quand ce n'est pas un point */
+export type Trouve = { nom: string; lon: number; lat: number; ligne: number; zoom?: number };
 /** Le point de la carte que désigne une fiche, ou null s'il n'est pas (encore) dans les données chargées. */
 export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }): Trouve | null {
   const { terr } = d;
@@ -96,6 +98,10 @@ export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }
     const ligne = b.rows.findIndex((l) => cleBaignade(String(l[i]), String(l[n])) === r.cle);
     const l = b.rows[ligne];
     return l ? { nom: String(l[n]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
+  }
+  if (r.quoi === "ondes") {
+    const s = terr.ondes && secteurDe(terr.ondes, r.cle);
+    return s?.n ? { nom: s.nom, lon: s.lon, lat: s.lat, ligne: 0, zoom: s.zoom } : null;
   }
   const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : d.eaux;
   if (!t || isAbsent(t)) return null;
