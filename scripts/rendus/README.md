@@ -3,7 +3,7 @@
 Images calculées d'avance (Blender Cycles et Skia), découpées en tuiles WebP dans `public/data/rendus/` :
 le site les affiche de la France entière jusqu'à l'échelle d'une région (zoom 8 environ), puis les mêmes volumes,
 dessinés en direct, prennent le relais et s'adaptent à l'échelle. Côté navigateur : `src/lib/papier.ts` pour les
-images ; de près, `volumesPres.ts` (colonnes, blocs, perles, éprouvettes, bassins, billes), `plateaux.ts` (radon, zones
+images ; de près, `volumesPres.ts` (colonnes, blocs, perles, éprouvettes, bassins, objets flottants, billes), `plateaux.ts` (radon, zones
 nitrates) et `strateLayer.ts` (nappes). Changer une grille, une hauteur ou une couleur ici demande de la changer
 aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 
@@ -15,6 +15,7 @@ aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 | `baignade.py` | `baignade/`, `baignade-sombre/`, `baignade.json` (site et silhouette de chaque perle) | `baignade.json` |
 | `littoral.py` | `littoral/`, `littoral-sombre/`, `littoral.json` (valeur et silhouette de chaque éprouvette) | `rocch.json` |
 | `steu.py` | `steu/`, `steu-sombre/`, `steu.json` (station et silhouette de chaque bassin) | `steu.json` |
+| `plages.py` (objets : `laisse.py`) | `plages/`, `plages-sombre/`, `plages.json` (place, famille et tirage de chaque objet) ; avec `objets` : `objets-plages.webp` et `objets-plages-sombre.webp`, les mêmes objets pour le dessin de près | `plages.json` |
 | `zones.py` | `zones/`, `zones-sombre/` | `nitrates_zv.json` |
 | `rivieres.py` | `rivieres-no3/`, `rivieres-gly/`, `rivieres-ampa/` | `carte/reseau.json`, `carte/rivieres-*.json` |
 | `nappes.py` | `nappes-{no3,ades,pfas}/` et leur version foncée `-sombre/` | `nappes.json` |
@@ -33,7 +34,8 @@ altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
     python pesticides.py && python artif.py && python rivieres.py && python papier.py && python nuit.py && python billes.py
     python pesticides.py sombre && python rivieres.py sombre
     python nappes.py no3 && RENDUS_PX_KM=2.6 python nappes.py ades pfas
-    for n in radon baignade littoral steu zones; do python $n.py && RENDUS_THEME=sombre python $n.py; done
+    for n in radon baignade littoral steu plages zones; do python $n.py && RENDUS_THEME=sombre python $n.py; done
+    python plages.py objets && RENDUS_THEME=sombre python plages.py objets
 
 Le mode foncé montre les mêmes cartes en noir : ses tuiles vont dans `<nom>-sombre/`, transparentes, et se
 posent sur le relief foncé du site (`public/data/geo/socle.webp`). `nuit` n'a qu'un jeu, déjà noir. Les
@@ -66,6 +68,9 @@ Ce que montrent ces cartes en clair et en foncé :
 - stations d'épuration : un bassin par station de 2 000 équivalents-habitants et plus, écarté de ses voisins (3 km en
   médiane, 58 km au plus autour de Paris). Le rayon suit la racine cubique de la pollution reçue, donc le volume lui est
   proportionnel, avec une taille minimale pour rester visible. L'angle de la passerelle n'est pas une donnée.
+- déchets des plages : un objet flottant vaut 20 déchets pour 100 m (médiane des relevés), soit la valeur seuil
+  européenne ; les familles suivent la composition des relevés. Chaque radeau est écarté vers le large (12 km en
+  médiane, 95 km au plus) et relié à sa plage par un cordage. La couleur de l'eau est un décor, pas une donnée.
 - zones vulnérables : un plateau d'une seule hauteur. Les sillons sont un motif, pas une donnée.
 
 `RENDUS_THEME=sombre` écrit la version foncée dans `<nom>-sombre/`, transparente autour du pays (`scene.finir`).

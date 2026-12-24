@@ -207,6 +207,14 @@ SPECS: dict[str, dict] = {
         "date_max_age": 1100,
         "max_age": MENSUEL,
     },
+    # Déchets des plages (scripts/build_plages.py) : déchets pour 100 m, relevés trimestriels
+    "plages": {
+        "keys": ["source", "url", "edition", "annees", "updated", "seuil", "categories", "columns", "rows"],
+        "columns": ["code", "nom", "commune", "insee", "lat", "lon", "mediane", "min", "max", "parts", "releves"],
+        "min_rows": 50,
+        "values": {"mediane": (100000, 5000), "max": (200000, 20000)},
+        "max_age": MENSUEL,
+    },
     # Stations d'épuration (scripts/build_steu.py) : avis annuel de l'État, 2 000 équivalents-habitants et plus
     "steu": {
         "keys": ["source", "url", "annee", "updated", "petites", "columns", "rows"],

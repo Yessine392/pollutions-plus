@@ -2,7 +2,9 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | ArtifKey | LumKey | BruitKey | BivKey;
+import { encresPlages, PLAGES_CLASSES, type PlagesData } from "./plages.ts";
+
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "plages" | "steu" | ArtifKey | LumKey | BruitKey | BivKey;
 export type BruitKey = "bruit" | "bruit-rail" | "bruit-air" | "bruit-ind";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
@@ -57,6 +59,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Moules et huîtres filtrent l'eau de mer et concentrent ce qu'elle charrie. L'Ifremer y mesure chaque année plomb, mercure, cadmium, PCB, HAP, dioxines et, depuis 2023, des PFAS, sur une centaine de points de la côte. Couleur : cadmium ou plomb, le plus proche de son maximum autorisé pour la vente.",
     files: ["rocch"],
+  },
+  plages: {
+    label: "Déchets des plages",
+    short: "Plages",
+    blurb:
+      "Ce que la mer et les visiteurs laissent sur 100 m de sable. Quatre fois par an, les équipes de la surveillance officielle ramassent et comptent tout ce qui dépasse 2,5 cm, sur une soixantaine de plages.",
+    files: ["plages"],
   },
   steu: {
     label: "Stations d'épuration",
@@ -157,7 +166,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "plages"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -271,7 +280,7 @@ export const STEU_ETATS: { label: string; mot: string; color: string }[] = [
 ];
 export const steuEtat = (s: Pick<Steu, "perf" | "perf_avant">) => (s.perf == null ? 3 : s.perf ? 0 : s.perf_avant === 0 ? 2 : 1);
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "plages";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch"];
@@ -354,6 +363,7 @@ export type TerrLayers = Partial<{
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
   steu: SteuData;
+  plages: PlagesData;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -381,6 +391,7 @@ export function encresTerritoire(papier: boolean) {
   ZV_COLOR = papier ? "#b0852c" : "#d0a24e";
   const qualites = papier ? ["#8d8778", "#c81e3c", "#e0a01c", "#2f9fab", "#1e66b4"] : ["#f4f1ea", "#ff3f62", "#f0b030", "#54dccb", "#3e9bf0"];
   qualites.forEach((c, q) => (BAIGNADE_Q[q].color = c));
+  encresPlages(papier);
   (papier ? ["#2391A8", "#D9962B", "#5E2713", "#CFC8B8"] : ["#2E94B4", "#F5B23F", "#F0503A", "#7F8A9C"]).forEach((c, i) => (STEU_ETATS[i].color = c));
 }
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
@@ -598,6 +609,7 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "radon") return ([1, 2, 3] as const).map((k) => ({ couleur: RADON_COLORS[k], mot: ["faible", "faible, mais failles", "significatif"][k - 1], seuil: "" }));
   if (key === "baignade") return [0, 1, 2, 3, 4].map((q) => ({ couleur: BAIGNADE_Q[q].color, mot: ["à classer", "insuf\u00adfisante", "suffisante", "bonne", "excellente"][q], seuil: "" }));
   if (key === "littoral") return ROCCH_CLASSES.slice(0, 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" }));
+  if (key === "plages") return PLAGES_CLASSES.slice(1).map((c, i) => ({ couleur: c.color, mot: "", seuil: i ? PLAGES_CLASSES[i].max.toLocaleString("fr-FR") : "" }));
   if (key === "steu") return STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" }));
   if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
   const v = communeValues(key, d);
@@ -609,6 +621,7 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "chlordecone") return [...CHLORD_CLASSES].reverse().map((k) => ({ color: k.color, label: k.label }));
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
+  if (key === "plages") return [...PLAGES_CLASSES].reverse().map((c) => ({ color: c.color, label: c.label }));
   if (key === "steu") return STEU_ETATS.map((e) => ({ color: e.color, label: e.label }));
   if (isBruit(key)) return [];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));

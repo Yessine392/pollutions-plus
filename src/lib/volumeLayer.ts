@@ -1,12 +1,16 @@
-// Colonnes, blocs, perles, éprouvettes et bassins dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// Colonnes, blocs, perles, éprouvettes, bassins et objets flottants dessinés en direct sur la carte graphique (WebGL2). Même regard que les
 // rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
 // vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "bassin";
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "image" | "lien";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après */
 export const FLOTTANTS = 14;
+/** Une « image » est une case d'une planche dessinée d'avance (son numéro remplace l'angle, elle déborde le rayon de
+ *  MARGE_IMAGE pour son ombre) ; un « lien » est le cordage qui la retient. Leur place glisse, selon `passage`, de
+ *  leur point de la carte (écart en Mercator, à la place de la première couleur) à leur écart en pixels. */
+export const MARGE_IMAGE = 1.6;
 export type Lot = {
   forme: Forme;
   /** faces d'un prisme (4 ou 6) */
@@ -15,7 +19,9 @@ export type Lot = {
   /** ce que l'on renvoie au survol, un par volume */
   cles?: unknown[];
   /** taille à l'écran à ce zoom : pixels par unité de rayon, puis de hauteur ; hauteur d'un étage (0 : lisse) */
-  echelle: (zoom: number) => { rayon: number; haut: number; etage?: number };
+  echelle: (zoom: number) => { rayon: number; haut: number; etage?: number; passage?: number };
+  /** planche des images : adresse, colonnes, lignes */
+  planche?: { url: string; colonnes: number; lignes: number };
 };
 
 const VS = `#version 300 es
@@ -27,9 +33,10 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : image, 5 : lien
 uniform float u_ombre;
 uniform int u_vise;
+uniform float u_passage;
 out vec2 v_p;
 flat out vec3 v_teinte;
 flat out vec4 v_f;     // rayon, angle, hauteur, éclairci
@@ -41,6 +48,23 @@ void main() {
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   if (r < 0.3 || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   gl_Position = u_matrix * vec4(a_place.xy, 0.0, 1.0);
+  if (u_forme >= 4) {
+    vec4 bout = u_matrix * vec4(a_place.xy + a_c0.xy * (1.0 - u_passage), 0.0, 1.0);
+    bout.xy += a_place.zw * u_ech.x * u_passage * 2.0 / u_ecran * bout.w;
+    if (u_forme == 4) {
+      v_p = (q * 2.0 - 1.0) * ${MARGE_IMAGE};
+      gl_Position = bout + vec4(v_p * r * 2.0 / u_ecran * bout.w, 0.0, 0.0);
+      return;
+    }
+    vec2 axe = (bout.xy / bout.w - gl_Position.xy / gl_Position.w) * u_ecran;
+    vec2 cote = vec2(-axe.y, axe.x) / max(length(axe), 1e-3);
+    v_teinte = a_c1;
+    v_f.w = 1.0 - u_passage; // une fois les objets devant leur plage, plus rien à relier
+    v_p = vec2(q.x, q.y * 2.0 - 1.0) * vec2(1.0, r + 1.0);
+    if (q.x > 0.5) gl_Position = bout;
+    gl_Position.xy += cote * v_p.y * 2.0 / u_ecran * gl_Position.w;
+    return;
+  }
   vec2 bas = vec2(-r - 2.0), haut = vec2(r + 2.0);
   if (u_forme == 1) {
     // boule : h est l'altitude de son centre
@@ -229,9 +253,26 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3 };
-const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces"] as const;
+// Objet flottant : une case de la planche (couleur prémultipliée par la transparence)
+const FS_IMAGE = `${COMMUN}
+uniform sampler2D u_planche;
+uniform vec2 u_cases;
+void main() {
+  vec2 q = vec2(v_p.x, -v_p.y) / ${2 * MARGE_IMAGE} + 0.5;
+  vec2 c = vec2(mod(v_f.y, u_cases.x), floor(v_f.y / u_cases.x));
+  vec4 t = texture(u_planche, (c + clamp(q, 0.01, 0.99)) / u_cases);
+  t.rgb = mix(t.rgb, vec3(t.a), 0.16 * v_f.w * step(length(v_p), 1.15));
+  o = t * u_opacite;
+}`;
+const FS_LIEN = `${COMMUN}
+void main() {
+  float a = clamp(v_f.x + 0.5 - abs(v_p.y), 0.0, 1.0) * u_opacite * 0.9 * v_f.w;
+  o = vec4(v_teinte * a, a);
+}`;
+
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, image: FS_IMAGE, lien: FS_LIEN };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, image: 4, lien: 5 };
+const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_passage", "u_planche", "u_cases"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
 
@@ -246,6 +287,8 @@ export class VolumeLayer implements CustomLayerInterface {
   private echec = false;
   private lots: Charge[] = [];
   private aJeter: Charge[] = [];
+  /** planches demandées ; null : en route */
+  private planches = new Map<string, WebGLTexture | HTMLImageElement | null>();
   private origine: [number, number] = [0.5, 0.35];
   private debut = 0;
   private duree = 0;
@@ -263,6 +306,8 @@ export class VolumeLayer implements CustomLayerInterface {
   onRemove(_map: MLMap, gl: WebGL2RenderingContext) {
     this.jeter(gl, [...this.lots, ...this.aJeter]);
     for (const p of Object.values(this.progs)) gl.deleteProgram(p.p);
+    for (const t of this.planches.values()) if (t && !(t instanceof HTMLImageElement)) gl.deleteTexture(t);
+    this.planches.clear();
   }
   private jeter(gl: WebGL2RenderingContext, l: Charge[]) {
     for (const c of l) {
@@ -304,17 +349,20 @@ export class VolumeLayer implements CustomLayerInterface {
     for (let l = this.lots.length - 1; l >= 0; l--) {
       const lot = this.lots[l];
       const e = lot.echelle(map.getZoom());
+      if (lot.forme === "lien") continue;
       const d = lot.donnees;
       for (let i = lot.n - 1; i >= 0; i--) {
         const o = i * FLOTTANTS;
         const r = d[o + 4] * e.rayon;
         const haut = (d[o + 6] + (d[o + 7] - d[o + 6]) * t) * e.haut;
-        const x = w / 2 + (d[o] - cx) * taille + d[o + 2] * e.rayon;
-        const y = h / 2 + (d[o + 1] - cy) * taille - d[o + 3] * e.rayon;
+        const image = lot.forme === "image";
+        const [ici, px_] = image ? [1 - (e.passage ?? 0), e.passage ?? 0] : [0, 1];
+        const x = w / 2 + (d[o] + d[o + 8] * ici - cx) * taille + d[o + 2] * e.rayon * px_;
+        const y = h / 2 + (d[o + 1] + d[o + 9] * ici - cy) * taille - d[o + 3] * e.rayon * px_;
         const dx = px - x;
         if (Math.abs(dx) > r) continue;
         const dy = y - py; // vers le haut
-        const pris = lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
+        const pris = image ? Math.hypot(dx, dy) <= r : lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
         if (pris) return { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
       }
     }
@@ -334,6 +382,32 @@ export class VolumeLayer implements CustomLayerInterface {
     const p = compileProgram(gl, VS, SOURCES[f]);
     if (!p) return null;
     return (this.progs[f] = { p, loc: Object.fromEntries(UNIFORMES.map((u) => [u, gl.getUniformLocation(p, u)])) });
+  }
+  /** Texture d'une planche, ou null tant qu'elle n'est pas arrivée. */
+  private texture(gl: WebGL2RenderingContext, url: string): WebGLTexture | null {
+    const p = this.planches.get(url);
+    if (p === undefined) {
+      this.planches.set(url, null);
+      const img = new Image();
+      img.onload = () => {
+        this.planches.set(url, img);
+        this.map?.triggerRepaint();
+      };
+      img.onerror = () => void this.planches.delete(url);
+      img.src = url;
+      return null;
+    }
+    if (!(p instanceof HTMLImageElement)) return p;
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, p);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    this.planches.set(url, t);
+    return t;
   }
   private televerser(gl: WebGL2RenderingContext, c: Charge) {
     // places comptées depuis un point voisin : en simple précision, elles trembleraient de près
@@ -390,6 +464,9 @@ export class VolumeLayer implements CustomLayerInterface {
         return;
       }
       if (!l.vbo) this.televerser(gl, l);
+      gl.activeTexture(gl.TEXTURE0);
+      const planche = l.planche && this.texture(gl, l.planche.url);
+      if (l.planche && !planche) return;
       const { loc } = prog;
       const e = l.echelle(z);
       gl.useProgram(prog.p);
@@ -403,7 +480,14 @@ export class VolumeLayer implements CustomLayerInterface {
       gl.uniform1f(loc.u_opacite, opacite);
       gl.uniform1f(loc.u_etage, e.etage ?? 0);
       gl.uniform1i(loc.u_faces, l.faces ?? 6);
-      for (const ombre of [1, 0]) {
+      gl.uniform1f(loc.u_passage, e.passage ?? 0);
+      if (l.planche && planche) {
+        gl.bindTexture(gl.TEXTURE_2D, planche);
+        gl.uniform1i(loc.u_planche, 0);
+        gl.uniform2f(loc.u_cases, l.planche.colonnes, l.planche.lignes);
+      }
+      // l'ombre d'une image est déjà dans la planche ; un cordage n'en porte pas
+      for (const ombre of l.forme === "image" || l.forme === "lien" ? [0] : [1, 0]) {
         gl.uniform1f(loc.u_ombre, ombre);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, l.n);
       }

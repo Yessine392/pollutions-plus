@@ -5,6 +5,7 @@
 //   artif        piles de blocs sur une motte de terre ;
 //   radon, zones  socle soulevé par classe de radon, plateau labouré des zones vulnérables aux nitrates ;
 //   baignade     une perle par site ; littoral : une éprouvette par point de suivi des coquillages ;
+//   plages       les déchets de chaque plage suivie, flottant au large : un objet vaut 20 déchets pour 100 m ;
 //   steu         un bassin rond par station d'épuration, son volume suit la pollution reçue ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
 //   nappes-*     la France creusée en terrasses, transparente hors du bloc, en clair et en foncé (-sombre) ;
@@ -15,14 +16,15 @@
 // direct, qui s'adaptent à l'échelle : volumesPres.ts, plateaux.ts et, pour les nappes, strateLayer.ts. Les strates de l'air, elles, sont calculées en direct (strateLayer.ts).
 import { deplier, indexer, type Colonnes } from "./colonnes.ts";
 import { BAIGNADE_Q, STEU_ETATS } from "./territoire.ts";
+import { OBJETS, contourObjet, type RenduPlages } from "./plages.ts";
 import type { ExpressionSpecification, GeoJSONSource, Map as MLMap } from "maplibre-gl";
 import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
 type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
-export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "steu" | "zones" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
-const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "steu", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
+export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "plages" | "steu" | "zones" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
+const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "plages", "steu", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -152,9 +154,9 @@ const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [
 /** Jusqu'ici on lit les colonnes ; au-delà, les communes */
 export const ZOOM_COLONNES = 7.9;
 
-type Volume = "pesticides" | "artif" | "baignade" | "littoral" | "steu";
-const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral", "steu"];
-export type Survol = { html: string; commune?: { code: string; nom: string }; /** point de mesure que représente le volume : sa fiche s'ouvre au clic */ point?: { quoi: "baignade"; nom: string; insee: string } | { quoi: "littoral"; nom: string; lonlat: [number, number] } | { quoi: "steu"; code: string } };
+type Volume = "pesticides" | "artif" | "baignade" | "littoral" | "plages" | "steu";
+const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral", "plages", "steu"];
+export type Survol = { html: string; commune?: { code: string; nom: string }; /** point de mesure que représente le volume : sa fiche s'ouvre au clic */ point?: { quoi: "baignade"; nom: string; insee: string } | { quoi: "littoral"; nom: string; lonlat: [number, number] } | { quoi: "steu"; code: string } | { quoi: "plages"; code: string } };
 const FICHE = `<div style="opacity:.6;font-size:11px;margin-top:3px">Cliquer : la fiche des relevés</div>`;
 type Lot = { col: Colonnes; lire: (i: number) => Survol };
 const lots: Partial<Record<Volume, Lot | "attente">> = {};
@@ -231,7 +233,22 @@ function lotSteu(d: { annee: number; rows: [string, string, string, number, numb
   };
 }
 
-const LOTS = { pesticides: lotPesticides, artif: lotArtif, baignade: lotBaignade, littoral: lotLittoral, steu: lotSteu } as Record<Volume, (d: never) => Lot>;
+/** Un objet flottant sous le pointeur : sa plage, et ce que lui-même représente. */
+function lotPlages(d: RenduPlages): Lot {
+  return {
+    col: indexer(d.rows.map((r) => contourObjet(r[3], r[4], d.objet_km))),
+    lire: (i) => {
+      const [p, f] = d.rows[i];
+      const [code, nom, commune, mediane] = d.plages[p];
+      return { html: bulleObjet({ nom, commune, mediane, famille: OBJETS[d.familles[f]].label, part: d.part }), point: { quoi: "plages", code } };
+    },
+  };
+}
+/** Bulle d'un objet flottant, la même de loin et de près. */
+export const bulleObjet = (o: { nom: string; commune: string; mediane: number; famille: string; part: number }) =>
+  `<div style="font-weight:600">${esc(o.nom)}</div>${sous(esc(o.commune))}<div><b>${nb(Math.round(o.mediane))}</b> déchets pour 100 m, relevé médian</div>${sous(`Cet objet : ${o.part} déchets, ${esc(o.famille.charAt(0).toLowerCase() + o.famille.slice(1))}`)}${FICHE}`;
+
+const LOTS = { pesticides: lotPesticides, artif: lotArtif, baignade: lotBaignade, littoral: lotLittoral, plages: lotPlages, steu: lotSteu } as Record<Volume, (d: never) => Lot>;
 /** Points exacts qui prennent la suite d'un rendu : cachés tant que celui-ci les remplace */
 const POINTS: Partial<Record<Volume, string[]>> = { baignade: ["baignade", "baignade-glow"], littoral: ["rocch", "rocch-glow"], steu: ["steu"] };
 
