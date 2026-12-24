@@ -1523,7 +1523,7 @@ export default function App() {
         const compte = [0, 0, 0, 0, 0];
         for (const r of terrData.baignade.rows) compte[Number(r[iQ])]++;
         titre = enVolume ? "Un collier de perles" : "Où l'on se baigne";
-        ligne = "Eaux de baignade · dernier classement publié";
+        ligne = `Eaux de baignade · ${terrData.baignade.classement ? `classement ${terrData.baignade.classement}` : "dernier classement publié"}`;
         if (enVolume) {
           codage = `Une perle par lieu de baignade contrôlé ; sa couleur est sa qualité, et les moins bonnes sont plus grosses. Les perles sont écartées pour rester visibles : en approchant, chaque site revient à sa place exacte.${fin}`;
           legende = {
