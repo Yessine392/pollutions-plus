@@ -3,7 +3,7 @@ import Tuiles from "@/components/viz/Tuiles";
 import { tuilesData } from "@/lib/formes";
 import { VizShell } from "@/components/viz/VizShell";
 
-const title = "La France en tuiles : vingt-cinq ans de mesures par département · Pollutions+";
+const title = "La France en tuiles : jusqu'à vingt-cinq ans de mesures par département · Pollutions+";
 const description = "Une tuile par département, une bande de couleur par année : nitrates des rivières et des nappes, glyphosate, eau du robinet, air. Toute l'histoire d'un coup d'œil.";
 export const metadata: Metadata = { title, description, alternates: { canonical: "/visualisations/tuiles" }, openGraph: { title, description, url: "/visualisations/tuiles" } };
 

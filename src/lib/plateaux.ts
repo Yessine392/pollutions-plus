@@ -2,9 +2,11 @@
 // exactement à sa place, avec ses limites et ses noms ; la falaise est une pile de copies du contour, décalées vers
 // le bas de l'écran et dessinées du pied vers le bord : elles cachent juste ce que cacherait un vrai volume vu du sud.
 // La falaise garde sa hauteur à l'écran pendant que le contour, lui, se précise.
-import type { ExpressionSpecification, FilterSpecification, Map as MLMap } from "maplibre-gl";
+import type { AddLayerObject, ExpressionSpecification, FilterSpecification, Map as MLMap } from "maplibre-gl";
 import { RADON_SOCLE } from "./papier.ts";
+import { plusTard } from "./plusTard.ts";
 import { encrePapier } from "./pollutants.ts";
+import { groupeCommune } from "./tableCommunes.ts";
 import { ZOOM_PRES, rgb } from "./volumes.ts";
 
 const PAS = 2;
@@ -26,10 +28,14 @@ const fondu = ["interpolate", ["linear"], ["zoom"], ZOOM_PRES[0], 0, 8, 1] as un
 // la falaise pousse pendant que le rendu s'efface
 const decalage = (px: number) => ["interpolate", ["linear"], ["zoom"], ZOOM_PRES[0], ["literal", [0, 0]], ZOOM_PRES[1], ["literal", [0, px]]] as unknown as ExpressionSpecification;
 
+/** Ajoute une couche sans la faire contrôler : à chaque ajout, MapLibre recopierait le style entier. */
+const ajouter = (map: MLMap, couche: AddLayerObject, before: string) => map.style.addLayer(couche, before, { validate: false });
+
 /** Une falaise de `px` pixels, et l'ombre qu'elle porte à son pied. */
 function dresser(map: MLMap, ids: string[], nom: string, source: string, px: number, couleur: string, before: string, filtre?: FilterSpecification) {
   const poser = (id: string, de: number, teinte: string) => {
-    map.addLayer(
+    ajouter(
+      map,
       {
         id,
         type: "fill",
@@ -47,8 +53,12 @@ function dresser(map: MLMap, ids: string[], nom: string, source: string, px: num
   for (let h = px; h > 0; h -= PAS) poser(`plateau-${nom}-${h}`, h, falaise(couleur, 1 - h / px));
 }
 
-/** Montre le plateau demandé (ou aucun) ; les couches ne sont créées qu'au premier besoin. */
+/** Montre le plateau demandé (ou aucun) ; les couches ne sont créées qu'au premier besoin, à l'approche. */
 export function syncPlateaux(map: MLMap, actif: Id | null, radon: Record<string, 1 | 2 | 3> | undefined, before: string) {
+  plusTard(map, "plateaux", ZOOM_PRES[0] - 0.4, () => montrer(map, actif, radon, before));
+}
+
+function montrer(map: MLMap, actif: Id | null, radon: Record<string, 1 | 2 | 3> | undefined, before: string) {
   let p = posees.get(map);
   if (!p) posees.set(map, (p = { radon: [], zones: [] }));
   if (!map.getLayer(before)) return;
@@ -57,16 +67,17 @@ export function syncPlateaux(map: MLMap, actif: Id | null, radon: Record<string,
     // de près, les communes en tuiles s'arrêtent net au bord de leur tuile : la falaise vient d'un contour à part
     map.addSource("plateaux-radon", { type: "geojson", data: "/data/carte/plateaux-radon.json", tolerance: 0.2 });
     const communes = [
-      { suffixe: "-fr", source: "communes-fr", min: ZOOM_PRES[0], max: 9, cle: ["id"], code: (c: string) => Number(c.replace("2A", "200").replace("2B", "201")) },
-      { suffixe: "", source: "communes", min: 9, max: 24, cle: ["get", "code_insee"], code: (c: string) => c },
+      { suffixe: "-fr", source: "communes-fr", min: ZOOM_PRES[0], max: 9, cle: "id" as const },
+      { suffixe: "", source: "communes", min: 9, max: 24, cle: "code_insee" as const },
     ];
     for (const [c, px] of [[2, DEUX_PX], [3, TROIS_PX]] as const) {
       dresser(map, p.radon, `radon${c}`, "plateaux-radon", px, teintes[c - 1], before, ["==", ["get", "c"], c]);
       const codes = Object.keys(radon).filter((k) => radon[k] === c);
       for (const s of communes) {
-        const commun = { source: s.source, "source-layer": "commune", minzoom: s.min, maxzoom: s.max, layout: { visibility: "none" as const }, filter: ["==", ["match", s.cle, codes.map((k) => s.code(k)), 1, 0], 1] as unknown as FilterSpecification };
-        map.addLayer({ id: `plateau-radon${c}-toit${s.suffixe}`, type: "fill", ...commun, paint: { "fill-color": teintes[c - 1], "fill-opacity": fondu } }, before);
-        map.addLayer(
+        const commun = { source: s.source, "source-layer": "commune", minzoom: s.min, maxzoom: s.max, layout: { visibility: "none" as const }, filter: ["==", groupeCommune([codes], s.cle), "0"] as unknown as FilterSpecification };
+        ajouter(map, { id: `plateau-radon${c}-toit${s.suffixe}`, type: "fill", ...commun, paint: { "fill-color": teintes[c - 1], "fill-opacity": fondu } }, before);
+        ajouter(
+      map,
           {
             id: `plateau-radon${c}-limites${s.suffixe}`,
             type: "line",
@@ -84,8 +95,8 @@ export function syncPlateaux(map: MLMap, actif: Id | null, radon: Record<string,
     dresser(map, p.zones, "zones", "nitrates_zv", ZONES_PX, ble, before);
     if (!map.hasImage("sillons")) map.addImage("sillons", sillons(), { pixelRatio: 2 });
     const commun = { type: "fill" as const, source: "nitrates_zv", minzoom: ZOOM_PRES[0], layout: { visibility: "none" as const } };
-    map.addLayer({ id: "plateau-zones-toit", ...commun, paint: { "fill-color": ble, "fill-opacity": fondu } }, before);
-    map.addLayer({ id: "plateau-zones-sillons", ...commun, paint: { "fill-pattern": "sillons", "fill-opacity": fondu } }, before);
+    ajouter(map, { id: "plateau-zones-toit", ...commun, paint: { "fill-color": ble, "fill-opacity": fondu } }, before);
+    ajouter(map, { id: "plateau-zones-sillons", ...commun, paint: { "fill-pattern": "sillons", "fill-opacity": fondu } }, before);
     p.zones.push("plateau-zones-toit", "plateau-zones-sillons");
   }
   for (const k of ["radon", "zones"] as const) for (const id of p[k]) map.setLayoutProperty(id, "visibility", k === actif ? "visible" : "none");

@@ -18,6 +18,8 @@ export type Tendance = {
   /** valeur de la droite de tendance au début et à la fin */
   a: number;
   b: number;
+  /** moyenne des trois premières et des trois dernières années mesurées (null sous six années) */
+  bouts: { de: [number, number]; a: [number, number]; vDe: number; vA: number } | null;
 };
 
 /** Nombre minimal d'années mesurées pour parler de tendance. */
@@ -51,7 +53,7 @@ export function tendance(annees: number[], valeurs: (number | null | undefined)[
   const n = pts.length;
   const debut = n ? pts[0][0] : annees[0];
   const fin = n ? pts[n - 1][0] : annees[annees.length - 1];
-  if (n < MIN_ANNEES) return { sens: "court", pente: 0, penteRel: null, p: 1, n, debut, fin, a: 0, b: 0 };
+  if (n < MIN_ANNEES) return { sens: "court", pente: 0, penteRel: null, p: 1, n, debut, fin, a: 0, b: 0, bouts: null };
 
   const slopes: number[] = [];
   let s = 0;
@@ -79,14 +81,21 @@ export function tendance(annees: number[], valeurs: (number | null | undefined)[
   const penteRel = medV > 0 ? (100 * pente) / medV : null;
   const fort = penteRel == null ? pente !== 0 : Math.abs(penteRel) >= PENTE_MIN;
   const sens: Sens = p < P_MAX && fort ? (pente > 0 ? "hausse" : "baisse") : "stable";
-  return { sens, pente, penteRel, p, n, debut, fin, a: Math.max(0, a), b: Math.max(0, b) };
+  const moy = (xs: [number, number][]) => xs.reduce((t, x) => t + x[1], 0) / xs.length;
+  const tete = pts.slice(0, 3), queue = pts.slice(-3);
+  const bouts: Tendance["bouts"] = n >= 6 ? { de: [tete[0][0], tete[2][0]], a: [queue[0][0], queue[2][0]], vDe: moy(tete), vA: moy(queue) } : null;
+  return { sens, pente, penteRel, p, n, debut, fin, a: Math.max(0, a), b: Math.max(0, b), bouts };
 }
 
-/** Variation totale sur la période, en %, d'après la droite de tendance (null si non calculable). */
+/**
+ * Variation totale en %, entre la moyenne des trois premières et celle des trois dernières années mesurées.
+ * On ne la lit pas sur la droite de tendance : quand la baisse ralentit, la droite plonge sous les mesures
+ * (-95 % annoncés pour les NOx industriels, quand les quantités déclarées ont baissé de 75 %).
+ */
 export function variationTotale(t: Tendance): number | null {
-  // droite de tendance qui toucherait zéro : la variation totale (-100 %) ne voudrait rien dire
-  if (t.sens === "court" || t.a <= 0 || t.b <= 0) return null;
-  return (100 * (t.b - t.a)) / t.a;
+  if (t.sens === "court" || !t.bouts || t.bouts.vDe <= 0) return null;
+  const v = (100 * (t.bouts.vA - t.bouts.vDe)) / t.bouts.vDe;
+  return Math.sign(v) === Math.sign(t.pente) ? v : null;
 }
 
 const nf = (d: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: 0 });

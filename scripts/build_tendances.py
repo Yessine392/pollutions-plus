@@ -50,7 +50,7 @@ def log(*a):
     print(*a, flush=True)
 
 
-def get_bytes(url, tries=5, timeout=180):
+def get_bytes(url, tries=5, timeout=180, pause=3):
     for k in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
@@ -63,7 +63,7 @@ def get_bytes(url, tries=5, timeout=180):
         except Exception:  # noqa: BLE001
             if k == tries - 1:
                 raise
-        time.sleep(3 * (k + 1))
+        time.sleep(pause * (k + 1))
     return None
 
 
@@ -354,7 +354,7 @@ def part_industrie():
     stat: dict = defaultdict(lambda: defaultdict(dict))
     nsites = {}
     for y in range(IREP_DEBUT, TODAY.year + 1):
-        data = get_bytes(f"https://files.georisques.fr/irep/{y}.zip", timeout=600)
+        data = get_bytes(f"https://files.georisques.fr/irep/{y}.zip", tries=8, timeout=600, pause=20)
         if not data:
             log("IREP absent :", y)
             continue
@@ -380,6 +380,7 @@ def part_industrie():
                 "pt": pt or meta.get("pt"),
             }
         declarants = set()
+        sans_cle = set()  # libellés non reconnus, pour voir dans le journal un polluant renommé
         for r in ems:
             ay = r.get("annee_emission")
             if ay and ay.isdigit() and int(ay) != y:
@@ -394,12 +395,17 @@ def part_industrie():
             m = "air" if "air" in milieu else "eau" if "eau" in milieu else "sol" if "sol" in milieu else None
             pol = (r.get("polluant") or "").strip()
             declarants.add(ident)
+            if not any(re.search(pat, pol, re.I) for pat, _ in KEYS.values()):
+                sans_cle.add(pol)
             for key, (pat, mil) in KEYS.items():
                 if (mil is None or mil == m) and re.search(pat, pol, re.I):
                     s = stat[ident][key]
                     s[str(y)] = s.get(str(y), 0) + q
         nsites[str(y)] = len(declarants)
         log(f"IREP {y} : {len(declarants)} établissements déclarants")
+        for key in PLAFOND_SITE:
+            if not any(str(y) in d.get(key, {}) for d in stat.values()):
+                log(f"IREP {y} : aucune valeur pour {key} ; libellés non reconnus : {sorted(p for p in sans_cle if re.search('soufre|SO|azote|carbon|COV|m.tau', p))}")
     out_sites = {k: [v["nom"], v["commune"], v["cp"], *(v["pt"] or (None, None))] for k, v in sites.items() if k in stat}
     write_part(
         "industrie",
@@ -471,6 +477,42 @@ def perennes(series_by_station: dict, years: list[int], share=0.6):
     return {s for s, ys in series_by_station.items() if sum(str(y) in ys for y in years) >= need}
 
 
+def pics_isoles(stat: dict) -> list[tuple]:
+    """Déclarations IREP d'une seule année qui pèsent sur le total du pays sans rien qui les annonce ni les suive.
+    Écartée si elle dépasse 3 % du total national de l'année ET
+      - 10 fois la médiane et chacune des deux années déclarées voisines du même site, ou
+      - pour un site déclaré moins de quatre fois, 10 fois ses autres années s'il en a, et tout ce que
+        déclarent cette année-là les sites suivis. Jamais la dernière année : un nouveau déclarant n'a pas
+        encore d'historique, rien ne permet de trancher.
+    Renvoie [(site, polluant, année, kg, médiane des autres années ou None)]."""
+    out = []
+    for k in PLAFOND_SITE:
+        total, record = defaultdict(float), defaultdict(float)
+        derniere = max((y for d in stat.values() for y in d.get(k, {})), default="")
+        for d in stat.values():
+            ys = d.get(k, {})
+            for y, q in ys.items():
+                total[y] += q
+                if len(ys) >= 4:
+                    record[y] = max(record[y], q)
+        for sid, d in stat.items():
+            ys = d.get(k, {})
+            for y, q in ys.items():
+                if q <= 0.03 * total[y]:
+                    continue
+                autres = [v for yy, v in ys.items() if yy != y and v > 0]
+                if len(autres) >= 3:
+                    avant = [int(a) for a in ys if int(a) < int(y)]
+                    apres = [int(a) for a in ys if int(a) > int(y)]
+                    voisines = [ys[str(a)] for a in ([max(avant)] if avant else []) + ([min(apres)] if apres else [])]
+                    isole = q > 10 * max([median(autres), *voisines])
+                else:
+                    isole = y != derniere and 0 < record[y] < q and (not autres or q > 10 * median(autres))
+                if isole:
+                    out.append((sid, k, int(y), q, round(median(autres)) if autres else None))
+    return out
+
+
 NOTES = {
     "pest": "Le saut de 2021 vient en grande partie de nouvelles recherches : des produits de dégradation du chlorothalonil "
     "et du S-métolachlore, présents depuis longtemps, sont analysés de plus en plus systématiquement depuis.",
@@ -487,6 +529,10 @@ def assemble():
             parts[name] = json.loads(p.read_text())
         else:
             log("partie absente :", name)
+    absentes = sorted({"eau", "rivieres", "nappes", "air", "industrie"} - set(parts))
+    if absentes:
+        # publier sans une partie effacerait ses courbes du site : on garde le fichier précédent
+        raise SystemExit(f"assemblage refusé, collecte en échec : {', '.join(absentes)}")
     terr = json.loads((DATA / "territoires.json").read_text())
     dep_reg = {d: v.get("reg") for d, v in terr["dep"].items()}
     noms_dep = {d: v["nom"] for d, v in terr["dep"].items()}
@@ -689,6 +735,11 @@ def assemble():
                         log(f"IREP écarté : {nom} ({sid}) {k} {y} = {q:.0f} kg (médiane des autres années {ref})")
                         ecartees.append([sid, nom, k, int(y), q, None if ref is None else round(ref)])
                         del ys[y]
+        for sid, k, y, q, ref in pics_isoles(ind["stat"]):
+            nom = (ind["sites"].get(sid) or ["?"])[0]
+            log(f"IREP pic écarté : {nom} ({sid}) {k} {y} = {q:.0f} kg (autres années : {ref})")
+            ecartees.append([sid, nom, k, y, q, ref])
+            del ind["stat"][sid][k][str(y)]
         tot = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
         cnt = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
         for sid, d in ind["stat"].items():

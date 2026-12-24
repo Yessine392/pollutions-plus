@@ -10,7 +10,7 @@ export const metadata: Metadata = { title, description, alternates: { canonical:
 export default async function Page() {
   const d = await sitesData();
   return (
-    <VizShell current="/visualisations/essaim" titre="L'essaim des sites industriels" intro={<>Tous les sites déclarants, un point chacun, du plus petit rejet à gauche au plus gros à droite. La foule est au milieu ; à droite, une poignée de sites isolés pèse plus que tous les autres réunis.</>} sources={d ? [d.source] : []}>
+    <VizShell current="/visualisations/essaim" titre="L'essaim des sites industriels" intro={<>Un point par site qui déclare le polluant choisi, du plus petit rejet à gauche au plus gros à droite. La foule est au milieu ; à droite, une minorité de sites pèse autant que tous les autres réunis.</>} sources={d ? [d.source] : []}>
       {d ? <Essaim sites={d.sites} secteurs={SECTEURS} keys={SITE_KEYS} labels={SITE_LABELS} annee={d.annee} /> : <p className="text-white/50">Données indisponibles pour le moment.</p>}
     </VizShell>
   );
