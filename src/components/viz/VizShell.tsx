@@ -4,19 +4,19 @@ import { SiteNav } from "@/components/usages/SiteNav";
 import { CartePill } from "@/components/usages/CartePill";
 
 export const VIZ = [
-  { id: "tuiles", href: "/visualisations/tuiles", titre: "La France en tuiles", forme: "Grille et bandes", texte: "Une tuile par département, une bande par année : vingt-cinq ans de nitrates, de glyphosate et d'air d'un seul regard." },
+  { id: "tuiles", href: "/visualisations/tuiles", titre: "La France en tuiles", forme: "Grille et bandes", texte: "Une tuile par département, une bande par année : les nitrates depuis 2000, le glyphosate depuis 2008, l'air depuis 2021." },
   { id: "cretes", href: "/visualisations/cretes", titre: "Les crêtes du robinet", forme: "Crêtes", texte: "La silhouette de chaque région : où se situent ses communes face à la limite des nitrates, des pesticides, des PFAS." },
   { id: "essaim", href: "/visualisations/essaim", titre: "L'essaim des sites industriels", forme: "Essaim", texte: "Un point par site, du plus petit rejet au plus gros : la foule au milieu, quelques géants isolés à droite." },
   { id: "mosaique", href: "/visualisations/mosaique", titre: "La mosaïque des rejets", forme: "Mosaïque", texte: "La surface de chaque case est ce qu'un site rejette : qui pèse combien dans le total du pays." },
   { id: "fleuve", href: "/visualisations/fleuve", titre: "Le fleuve des rejets", forme: "Fleuve", texte: "Vingt ans de rejets industriels qui coulent région par région, en fleuve, empilés ou en parts." },
   { id: "nuage", href: "/visualisations/nuage", titre: "Le nuage des départements", forme: "Nuage de points", texte: "Deux mesures face à face : les pesticides achetés se retrouvent-ils dans les rivières ? Avec la corrélation." },
   { id: "classement", href: "/visualisations/classement", titre: "Le classement mouvant", forme: "Courbes de rang", texte: "Le rang des régions année après année : qui passe devant qui pour les nitrates, le glyphosate, l'air." },
-  { id: "gaufres", href: "/visualisations/gaufres", titre: "Sur 1 000 communes", forme: "Gaufres", texte: "Mille cases pour mille communes : combien ont une eau sans trace, proche de la limite ou au-dessus." },
-  { id: "bulles", href: "/visualisations/bulles", titre: "Bulles par département", forme: "Cercles proportionnels", texte: "La carte se change en cercles proportionnels : pesticides achetés, friches, CO₂, communes hors limite." },
+  { id: "gaufres", href: "/visualisations/gaufres", titre: "Sur 1 000 communes", forme: "Gaufres", texte: "Mille cases pour mille communes : combien ont une eau où rien n'est détecté, proche de la limite ou au-dessus." },
+  { id: "bulles", href: "/visualisations/bulles", titre: "Bulles par département", forme: "Cercles proportionnels", texte: "La carte se change en cercles proportionnels : pesticides achetés, anciens sites industriels, CO₂, communes hors limite." },
   { id: "rideau", href: "/visualisations/rideau", titre: "Rideau : avant, après", forme: "Rideau", texte: "Glissez le rideau pour comparer deux mois de nitrates ou de glyphosate dans les rivières." },
   { id: "calendrier", href: "/visualisations/calendrier", titre: "Calendrier des rivières", forme: "Calendrier", texte: "Chaque département, mois par mois : la saison des épandages se lit d'un coup d'œil." },
   { id: "visite", href: "/visualisations/visite", titre: "Visite guidée", forme: "Survol animé", texte: "Un survol animé des records réels de la carte, calculés à partir des dernières données." },
-  { id: "croisee", href: "/?vue=territoire&p=x-pest", titre: "Carte croisée", forme: "Deux couleurs croisées", texte: "Deux mesures par commune : pesticides achetés et eau du robinet, friches et PFAS." },
+  { id: "croisee", href: "/?vue=territoire&p=x-pest", titre: "Carte croisée", forme: "Deux couleurs croisées", texte: "Deux mesures par commune : pesticides achetés et eau du robinet, anciens sites industriels et PFAS." },
 ];
 
 /** Cadre commun des pages de visualisation. */

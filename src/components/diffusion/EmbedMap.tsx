@@ -1,6 +1,7 @@
 "use client";
 
 import * as maplibregl from "maplibre-gl";
+import { couleurCommune } from "@/lib/tableCommunes";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import { tuneBasemap } from "@/lib/basemap";
@@ -11,7 +12,6 @@ import { STYLE_CARTO } from "@/lib/carto";
 
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 
-const comIdNum = (code: string) => Number(code.replace("2A", "200").replace("2B", "201"));
 const mix = (ramp: [number, [number, number, number]][], t: number) => {
   let i = 0;
   while (i < ramp.length - 2 && t > ramp[i + 1][0]) i++;
@@ -122,7 +122,7 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
           const limit = WATER[k].limit;
           const rows: [string, string, number, number, number, number, string, number][] = d.communes;
           const bounds = [0, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2.5];
-          const classes: number[][] = bounds.map(() => []);
+          const classes: string[][] = bounds.map(() => []);
           const byCode = new Map<string, (typeof rows)[number]>();
           let over = 0;
           for (const r of rows) {
@@ -131,13 +131,10 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
             if (ratio > 1) over++;
             let j = 0;
             while (j < bounds.length - 1 && ratio > bounds[j]) j++;
-            classes[j].push(comIdNum(r[0]));
+            classes[j].push(r[0]);
           }
-          const fill: unknown[] = ["match", ["id"]];
-          classes.forEach((ids, j) => {
-            if (ids.length) fill.push(ids, mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
-          });
-          fill.push("rgba(255,255,255,0.03)");
+          const couleurs = bounds.map((_, j) => mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
+          const fill = couleurCommune(classes, couleurs, "rgba(255,255,255,0.03)", "id");
           map.addSource("com", {
             type: "vector",
             tiles: [`${window.location.origin}/data/geo/communes/{z}/{x}/{y}.pbf`],
@@ -146,7 +143,7 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
             bounds: [-5.2, 41.3, 9.6, 51.1],
           });
           map.addLayer(
-            { id: "com-fill", type: "fill", source: "com", "source-layer": "commune", paint: { "fill-color": fill as maplibregl.ExpressionSpecification, "fill-opacity": 0.88, "fill-antialias": false } },
+            { id: "com-fill", type: "fill", source: "com", "source-layer": "commune", paint: { "fill-color": fill, "fill-opacity": 0.88, "fill-antialias": false } },
             firstSymbol,
           );
           map.addLayer(
