@@ -124,6 +124,7 @@ SPECS: dict[str, dict] = {
     "no2_sat": {"keys": ["source", "updated", "debut", "fin", "unite", "lats", "lons", "values"], "max_age": HEBDO},
     # trois passages par jour, mais une journée n'est publiée qu'une fois presque toutes les régions présentes
     "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
+    "feux": {"keys": ["source", "updated", "seuil_ha", "limite", "grille", "stations", "jours", "feux"], "max_age": 4},
     # rien de nouveau hors saison (d'octobre à février) : la fraîcheur est vérifiée semaine par semaine plus bas
     "pollens": {"keys": ["source", "updated", "annee", "debut", "semaines", "especes", "seuils", "points", "niveaux", "jours"], "max_age": 400},
     "territoires": {"keys": ["dep"], "max_age": MENSUEL},
@@ -665,6 +666,8 @@ def check_other(name: str, d: dict, b: Bilan):
                 b.err(f"{j.get('date')} : {len(m)} classes pour {n} mailles, ou classe inconnue")
             if j.get("communes", 0) < 25000 or sum(j.get("classes", [])) != j.get("communes"):
                 b.err(f"{j.get('date')} : {j.get('communes')} communes, ou comptes incohérents")
+    elif name == "feux":
+        check_feux(d, b)
     elif name == "pollens":
         pts, ne, ns = d["points"], len(d["especes"]), d["semaines"]
         niveaux, jours = (base64.b64decode(d[k]) for k in ("niveaux", "jours"))
@@ -703,6 +706,41 @@ def check_other(name: str, d: dict, b: Bilan):
         b.info["rows"] = len(d.get("parcs", []))
         if len(d.get("parcs", [])) < 40:
             b.err(f"{len(d.get('parcs', []))} parcs seulement")
+
+
+def check_feux(d: dict, b: Bilan):
+    """L'année de feux, puis les fichiers mensuels (fumée calculée et moyennes des stations)."""
+    feux, jours, g = d["feux"], d["jours"], d["grille"]
+    b.info["rows"] = len(feux)
+    if len(feux) < 20:
+        b.err(f"{len(feux)} feux seulement sur douze mois")
+    for f in feux:
+        if not (41 <= f["lat"] <= 51.5 and -5.5 <= f["lon"] <= 10) or not f["contour"] or not d["seuil_ha"] <= f["ha"] <= 100000:
+            b.err(f"feu {f['id']} ({f['commune']}) : position, contour ou surface impossible")
+    dates = [j[0] for j in jours]
+    if len(dates) < 360 or dates != sorted(set(dates)) or dates[-1] != d["updated"]:
+        b.err(f"{len(dates)} jours, ou jours en désordre")
+    codes = {s[0] for s in d["stations"]}
+    trous = 0
+    for mois in sorted({j[:7] for j in dates}):
+        p = DATA / "feux" / f"{mois}.json"
+        if not p.exists():
+            b.err(f"feux/{mois}.json absent")
+            continue
+        lus = json.loads(p.read_text(encoding="utf-8"))["jours"]
+        for date in (x for x in dates if x.startswith(mois)):
+            j = lus.get(date)
+            if j is None:
+                b.err(f"{date} : jour absent de feux/{mois}.json")
+                continue
+            if j["fumee"] is not None and len(base64.b64decode(j["fumee"])) != g["nl"] * g["nc"]:
+                b.err(f"{date} : grille de fumée incomplète")
+            if any(not 0 <= v <= 2000 for v in j["pm10"].values()) or not set(j["pm10"]) <= codes:
+                b.err(f"{date} : moyenne impossible ou station inconnue")
+            trous += j["fumee"] is None or len(j["pm10"]) < 150
+    b.info["jours_incomplets"] = trous
+    if trous > 20:
+        b.warn(f"{trous} jours sans fumée calculée ou avec moins de 150 stations")
 
 
 def check_dataset(name: str, fix: bool, stale_is_error: bool) -> Bilan:

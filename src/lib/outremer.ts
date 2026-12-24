@@ -84,13 +84,14 @@ export function territoireEn<T extends Boite>(lon: number, lat: number, list: T[
   return mieux;
 }
 
-export type VueCarte = { mode: string; terrKey: string; airKey: string; pollen: boolean; sat: boolean; /** plus forte colonne de NO₂ du satellite sur le territoire (µmol/m²) */ satMax: number | null; airLocal: boolean; atmo: boolean; rubans: boolean; stations: boolean; retard: string | null };
+export type VueCarte = { mode: string; terrKey: string; airKey: string; pollen: boolean; sat: boolean; /** plus forte colonne de NO₂ du satellite sur le territoire (µmol/m²) */ satMax: number | null; airLocal: boolean; atmo: boolean; /** feux et fumée */ feux: boolean; rubans: boolean; stations: boolean; retard: string | null };
 
 /** Ce qu'il faut savoir de la vue en cours sur ce territoire ; null quand elle s'y lit comme en métropole. */
 export function noteOutremer(dep: string, v: VueCarte): string | null {
   if (!PAR_DEP[dep]) return null;
   if (v.mode === "air") {
     if (v.atmo) return null;
+    if (v.feux) return "Rien à montrer ici : le modèle européen de fumée et cette carte des feux ne couvrent que la métropole.";
     if (v.sat)
       return v.satMax == null
         ? "La moyenne satellite de ce territoire n'est pas encore calculée."
