@@ -9,7 +9,7 @@ import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLON
 import { encrePapier } from "./pollutants.ts";
 import { type Repere, kmParUnite, repereEn } from "./repere.ts";
 import { type Releve, cleBaignade, ligneBaignade } from "./releves.ts";
-import { BAIGNADE_Q, ROCCH_CLASSES, comCode, rocchClass, rocchRatio, type PointsData, type RocchData } from "./territoire.ts";
+import { BAIGNADE_Q, ROCCH_CLASSES, STEU_ETATS, comCode, ligneSteu, rocchClass, rocchRatio, type PointsData, type RocchData, type SteuData, steuEtat } from "./territoire.ts";
 import { type Lot, type VolumeLayer } from "./volumeLayer.ts";
 import { TRAMES, ZOOM_PRES, blocs, caseEn, casesDans, centreCase, croissance, empiler, empriseKm, grouper, hautPesticides, lisse, niveau, pxParKm, rgb, sondes, tassement, teinteRampe, type Trame } from "./volumes.ts";
 
@@ -168,6 +168,27 @@ export function vueGes(d: GesData, bulle: (r: GesDep | GesEpci) => string): VueP
       faits.set(n, lots);
       return lots;
     },
+  };
+}
+
+/** Un bassin par station : même rayon que dans le rendu au zoom 7,6 (scripts/rendus/steu.py), sur sa place exacte. */
+export function vueSteu(d: SteuData, bulle: (i: number) => string): VuePoints {
+  const teintes = STEU_ETATS.map((e) => rgb(e.color));
+  const l = d.rows
+    .map((_, i) => {
+      const s = ligneSteu(d, i);
+      const [x, y] = [mercX(s.lon), mercY(s.lat)];
+      const r = Math.max(6.6, 0.6 * Math.cbrt(s.charge ?? s.capacite));
+      // la passerelle d'un décanteur tourne : son angle n'est pas une donnée, il évite seulement un motif répété
+      return { i, r, d: volume(x, y, r, 1.5 + r * 0.12, teintes[steuEtat(s)], { angle: (i * 2.399963) % (2 * Math.PI) }) };
+    })
+    .sort((a, b) => b.r - a.r); // les petits bassins passent devant les grands
+  return {
+    genre: "points",
+    source: d,
+    bulle: (c) => bulle(c as number),
+    releve: (c) => ({ quoi: "steu", cle: ligneSteu(d, c as number).code }),
+    lots: () => [{ forme: "bassin", echelle: taille(1.1), donnees: new Float64Array(l.flatMap((p) => p.d)), cles: l.map((p) => p.i) }],
   };
 }
 

@@ -6,11 +6,11 @@ import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
 import { epciParCommune, fmtTonnes, GES_SECTEURS, partsGes, somme, type GesData, type GesDep, type GesEpci } from "./ges.ts";
 import { espece, ligneBaignade } from "./releves.ts";
-import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
-const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", ...BRUIT_KEYS]; // couches sans aplat communal
+const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu"];
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", ...BRUIT_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -211,6 +211,30 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
       },
     },
     pointsBefore,
+  );
+  ajouterSteu(map, pointsBefore);
+}
+
+/** Stations d'épuration : un disque par station, d'aire et de couleur parlantes, sous les bassins en volume. */
+function ajouterSteu(map: maplibregl.Map, avant: string | undefined) {
+  map.addSource("steu", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const rayon = (base: number, pas: number) => ["+", base, ["*", pas, ["get", "t"]]];
+  map.addLayer(
+    {
+      id: "steu",
+      type: "circle",
+      source: "steu",
+      // les petites stations passent devant les grandes
+      layout: { visibility: "none", "circle-sort-key": ["-", ["get", "t"]] },
+      paint: {
+        "circle-color": ["match", ["get", "e"], ...STEU_ETATS.slice(0, 3).flatMap((e, i) => [i, e.color]), STEU_ETATS[3].color] as unknown as maplibregl.ExpressionSpecification,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, rayon(0.9, 0.045), 10, rayon(3.5, 0.16)] as unknown as maplibregl.ExpressionSpecification,
+        "circle-opacity": 0.92,
+        "circle-stroke-color": encrePapier() ? "rgba(255,253,248,0.9)" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.4, 10, 1],
+      },
+    },
+    avant,
   );
 }
 
@@ -413,7 +437,13 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const r = d.rows[Number(p.i)];
     if (r) show(e, rocchHtml(d, r));
   });
-  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch"])
+  map.on("mousemove", "steu", (e) => {
+    if (pied(e.point)) return void popup.remove();
+    const d = get().data.steu;
+    const i = Number(e.features?.[0]?.properties?.i);
+    if (d?.rows[i]) show(e, steuHtml(d, i));
+  });
+  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch", "steu"])
     map.on("mouseleave", l, () => {
       map.getCanvas().style.cursor = "";
       popup.remove();
@@ -442,6 +472,19 @@ export function baignadeHtml(d: PointsData, i: number) {
   const q = BAIGNADE_Q[qualite] ?? BAIGNADE_Q[0];
   const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
   return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité : <b style="color:${q.color}">${q.label}</b>`)}${LIGNE_FICHE}`;
+}
+
+/** Bulle d'une station d'épuration. */
+export function steuHtml(d: SteuData, i: number) {
+  const s = ligneSteu(d, i);
+  const e = STEU_ETATS[steuEtat(s)];
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  return (
+    `<div style="font-weight:600">${esc(s.nom)}</div>${ligne(esc(s.commune))}` +
+    `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${e.color}"></span> Rejets en ${d.annee} : <b>${e.label}</b></div>` +
+    ligne(s.charge ? `Reçoit jusqu'à la pollution de ${fmtN(s.charge)} habitants` : `Taille : ${fmtN(s.capacite)} équivalents-habitants`) +
+    LIGNE_FICHE
+  );
 }
 
 /** Bulle d'un point ROCCH : métaux réglementés face au maximum autorisé, puis les autres familles mesurées. */
@@ -504,6 +547,7 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean;
   for (const l of ["zv-fill", "zv-line"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "nitrates" ? "visible" : "none");
   for (const l of ["chlord", "chlord-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "chlordecone" ? "visible" : "none");
   for (const l of ["rocch", "rocch-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "littoral" ? "visible" : "none");
+  map.setLayoutProperty("steu", "visibility", st.active && st.key === "steu" ? "visible" : "none");
   for (const k of BRUIT_KEYS) if (map.getLayer(`bruit-${k}`)) map.setLayoutProperty(`bruit-${k}`, "visibility", st.active && st.key === k ? "visible" : "none");
   if (!st.active) return;
   const seen = done.get(map) ?? new Set<object>();
@@ -541,6 +585,17 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean;
     (map.getSource("rocch") as GeoJSONSource | undefined)?.setData({
       type: "FeatureCollection",
       features: ro.rows.map((r, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r[2], r[3]] }, properties: { i, c: rocchClass(rocchRatio(ro, r[6])) } })),
+    });
+  }
+  const ep = st.data.steu;
+  if (ep && !seen.has(ep)) {
+    seen.add(ep);
+    (map.getSource("steu") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: ep.rows.map((_, i) => {
+        const s = ligneSteu(ep, i);
+        return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { i, e: steuEtat(s), t: Math.cbrt(s.charge ?? s.capacite) } };
+      }),
     });
   }
   if (fills) {

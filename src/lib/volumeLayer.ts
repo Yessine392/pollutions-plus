@@ -1,11 +1,11 @@
-// Colonnes, blocs, perles, éprouvettes et ballons dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// Colonnes, blocs, perles, éprouvettes, bassins et ballons dessinés en direct sur la carte graphique (WebGL2). Même regard que les
 // rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
 // vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "ballon" | "fil";
-const RANG: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, ballon: 3, fil: 4 };
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "ballon" | "fil";
+const RANG: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, ballon: 4, fil: 5 };
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après */
 export const FLOTTANTS = 14;
 export type Lot = {
@@ -28,7 +28,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // RANG : prisme, boule, tube, ballon, fil
+uniform int u_forme;   // RANG : prisme, boule, tube, bassin, ballon, fil
 uniform float u_ombre;
 uniform int u_vise;
 out vec2 v_p;
@@ -39,13 +39,13 @@ void main() {
   float h = mix(a_forme.z, a_forme.w, u_ech.z) * u_ech.y;
   vec2 ecart = a_place.zw * u_ech.x;
   // ballons et ficelles : la hauteur dit le gonflement (0 à 1), ils montent depuis leur attache en se gonflant
-  if (u_forme >= 3) { r *= h; ecart *= h; }
+  if (u_forme >= 4) { r *= h; ecart *= h; }
   v_teinte = mix(a_c0, a_c1, u_ech.z);
   v_f = vec4(r, a_forme.y, h, gl_InstanceID == u_vise ? 1.0 : 0.0);
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  if ((r < 0.3 && u_forme != 4) || (u_forme == 4 && u_ombre > 0.5) || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+  if ((r < 0.3 && u_forme != 5) || (u_forme == 5 && u_ombre > 0.5) || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   gl_Position = u_matrix * vec4(a_place.xy, 0.0, 1.0);
-  if (u_forme == 4) {
+  if (u_forme == 5) {
     // ficelle : un trait fin de l'attache au nœud du ballon
     float l = max(length(ecart), 1e-3);
     vec2 u = ecart / l;
@@ -55,7 +55,7 @@ void main() {
     return;
   }
   vec2 bas = vec2(-r - 2.0), haut = vec2(r + 2.0);
-  if (u_forme == 3) {
+  if (u_forme == 4) {
     bas = vec2(-r * 1.65 - 2.0); haut = -bas;
     // l'ombre tombe au sol, au sud-est de l'attache
     if (u_ombre > 0.5) ecart = vec2(ecart.x * 0.9 + ecart.y * 0.5, ecart.y * 0.12 + ecart.x * 0.12);
@@ -251,7 +251,46 @@ void main() {
   o = vec4(v_teinte * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, ballon: FS_BALLON, fil: FS_FIL };
+// Bassin de station d'épuration : un muret blanc, l'eau en contrebas, la passerelle tournante (son sens est l'angle)
+const FS_BASSIN = `${COMMUN}
+void main() {
+  float r = v_f.x, h = v_f.z;
+  if (u_ombre > 0.5) {
+    ombre((1.0 - smoothstep(r * 0.84, r + 1.5, balaye(v_p, vec2(0.6, -0.36) * h))) * mix(0.34, 0.5, u_sombre));
+    return;
+  }
+  const vec2 LUM = vec2(-0.86, 0.5);
+  vec2 p = v_p - vec2(0.0, h);
+  float a = clamp(0.5 - (balaye(v_p, vec2(0.0, h)) - r), 0.0, 1.0);
+  if (a <= 0.0) discard;
+  float l = length(p);
+  vec2 n = p / max(l, 1e-3);
+  vec3 blanc = mix(vec3(0.985, 0.972, 0.945), vec3(0.80, 0.835, 0.89), u_sombre);
+  // flanc du muret, puis sa margelle, plus claire vers la lumière
+  vec3 c = blanc * (0.60 + 0.16 * dot(vec2(clamp(v_p.x / r, -1.0, 1.0), 0.0), LUM));
+  c = mix(c, blanc * (0.95 + 0.07 * dot(n, LUM)), clamp(0.5 - (l - r), 0.0, 1.0));
+  // l'eau : l'ombre du muret au nord-ouest, un éclat au sud-est, un rond à peine plus clair
+  float re = r - max(1.1, r * 0.11);
+  float w = l / re;
+  vec3 eau = v_teinte * (0.97 + 0.05 * dot(p / re, -LUM));
+  eau *= 1.0 - 0.34 * smoothstep(re - 1.0 - r * 0.10, re, length(p - LUM * r * 0.05)) * max(0.0, dot(n, LUM));
+  eau = mix(eau, eau + 0.16 * (1.0 - eau), smoothstep(0.09, 0.0, abs(w - 0.62)) * 0.5 * smoothstep(9.0, 20.0, r));
+  c = mix(c, eau, clamp(0.5 - (l - re), 0.0, 1.0));
+  // passerelle et son ombre, puis le pivot
+  vec2 u = vec2(cos(v_f.y), sin(v_f.y));
+  float e = max(0.55, r * 0.045);
+  vec2 q = p - vec2(0.05, -0.05) * r;
+  float ombreP = max(abs(dot(q, vec2(-u.y, u.x))) - e, max(-dot(q, u), dot(q, u) - re));
+  c = mix(c, c * 0.72, clamp(0.5 - ombreP, 0.0, 1.0) * clamp(0.5 - (l - re), 0.0, 1.0));
+  float pont = max(abs(dot(p, vec2(-u.y, u.x))) - e, max(-dot(p, u), dot(p, u) - r * 0.96));
+  c = mix(c, blanc, clamp(0.5 - pont, 0.0, 1.0));
+  c = mix(c, blanc, clamp(0.5 - (l - max(1.0, r * 0.11)), 0.0, 1.0));
+  c = mix(c, vec3(1.0), 0.20 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
+
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, ballon: FS_BALLON, fil: FS_FIL };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
