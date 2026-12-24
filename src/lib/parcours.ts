@@ -62,7 +62,7 @@ export function suites(vue: string, p: string): Lien[] {
   const L = (href: string, label: string): Lien => ({ href, label });
   switch (vue) {
     case "air":
-      return [L("/recits/air-no2", "Récit : le NO₂ des villes"), L("/visualisations/tuiles", "25 ans d'air en tuiles"), L("/tendances", "Tendances")];
+      return [L("/recits/air-no2", "Récit : le NO₂ des villes"), L("/visualisations/voisins", "La France et ses voisins"), L("/tendances", "Tendances")];
     case "eau":
       if (p === "pfas") return [L("/recits/pfas", "Récit : les PFAS"), L("/visualisations/gaufres", "Sur 1 000 communes"), L("/classements", "Classements")];
       if (p === "pest") return [L("/recits/pesticides", "Récit : les pesticides"), L("/visualisations/cretes", "Les crêtes du robinet"), L("/classements", "Classements")];
@@ -107,6 +107,7 @@ export const CARTE_DE: Record<string, { href: string; label: string }> = {
   "/recits/air-no2": { href: "/?vue=air&p=nitrogen_dioxide&sat=1", label: "Le NO₂, heure par heure" },
   "/recits/nuit": { href: "/?vue=territoire&p=lumiere", label: "La lumière la nuit" },
   "/recits/sols": { href: "/?vue=territoire&p=artif", label: "Les sols artificialisés" },
+  "/visualisations/voisins": { href: "/?vue=air&p=pm2_5", label: "Les particules fines, heure par heure" },
   "/visualisations/tuiles": { href: "/?vue=eau&p=no3&echelle=dep", label: "Les nitrates par département" },
   "/visualisations/cretes": { href: "/?vue=eau&p=no3&echelle=communes", label: "Le robinet, commune par commune" },
   "/visualisations/essaim": { href: "/?vue=industrie&p=co2", label: "Les sites industriels" },

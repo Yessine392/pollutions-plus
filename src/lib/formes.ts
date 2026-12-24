@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
 import { depMetrics, depShapes } from "@/lib/depviz";
+import type { Voisins } from "@/lib/voisins";
 
 const read = <T>(rel: string) =>
   readFile(join(process.cwd(), "public", "data", rel), "utf8")
@@ -366,4 +367,11 @@ export async function nuageData(): Promise<NuageData | null> {
       return { code, nom: d.nom, reg: d.reg ?? "", regNom: d.reg ? (t.reg[d.reg]?.nom ?? "") : "", v };
     });
   return { metrics, deps, sources: [f.source, ...m.sources] };
+}
+
+/** La France et ses voisins : particules fines et baignade (scripts/build_voisins.py). */
+export async function lireVoisins(): Promise<Voisins | null> {
+  "use cache";
+  cacheLife("days");
+  return read<Voisins>("voisins.json");
 }

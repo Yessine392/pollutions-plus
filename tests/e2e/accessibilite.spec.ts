@@ -23,7 +23,7 @@ async function allerCarte(page: Page) {
 }
 
 for (const theme of ["papier", "sombre"])
-  for (const url of ["/?vue=eau&p=no3", "/?vue=industrie", "/commune/69123", "/tendances", "/recits/nitrates", "/licences"])
+  for (const url of ["/?vue=eau&p=no3", "/?vue=industrie", "/commune/69123", "/tendances", "/recits/nitrates", "/licences", "/visualisations/voisins"])
     test(`contrastes et noms accessibles, ${theme} : ${url}`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.addInitScript((t) => localStorage.setItem("pp-theme", t), theme);
