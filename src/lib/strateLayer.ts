@@ -5,6 +5,7 @@
 // texture ; chaque pixel de l'écran refait le découpage et l'ombre, donc les bords restent nets à tout zoom
 // et les heures s'enchaînent en direct. Sert au modèle de l'air et au satellite (Sentinel-5P).
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
+import { type Blocs, COTE_BLOC, faireBlocs, niveauBlocs } from "./blocs.ts";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 import { textureMasque, type MasqueFrance } from "./franceMask.ts";
 
@@ -51,20 +52,38 @@ float pays(vec2 m) {
   float d = all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0))) ? textureLod(u_mask, q, 0.0).r : 0.0;
   return mix(1.0, d, u_clip);
 }
+// ce qui est à portée d'ombre de ce pixel (blocs.ts) : paliers au moins et au plus franchis, terre, mer
+uniform highp sampler2D u_blocs;
+uniform vec3 u_blocCote; // blocs par unité de champ, en x et en y ; niveau lu
+int n0, n1;
+bool terre, mer;
 float hauteur(vec2 m) {
-  float v = champ(m), h = u_socle.x;
-  for (int i = 0; i < u_n; i++) h += u_socle.y * step(u_niv[i], v);
-  return h * step(0.5, pays(m));
+  if (!terre || (mer && pays(m) < 0.5)) return 0.0;
+  float h = u_socle.x + u_socle.y * float(n0);
+  if (n1 > n0) {
+    float v = champ(m);
+    for (int i = n0; i < n1; i++) h += u_socle.y * step(u_niv[i], v);
+  }
+  return h;
 }
 void main() {
+  vec4 bloc = texelFetch(u_blocs, ivec2((v_m - u_rect.xy) / (u_rect.zw - u_rect.xy) * u_blocCote.xy), int(u_blocCote.z));
+  n0 = int(bloc.r * 255.0 + 0.5);
+  n1 = int(bloc.g * 255.0 + 0.5);
+  terre = u_clip < 0.5 || bloc.b > 0.5;
+  mer = u_clip > 0.5 && bloc.a > 0.5;
+  // la plus haute et la plus basse feuille à portée
+  float cime = terre ? u_socle.x + u_socle.y * float(u_socle.y > 0.0 ? n1 : n0) : 0.0;
+  float fond = mer ? 0.0 : u_socle.x + u_socle.y * float(u_socle.y > 0.0 ? n0 : n1);
   float v = champ(v_m);
   float p = pays(v_m);
   float dedans = clamp((p - 0.5) / max(fwidth(p), 1e-4) + 0.5, 0.0, 1.0);
   float pente = max(fwidth(v), 1e-5);
-  // couleur : une par feuille, bord lissé sur un pixel
-  vec3 rgb = u_col[0];
-  float franchis = 0.0;
-  for (int i = 0; i < u_n; i++) {
+  // couleur : une par feuille, bord lissé sur un pixel ; seuls comptent les paliers à portée, et un de plus
+  int i0 = max(0, n0 - 1), i1 = min(u_n, n1 + 1);
+  vec3 rgb = u_col[i0];
+  float franchis = float(i0);
+  for (int i = i0; i < i1; i++) {
     float t = clamp((v - u_niv[i]) / pente + 0.5, 0.0, 1.0);
     rgb = mix(rgb, u_col[i + 1], t);
     franchis += step(u_niv[i], v);
@@ -72,21 +91,26 @@ void main() {
   float h = (u_socle.x + u_socle.y * franchis) * step(0.5, p);
 
   // ombre : on remonte vers la lumière ; une feuille plus haute que le rayon l'arrête
-  float ombre = 0.0;
-  const int PAS = 26;
-  float portee = u_feuille * 7.0;
-  for (int i = 1; i <= PAS; i++) {
-    float s = portee * pow(float(i) / float(PAS), 1.35);
-    float d = hauteur(v_m + LUM * s) - h - s / u_feuille;
-    ombre = max(ombre, smoothstep(-0.12, 0.55 + 0.12 * s / u_feuille, d));
+  float ombre = 0.0, occ = 0.0;
+  if (cime > h) {
+    const int PAS = 26;
+    float portee = u_feuille * 7.0;
+    for (int i = 1; i <= PAS; i++) {
+      float s = portee * pow(float(i) / float(PAS), 1.35);
+      // le rayon passe au-dessus de tout ce qui est à portée, ou l'ombre est déjà pleine
+      if (s / u_feuille > cime - h + 0.12 || ombre >= 1.0) break;
+      float d = hauteur(v_m + LUM * s) - h - s / u_feuille;
+      ombre = max(ombre, smoothstep(-0.12, 0.55 + 0.12 * s / u_feuille, d));
+    }
+    // occlusion au pied des feuilles
+    float r = u_px * 3.0;
+    occ += min(1.5, max(0.0, hauteur(v_m + vec2(r, 0.0)) - h));
+    occ += min(1.5, max(0.0, hauteur(v_m - vec2(r, 0.0)) - h));
+    occ += min(1.5, max(0.0, hauteur(v_m + vec2(0.0, r)) - h));
+    occ += min(1.5, max(0.0, hauteur(v_m - vec2(0.0, r)) - h));
   }
-  // occlusion au pied des feuilles, arête éclairée côté lumière
-  float r = u_px * 3.0, occ = 0.0;
-  occ += min(1.5, max(0.0, hauteur(v_m + vec2(r, 0.0)) - h));
-  occ += min(1.5, max(0.0, hauteur(v_m - vec2(r, 0.0)) - h));
-  occ += min(1.5, max(0.0, hauteur(v_m + vec2(0.0, r)) - h));
-  occ += min(1.5, max(0.0, hauteur(v_m - vec2(0.0, r)) - h));
-  float arete = min(1.0, max(0.0, h - hauteur(v_m + LUM * u_px * 1.4)));
+  // arête éclairée côté lumière
+  float arete = fond < h ? min(1.0, max(0.0, h - hauteur(v_m + LUM * u_px * 1.4))) : 0.0;
 
   vec3 sombre = vec3(0.10, 0.06, 0.20);
   rgb = mix(rgb, vec3(1.0), arete * mix(0.38, 0.24, u_nuit));
@@ -105,7 +129,7 @@ void main() {
   o = vec4(c, a) * u_opacity * bord;
 }`;
 
-const UNIFORMES = ["u_matrix", "u_rect", "u_champ", "u_mask", "u_maskRect", "u_clip", "u_mix", "u_opacity", "u_guide", "u_nuit", "u_px", "u_feuille", "u_socle", "u_n", "u_niv", "u_col"] as const;
+const UNIFORMES = ["u_matrix", "u_rect", "u_champ", "u_mask", "u_maskRect", "u_clip", "u_mix", "u_opacity", "u_guide", "u_nuit", "u_px", "u_feuille", "u_socle", "u_n", "u_niv", "u_col", "u_blocs", "u_blocCote"] as const;
 
 export type Champ = {
   /** valeurs ligne à ligne, du nord au sud, à pas régulier en Mercator */
@@ -253,6 +277,8 @@ export class StrateLayer implements CustomLayerInterface {
   private loc: Partial<Record<(typeof UNIFORMES)[number], WebGLUniformLocation | null>> = {};
   private tex: WebGLTexture | null = null;
   private masqueTex: WebGLTexture | null = null;
+  private blocs: Blocs | null = null;
+  private blocsTex: WebGLTexture | null = null;
   private masque: MasqueFrance | null = null;
   private masqueSale = false;
   private echec = false;
@@ -279,10 +305,12 @@ export class StrateLayer implements CustomLayerInterface {
   onRemove(_map: MLMap, gl: WebGL2RenderingContext) {
     gl.deleteTexture(this.tex);
     gl.deleteTexture(this.masqueTex);
+    gl.deleteTexture(this.blocsTex);
     gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.prog);
   }
   setMasque(m: MasqueFrance | null) {
+    if (m !== this.masque) this.blocs = null;
     this.masqueSale ||= m !== this.masque;
     this.masque = m;
     this.map?.triggerRepaint();
@@ -309,6 +337,20 @@ export class StrateLayer implements CustomLayerInterface {
     this.map?.triggerRepaint();
   }
 
+  private deposerBlocs(gl: WebGL2RenderingContext, b: Blocs): Blocs {
+    this.blocsTex ??= gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.blocsTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    b.niveaux.forEach((v, k) => gl.texImage2D(gl.TEXTURE_2D, k, gl.RGBA8, Math.max(1, b.l >> k), Math.max(1, b.h >> k), 0, gl.RGBA, gl.UNSIGNED_BYTE, v));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return b;
+  }
+
   render(gl: WebGL2RenderingContext, args: CustomRenderMethodInput) {
     const { champ, avant, strates, map } = this;
     if (this.opacite <= 0 || this.echec || !champ || !avant || !strates || !map) return;
@@ -329,6 +371,7 @@ export class StrateLayer implements CustomLayerInterface {
     gl.activeTexture(gl.TEXTURE0);
     if (this.sale) {
       this.sale = false;
+      this.blocs = null;
       const d = new Float32Array(champ.v.length * 2);
       for (let i = 0; i < champ.v.length; i++) {
         d[i * 2] = avant[i];
@@ -351,19 +394,25 @@ export class StrateLayer implements CustomLayerInterface {
       this.masqueSale = false;
     }
 
+    const [o, s, e, n] = champ.emprise;
+    const rect: [number, number, number, number] = [mercX(o), mercY(n), mercX(e), mercY(s)];
+    this.blocs ??= this.deposerBlocs(gl, faireBlocs(avant, champ.v, champ.nx, champ.ny, strates.niveaux, rect, this.masque && { etats: this.masque.etats(), rect: this.masque.rect }));
+
     const L = this.loc;
     gl.useProgram(this.prog);
     gl.bindVertexArray(this.vao);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.masqueTex);
-    const [o, s, e, n] = champ.emprise;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.blocsTex);
     const z = map.getZoom();
     const px = 1 / (512 * 2 ** z);
     gl.uniform1i(L.u_champ!, 0);
     gl.uniform1i(L.u_mask!, 1);
+    gl.uniform1i(L.u_blocs!, 2);
     gl.uniformMatrix4fv(L.u_matrix!, false, new Float32Array(args.defaultProjectionData.mainMatrix as ArrayLike<number>));
-    gl.uniform4f(L.u_rect!, mercX(o), mercY(n), mercX(e), mercY(s));
+    gl.uniform4f(L.u_rect!, ...rect);
     gl.uniform4f(L.u_maskRect!, ...(this.masque?.rect ?? ([0, 0, 1, 1] as [number, number, number, number])));
     gl.uniform1f(L.u_clip!, this.decoupe ? 1 : 0);
     const k = this.part();
@@ -375,7 +424,10 @@ export class StrateLayer implements CustomLayerInterface {
     gl.uniform1f(L.u_nuit!, this.nuit ? 1 : 0);
     gl.uniform1f(L.u_px!, px);
     // l'ombre s'allonge moins vite que la carte ne grossit : 5 px par feuille sur la France, 10 près d'une ville
-    gl.uniform1f(L.u_feuille!, px * 5 * 2 ** (0.3 * (z - 5.5)));
+    const feuille = px * 5 * 2 ** (0.3 * (z - 5.5));
+    gl.uniform1f(L.u_feuille!, feuille);
+    const niveau = niveauBlocs(this.blocs, champ.nx, champ.ny, rect, feuille * 7);
+    gl.uniform3f(L.u_blocCote!, champ.nx / (COTE_BLOC * 2 ** niveau), champ.ny / (COTE_BLOC * 2 ** niveau), niveau);
     gl.uniform1i(L.u_n!, strates.niveaux.length);
     const niv = new Float32Array(NMAX);
     niv.set(strates.niveaux);

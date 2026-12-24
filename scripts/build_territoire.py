@@ -296,6 +296,31 @@ def build_baignade():
         "columns": ["nom", "commune", "insee", "eau", "qualite", "lon", "lat"],
         "rows": out,
     })
+    aligner_classements()
+
+
+def aligner_classements():
+    """Le fichier TACCT publie le classement avec une saison de retard : la carte prend celui du rapportage officiel
+    (dossier baignade/, écrit par build_releves). Un site absent du rapportage garde le sien."""
+    releves = {}
+    saisons = []
+    for f in (ROOT / "baignade").glob("*.json"):
+        d = json.loads(f.read_text())
+        saisons, releves = d["saisons"], {**releves, **d["sites"]}
+    if not saisons:
+        return
+    carte, an, changes, sans = json.loads((ROOT / "baignade.json").read_text()), saisons[-1], 0, 0
+    c = {k: i for i, k in enumerate(carte["columns"])}
+    for r in carte["rows"]:
+        q = releves.get(cle_site(r[c["insee"]], r[c["nom"]]), {}).get("q", {}).get(str(an))
+        sans += q is None
+        if q is not None and q != r[c["qualite"]]:
+            r[c["qualite"]] = q
+            changes += 1
+    carte["classement"] = an
+    carte["source"] = f"Ministère de la Santé (contrôle sanitaire des ARS), classement {an}, via data.gouv.fr, Licence Ouverte"
+    write("baignade.json", carte)
+    print(f"  classement {an} : {changes} sites changent de classe, {sans} sans classement cette saison")
 
 
 # Rapportage européen de la saison balnéaire : un jeu de quatre fichiers par saison, publié l'été suivant
@@ -444,6 +469,7 @@ def build_releves():
         (dossier / f"{dep}.json").write_text(json.dumps({"updated": TODAY, "saisons": saisons, "sites": dict(sorted(l.items()))}, ensure_ascii=False, separators=(",", ":")))
     poids = sum(f.stat().st_size for f in dossier.glob("*.json"))
     print(f"OK : baignade/ {len(sites)} sites sur {len(carte['rows'])}, {len(par_dep)} départements, {poids // 1024} Ko")
+    aligner_classements()
 
 
 def build_pesticides(areas):

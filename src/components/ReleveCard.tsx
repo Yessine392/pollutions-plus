@@ -522,7 +522,6 @@ export default function ReleveCard({
               )}
               {s && derniere ? `, classement ${derniere}` : ""}
             </Etat>
-            {q !== bain.qualite && <p className="mt-1 text-[11px] leading-snug text-white/50">La carte montre encore le classement précédent ({BAIGNADE_Q[bain.qualite].label.toLowerCase()}).</p>}
             {boutons({ label: bain.commune, lat, lon, citycode: bain.insee })}
           </>
         }
