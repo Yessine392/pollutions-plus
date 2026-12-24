@@ -3,6 +3,7 @@ import { tropVite } from "@/lib/debit";
 import { CONTEXTE_KEYS, DOMAIN_KEYS, DOMAINS, indiceCommune } from "@/lib/indice";
 import { WATER, type WaterKey } from "@/lib/pollutants";
 import { communeSummary } from "@/lib/server-data";
+import { SOURCES_EXPORT, attribution, nomsLicences } from "@/lib/sources";
 
 // Export des données d'une ou plusieurs communes : /api/export/69123,75056?format=csv|json
 async function rows(codes: string[]) {
@@ -31,8 +32,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/export/[code
   const data = await rows(list);
   if (!data.length) return new Response("Commune introuvable", { status: 404 });
   const name = data.length === 1 ? `pollutions-plus-${data[0].s.code}` : "pollutions-plus-comparaison";
-  const source =
-    "Pollutions+ (pollutions-plus.vercel.app) d'après Hub'Eau, IREP et Géorisques (Licence Ouverte 2.0), Copernicus Sentinel-5P ; data centers © les contributeurs d'OpenStreetMap (ODbL). Conditions : pollutions-plus.vercel.app/licences";
+  const source = `${attribution(SOURCES_EXPORT)}. Licences : ${nomsLicences(SOURCES_EXPORT)}. Conditions : pollutions-plus.vercel.app/licences`;
 
   if (req.nextUrl.searchParams.get("format") === "json") {
     const body = {

@@ -3203,7 +3203,8 @@ export default function App() {
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,
               Bassins, Départements, Régions et Tuiles sont des moyennes ou des parts de dépassement calculées sur les mesures, et
               un territoire avec trop peu de mesures reste gris. Les rubans de rivière relient les stations d&apos;un même cours
-              d&apos;eau : entre deux stations la couleur est interpolée, et le tracé (Natural Earth, domaine public) est simplifié.
+              d&apos;eau : entre deux stations la couleur est interpolée, et le tracé est simplifié (HydroRIVERS, © WWF ; Natural Earth
+              pour les grands fleuves).
               Les panaches industriels suivent le vent réel mais ne sont pas un modèle de dispersion. Contours : IGN Admin Express
               (communes), france-geojson d&apos;après l&apos;IGN (départements, régions), OpenStreetMap (parcs nationaux et régionaux,
               recensement incomplet).
@@ -3219,8 +3220,12 @@ export default function App() {
               : date de dernière mise à jour de chaque source, contrôles appliqués et éléments écartés.
             </p>
             <p className="text-white/50">
-              Données sous Licence Ouverte 2.0 (Hub&apos;Eau) et CC BY 4.0 (Copernicus, Open-Meteo). Fond de carte © CARTO, ©
-              OpenStreetMap. Adresses : Géoplateforme IGN.
+              Données publiques françaises sous Licence Ouverte, air prévu sous CC BY 4.0 (Copernicus CAMS, Open-Meteo), OpenStreetMap et
+              indice ATMO sous ODbL, accidents de la base ARIA (BARPI) réservés aux usages non commerciaux. Fond de carte © CARTO, © les
+              contributeurs d&apos;OpenStreetMap. Adresses : Géoplateforme IGN.{" "}
+              <a href="/licences" className="underline underline-offset-2 hover:text-white">
+                Toutes les sources et licences
+              </a>
             </p>
           </div>
         </div>

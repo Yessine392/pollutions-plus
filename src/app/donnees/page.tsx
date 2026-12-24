@@ -151,7 +151,7 @@ const JEUX: Jeu[] = [
     quoi: "catégorie de potentiel radon de chaque commune (1 à 3)",
     source: "IRSN (ASNR), via data.gouv.fr",
     url: "https://www.data.gouv.fr/datasets/connaitre-le-potentiel-radon-de-ma-commune",
-    licence: "Licence Ouverte 2.0",
+    licence: "Licence Ouverte",
     rythme: "chaque mois, le 10 (cartographie de 2019)",
     maxDays: 45,
   },

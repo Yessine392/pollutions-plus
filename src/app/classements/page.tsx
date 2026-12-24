@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { SourcesDonnees } from "@/components/site/SourcesDonnees";
+import { CLASSEMENTS_SOURCES } from "@/lib/sources";
 import Link from "next/link";
 import { DepTable } from "@/components/usages/DepTable";
 import { GradeBadge } from "@/components/usages/ScoreCard";
@@ -112,6 +114,7 @@ export default async function Page() {
             path="/classements"
           />
         </div>
+        <SourcesDonnees ids={CLASSEMENTS_SOURCES} className="mt-6" />
       </div>
     </main>
   );
