@@ -65,7 +65,7 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
-import { BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -1525,7 +1525,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1678,6 +1678,20 @@ export default function App() {
           unite: "classés vulnérables",
           contexte: `soit environ ${Math.round((km2 / 543940) * 100)} % de la métropole.`,
         };
+      } else if (isBruit(terrKey) && terrData.bruit && !isAbsent(terrData.bruit)) {
+        const c = bruitClasses(terrKey);
+        const km2 = terrData.bruit.km2[BRUIT_TUILES[terrKey]];
+        chiffre = {
+          valeur: Math.round(km2[c[0].cle]).toLocaleString("fr-FR"),
+          unite: "km² exposés",
+          contexte: `à ${c[0].cle} dB ou plus ${isBruitNuit(terrKey) ? "la nuit" : "en moyenne sur 24 heures"}, dont ${Math.round(km2[c[2].cle]).toLocaleString("fr-FR")} km² à ${c[2].cle} dB ou plus.`,
+        };
+        legende = {
+          stops: [],
+          gauche: "",
+          droite: "",
+          paliers: c.map((x, i) => ({ couleur: x.color, mot: "", seuil: i ? `${x.cle} dB` : "" })),
+        };
       } else if (terrKey === "lumiere" && lum && !isAbsent(lum)) {
         const { pratiques } = lum.france;
         const evol = lum.france.evol ?? 0;
@@ -1826,6 +1840,8 @@ export default function App() {
     const t = setTimeout(() => {
       urlReady.current = true;
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres" || vue === "territoire") setMode(vue);
+      // anciens liens : ni les avions ni les industries n'ont de données ouvertes pour tout le pays
+      if ((p === "bruit-ind" || p === "bruit-air") && vue === "territoire") setTerrKey("bruit");
       if (p && p in TERR && vue === "territoire") setTerrKey(p as TerrKey);
       if (vue === "nappes") {
         setMode("rivieres");

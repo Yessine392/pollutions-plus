@@ -3400,6 +3400,7 @@ export default function PollutionMap({
       modes: [mode, ...calques.filter((c) => c !== mode)],
       sat: showSat,
       atmo: !!atmo,
+      brume: forme === "brume",
       waterKey,
       nappes: RIVER[rivKey].milieu === "nap",
       trace: mode === "rivieres" && scale === "rubans" ? (reseau ? "reseau" : "fleuves") : null,
