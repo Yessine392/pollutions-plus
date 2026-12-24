@@ -110,6 +110,37 @@ class Liens(unittest.TestCase):
         self.assertEqual(acc[0][6], "")  # ambigu : aucun site désigné
         self.assertEqual(st["plusieurs_sites"], 1)
 
+    def test_accident_majeur_hors_seveso(self):
+        naf = "Entreposage et stockage"
+        acc, st = self.lier(
+            [
+                ligne("Silo", "1997/08/20", 7, naf, "FRANCE", "71", "CRISSEY", "IC", "rien", "4H, 0En, 4Ec, 2M"),
+                ligne("Petit feu", "1998/08/20", 8, naf, "FRANCE", "71", "CRISSEY", "IC", "rien", "3H, 0En, 0Ec, 2M"),
+                ligne("Hôpital", "1999/08/20", 9, "Activités hospitalières", "FRANCE", "71", "CRISSEY", "IC", "rien", "6H, 0En, 0Ec, 0M"),
+            ],
+            [site()],
+        )
+        self.assertEqual([a[0] for a in acc], [7])  # conséquences très graves et activité industrielle
+        self.assertEqual(acc[0][7], 2)
+        self.assertEqual(acc[0][6], "")
+        self.assertEqual(st["majeur"], 1)
+
+    def test_azf_garde_sa_place(self):
+        azf = next(g for g in bs.GRANDS if g["aria"] == 21329)
+        acc, _ = self.lier([ligne("Explosion", "2001/09/21", 21329, "Engrais", "FRANCE", "31", "TOULOUSE", "IC", "rien", "6H, 2En, 6Ec, 4M")], [site()])
+        self.assertEqual((acc[0][2], acc[0][3], acc[0][4]), (azf["lon"], azf["lat"], "31555"))
+
+    def test_commune_fusionnee(self):
+        rows = bs.parse_aria(ENTETE + ligne("Silo", "1997/08/20", 7, "Entreposage et stockage", "FRANCE", "71", "ANCIENNE", "IC", "rien", "5H, 0En, 0Ec, 0M"))
+        acc, _ = bs.lier_accidents(rows, [site()], self.comm, self.naf, {("71", "ANCIENNE"): ("71150", "Crissey", 4.9, 46.8)})
+        self.assertEqual(acc[0][2:6], [4.9, 46.8, "71150", "Crissey"])
+
+    def test_adresse_de_la_fiche(self):
+        base = "https://www.aria.developpement-durable.gouv.fr/"
+        self.assertEqual(bs.fiche_aria(21329, base + "fiche_detaillee/21329-2/"), "fiche_detaillee/21329-2/")
+        self.assertEqual(bs.fiche_aria(67660, base + "accident/67660/"), "")
+        self.assertEqual(bs.fiche_aria(1, "https://ailleurs.fr/accident/1/"), "")
+
 
 if __name__ == "__main__":
     unittest.main()
