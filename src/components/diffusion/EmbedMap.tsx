@@ -6,6 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import { tuneBasemap } from "@/lib/basemap";
 import { WATER, fmt, fmtMass, waterGradientCss, waterRamp } from "@/lib/pollutants";
+import { periodeAnalyses } from "@/lib/fraicheur";
 import { attribution } from "@/lib/sources";
 import { EMBED_THEMES, type EmbedTheme } from "@/lib/embed";
 
@@ -37,6 +38,7 @@ type Props = {
 export default function EmbedMap({ theme, center, zoom, insee, titre, legende, lien, apercu = false }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [stat, setStat] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -161,6 +163,8 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
             },
           });
           map.addLayer({ id: "dom", type: "circle", source: "dom", paint: { "circle-radius": 5, "circle-color": ["get", "c"], "circle-stroke-color": "#0b0f17", "circle-stroke-width": 1 } });
+          // d.communes : [code, nom, lon, lat, max, dernière valeur, date du dernier prélèvement, analyses]
+          setDate(periodeAnalyses({ period: d.periode, derniere: rows.reduce((m, r) => (r[6] > m ? r[6] : m), "") || null }));
           setStat(`${over.toLocaleString("fr-FR")} communes au-dessus de la limite sur ${rows.length.toLocaleString("fr-FR")} analysées`);
           const show = (code: string, ll: maplibregl.LngLat) => {
             const r = byCode.get(code);
@@ -220,6 +224,7 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
         <h1 className="text-sm font-semibold leading-snug sm:text-base">{titre || t.titre}</h1>
         <p className="text-[11px] text-white/60">{t.sous}</p>
         {stat && <p className="mt-0.5 text-[11px] font-medium text-teal-200/90">{stat}</p>}
+        {date && <p className="mt-0.5 text-[11px] text-white/60">{date}</p>}
         <a href={lien} target="_blank" rel="noopener" className="mt-1.5 inline-block text-[11px] font-medium text-white hover:text-teal-200">
           Pollutions<span className="text-teal-300">+</span> · explorer la carte complète →
         </a>
