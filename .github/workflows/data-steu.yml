@@ -1,0 +1,24 @@
+name: "Données (stations d'épuration : conformité des rejets)"
+
+on:
+  push:
+    branches: ["claude/project-thread-hgg2z8"]
+    paths: [".github/workflows/data-steu.yml", "scripts/build_steu.py"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Format des sources
+        run: |
+          W="https://services.sandre.eaufrance.fr/geo/odp?service=WFS&version=2.0.0&request=GetFeature"
+          curl -sS -m 300 "$W&typeNames=sa:SysTraitementEauxUsees&count=2&outputFormat=text/csv" | head -c 6000; echo
+          curl -sS -m 60 "$W&typeNames=sa:SysTraitementEauxUsees&resultType=hits" | head -c 900; echo
+          for p in basededonneesteu basededonneecollecte; do
+            echo "== $p"
+            curl -sSL -m 60 "https://assainissement.developpement-durable.gouv.fr/pages/data/$p.php" | grep -iE "<form|<select|<option|<input|<button|href=.*(csv|json|zip)|fetch|ajax|url *:|\.js" | cut -c1-260 | head -150
+          done
