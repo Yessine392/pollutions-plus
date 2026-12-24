@@ -58,7 +58,8 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
-import { BAIGNADE_Q, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { METAUX, bilanMetal, deMetal, fmtTeneur } from "@/lib/metaux";
+import { isMetal, BAIGNADE_Q, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -486,6 +487,7 @@ export default function App() {
   // nappes creusées : un bloc opaque, qui cacherait une couche posée sur tout le pays
   const creuxOk = mode === "rivieres" && milieu === "nap" && !calques.some((c) => c === "air" || c === "territoire");
   const [sansGouttes, setSansGouttes] = useState(false); // la carte graphique ne sait pas les dessiner
+  const [sansMetal, setSansMetal] = useState(false);
   const gouttesOk = mode === "eau" && !sansGouttes;
   const defaultScale: Scale = gouttesOk ? "gouttes" : creuxOk ? "creux" : champOk ? "champ" : mode === "rivieres" ? "rubans" : "points";
   const wanted = scaleSel ?? defaultScale;
@@ -1205,7 +1207,7 @@ export default function App() {
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
   // les rendus (colonnes, nuit) ne sont dessinés que sur les deux fonds du site
   const surFondDuSite = fond.fond === "papier" || fond.fond === "sombre";
-  const volumeOk = mode === "territoire" && isVolume(terrKey) && surFondDuSite && !fond.hab.relief3d && !calques.includes("air");
+  const volumeOk = mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal)) && surFondDuSite && !fond.hab.relief3d && !calques.includes("air");
   const enVolume = volumeOk && !aPlat;
   const cartouche = useMemo<CartoucheData>(() => {
     void encres;
@@ -1503,6 +1505,21 @@ export default function App() {
           unite: `consommés, soit ${Math.floor(ha / 10540)} fois Paris`,
           contexte: `en métropole depuis ${d0}, dont ${Math.round((100 * hab) / (hab + act + infra + autre))} % pour des logements.`,
         };
+      } else if (isMetal(terrKey)) {
+        const m = METAUX[terrKey];
+        const d = terrData.metaux;
+        titre = enVolume ? "Le métal dans la terre" : `${m.nom} dans les sols`;
+        ligne = `${m.nom} · un prélèvement tous les 16 km`;
+        codage = `Chaque ${enVolume ? "plaque de terre" : "cercle"} est un prélèvement fait entre 2000 et 2009, de la surface à 30 cm. Plus ${enVolume ? "la coulée est large" : "il est large"}, plus la terre contient ${deMetal(m)}. ${enVolume ? "Brillant" : "Clair"} : plus que d'ordinaire dans la région. La roche seule peut l'expliquer : ce n'est pas toujours une pollution.${fin}`;
+        legende = { stops: [], gauche: "", droite: "", paliers: [{ couleur: m.vif, mot: "au-dessus de l'ordinaire", seuil: "" }, { couleur: m.terne, mot: "ordinaire", seuil: "" }] };
+        if (d && !isAbsent(d)) {
+          const b = bilanMetal(d, m.id);
+          chiffre = {
+            valeur: b.forts.toLocaleString("fr-FR"),
+            unite: "prélèvements au-dessus de l'ordinaire",
+            contexte: `sur ${b.compares.toLocaleString("fr-FR")} comparés à leur région. La moitié des sols contiennent moins de ${fmtTeneur(b.mediane)} mg/kg ; le maximum relevé est ${fmtTeneur(b.tete[0].surf)}.`,
+          };
+        }
       } else if (terrKey === "radon" && terrData.radon) {
         const classes = Object.values(terrData.radon.v);
         const n3 = classes.filter((c) => c === 3).length;
@@ -1622,7 +1639,7 @@ export default function App() {
     if (!releve) return null;
     // une fiche ne vaut que sur la carte qui montre son point
     const nap = RIVER[rivKey].milieu === "nap";
-    const visible = releve.quoi === "nappe" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : terrVue && terrKey === releve.quoi;
+    const visible = releve.quoi === "nappe" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : terrVue && (terrKey === releve.quoi || (releve.quoi === "metaux" && isMetal(terrKey)));
     return visible ? trouver(releve, { terr: terrData, eaux: rivData }) : null;
   }, [releve, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData]);
   const fiche = !!place || !!releveTrouve;
@@ -1842,6 +1859,7 @@ export default function App() {
         robinet={robinet}
         ensemble={ensemble}
         onSansGouttes={() => setSansGouttes(true)}
+        onSansMetal={() => setSansMetal(true)}
         place={place}
         onPick={onPick}
         onUnpick={() => {
@@ -1891,7 +1909,7 @@ export default function App() {
         onAtmoFail={() => setSansAtmo(true)}
         terrKey={terrKey}
         terrData={terrData}
-        aPlat={aPlat}
+        aPlat={aPlat || (sansMetal && isMetal(terrKey))}
         terrVals={terrVals}
         calques={calquesModes}
         fond={fond}
@@ -2979,7 +2997,7 @@ export default function App() {
 
         {!place && releve && releveTrouve && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <ReleveCard key={releveVersParam(releve)} releve={releve} trouve={releveTrouve} terr={terrData} eaux={rivData} rivKey={rivKey} onClose={fermerReleve} onPick={onPick} onSite={setSite} onReleve={setReleve} />
+            <ReleveCard key={releveVersParam(releve)} releve={releve} terrKey={terrKey} trouve={releveTrouve} terr={terrData} eaux={rivData} rivKey={rivKey} onClose={fermerReleve} onPick={onPick} onSite={setSite} onReleve={setReleve} />
           </div>
         )}
         {place && (

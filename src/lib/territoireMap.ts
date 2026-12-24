@@ -5,11 +5,12 @@ import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
 import { espece, ligneBaignade } from "./releves.ts";
-import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { METAUX, depasse, fmtTeneur, mesureMetal, pxParKm, type Coulee } from "./metaux.ts";
+import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", ...BRUIT_KEYS]; // couches sans aplat communal
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", ...BRUIT_KEYS, ...METAUX_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -207,6 +208,24 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3.2, 10, 8],
         "circle-stroke-color": "rgba(5,8,14,0.85)",
         "circle-stroke-width": 0.8,
+      },
+    },
+    pointsBefore,
+  );
+
+  // Métaux des sols, à plat : un cercle par prélèvement, de surface proportionnelle à la teneur
+  map.addSource("metaux", { type: "geojson", data: empty });
+  map.addLayer(
+    {
+      id: "metaux",
+      type: "circle",
+      source: "metaux",
+      layout: { visibility: "none", "circle-sort-key": ["-", 0, ["get", "r"]] },
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], ...Array.from({ length: 23 }, (_, i) => 4 + i / 2).flatMap((z) => [z, ["*", pxParKm(z), ["get", "r"]]])] as unknown as maplibregl.ExpressionSpecification,
+        "circle-opacity": 0.92,
+        "circle-stroke-color": encrePapier() ? "rgba(255,253,248,0.9)" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": 0.6,
       },
     },
     pointsBefore,
@@ -454,6 +473,28 @@ export function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
   );
 }
 
+/** Bulle d'une coulée de métal : la teneur, face à l'ordinaire de la région. */
+export function metauxHtml(d: MetauxData, c: Coulee, k: MetalKey) {
+  const m = METAUX[k];
+  const r = d.rows[c.ligne];
+  const v = mesureMetal(d, r, m.id);
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  const x = v.seuil ? v.surf! / v.seuil : 0;
+  return (
+    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.7">${m.nom} dans le sol</div>` +
+    `<div style="font-weight:600">Secteur de ${esc(String(r[1]))}</div>` +
+    ligne(`<b>${fmtTeneur(v.surf!)}</b> mg par kg de terre`) +
+    ligne(
+      v.seuil == null
+        ? "Pas de repère publié pour cette région"
+        : depasse(v)
+          ? `${x >= 1.5 ? `<b>${fmtN(x, x < 10 ? 1 : 0)} fois</b>` : "Au-dessus de"} la limite haute habituelle de la région (${fmtTeneur(v.seuil)})`
+          : `Dans l'ordinaire de la région (jusqu'à ${fmtTeneur(v.seuil)})`,
+    ) +
+    LIGNE_FICHE
+  );
+}
+
 function pointsGeoJSON(d: PointsData | undefined, props: (r: (string | number)[], i: number) => Record<string, string | number>): GeoJSON.FeatureCollection {
   if (!d) return { type: "FeatureCollection", features: [] };
   const iLon = d.columns.indexOf("lon");
@@ -473,10 +514,11 @@ function solDesVilles(d: TerrLayers) {
   return byCode && { breaks: [3, 6, 10, 18, 35, 70], colors, byCode };
 }
 
+const poses = new WeakMap<maplibregl.Map, Coulee[]>();
 const done = new WeakMap<maplibregl.Map, Set<object>>();
 
 /** Met la carte à jour pour l'état courant. Retourne les classes de l'aplat (pour la légende). */
-export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean }): void {
+export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean; metal?: { liste: Coulee[]; volume: boolean } | null }): void {
   const fills = st.active && !POINT_KEYS.includes(st.key);
   for (const l of FILL_LAYERS) map.setLayoutProperty(l, "visibility", fills ? "visible" : "none");
   map.setLayoutProperty("baignade", "visibility", st.active && st.key === "baignade" ? "visible" : "none");
@@ -486,6 +528,8 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
   for (const l of ["chlord", "chlord-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "chlordecone" ? "visible" : "none");
   for (const l of ["rocch", "rocch-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "littoral" ? "visible" : "none");
   for (const k of BRUIT_KEYS) if (map.getLayer(`bruit-${k}`)) map.setLayoutProperty(`bruit-${k}`, "visibility", st.active && st.key === k ? "visible" : "none");
+  const metal = st.active && isMetal(st.key) && !st.metal?.volume;
+  map.setLayoutProperty("metaux", "visibility", metal ? "visible" : "none");
   if (!st.active) return;
   const seen = done.get(map) ?? new Set<object>();
   done.set(map, seen);
@@ -523,6 +567,15 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
       type: "FeatureCollection",
       features: ro.rows.map((r, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r[2], r[3]] }, properties: { i, c: rocchClass(rocchRatio(ro, r[6])) } })),
     });
+  }
+  if (metal && st.metal && isMetal(st.key) && poses.get(map) !== st.metal.liste) {
+    poses.set(map, st.metal.liste);
+    const { vif, terne } = METAUX[st.key];
+    (map.getSource("metaux") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: st.metal.liste.map((c) => ({ type: "Feature", geometry: { type: "Point", coordinates: (st.data.metaux as MetauxData).rows[c.ligne].slice(2, 4) as number[] }, properties: { r: c.r, f: c.fort ? 1 : 0 } })),
+    });
+    map.setPaintProperty("metaux", "circle-color", ["match", ["get", "f"], 1, vif, terne]);
   }
   if (fills) {
     let byId: unknown = "rgba(255,255,255,0.03)";

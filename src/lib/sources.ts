@@ -75,6 +75,7 @@ export type SourceId =
   | "sise"
   | "bruit"
   | "rocch"
+  | "metaux"
   | "atmo"
   | "contours"
   | "reseau"
@@ -258,6 +259,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.seanoe.org/data/00680/79255/",
     licence: "cc-by-4",
     mention: "Ifremer, ROCCH (SEANOE)",
+  },
+  metaux: {
+    titre: "Métaux mesurés dans les sols (réseau RMQS, campagne 2000-2009)",
+    producteur: "Gis Sol, INRAE Info&Sols (réseau de mesures de la qualité des sols)",
+    url: "https://geodata.inrae.fr/geonetwork/srv/api/records/26f6c739-8601-5849-94b5-f5fb06cb79ed",
+    licence: "lo2",
+    mention: "Gis Sol, RMQS, INRAE Info&Sols",
   },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",

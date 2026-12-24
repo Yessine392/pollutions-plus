@@ -59,6 +59,8 @@ EAU = {"pfas": (1000, 1.0), "no3": (1000, 100), "pest": (1000, 5)}
 RIV = {"no3": (1000, 150), "gly": (1000, 10), "ampa": (1000, 10)}
 NAP = {"nno3": (1000, 200), "ades": (1000, 1), "npfas": (1000, 2)}
 
+METAUX = ["cu", "pb", "cd", "hg", "as", "zn", "ni", "cr"]
+
 MENSUEL, HEBDO = 45, 14  # âge maximal (jours) avant de considérer un fichier comme périmé
 
 SPECS: dict[str, dict] = {
@@ -206,6 +208,15 @@ SPECS: dict[str, dict] = {
         "dates": ["date"],
         "date_max_age": 1100,
         "max_age": MENSUEL,
+    },
+    # Métaux des sols (scripts/build_metaux.py) : campagne unique 2000-2009, rien n'y est jamais « périmé »
+    "metaux": {
+        "keys": ["source", "url", "updated", "campagne", "unite", "columns", "rows"],
+        "columns": ["id", "nom", "lon", "lat", "col", "lig"] + [f"{m}_{k}" for m in METAUX for k in ("surf", "seuil", "prof")],
+        "min_rows": 2000,
+        # maxima de la campagne : chrome 3 098 et nickel 1 565 mg/kg sur les roches vertes de Corse et des Alpes
+        "values": {f"{m}_{k}": (100000, None) for m in METAUX for k in ("surf", "seuil", "prof")},
+        "max_age": 800,
     },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},

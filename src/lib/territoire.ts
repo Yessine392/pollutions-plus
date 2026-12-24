@@ -2,7 +2,8 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | ArtifKey | LumKey | BruitKey | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
+export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
 export type BruitKey = "bruit" | "bruit-rail" | "bruit-air" | "bruit-ind";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
@@ -57,6 +58,62 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Moules et huîtres filtrent l'eau de mer et concentrent ce qu'elle charrie. L'Ifremer y mesure chaque année plomb, mercure, cadmium, PCB, HAP, dioxines et, depuis 2023, des PFAS, sur une centaine de points de la côte. Couleur : cadmium ou plomb, le plus proche de son maximum autorisé pour la vente.",
     files: ["rocch"],
+  },
+  metaux: {
+    label: "Cuivre dans les sols",
+    short: "Cuivre",
+    blurb:
+      "Le cuivre soigne la vigne depuis la fin du XIXe siècle (bouillie bordelaise) et reste dans la terre : les plus fortes teneurs se trouvent surtout dans les vignobles. À forte dose, il nuit aux vers de terre et aux microbes du sol.",
+    files: ["metaux"],
+  },
+  "metaux-pb": {
+    label: "Plomb dans les sols",
+    short: "Plomb",
+    blurb:
+      "Le plomb vient de la roche, mais aussi des usines, des mines et de l'essence plombée, interdite en 2000. La région parisienne et le Nord en portent la trace. C'est un toxique du système nerveux, surtout chez l'enfant.",
+    files: ["metaux"],
+  },
+  "metaux-cd": {
+    label: "Cadmium dans les sols",
+    short: "Cadmium",
+    blurb:
+      "Le cadmium passe du sol au blé et aux légumes, puis dans l'assiette. Dans le Jura, il vient surtout de la roche calcaire ; dans le Nord, des usines de métaux. Les engrais phosphatés en apportent aussi. Il est cancérogène et abîme les reins.",
+    files: ["metaux"],
+  },
+  "metaux-hg": {
+    label: "Mercure dans les sols",
+    short: "Mercure",
+    blurb:
+      "Le mercure s'évapore, voyage dans l'air et retombe. Les teneurs les plus fortes de la campagne se trouvent à Paris et à l'ouest de la capitale. C'est un toxique du système nerveux.",
+    files: ["metaux"],
+  },
+  "metaux-as": {
+    label: "Arsenic dans les sols",
+    short: "Arsenic",
+    blurb:
+      "L'arsenic vient d'abord des roches : le Massif central en contient beaucoup, et les anciennes mines en ont remonté. Il est cancérogène.",
+    files: ["metaux"],
+  },
+  "metaux-zn": {
+    label: "Zinc dans les sols",
+    short: "Zinc",
+    blurb:
+      "Le zinc est utile à petite dose. Les excès viennent de roches riches en minerai, des fonderies, des toitures et des lisiers.",
+    files: ["metaux"],
+  },
+  "metaux-ni": {
+    label: "Nickel dans les sols",
+    short: "Nickel",
+    blurb:
+      "Le nickel vient presque toujours de la roche. Les teneurs les plus fortes se trouvent sur les roches vertes de Corse et de Bretagne.",
+    files: ["metaux"],
+  },
+  "metaux-cr": {
+    label: "Chrome dans les sols",
+    short: "Chrome",
+    blurb:
+      "Le chrome vient presque toujours de la roche, comme le nickel, et se trouve aux mêmes endroits. La mesure porte sur le chrome total, pas sur sa forme la plus toxique (chrome VI).",
+    files: ["metaux"],
   },
   bruit: {
     label: "Bruit des routes",
@@ -159,6 +216,8 @@ export const ARTIF_KEYS: ArtifKey[] = ["artif", "artif-ocs", "artif-imp"];
 export const isArtif = (k: TerrKey): k is ArtifKey => k.startsWith("artif");
 export const LUM_KEYS: LumKey[] = ["lumiere", "lumiere-evol", "lumiere-ext"];
 export const isLum = (k: TerrKey): k is LumKey => k.startsWith("lumiere");
+export const METAUX_KEYS: MetalKey[] = ["metaux", "metaux-pb", "metaux-cd", "metaux-hg", "metaux-as", "metaux-zn", "metaux-ni", "metaux-cr"];
+export const isMetal = (k: TerrKey): k is MetalKey => k.startsWith("metaux");
 export const BRUIT_KEYS: BruitKey[] = ["bruit", "bruit-rail", "bruit-air", "bruit-ind"];
 export const isBruit = (k: TerrKey): k is BruitKey => k.startsWith("bruit");
 /** Couches raster de l'Agence européenne pour l'environnement (cartes de bruit stratégiques rapportées
@@ -217,10 +276,15 @@ export const ROCCH_CLASSES: { max: number; label: string; color: string }[] = [
 export const ROCCH_NC = "#64748b";
 export const rocchClass = (r: number | null) => (r == null ? -1 : ROCCH_CLASSES.findIndex((c) => r <= c.max));
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch";
+/** Métaux mesurés dans les sols (scripts/build_metaux.py), en mg/kg : par prélèvement [id, commune du centre de
+ * maille, lon, lat, col, lig de la grille de 16 km], puis pour chaque métal teneur de 0 à 30 cm, borne haute
+ * habituelle de la région, teneur de 30 à 50 cm. Lecture : lib/metaux.ts. */
+export type MetauxData = { source: string; url: string; updated: string; campagne: [number, number]; unite: string; columns: string[]; rows: (string | number | null)[][] };
+
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "metaux";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
-export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch"];
+export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "metaux"];
 export type Absent = { absent: true };
 export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent === true;
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
@@ -299,6 +363,7 @@ export type TerrLayers = Partial<{
   artif: ArtifData | Absent;
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
+  metaux: MetauxData | Absent;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -552,7 +617,7 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "chlordecone") return [...CHLORD_CLASSES].reverse().map((k) => ({ color: k.color, label: k.label }));
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
-  if (isBruit(key)) return [];
+  if (isBruit(key) || isMetal(key)) return [];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));
   if (key === "lumiere-ext") return PRATIQUE.map((p) => ({ color: p.color, label: p.label }));
