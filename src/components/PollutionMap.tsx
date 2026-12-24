@@ -57,6 +57,9 @@ import { couleurCommune } from "@/lib/tableCommunes";
 import { VolumeLayer } from "@/lib/volumeLayer";
 import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
+import { STYLE_CARTO } from "@/lib/carto";
+import { sourcesCarte } from "@/lib/creditsCarte";
+import { creditsHtml } from "@/lib/sources";
 import {
   AIR,
   AIR_COLORS,
@@ -84,8 +87,6 @@ import {
 } from "@/lib/pollutants";
 
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-
-const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
 // Tuiles communales du site : le code INSEE devient un nombre (2A004 → 200004, 2B004 → 201004),
 // même règle que scripts/build_communes_tiles.py
@@ -885,6 +886,7 @@ export default function PollutionMap({
   const spikeCanvasRef = useRef<HTMLCanvasElement>(null);
   const spikeRef = useRef<SpikeLayer | null>(null);
   const windCanvasRef = useRef<HTMLCanvasElement>(null);
+  const creditsRef = useRef(new maplibregl.AttributionControl({ compact: true }));
   const windRef = useRef<WindLayer | null>(null);
   // Couches WebGL personnalisées : champ continu (robinet, nappes), rivières qui s'écoulent, lignes de courant
   const fieldRef = useRef<FieldLayer | null>(null);
@@ -993,14 +995,14 @@ export default function PollutionMap({
     try {
       map = new maplibregl.Map({
       container: ref.current,
-      style: STYLE,
+      style: STYLE_CARTO,
       ...(reprendreCadrage() ?? cadrage()),
       minZoom: 3.5,
       maxZoom: 13,
       maxPitch: 0,
       dragRotate: false,
       pitchWithRotate: false,
-      attributionControl: { compact: true },
+      attributionControl: false, // posé plus bas : ses crédits changent avec la vue
       // libellés des contrôles en français (lecteurs d'écran, infobulles)
       locale: {
         "Map.Title": `Carte des pollutions. ${AIDE_CLAVIER}`,
@@ -1063,6 +1065,7 @@ export default function PollutionMap({
       const vue = cadrage();
       return ("bounds" in vue ? map.cameraForBounds(vue.bounds, vue.fitBoundsOptions)?.zoom : vue.zoom) ?? 5;
     };
+    map.addControl(creditsRef.current, "bottom-right");
     map.addControl(new Echelle(zoomFrance), "bottom-right");
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl({ onAdd: () => pleinHost, onRemove: () => pleinHost.remove() }, "bottom-right");
@@ -3389,6 +3392,31 @@ export default function PollutionMap({
       map.off("resize", placer);
     };
   }, [annots]);
+
+  // Crédits des données affichées, à côté de ceux du fond de carte
+  const creditsDonnees = creditsHtml(
+    sourcesCarte({
+      modes: [mode, ...calques.filter((c) => c !== mode)],
+      sat: showSat,
+      atmo: !!atmo,
+      waterKey,
+      nappes: RIVER[rivKey].milieu === "nap",
+      trace: mode === "rivieres" && scale === "rubans" ? (reseau ? "reseau" : "fleuves") : null,
+      terrKey,
+      sols: showSols,
+      datacenters: showDc,
+      seveso: !!showSeveso || !!billes,
+      accidents: !!showAccidents || !!showPlastAcc || !!billes,
+      plastique: !!showPlast,
+      parcs: showParcs,
+      relief: !fond || fond.fond === "papier" || fond.fond === "sombre" || fond.fond === "clair",
+    }),
+  );
+  useEffect(() => {
+    const c = creditsRef.current;
+    c.options.customAttribution = creditsDonnees;
+    if (c._map) c._updateAttributions();
+  }, [creditsDonnees]);
 
   // Ligne de coupe : un trait lumineux (halo flou + cœur blanc), A et B nommés, et le point survolé
   // dans le profil. Posée au sommet du style, au-dessus du voile de la France détachée.

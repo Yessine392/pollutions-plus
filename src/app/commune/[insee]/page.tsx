@@ -17,6 +17,8 @@ import { Verdict, QueFaire } from "@/components/commune/Verdict";
 import { queFaire } from "@/lib/que-faire";
 import { Rose } from "@/components/viz/Rose";
 import { ShareBar } from "@/components/usages/ShareBar";
+import { SourcesDonnees } from "@/components/site/SourcesDonnees";
+import { PAGE_COMMUNE_SOURCES } from "@/lib/sources";
 import { SiteNav } from "@/components/usages/SiteNav";
 import { SolSection } from "@/components/commune/SolSection";
 import { communeExtra } from "@/lib/commune-extra";
@@ -478,6 +480,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           )}
         </nav>
       )}
+      <SourcesDonnees ids={PAGE_COMMUNE_SOURCES} />
     </>
   );
 }

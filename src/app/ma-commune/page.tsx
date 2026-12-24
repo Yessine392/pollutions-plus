@@ -8,7 +8,7 @@ import { classements } from "@/lib/usages";
 export const metadata: Metadata = {
   title: "Ma commune en un coup d'œil : eau, air, industrie, sols · Pollutions+",
   description:
-    "Tapez votre adresse : l'indice Pollutions+ résume l'eau du robinet, la rivière la plus proche, le NO₂ vu du satellite, l'industrie et les sols pollués autour de chez vous.",
+    "Tapez votre adresse : l'indice Pollutions+ résume l'eau du robinet, l'air mesuré par la station la plus proche, la rivière voisine, l'industrie et les sols pollués autour de chez vous.",
   alternates: { canonical: "/ma-commune" },
 };
 

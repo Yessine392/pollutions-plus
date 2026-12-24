@@ -7,11 +7,11 @@ import { useEffect, useRef, useState } from "react";
 import { tuneBasemap } from "@/lib/basemap";
 import { WATER, fmt, fmtMass, waterGradientCss, waterRamp } from "@/lib/pollutants";
 import { periodeAnalyses } from "@/lib/fraicheur";
-import { attribution } from "@/lib/sources";
+import { creditsHtml } from "@/lib/sources";
 import { EMBED_THEMES, type EmbedTheme } from "@/lib/embed";
+import { STYLE_CARTO } from "@/lib/carto";
 
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
 const mix = (ramp: [number, [number, number, number]][], t: number) => {
   let i = 0;
@@ -47,11 +47,11 @@ export default function EmbedMap({ theme, center, zoom, insee, titre, legende, l
     try {
       map = new maplibregl.Map({
         container: ref.current,
-        style: STYLE,
+        style: STYLE_CARTO,
         ...(zoom < 5.5 && !insee ? { bounds: [-5.2, 41.3, 9.6, 51.1] as [number, number, number, number], fitBoundsOptions: { padding: 24 } } : { center, zoom }),
         minZoom: 3,
         maxZoom: 12,
-        attributionControl: { compact: true, customAttribution: attribution(theme === "industrie" ? ["industrie"] : ["eau", "contours"]) },
+        attributionControl: { compact: true, customAttribution: creditsHtml(theme === "industrie" ? ["industrie"] : ["eau", "contours"]) },
         cooperativeGestures: true,
         locale: {
           "CooperativeGesturesHandler.WindowsHelpText": "Ctrl + molette pour zoomer",
