@@ -1977,7 +1977,7 @@ export default function PollutionMap({
           "text-font": Array.isArray(policeAcc) ? policeAcc : ["Open Sans Regular"],
           "text-size": 11.5,
           "text-variable-anchor": ["top", "bottom", "left", "right"],
-          "text-radial-offset": 0.9,
+          "text-radial-offset": 1.3,
           "text-max-width": 9,
           "symbol-sort-key": ["-", 0, ["get", "humain"]],
         },

@@ -131,6 +131,9 @@ export default function SevesoToggles({ seveso, accidents, showSeveso, showAccid
   );
 }
 
+/** Le récit s'ouvre sous sa ligne, souvent hors du panneau : il vient à l'écran. */
+const montrer = (e: HTMLElement | null) => e?.scrollIntoView({ block: "nearest" });
+
 /** Les accidents les plus marquants : un clic y mène la carte et ouvre leur récit, sources à l'appui. */
 function Grands({ accidents, grand, onGrand }: { accidents: Table; grand: number | null; onGrand: (aria: number | null) => void }) {
   const [iAria, iG, iFiche, iSite] = ["aria", "gravite", "fiche", "aiot"].map((c) => accidents.columns.indexOf(c));
@@ -141,7 +144,7 @@ function Grands({ accidents, grand, onGrand }: { accidents: Table; grand: number
     <details className="group rounded-2xl bg-white/5 px-3 py-2.5 text-xs ring-1 ring-white/10" data-testid="grands-accidents">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-white/75 [&::-webkit-details-marker]:hidden">
         <span>
-          <strong className="text-white">{liste.length} grands accidents</strong> racontés, d&apos;AZF à Feyzin
+          <strong className="text-white">{liste.length} grands accidents</strong> racontés, de {liste[liste.length - 1].date.slice(0, 4)} à {liste[0].date.slice(0, 4)}
         </span>
         <span className="text-white/40 group-open:hidden">ouvrir</span>
         <span className="hidden text-white/40 group-open:inline">fermer</span>
@@ -162,7 +165,7 @@ function Grands({ accidents, grand, onGrand }: { accidents: Table; grand: number
                 <span className="flex-1 text-white/85">{g.nom}</span>
               </button>
               {ouvert && (
-                <div className="space-y-1.5 px-2 pb-2.5 pt-1 leading-relaxed text-white/70" data-testid="grand-accident">
+                <div ref={montrer} className="space-y-1.5 px-2 pb-2.5 pt-1 leading-relaxed text-white/70" data-testid="grand-accident">
                   <p className="text-white/50">
                     {new Date(`${g.date}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}, {g.commune}
                   </p>
