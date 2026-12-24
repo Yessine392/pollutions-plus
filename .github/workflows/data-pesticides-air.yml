@@ -1,0 +1,40 @@
+name: "Données (pesticides dans l'air, PhytAtmo)"
+
+on:
+  schedule:
+    - cron: "40 5 18 * *" # le 18 de chaque mois (la base est mise à jour une fois par an environ)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/build_pesticides_air.py", ".github/workflows/data-pesticides-air.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-pesticides-air
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_pesticides_air.py
+      - name: Contrôle qualité (rien n'est publié en cas d'erreur)
+        run: python scripts/check_data.py --only pesticides-air
+      - name: Commit
+        run: |
+          git config user.name "pollutions-plus-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/data/pesticides-air.json
+          git diff --cached --quiet || git commit -m "Données pesticides dans l'air : mise à jour $(date +%Y-%m-%d)"
+          for essai in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep $((essai * 5))
+          done
+          exit 1

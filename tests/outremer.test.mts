@@ -43,12 +43,14 @@ test("une grille locale se cale sur les heures de la frise", () => {
 });
 
 test("une couche vide outre-mer le dit", () => {
-  const v = { mode: "territoire", terrKey: "nitrates", airKey: "ozone", pollen: false, sat: false, satMax: null, airLocal: false, atmo: false, nh3: false, rubans: false, stations: true, retard: null };
+  const v = { mode: "territoire", terrKey: "nitrates", airKey: "ozone", pollen: false, sat: false, satMax: null, airLocal: false, atmo: false, nh3: false, feux: false, rubans: false, stations: true, retard: null };
   assert.match(noteOutremer("974", v)!, /métropole/);
   assert.equal(noteOutremer("fx", v), null);
   assert.equal(noteOutremer("974", { ...v, terrKey: "radon" }), null);
   assert.equal(noteOutremer("971", { ...v, terrKey: "chlordecone" }), null);
   assert.ok(noteOutremer("974", { ...v, terrKey: "chlordecone" }));
+  assert.match(noteOutremer("971", { ...v, terrKey: "medicaments" })!, /Aucun point/);
+  assert.equal(noteOutremer("972", { ...v, terrKey: "medicaments" }), null);
 });
 
 test("une mesure jamais faite sur le territoire est signalée", () => {

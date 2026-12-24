@@ -1457,6 +1457,14 @@ main:has([data-profil="clair"]) .pp-cartouche :is(.pp-cartouche-num, .pp-cartouc
   font-weight: 700;
 }
 
+/* Carte des gaz à effet de serre : un ballon de la légende */
+.pp-ballon {
+  display: inline-block;
+  width: 11px;
+  height: 13px;
+  border-radius: 50% 50% 50% 50% / 45% 45% 55% 55%;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.85) 0 8%, transparent 24%), var(--ballon);
+}
 /* Carte de l'eau du robinet en gouttes : légende (tailles et teintes de src/lib/gouttes.ts) */
 .pp-goutte {
   display: inline-block;
@@ -1511,10 +1519,10 @@ main:has([data-profil="clair"]) .pp-cartouche :is(.pp-cartouche-num, .pp-cartouc
 
 /* Indice ATMO et ammoniac : la carte est pleine jusqu'au bord. Le voile du cartouche s'arrête au texte (il pâlissait la
    Bretagne) et les libellés reposent sur une plaque opaque, sinon les jetons les traversent. */
-main[data-atmo]:has([data-profil]) .pp-cartouche::before {
+main:is([data-atmo], [data-moulins]):has([data-profil]) .pp-cartouche::before {
   inset: -30px -10px -20px -70px;
 }
-main[data-atmo] .pp-annot-txt {
+main:is([data-atmo], [data-moulins]) .pp-annot-txt {
   background: color-mix(in srgb, var(--pp-bg) 90%, transparent);
 }
 
