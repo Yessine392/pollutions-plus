@@ -2,7 +2,8 @@
 // Fiche d'un point de mesure cliqué sur la carte : ce qu'on y a relevé, face aux limites, avec la source.
 import { periodeStation } from "@/lib/outremer";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { type RiverKey, RIVER, fmt, isMg, riverKeys } from "@/lib/pollutants";
+import { fmtTonnes, GES_SECTEURS, partsGes, rangGes, somme, territoireGes, type GesData, type GesDep, type GesEpci } from "@/lib/ges";
+import { type RiverKey, RIVER, encrePapier, fmt, isMg, riverKeys } from "@/lib/pollutants";
 import {
   type FichierBaignade,
   type Prelevement,
@@ -22,11 +23,15 @@ import {
   mesureEau,
   pageBaignade,
   qualifier,
+  titresEn,
 } from "@/lib/releves";
-import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type TerrLayers, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
+import { MEDIC_CLASSES, type Medic, type MedicData, fmtMedic, ligneMedic, medicClass, medicVoisins } from "@/lib/medicaments";
+import { METAUX, bilanMetal, depasse, fmtTeneur, mesureMetal } from "@/lib/metaux";
+import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, type TerrKey, ALGUES_MILIEUX, FOOT_HA, type Algues, ligneAlgues, BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type MinesData, type TerrLayers, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
 import type { Site } from "@/lib/vueSite";
 import type { PesticidesAir } from "@/lib/moulins";
 import FicheMoulin from "./carte/FicheMoulin";
+import { type DechetsData, type SiteDechets, couleursDechets, ligneDechets, methaneDe, parPeriode, tonnes } from "@/lib/dechets";
 import Volet, { Titre } from "./carte/Volet";
 import type { Place } from "./PollutionMap";
 
@@ -344,6 +349,71 @@ function Chlordecone({ d, i }: { d: ChlordData; i: number }) {
   );
 }
 
+function Emissions({ d, r }: { d: GesData; r: GesDep | GesEpci }) {
+  const parts = partsGes(r);
+  const max = parts[0].tonnes || 1;
+  const clair = encrePapier();
+  return (
+    <section>
+      <Titre n="01" sur={`Estimation ${d.annee} · équivalent CO₂`}>
+        D&apos;abord : {GES_SECTEURS[parts[0].secteur].mot}
+      </Titre>
+      <ul className="space-y-3 text-sm">
+        {parts.map(({ secteur, tonnes, part }) => (
+          <li key={secteur}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-white/90 first-letter:uppercase">{GES_SECTEURS[secteur].mot}</span>
+              <span className="pp-num text-white/80">
+                {fmtTonnes(tonnes)} <span className="text-white/45">· {Math.round(part * 100)} %</span>
+              </span>
+            </div>
+            <Jauge part={tonnes / max} couleur={GES_SECTEURS[secteur][clair ? "clair" : "sombre"]} reperes={[]} />
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-[11px] leading-relaxed text-white/45">
+        Ce n&apos;est pas une mesure : le total national est réparti selon les routes, les emplois, les cheptels ou les logements ; seuls les grands sites industriels entrent avec leurs émissions
+        déclarées. Bâtiments : logements et bureaux. L&apos;électricité est comptée là où on la consomme, et ce que les forêts absorbent n&apos;est pas déduit.
+      </p>
+    </section>
+  );
+}
+
+function MetauxDuSol({ d, i, actif }: { d: MetauxData; i: number; actif: MetalKey }) {
+  const medianes = useMemo(() => new Map(METAUX_KEYS.map((k) => [k, bilanMetal(d, METAUX[k].id).mediane])), [d]);
+  return (
+    <section>
+      <Titre n="01" sur="Terre prélevée de 0 à 30 cm">
+        Huit métaux, face à la région
+      </Titre>
+      <ul className="space-y-4 text-sm">
+        {[actif, ...METAUX_KEYS.filter((k) => k !== actif)].map((k) => {
+          const v = mesureMetal(d, d.rows[i], METAUX[k].id);
+          const fort = depasse(v);
+          return (
+            <li key={k}>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-white/90">{METAUX[k].nom}</span>
+                <span className="pp-num text-white/80">{v.surf == null ? "pas de mesure" : `${fmtTeneur(v.surf)} mg/kg`}</span>
+              </div>
+              {v.surf != null && (
+                <>
+                  {v.seuil != null && <Jauge part={v.surf / v.seuil / 2} couleur={fort ? BAIGNADE_Q[2].color : "#8b93a1"} reperes={[0.5]} />}
+                  <p className="mt-1 text-[11px] leading-relaxed text-white/45">
+                    {v.seuil == null ? "Pas de repère publié pour cette région" : `${fort ? "Au-dessus de" : "Dans"} l'ordinaire de la région (jusqu'à ${fmtTeneur(v.seuil)})`} · médiane du pays {fmtTeneur(medianes.get(k)!)}
+                    {v.prof != null && ` · de 30 à 50 cm : ${fmtTeneur(v.prof)}`}
+                  </p>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-[11px] leading-relaxed text-white/45">Trait : limite haute habituelle, calculée sur les prélèvements situés à moins de 50 km. Ce n&apos;est pas une norme sanitaire.</p>
+    </section>
+  );
+}
+
 const AVIS = (v: 0 | 1 | null) => (v == null ? { mot: "sans avis", color: STEU_ETATS[3].color } : v ? { mot: "conforme", color: STEU_ETATS[0].color } : { mot: "non conforme", color: STEU_ETATS[1].color });
 /** Le portail remplit parfois le bassin versant avec le nom d'une agence de l'eau : il ne dit alors rien du rejet. */
 const AGENCE = /^(adour|artois|loire-bretagne|rhin-meuse|rhone-med|rmc$|seine-normandie)/i;
@@ -424,8 +494,329 @@ function Station({ d, s }: { d: SteuData; s: Steu }) {
   );
 }
 
+function Medicaments({ d, m, onReleve }: { d: MedicData; m: Medic; onReleve: (r: Releve) => void }) {
+  const couleur = MEDIC_CLASSES[medicClass(m.n8)].color;
+  const flous = m.parts.filter((p) => p === -1).length;
+  const [annee, moyenne] = m.diclofenac_an ?? [];
+  const proches = useMemo(() => medicVoisins(d, m), [d, m]);
+  const { norme } = d;
+  return (
+    <>
+      <section>
+        <Titre n="01" sur={`Prélèvements depuis ${d.debut.slice(0, 4)}`}>
+          Médicament par médicament
+        </Titre>
+        <ul className="space-y-3 text-sm">
+          {d.molecules.map(([code, nom, usage], i) => {
+            const [part, conc, n] = [m.parts[i], m.conc[i], m.mesures[i]];
+            const compare = part != null && part >= 0;
+            return (
+              <li key={code}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 text-white/90">
+                    {nom} <span className="text-xs text-white/45">{usage}</span>
+                  </span>
+                  <span className={compare ? "pp-num shrink-0 text-white/80" : "shrink-0 text-xs text-white/55"}>{compare ? `${part}\u00a0%` : part == null ? (n ? "trop peu cherché" : "pas cherché") : "analyse trop peu sensible"}</span>
+                </div>
+                {compare && <Jauge part={part / 100} couleur={part ? couleur : "transparent"} reperes={[]} />}
+                {compare && (
+                  <p className="mt-1 text-[11px] text-white/45">
+                    {conc ? `${fmtMedic(conc)} en moyenne, ` : ""}
+                    {n} prélèvement{n > 1 ? "s" : ""}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-3 text-[11px] leading-relaxed text-white/45">
+          Barre : part des prélèvements où le médicament est trouvé, à partir de 0,02 µg/L (0,05 pour le paracétamol). Dans la moyenne, un médicament non mesurable compte pour zéro.
+          {flous > 0 && " « Analyse trop peu sensible » : le laboratoire ne voit pas les petites quantités, ce n'est donc pas la preuve d'une eau propre."}
+        </p>
+      </section>
+      {annee != null && moyenne != null && (
+        <section>
+          <Titre n="02" sur={`Diclofénac · moyenne de ${annee}`}>
+            {moyenne > norme.max ? "Au-dessus" : "En dessous"} de la future norme européenne
+          </Titre>
+          <Jauge part={moyenne / (norme.max * 2)} couleur={moyenne > norme.max ? MEDIC_CLASSES[5].color : couleur} reperes={[0.5]} />
+          <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+            {fmtMedic(moyenne)}, pour une norme de {norme.max.toLocaleString("fr-FR")} µg/L en moyenne annuelle (le trait, {norme.texte}). Elle protège la vie de la rivière et s&apos;appliquera à
+            partir de décembre 2027, pour un bon état visé en 2039.
+          </p>
+        </section>
+      )}
+      {proches.length > 0 && (
+        <section>
+          <Titre n={annee != null ? "03" : "02"} sur="À moins de 20 km">
+            Les points de mesure voisins
+          </Titre>
+          <ul className="space-y-1">
+            {proches.map((v) => (
+              <li key={v.m.code}>
+                <button type="button" className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-white/5" onClick={() => onReleve({ quoi: "medicaments", cle: v.m.code })}>
+                  <span className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: MEDIC_CLASSES[medicClass(v.m.n8)].color }} aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate text-white/85">{nomPropre(v.m.nom)}</span>
+                  <span className="pp-num shrink-0 text-xs text-white/50">
+                    {v.m.n8 == null ? "non comparable" : `${v.m.n8.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} sur 8`} · {Math.max(1, Math.round(v.km))} km
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Barres par année ; une année sous le seuil garde un trait, une année sans déclaration reste vide. */
+function Annees({ annees, barres, legende }: { annees: number[]; barres: { v: number | null; parts: { v: number; couleur: string }[] }[]; legende: (i: number) => string }) {
+  const haut = Math.max(...barres.map((b) => b.v ?? 0), 1);
+  return (
+    <>
+      <div className="flex h-24 items-end gap-[2px]" role="img" aria-label={annees.map((_, i) => legende(i)).join(" ; ")}>
+        {barres.map((b, i) => (
+          <span key={annees[i]} title={legende(i)} className="flex h-full flex-1 flex-col justify-end">
+            {b.v ? (
+              b.parts.map((p, k) => <span key={k} className={k ? "" : "rounded-t-[2px]"} style={{ height: `${(p.v / haut) * 100}%`, background: p.couleur }} />)
+            ) : (
+              <span style={{ height: b.v === 0 ? 2 : 0, background: "rgba(128,128,128,.6)" }} />
+            )}
+          </span>
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-[10px] text-white/45">
+        <span>{annees[0]}</span>
+        <span>{annees[annees.length - 1]}</span>
+      </div>
+    </>
+  );
+}
+
+function Pastille({ couleur }: { couleur: string }) {
+  return <span className="mr-2 inline-block h-2 w-2 rounded-full ring-1 ring-black/20" style={{ background: couleur }} aria-hidden="true" />;
+}
+
+function Decharge({ d, s }: { d: DechetsData; s: SiteDechets }) {
+  const { couches } = couleursDechets();
+  const ch4 = s.ch4 ?? [];
+  const periode = (a: number) => d.periodes.findIndex(([de, fin]) => a >= de && a <= fin);
+  const sommes = parPeriode(d, s);
+  return (
+    <>
+      <section>
+        <Titre n="01" sur="Couche par couche">
+          {tonnes(sommes.reduce((a, b) => a + b, 0))} de méthane depuis {d.periodes[0][0]}
+        </Titre>
+        <ul className="space-y-1.5 text-sm">
+          {d.periodes
+            .map(([de, a], i) => (
+              <li key={de} className="flex items-baseline justify-between gap-3">
+                <span className="text-white/80">
+                  <Pastille couleur={couches[i]} />
+                  {de} à {a}
+                </span>
+                <span className="pp-num text-white/90">{sommes[i] ? tonnes(sommes[i]) : "aucune quantité publiée"}</span>
+              </li>
+            ))
+            .reverse()}
+        </ul>
+        <p className="mt-2 text-[11px] leading-relaxed text-white/45">Le volume de chaque couche de la butte suit ces quantités.</p>
+      </section>
+      <section>
+        <Titre n="02" sur="Année par année">
+          {ch4.some((v) => v) ? `Jusqu'à ${tonnes(Math.max(...ch4.map((v) => v ?? 0)))} en ${d.annees[ch4.indexOf(Math.max(...ch4.map((v) => v ?? 0)))]}` : "Aucune quantité publiée"}
+        </Titre>
+        <Annees annees={d.annees} barres={ch4.map((v, i) => ({ v, parts: [{ v: v ?? 0, couleur: couches[periode(d.annees[i])] ?? "rgba(128,128,128,.6)" }] }))} legende={(i) => `${d.annees[i]} : ${methaneDe(d, ch4[i])}`} />
+        <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+          Trait gris : moins de {d.seuil_ch4} tonnes dans l&apos;année, la quantité n&apos;est alors pas publiée. Vide : rien de déclaré. Barres grises : avant {d.periodes[0][0]}, hors de la butte. Le méthane vient des déchets qui fermentent, parfois longtemps après leur enfouissement ; à masse égale, il réchauffe
+          environ 28 fois plus que le CO₂ sur cent ans.
+        </p>
+      </section>
+    </>
+  );
+}
+
+function Incinerateur({ d, s }: { d: DechetsData; s: SiteDechets }) {
+  const { couches, corps } = couleursDechets();
+  const [co2, bio] = [s.co2 ?? [], s.bio ?? []];
+  const [v, b] = [co2[co2.length - 1] ?? 0, bio[bio.length - 1] ?? null];
+  return (
+    <section>
+      <Titre n="01" sur="Année par année">
+        {tonnes(v)} de CO₂ en {d.annee}
+      </Titre>
+      <Annees
+        annees={d.annees}
+        barres={co2.map((t, i) => ({ v: t, parts: [{ v: Math.max(0, (t ?? 0) - (bio[i] ?? 0)), couleur: corps }, { v: Math.min(t ?? 0, bio[i] ?? 0), couleur: couches[3] }] }))}
+        legende={(i) => `${d.annees[i]} : ${co2[i] ? `${tonnes(co2[i])} de CO₂${bio[i] ? `, dont ${Math.round((bio[i] / co2[i]) * 100)} % de biomasse` : ""}` : "pas de quantité publiée"}`}
+      />
+      <ul className="mt-3 space-y-1 text-xs text-white/75">
+        <li>
+          <Pastille couleur={corps} />
+          Plastiques et autres matières fossiles{b != null && v ? ` : ${Math.round((1 - b / v) * 100)} %` : ""}
+        </li>
+        <li>
+          <Pastille couleur={couches[3]} />
+          Biomasse (restes alimentaires, papier, bois){b != null && v ? ` : ${Math.round((b / v) * 100)} %` : " : part non publiée"}
+        </li>
+      </ul>
+      <p className="mt-2 text-[11px] leading-relaxed text-white/45">La hauteur de la cheminée suit le CO₂ total de {d.annee}. Les parts sont celles que l&apos;exploitant déclare.</p>
+    </section>
+  );
+}
+
+const listeFr = (l: string[]) => (l.length < 2 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")} et ${l.at(-1)}`);
+const TYPES_TITRE = ["Concession", "Permis d'exploitation", "Autorisation d'exploitation"];
+
+/** Les titres expirés à cet endroit : une ligne par mine, cliquable. */
+function TitresIci({ d, n, lon, lat, sauf, onReleve }: { d: MinesData; n: string; lon: number; lat: number; sauf?: number; onReleve: (r: Releve) => void }) {
+  const l = useMemo(() => titresEn(d, lon, lat).filter((i) => i !== sauf), [d, lon, lat, sauf]);
+  if (!l.length) return null;
+  return (
+    <section>
+      <Titre n={n} sur="Au même endroit">
+        {l.length > 1 ? `${l.length} ${sauf == null ? "" : "autres "}titres miniers expirés` : `Un ${sauf == null ? "" : "autre "}titre minier expiré`}
+      </Titre>
+      <ul className="space-y-1.5 text-sm">
+        {l.slice(0, 6).map((i) => {
+          const t = d.titres.rows[i];
+          return (
+            <li key={t[0]} className="flex items-baseline gap-2">
+              <span className="h-2 w-2 shrink-0 rounded-[2px] ring-1 ring-black/20" style={{ background: MINERAIS[t[2]].color }} aria-hidden="true" />
+              <button type="button" className={`${lien} min-w-0 truncate text-left text-white/90`} onClick={() => onReleve({ quoi: "mines", cle: `t:${t[0]}` })}>
+                {t[1]}
+              </button>
+              <span className="ml-auto shrink-0 text-xs text-white/50">
+                {t[4]} – {t[5]}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Secteur({ d, i }: { d: MinesData; i: number }) {
+  const s = d.secteurs.rows[i];
+  const { rang } = CLASSES_MINE[s[9]];
+  return (
+    <>
+      <section>
+        <Titre n="01" sur={`Classement de l'État · ${d.secteurs.etat}`}>
+          Classe {s[9]} : {CLASSES_MINE[s[9]].label}
+        </Titre>
+        <div className="flex gap-1" aria-hidden="true">
+          {(["C-", "C+", "D", "E"] as const).map((c, k) => (
+            <span key={c} className="flex-1 text-center text-[11px] text-white/60">
+              <span className={`mb-1 block h-1.5 rounded-full ${k <= rang ? "" : "bg-white/10"}`} style={k <= rang ? { background: MINERAIS[s[8]].color } : undefined} />
+              {c}
+            </span>
+          ))}
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-white/70">
+          C&apos;est un risque possible pour la population et l&apos;environnement, estimé dépôt par dépôt sur dossier et sur visite. Ce n&apos;est pas une pollution mesurée. Le secteur prend la classe de son pire dépôt.
+        </p>
+      </section>
+      <section>
+        <Titre n="02" sur="Où en est-on ?">
+          {s[11] ? "Les milieux ont été étudiés sur place" : "Suivi du secteur"}
+        </Titre>
+        <p className="text-sm leading-relaxed text-white/80">{s[12]}.</p>
+        {s[0] === "la-croix-de-pallieres" && (
+          <p className="mt-2 text-xs leading-relaxed text-white/70">
+            Ici, des mesures existent aussi chez les habitants : dans l&apos;étude de Santé publique France (juillet 2018) autour de cette mine et de celle de Carnoulès, près d&apos;un quart des volontaires avaient plus d&apos;arsenic que la population générale.
+          </p>
+        )}
+      </section>
+    </>
+  );
+}
+
+function TitreMinier({ d, i }: { d: MinesData; i: number }) {
+  const t = d.titres.rows[i];
+  const communes = t[7];
+  return (
+    <section>
+      <Titre n="01" sur={TYPES_TITRE[t[9]]}>
+        {t[4] ? `De ${t[4]} à ${t[5]}` : `Jusqu'en ${t[5]}`}
+      </Titre>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <dt className="text-white/50">Minerais</dt>
+        <dd className="text-white/90">{listeFr(t[3].map((k) => d.substances[k]))}</dd>
+        <dt className="text-white/50">Surface</dt>
+        <dd className="text-white/90">{t[6].toLocaleString("fr-FR", { maximumFractionDigits: t[6] < 10 ? 1 : 0 })} km²</dd>
+        <dt className="text-white/50">Communes</dt>
+        <dd className="text-white/90">
+          {communes.length > 8 ? `${communes.slice(0, 8).join(", ")} et ${communes.length - 8} autres` : listeFr(communes)}
+        </dd>
+      </dl>
+      <p className="mt-3 text-xs leading-relaxed text-white/70">
+        Ce titre donnait le droit d&apos;exploiter dans ce contour. Il ne prouve ni que l&apos;on y a creusé, ni que le sol est pollué, et sa date de fin est administrative : l&apos;extraction a pu cesser bien avant.
+      </p>
+    </section>
+  );
+}
+
+/** Nitrates : sous 10 à 20 mg/L selon les sites, les échouages reculent durablement (Cour des comptes, 2026, p. 70) */
+const NITRATES_ULVES = [10, 20];
+
+function Echouage({ s }: { s: Algues }) {
+  const annees = ([[2010, s.no3_2010], [2015, s.no3_2015], [2020, s.no3_2020], [2024, s.no3_2024]] as const).map(([an, v]) => ({ an, v }));
+  const haut = Math.max(60, ...annees.map((a) => a.v));
+  const baisse = Math.round((1 - s.no3_2024 / s.no3_2010) * 100);
+  const mg = (v: number) => `${v.toLocaleString("fr-FR")} mg/L`;
+  return (
+    <>
+      <section>
+        <Titre n="01" sur="Ce qui s'échoue">
+          {s.ha.toLocaleString("fr-FR")} hectares d&apos;ulves
+        </Titre>
+        <p className="text-sm leading-relaxed text-white/80">
+          Soit environ {fmt(Math.round(s.ha / FOOT_HA))} terrains de football. {s.milieu === "plage" ? "C'est la moyenne de trois survols par an" : "C'est la surface maximale de l'année, en moyenne"} de {s.depuis} à 2024.
+        </p>
+      </section>
+      <section>
+        <Titre n="02" sur="Ce qui les nourrit">
+          {mg(s.no3_2024)} de nitrates en 2024
+        </Titre>
+        <ul className="space-y-1.5 text-xs">
+          {annees.map(({ an, v }) => (
+            <li key={an} className="flex items-center gap-2">
+              <span className="pp-num w-8 shrink-0 text-white/55">{an}</span>
+              <span className="relative h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/10">
+                <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(100 * v) / haut}%`, background: ALGUES_MILIEUX[s.milieu].color }} />
+                <span className="absolute inset-y-0 bg-white/35" style={{ left: `${(100 * NITRATES_ULVES[0]) / haut}%`, width: `${(100 * (NITRATES_ULVES[1] - NITRATES_ULVES[0])) / haut}%` }} aria-hidden="true" />
+              </span>
+              <span className="pp-num w-16 shrink-0 text-right text-white/90">{mg(v)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+          {baisse > 0 ? `${baisse} % de moins qu'en 2010. ` : ""}Bande claire : de {NITRATES_ULVES[0]} à {NITRATES_ULVES[1]} mg/L selon les sites, le niveau sous lequel les études prévoient un recul durable des échouages. La taille de la baie, les
+          courants et la lumière comptent aussi : deux secteurs aux mêmes nitrates n&apos;ont pas les mêmes algues.
+        </p>
+      </section>
+      <section>
+        <Titre n="03" sur="Sur place">
+          Ne pas marcher sur les tas d&apos;algues
+        </Titre>
+        <p className="text-xs leading-relaxed text-white/70">
+          En pourrissant sous leur croûte sèche, elles dégagent de l&apos;hydrogène sulfuré, un gaz à l&apos;odeur d&apos;œuf pourri, toxique à forte dose.{" "}
+          <a className={lien} href="https://www.bretagne.ars.sante.fr/algues-vertes" target="_blank" rel="noreferrer">
+            Conseils de l&apos;ARS Bretagne
+          </a>
+        </p>
+      </section>
+    </>
+  );
+}
+
 export default function ReleveCard({
   releve,
+  terrKey,
   trouve,
   terr,
   eaux,
@@ -437,6 +828,8 @@ export default function ReleveCard({
   onReleve,
 }: {
   releve: Releve;
+  /** couche du territoire affichée : le métal choisi passe en tête de sa fiche */
+  terrKey: TerrKey;
   trouve: Trouve;
   terr: TerrLayers;
   eaux: Tableau | null;
@@ -518,6 +911,44 @@ export default function ReleveCard({
     );
   }
 
+  if (quoi === "ges" && terr.ges && !isAbsent(terr.ges)) {
+    const d = terr.ges;
+    const r = territoireGes(d, cle);
+    if (!r) return null;
+    const dep = cle.length !== 9;
+    const { rang, sur } = rangGes(d, r);
+    return (
+      <Volet
+        surtitre={`Gaz à effet de serre · ${dep ? (cle === "75" ? "quatre départements" : "département") : "intercommunalité"}`}
+        titre={nom}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-2 text-lg text-white">{fmtTonnes(somme(r[7]))}</p>
+            <p className="mt-0.5 text-sm text-white/60">
+              {rang === 1 ? "1er" : `${rang}e`} rang sur {sur.toLocaleString("fr-FR")} {dep ? "départements ou groupes" : "intercommunalités"}, du plus au moins émetteur
+              {dep ? "" : `. Soit ${Math.round(somme(r[7]) / (r as GesEpci)[8]).toLocaleString("fr-FR")} tonnes par km²`}
+            </p>
+            {dep && cle !== "75" && (
+              <a className={`${bouton} mt-3`} href={`/territoire/dep/${cle}`}>
+                Voir le département <span aria-hidden="true">→</span>
+              </a>
+            )}
+          </>
+        }
+      >
+        <Emissions d={d} r={r} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            {d.source}
+          </a>
+          .
+        </p>
+      </Volet>
+    );
+  }
+
   if (quoi === "littoral" && terr.rocch && !isAbsent(terr.rocch)) {
     const d = terr.rocch;
     const [, , , , esp, date, mes] = d.rows[ligne];
@@ -550,6 +981,43 @@ export default function ReleveCard({
     );
   }
 
+  if (quoi === "metaux" && terr.metaux && !isAbsent(terr.metaux)) {
+    const d = terr.metaux;
+    const actif = isMetal(terrKey) ? terrKey : "metaux";
+    const m = METAUX[actif];
+    const v = mesureMetal(d, d.rows[ligne], m.id);
+    const x = v.surf != null && v.seuil ? v.surf / v.seuil : null;
+    return (
+      <Volet
+        surtitre="Prélèvement de sol"
+        titre={`Secteur de ${nom}`}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">
+              Entre {d.campagne[0]} et {d.campagne[1]}, une parcelle dans un carré de 16 km
+            </p>
+            <Etat couleur={depasse(v) ? m.vif : m.terne}>
+              {v.surf == null ? `${m.nom} non mesuré` : x == null ? `${m.nom} : pas de repère pour cette région` : x >= 1.5 ? `${m.nom} : ${fmt(x, x < 10 ? 1 : 0)} fois la limite haute habituelle de la région` : `${m.nom} : ${x > 1 ? "un peu au-dessus de" : "dans"} l'ordinaire de la région`}
+            </Etat>
+          </>
+        }
+      >
+        <MetauxDuSol d={d} i={ligne} actif={actif} />
+        <p className="text-xs leading-relaxed text-white/60">
+          L&apos;emplacement exact n&apos;est pas publié : le point est le centre du carré. La valeur vaut pour la parcelle prélevée, pas pour les communes autour. Une forte teneur peut venir de la roche, de l&apos;agriculture, d&apos;une mine ou d&apos;une usine ; la mesure seule ne le dit pas.
+        </p>
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            Gis Sol, réseau RMQS, INRAE
+          </a>
+          , prélèvement {cle}.
+        </p>
+      </Volet>
+    );
+  }
+
   if (quoi === "steu" && terr.steu) {
     const d = terr.steu;
     const s = ligneSteu(d, ligne);
@@ -576,6 +1044,152 @@ export default function ReleveCard({
             portail national de l&apos;assainissement collectif
           </a>
           , ministère chargé de l&apos;écologie, station {cle}.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "medicaments" && terr.medicaments) {
+    const d = terr.medicaments;
+    const m = ligneMedic(d, ligne);
+    return (
+      <Volet
+        surtitre="Médicaments dans la rivière"
+        titre={nomPropre(nom)}
+        onClose={onClose}
+        entete={
+          <>
+            <Etat couleur={MEDIC_CLASSES[medicClass(m.n8)].color}>
+              {m.n8 == null ? (
+                "Analyses trop peu sensibles ou incomplètes pour comparer ce point aux autres"
+              ) : (
+                <>
+                  <strong>{m.n8.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}</strong> médicament{m.n8 >= 2 ? "s" : ""} sur 8 en moyenne par prélèvement
+                </>
+              )}
+            </Etat>
+            {boutons(ici)}
+          </>
+        }
+      >
+        <Medicaments d={d} m={m} onReleve={onReleve} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Dernier prélèvement : {jour(m.date)}. Source : Hub&apos;Eau, qualité des cours d&apos;eau. Toutes les analyses de ce point sont sur{" "}
+          <a className={lien} href="https://naiades.eaufrance.fr/" target="_blank" rel="noreferrer">
+            Naïades
+          </a>{" "}
+          avec son code : <span className="pp-num select-all">{cle}</span>
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "dechets" && terr.dechets) {
+    const d = terr.dechets;
+    const s = ligneDechets(d, ligne);
+    const { couches, corps } = couleursDechets();
+    const retirees = d.ecartees.filter(([id]) => id === s.id || s.reunis.some(([r]) => r === id));
+    return (
+      <Volet
+        surtitre={s.sorte === "d" ? "Décharge" : "Incinérateur de déchets"}
+        titre={nomPropre(nom)}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">{nomPropre(s.commune)}</p>
+            <Etat couleur={s.sorte === "d" ? couches[2] : corps}>
+              En {d.annee} : <strong>{s.sorte === "d" ? methaneDe(d, s.ch4?.at(-1) ?? null) : `${tonnes(s.co2?.at(-1) ?? 0)} de CO₂`}</strong>
+            </Etat>
+            {boutons({ label: nomPropre(s.commune), lat, lon, citycode: s.insee })}
+          </>
+        }
+      >
+        {s.sorte === "d" ? <Decharge d={d} s={s} /> : <Incinerateur d={d} s={s} />}
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={`https://www.georisques.gouv.fr/risques/installations/donnees/details/${s.id}`} target="_blank" rel="noreferrer">
+            Géorisques, installation {s.id}
+          </a>
+          , rejets déclarés par l&apos;exploitant au registre national. Les tonnages de déchets reçus n&apos;y sont pas lisibles pour l&apos;instant.
+          {s.reunis.length > 0 && ` Additionne ${s.reunis.length + 1} déclarations du même endroit : ${[nom, ...s.reunis.map(([, n]) => n)].map(nomPropre).join(", ")}.`}
+          {retirees.map(([, , gaz, a, t]) => ` Valeur de ${a} écartée, sans rapport avec les autres années : ${tonnes(t)} de ${gaz === "ch4" ? "méthane" : "CO₂"}.`).join("")}
+          {s.centre_commune === 1 && " Position approximative : le centre de la commune."}
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "mines" && terr.mines) {
+    const d = terr.mines;
+    const s = cle[0] === "s" ? d.secteurs.rows[ligne] : null;
+    const u = cle[0] === "u" ? d.uranium.rows[ligne] : null;
+    const t = cle[0] === "t" ? d.titres.rows[ligne] : null;
+    const k = s ? s[8] : u ? 8 : t![2];
+    const source = s
+      ? { url: "https://www.ecologie.gouv.fr/gestion-lapres-mine", nom: "inventaire des déchets miniers", suite: `, ministère chargé de l'écologie, état ${d.secteurs.etat}. Il est publié sans coordonnées : le repère est posé sur ${s[13] === "titre" ? "le titre minier" : "la commune"} du même nom, à quelques kilomètres près.` }
+      : u
+        ? { url: "https://mimausabdd.asnr.fr", nom: "base MIMAUSA", suite: `, ASNR, site ${u[0]}, relevée le ${jour(d.uranium.releve)}.` }
+        : { url: `https://camino.beta.gouv.fr/titres/${t![0]}`, nom: "cadastre minier Camino", suite: `, relevé le ${jour(d.updated)}.` };
+    return (
+      <Volet
+        surtitre={s ? "Déchets miniers" : u ? "Ancien site d'uranium" : "Titre minier expiré"}
+        titre={nomPropre(nom)}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">{s ? `Vers ${s[4]} (${s[6]})` : u ? u[4] : listeFr(t![8])}</p>
+            <Etat couleur={MINERAIS[k].color}>{s ? s[7] : u ? d.uranium.types[u[6]].replace(/^./, (c) => c.toUpperCase()) : MINERAIS[k].label.replace(/^./, (c) => c.toUpperCase())}</Etat>
+            {boutons(s && s[5] ? { label: s[4], lat, lon, citycode: s[5] } : u ? { label: u[4], lat, lon, citycode: u[5] } : ici)}
+          </>
+        }
+      >
+        {s && <Secteur d={d} i={ligne} />}
+        {u && (
+          <section>
+            <Titre n="01" sur="Ce que dit la base de l'ASNR">
+              {u[6] >= 2 ? "Des résidus de traitement y sont stockés" : u[6] === 1 ? "Des eaux y sont traitées" : "Un site d'extraction ou d'exploration"}
+            </Titre>
+            <p className="text-xs leading-relaxed text-white/70">
+              {u[6] >= 2 ? "Ces résidus, restés après l'extraction de l'uranium du minerai, gardent une radioactivité durable. " : ""}
+              La base recense les sites, elle ne donne pas ici de mesure de radioactivité.
+            </p>
+          </section>
+        )}
+        {t && <TitreMinier d={d} i={ligne} />}
+        <TitresIci d={d} n={s ? "03" : "02"} lon={lon} lat={lat} sauf={t ? ligne : undefined} onReleve={onReleve} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={source.url} target="_blank" rel="noreferrer">
+            {source.nom}
+          </a>
+          {source.suite}
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "algues" && terr.algues) {
+    const d = terr.algues;
+    const s = ligneAlgues(d, ligne);
+    return (
+      <Volet
+        surtitre={`Algues vertes · ${s.milieu === "plage" ? "plages" : "vasières"}`}
+        titre={nom}
+        onClose={onClose}
+        entete={
+          <>
+            <Etat couleur={ALGUES_MILIEUX[s.milieu].color}>{ALGUES_MILIEUX[s.milieu].label}</Etat>
+            {boutons(ici)}
+          </>
+        }
+      >
+        <Echouage s={s} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            Cour des comptes, La lutte contre la prolifération des algues vertes en Bretagne
+          </a>
+          , juillet 2026, d&apos;après le CEVA, la DREAL Bretagne et l&apos;agence de l&apos;eau. Le point est posé à l&apos;embouchure : un repère, pas une mesure.
         </p>
       </Volet>
     );

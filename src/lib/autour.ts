@@ -134,8 +134,8 @@ function decrire(cat: CatAutour, l: unknown[]): Detail {
   if (cat === "riviere") return eau(l, "riv");
   if (cat === "nappe") return eau(l, "nap");
   if (cat === "industrie") {
-    const [, , , commune, seveso, plastique, data, activite, rejets, accidents, precis] = l as [string, number, number, string | null, string | null, PlastCat | null, number, string | null, [string, string, number][] | null, number, number];
-    const quoi = [seveso && `Seveso seuil ${seveso}`, rejets && "rejets déclarés", plastique && PLAST_LABEL[plastique].toLowerCase(), data && "centre de données"].filter(Boolean) as string[];
+    const [, , , commune, seveso, plastique, data, activite, rejets, accidents, precis, dechets] = l as [string, number, number, string | null, string | null, PlastCat | null, number, string | null, [string, string, number][] | null, number, number, ["d" | "i", string] | null];
+    const quoi = [dechets && (dechets[0] === "d" ? "décharge" : "incinérateur"), seveso && `Seveso seuil ${seveso}`, rejets && "rejets déclarés", plastique && PLAST_LABEL[plastique].toLowerCase(), data && "centre de données"].filter(Boolean) as string[];
     return {
       resume: maj(quoi.join(", ") || "site industriel"),
       lignes: [
@@ -146,6 +146,7 @@ function decrire(cat: CatAutour, l: unknown[]): Detail {
         ...position(precis),
       ],
       alerte: seveso === "haut" ? "Seveso seuil haut" : null,
+      ...(dechets ? { releve: { quoi: "dechets" as const, cle: dechets[1] } } : {}),
       site: { nom, lat, lon, kind: seveso ? "seveso" : rejets ? "industrie" : plastique ? "plastique" : "datacenter", details: [commune, quoi[0] && maj(quoi[0])].filter(Boolean) as string[] },
     };
   }

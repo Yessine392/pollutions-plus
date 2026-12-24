@@ -60,6 +60,8 @@ EAU = {"pfas": (1000, 1.0), "no3": (1000, 100), "pest": (1000, 5)}
 RIV = {"no3": (1000, 150), "gly": (1000, 10), "ampa": (1000, 10)}
 NAP = {"nno3": (1000, 200), "ades": (1000, 1), "npfas": (1000, 2)}
 
+METAUX = ["cu", "pb", "cd", "hg", "as", "zn", "ni", "cr"]
+
 MENSUEL, HEBDO = 45, 14  # âge maximal (jours) avant de considérer un fichier comme périmé
 
 SPECS: dict[str, dict] = {
@@ -218,6 +220,17 @@ SPECS: dict[str, dict] = {
         "date_max_age": 1100,
         "max_age": MENSUEL,
     },
+    # Gaz à effet de serre (scripts/build_ges.py) : une édition de l'inventaire tous les deux ou trois ans
+    "ges": {"keys": ["source", "updated", "annee", "ballon", "diametre", "dep", "epci"], "max_age": 900},
+    # Métaux des sols (scripts/build_metaux.py) : campagne unique 2000-2009, rien n'y est jamais « périmé »
+    "metaux": {
+        "keys": ["source", "url", "updated", "campagne", "unite", "columns", "rows"],
+        "columns": ["id", "nom", "lon", "lat", "col", "lig"] + [f"{m}_{k}" for m in METAUX for k in ("surf", "seuil", "prof")],
+        "min_rows": 2000,
+        # maxima de la campagne : chrome 3 098 et nickel 1 565 mg/kg sur les roches vertes de Corse et des Alpes
+        "values": {f"{m}_{k}": (100000, None) for m in METAUX for k in ("surf", "seuil", "prof")},
+        "max_age": 800,
+    },
     # Stations d'épuration (scripts/build_steu.py) : avis annuel de l'État, 2 000 équivalents-habitants et plus
     "steu": {
         "keys": ["source", "url", "annee", "updated", "petites", "columns", "rows"],
@@ -227,6 +240,43 @@ SPECS: dict[str, dict] = {
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
     },
+    # Médicaments dans les rivières (scripts/build_medicaments.py) : huit molécules, trois ans et plus
+    "medicaments": {
+        "keys": ["source", "updated", "debut", "fin", "molecules", "norme", "columns", "rows"],
+        "columns": ["code", "nom", "lon", "lat", "n8", "total", "parts", "conc", "mesures", "date", "diclofenac_an"],
+        "min_rows": 3000,
+        # total des huit moyennes, µg/L ; au-delà de 20, une rivière qui n'est presque que de l'eau usée
+        "values": {"n8": (8, None), "total": (1000, 20)},
+        "dates": ["date"],
+        "date_max_age": 1500,
+        "max_age": MENSUEL,
+    },
+    # Décharges et incinérateurs (scripts/build_dechets.py) : rejets déclarés au registre IREP
+    "dechets": {
+        "keys": ["source", "url", "annee", "annees", "periodes", "updated", "seuil_ch4", "ch4_france", "columns", "rows"],
+        "columns": ["id", "sorte", "nom", "commune", "insee", "lon", "lat", "centre_commune", "ch4", "co2", "bio", "reunis"],
+        "min_rows": 320,
+        "max_age": MENSUEL,
+    },
+    # Anciennes mines (scripts/build_mines.py) : titres expirés, déchets miniers classés, sites d'uranium
+    "mines": {"keys": ["source", "updated", "km2", "part", "substances", "titres", "secteurs", "uranium"], "max_age": MENSUEL},
+    # Niveau de vie, air et sites Seveso par commune (scripts/build_niveau_vie.py) : un millésime Insee par an
+    "niveau_vie": {
+        "keys": ["source", "url", "updated", "annee", "annees_air", "sites", "sans_niveau", "population", "bornes", "columns", "rows", "villes"],
+        "columns": ["insee", "nom", "lon", "lat", "pop", "niveau", "no2", "seveso", "ville"],
+        "min_rows": 30000,
+        "values": {"pop": (6e5, None), "niveau": (90000, 65000), "no2": (80, 40), "seveso": (400, 200)},
+        "max_age": 130,
+    },
+    # Algues vertes (scripts/build_algues.py) : secteurs de la Cour des comptes et grille de 25 m de la DREAL Bretagne
+    "algues": {
+        "keys": ["source", "url", "updated", "periode", "serie", "columns", "rows"],
+        "columns": ["code", "nom", "milieu", "dep", "lat", "lon", "ha", "depuis", "large", "no3_2010", "no3_2015", "no3_2020", "no3_2024"],
+        "min_rows": 19,
+        "values": {"ha": (2000, 600), "no3_2010": (200, 100), "no3_2015": (200, 100), "no3_2020": (200, 100), "no3_2024": (200, 100)},
+        "max_age": MENSUEL,
+    },
+    "algues_grille": {"keys": ["source", "url", "updated", "inventaires", "pas", "total", "traces", "di", "dj", "parts"], "max_age": MENSUEL},
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
@@ -438,6 +488,24 @@ def check_no2(d: dict, b: Bilan):
             b.arret(f"dernière orbite vieille de {(today() - fin).days} jours : la source ne se met peut-être plus à jour")
 
 
+def check_niveau_vie(d: dict, b: Bilan):
+    """Cinq groupes d'habitants de même taille, et presque personne laissé de côté."""
+    bornes, rows = d.get("bornes", []), d.get("rows", [])
+    if len(bornes) != 4 or bornes != sorted(bornes):
+        return b.err(f"bornes des groupes de niveau de vie inattendues : {bornes}")
+    i, j = d["columns"].index("pop"), d["columns"].index("niveau")
+    pop = [0] * 5
+    for r in rows:
+        pop[sum(r[j] > x for x in bornes)] += r[i]
+    total = sum(pop)
+    if any(abs(p / total - 0.2) > 0.01 for p in pop):
+        b.err(f"groupes de niveau de vie inégaux : {pop}")
+    if len(d.get("villes", [])) != 3:
+        b.err("Paris, Lyon et Marseille entiers attendus")
+    if not 6e7 < total + d.get("sans_niveau", 0) < 7e7 or d.get("sans_niveau", 0) > 0.02 * total:
+        b.err(f"{total} habitants, {d.get('sans_niveau')} sans niveau de vie : collecte incomplète")
+
+
 def check_other(name: str, d: dict, b: Bilan):
     if name == "territoires":
         n = len(d.get("dep", {}))
@@ -520,6 +588,19 @@ def check_other(name: str, d: dict, b: Bilan):
         km2 = d.get("km2", 0)
         if not 100000 <= km2 <= 450000:
             b.err(f"surface incohérente : {km2} km² (la métropole en compte 544 000)")
+    elif name == "mines":
+        t, s, u = (d.get(k, {}).get("rows", []) for k in ("titres", "secteurs", "uranium"))
+        b.info["rows"] = len(t)
+        if not 2500 <= len(t) <= 4000:
+            b.err(f"{len(t)} titres miniers (2 912 en décembre 2026)")
+        if len(s) != 45 or len(u) != 254:
+            b.err(f"{len(s)} secteurs et {len(u)} sites d'uranium au lieu de 45 et 254")
+        if not 15000 <= d.get("km2", 0) <= 25000:
+            b.err(f"surface incohérente : {d.get('km2')} km²")
+        hors = [x[1] for x in s + u if not en_france(x[2], x[3])]
+        hors += [x[1] for x in t if not en_france(x[10][0][0][0] / 1e4, x[10][0][0][1] / 1e4)]
+        if hors:
+            b.err(f"hors de France : {hors[:3]}")
     elif name == "geo/reseau":
         tr = d.get("troncons", [])
         b.info["rows"] = len(tr)
@@ -650,6 +731,8 @@ def check_dataset(name: str, fix: bool, stale_is_error: bool) -> Bilan:
     changed = False
     if "columns" in d and "v" not in d:  # artif, lumiere : colonnes décrites, valeurs par commune dans v
         changed = check_table(d, spec, b, fix, rel)
+        if name == "niveau_vie":
+            check_niveau_vie(d, b)
     elif name == "no2_sat":
         check_no2(d, b)
     else:
