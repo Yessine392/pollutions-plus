@@ -1,7 +1,7 @@
 // Indice Pollutions+ v2 : paliers absolus et score qui suit la lettre (npm test)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { airPalier, couverture, eauPalier, niveauScore, scoreGrade } from "../src/lib/indice-shared.ts";
+import { airPalier, couverture, eauPalier, niveauNonConforme, niveauScore, scoreGrade } from "../src/lib/indice-shared.ts";
 
 test("eau : paliers sur la limite de qualité et la dernière analyse", () => {
   assert.equal(eauPalier(0, 0, 50).grade, "A");
@@ -11,6 +11,13 @@ test("eau : paliers sur la limite de qualité et la dernière analyse", () => {
   assert.equal(eauPalier(50, 50, 50).grade, "C"); // la limite elle-même est conforme
   assert.equal(eauPalier(0.15, 0.05, 0.1).grade, "D"); // dépassement passé, revenu conforme
   assert.equal(eauPalier(0.15, 0.12, 0.1).grade, "E"); // non conforme à la dernière analyse
+});
+
+test("eau : au-delà de 5 % de non-conformités selon l'ARS, pas mieux que D", () => {
+  assert.equal(niveauNonConforme(5, 100), null); // pile 5 % : pas au-delà
+  assert.equal(niveauNonConforme(1, 880), null); // Paris
+  assert.equal(niveauNonConforme(0, 0), null);
+  for (const [nc, n] of [[6, 100], [3, 25], [10, 10], [12, 10]]) assert.equal(scoreGrade(niveauScore(niveauNonConforme(nc, n)!)), "D");
 });
 
 test("air : paliers OMS 2021 et valeurs limites européennes", () => {
