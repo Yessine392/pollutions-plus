@@ -37,7 +37,7 @@ export const plages = (d: PlagesData) => d.rows.map((_, i) => lignePlage(d, i));
 export const OBJETS: Record<FamilleDechet, { label: string; court: string; color: string }> = {
   peche: { label: "Cordages, filets et matériel de pêche", court: "pêche", color: "#FF8A18" },
   fragment: { label: "Morceaux de plastique dur", court: "éclats", color: "#2F78F2" },
-  mousse: { label: "Polystyrène et mousses", court: "mousse", color: "#F4F3EF" },
+  mousse: { label: "Polystyrène et mousses", court: "mousse", color: "#DEDBD2" },
   emballage: { label: "Sachets et emballages", court: "sachet", color: "#FFC908" },
   bouchon: { label: "Bouchons et couvercles", court: "bouchon", color: "#E3172F" },
   bouteille: { label: "Bouteilles et flacons", court: "flacon", color: "#7FD43A" },
