@@ -12,8 +12,10 @@ type Fichier = {
   period?: { from: string; to: string };
   annee?: number;
   annee_routes?: number;
+  annees_air?: [number, number];
   annees?: (string | number)[];
   publie?: string;
+  campagne?: [number, number];
   millesimes_ocs?: [number, number] | null;
   columns?: string[];
   rows?: readonly (readonly unknown[])[];
@@ -66,10 +68,20 @@ export function dateTerritoire(k: TerrKey, donnees: Partial<Record<TerrFile, unk
     return d && !d.absent ? d : null;
   };
   if (k.startsWith("bruit")) return f("bruit") && "Cartes de 2022";
+  if (k === "niveau") {
+    const d = f("niveau_vie");
+    return d?.annees_air ? `Revenus ${d.annee}, air ${d.annees_air[0]}-${d.annees_air[1]}` : null;
+  }
+  if (k.startsWith("metaux")) {
+    const c = f("metaux")?.campagne;
+    return c ? `Prélèvements ${c[0]}-${c[1]}` : null;
+  }
   if (k === "casias") return f("casias") && releve("Inventaire", f("casias")!);
   if (k === "radon") return f("radon") && "Classement publié en 2019";
   if (k === "baignade") return f("baignade")?.publie ? `Publié le ${jourCourt(f("baignade")!.publie!)}` : null;
   if (k === "nitrates") return f("nitrates_zv") && releve("Zonage", f("nitrates_zv")!);
+  if (k === "medicaments") return periodeAnalyses(f("medicaments"));
+  if (k === "mines") return f("mines") && releve("Cadastre minier", f("mines")!);
   if (k === "chlordecone") return periodeAnalyses(f("chlordecone"));
   if (k === "artif-ocs" || k === "artif-imp") {
     const m = f("artif")?.millesimes_ocs;

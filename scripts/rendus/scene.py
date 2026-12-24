@@ -141,12 +141,32 @@ def rendre(inclinaison=0.0, morceaux=2, recouvre=24, transparent=False):
     return np.asarray(Image.fromarray(out).resize((W, H), Image.LANCZOS)) if Hc != H else out
 
 
+def peindre(m, fichier):
+    """Étale une image RGBA du cadre par-dessus la couleur d'une matière."""
+    nt = m.node_tree
+    base = nt.nodes["Principled BSDF"].inputs["Base Color"]
+    place, cadre, image, mix = (nt.nodes.new(n) for n in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexImage", "ShaderNodeMix"))
+    cadre.inputs["Location"].default_value = (-X0 / (X1 - X0), -Y0 / (Y1 - Y0), 0)
+    cadre.inputs["Scale"].default_value = (1 / (X1 - X0), 1 / (Y1 - Y0), 1)
+    image.image, image.extension = bpy.data.images.load(str(fichier)), "EXTEND"
+    mix.data_type = "RGBA"
+    avant = base.links[0].from_socket
+    entree = {e.identifier: e for e in mix.inputs}
+    nt.links.new(place.outputs["Object"], cadre.inputs[0])
+    nt.links.new(cadre.outputs[0], image.inputs[0])
+    nt.links.new(image.outputs["Alpha"], entree["Factor_Float"])
+    nt.links.new(avant, entree["A_Color"])
+    nt.links.new(image.outputs["Color"], entree["B_Color"])
+    nt.links.new({s.identifier: s for s in mix.outputs}["Result_Color"], base)
+
+
 PAYS, HORS = teinte("#F0ECE2", "#46536F"), teinte("#E9E5DC", "#1B2336")
 
 
-def sol(r=0.5, pays=PAYS, hors=HORS, force=1.0):
+def sol(r=0.5, pays=PAYS, hors=HORS, force=1.0, peint=None):
     """Le pays en relief d'argile claire, voisins aplatis, mer unie : le plancher des objets posés dessus.
 
+    `peint` : image RGBA du cadre entier, étalée sur le relief (rivières...).
     Renvoie une fonction (x, y) → altitude de la scène, pour y poser les objets."""
     from PIL import Image
     from scipy.ndimage import gaussian_filter, map_coordinates
@@ -161,7 +181,10 @@ def sol(r=0.5, pays=PAYS, hors=HORS, force=1.0):
     m = np.asarray(Image.open(TMP / "masque.png").resize((w, h), Image.BOX)).astype("f4") / 255
     z = e / 1000 * 9 * (1 + 0.9 * np.exp(-gaussian_filter(e, 6) / 350)) * (0.35 + 0.65 * m) * force + 1.2 * m
     c = lin(hors) + (lin(pays) - lin(hors)) * m[..., None]
-    grille(z, r, matiere(attribut="Col", rugosite=1, brillant=0), c.reshape(-1, 3))
+    mat = matiere(attribut="Col", rugosite=1, brillant=0)
+    if peint is not None:
+        peindre(mat, peint)
+    grille(z, r, mat, c.reshape(-1, 3))
     return lambda x, y: map_coordinates(z, [(Y1 - np.asarray(y)) / r - 0.5, (np.asarray(x) - X0) / r - 0.5], order=1, mode="nearest")
 
 
