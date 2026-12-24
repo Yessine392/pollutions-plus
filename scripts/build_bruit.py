@@ -32,6 +32,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
+import numpy as np
 import geopandas as gpd
 import mapbox_vector_tile
 import pyogrio
@@ -185,12 +186,15 @@ def departement(arg):
         for couche, par in brut.items():
             cumul, plus = {}, shapely.MultiPolygon()
             aires[couche] = {}
+            debut = time.time()
             for n in sorted(NIVEAUX[couche.split("-")[1]], reverse=True):
                 plus = polygones(shapely.union_all(par.get(n, []) + [plus]))
                 if not plus.is_empty:
                     cumul[n] = {z: generaliser(plus, z) for z in range(ZMIN, ZMAX + 1)}
                     aires[couche][n] = km2(plus)
             out[couche] = cumul
+            if time.time() - debut > 60:
+                print(f"  {titre[-40:]} {couche} : {time.time() - debut:.0f} s", flush=True)
     return titre, out, aires, journal, deps
 
 
@@ -202,15 +206,66 @@ def tuiles_de(z, b):
     )
 
 
+def decouper(g, marge, cadre=None):
+    """Morceaux de 20 000 sommets au plus, qui se chevauchent de `marge`. Simplifier et réparer prend un temps
+    quadratique en nombre de trous : Paris d'un seul tenant dépassait le temps et la mémoire du serveur.
+    Le chevauchement évite un filet entre deux morceaux ; il disparaît quand la tuile les réunit."""
+    if shapely.get_num_coordinates(g) <= 20000:
+        return [g]
+    x0, y0, x1, y1 = cadre or g.bounds
+    if max(x1 - x0, y1 - y0) < 8 * marge:
+        return [g]
+    if x1 - x0 > y1 - y0:
+        m = (x0 + x1) / 2
+        moities = [(x0, y0, m, y1), (m, y0, x1, y1)]
+    else:
+        m = (y0 + y1) / 2
+        moities = [(x0, y0, x1, m), (x0, m, x1, y1)]
+    out = []
+    for c in moities:
+        q = polygones(shapely.make_valid(shapely.clip_by_rect(g, c[0] - marge, c[1] - marge, c[2] + marge, c[3] + marge)))
+        if not q.is_empty:
+            out += decouper(q, marge, c)
+    return out
+
+
+def alleger(g, tolerance, trou=0):
+    """Simplifie contour par contour et bouche les trous de moins de `trou` m² (Web Mercator). Le résultat peut se croiser par endroits : le réparer ou l'élargir ensuite."""
+    anneaux, de = shapely.get_rings(shapely.get_parts(polygones(g)), return_index=True)
+    if not len(anneaux):
+        return shapely.MultiPolygon()
+    dehors = np.r_[True, de[1:] != de[:-1]]
+    garde = dehors | (shapely.area(shapely.polygons(anneaux)) >= trou)
+    anneaux, debuts = shapely.simplify(anneaux[garde], tolerance), np.flatnonzero(dehors[garde])
+    return shapely.multipolygons([shapely.Polygon(r[0], r[1:]) for r in np.split(anneaux, debuts[1:])])
+
+
+def elargir(g, rayon):
+    """Élargit par petits pas. En une fois, les milliers d'îlots d'une grande ville se recouvrent tous et le
+    calcul demande des dizaines de Go ; pas à pas, ils fusionnent au fur et à mesure."""
+    fait, pas = 0, rayon / 32
+    while fait < rayon:
+        pas = min(pas, rayon - fait)
+        # un trou de moins de π·r² se referme forcément quand on élargit de r
+        g = shapely.buffer(alleger(g, pas / 8, math.pi * (rayon - fait) ** 2), pas, quad_segs=2)
+        fait += pas
+        pas *= 2
+    return g
+
+
 def generaliser(g, z):
-    """Forme allégée pour un zoom. De loin, une bande de 200 m ferait moins d'un pixel : elle est élargie
-    d'un demi-pixel pour que le tracé des axes reste lisible. À partir du zoom 9, la largeur est la vraie."""
+    """Forme allégée pour un zoom, en morceaux à réunir. De loin, une bande de 200 m ferait moins d'un pixel :
+    elle est élargie d'un demi-pixel pour que le tracé des axes reste lisible. À partir du zoom 9, la largeur
+    est la vraie."""
     pixel = MONDE / 2**z / 512
-    if z < 9:
-        g = shapely.buffer(shapely.simplify(g, pixel / 4), pixel / 2, quad_segs=1)
-    g = shapely.make_valid(shapely.simplify(g, pixel / 8 if z == ZMAX else pixel / 3))
-    parts = shapely.get_parts(polygones(g))
-    return shapely.multipolygons(parts[shapely.area(parts) > pixel * pixel]) if len(parts) else shapely.MultiPolygon()
+    parts = []
+    for m in decouper(g, 2 * pixel):
+        if z < 9:
+            m = elargir(m, pixel / 2)
+        m = shapely.make_valid(alleger(m, pixel / 8 if z == ZMAX else pixel / 3))
+        parts += list(shapely.get_parts(polygones(m)))
+    parts = np.array(parts, dtype=object)
+    return list(parts[shapely.area(parts) > pixel * pixel]) if len(parts) else []
 
 
 def morceler(p):
@@ -272,7 +327,7 @@ def tuiler(arg):
     for cle, geoms in formes:
         for g in geoms:
             # polygone par polygone : l'emprise d'un département couvre bien plus de tuiles que ses routes
-            for p in shapely.get_parts(g):
+            for p in g:
                 xs, ys = tuiles_de(z, p.bounds)
                 for x in xs:
                     for y in ys:
