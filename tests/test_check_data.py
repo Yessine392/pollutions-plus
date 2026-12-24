@@ -103,8 +103,10 @@ class Sols(unittest.TestCase):
             ["S1", "Cokerie", "Drocourt", "En cours", 2.9, 50.4, [], ""],
             ["S2", "Décharge", "Reims", "Clôturée", 4.0, 49.2, [], ""],
         ]
-        out = fusionner(rows)
+        details = [{"insee": [c]} for c in ("62276", "62724", "62276", "51454")]
+        out, suite = fusionner(rows, details)
         self.assertEqual(len(out), 2)
+        self.assertEqual(suite[0]["insee"], ["62276", "62724"])
         self.assertEqual(out[0][2], "Drocourt, Rouvroy")
 
 

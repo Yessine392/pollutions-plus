@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EauKey } from "@/lib/pollutants";
 import LegendeGouttes from "./LegendeGouttes";
+import LegendeMaisons from "./LegendeMaisons";
 
 // Cartouche éditorial posé sur la carte, à la manière des « salles des cartes » de mapped.earth :
 //   un surtitre en capitales espacées, un grand titre en serif, une ligne en machine à écrire qui dit
@@ -14,6 +15,8 @@ export type CartoucheData = {
   surtitre: string;
   titre: string;
   ligne: string;
+  /** De quand datent les données (src/lib/fraicheur.ts), quand la ligne ne le dit pas déjà */
+  date?: string | null;
   codage: string;
   /** compteur : le chiffre roule jusqu'à sa nouvelle valeur au lieu d'apparaître (relecture des mois) */
   chiffre?: { valeur: string; unite: string; contexte: string; compteur?: number } | null;
@@ -28,6 +31,8 @@ export type CartoucheData = {
   } | null;
   /** Carte en gouttes : une ligne de légende par polluant */
   gouttes?: readonly EauKey[] | null;
+  /** Carte en maisons : sa légende, avec les bornes des groupes de niveau de vie */
+  maisons?: { bornes: number[]; clair: boolean } | null;
   /** Barre de répartition : la part de chaque plus gros émetteur, du plus grand au plus petit (somme ≤ 1) */
   parts?: { valeurs: number[]; texte: string } | null;
   aide: string;
@@ -76,6 +81,18 @@ function Parts({ p }: { p: NonNullable<CartoucheData["parts"]> }) {
 
 function Paliers({ l }: { l: NonNullable<CartoucheData["legende"]> }) {
   const p = l.paliers!;
+  // des familles, pas des marches : au-delà de sept, chaque nom à côté de sa couleur
+  if (p.length > 7 && p.every((x) => x.mot && !x.seuil))
+    return (
+      <ul className="mt-3 grid w-[288px] max-w-full grid-cols-3 gap-x-3 gap-y-1.5">
+        {p.map((x) => (
+          <li key={x.mot} className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-white/80">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-[2px] ring-1 ring-black/20" style={{ background: x.couleur }} aria-hidden="true" />
+            {x.mot}
+          </li>
+        ))}
+      </ul>
+    );
   return (
     <div className="pp-paliers mt-3 max-w-full" style={{ width: p.length > 4 ? 288 : 236 }}>
       <div className="flex gap-[3px]">
@@ -126,12 +143,14 @@ export default function Cartouche({
           <span className="text-[11px] leading-tight text-white/75">{data.chiffre.unite}</span>
         </p>
       )}
+      <p className="pp-mono mt-1 text-[10px] leading-tight text-white/60">{data.date ?? data.ligne}</p>
     </div>
     <aside aria-label="Ce que montre la carte" className="pp-cartouche pointer-events-none absolute left-[var(--pp-gauche)] top-[104px] z-[1] xl:top-[var(--pp-cartouche-haut)] hidden w-[220px] xl:w-[330px] 2xl:w-[440px] lg:block">
       <div key={data.titre + data.surtitre} className="pp-fade">
         <p className="pp-eyebrow pp-cartouche-eyebrow">{data.surtitre}</p>
         <h2 title={data.codage} className="pp-display mt-1.5 text-[23px] leading-[1.04] xl:text-[30px] 2xl:text-[40px] tracking-[-0.025em] text-white">{data.titre}</h2>
         <p className="pp-mono mt-2 text-[11px] uppercase tracking-[0.16em] text-white/70">{data.ligne}</p>
+        {data.date && <p data-fraicheur className="pp-mono mt-1 text-[11px] tracking-[0.04em] text-white/60">{data.date}</p>}
         <p className="mt-2 hidden max-w-[38ch] text-[13px] leading-snug text-white/60 2xl:block">{data.codage}</p>
       </div>
       {data.chiffre && (
@@ -154,6 +173,7 @@ export default function Cartouche({
       )}
       {data.parts && <Parts p={data.parts} />}
       {data.gouttes && <LegendeGouttes cles={data.gouttes} className="mt-3" />}
+      {data.maisons && <LegendeMaisons {...data.maisons} className="mt-3" />}
       {data.legende?.paliers ? (
         <Paliers l={data.legende} />
       ) : data.legende && (

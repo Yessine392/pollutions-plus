@@ -133,3 +133,21 @@ test("décharges et incinérateurs : le bouton remplace les autres sites, un pol
   await expect.poll(() => visible("industrie")).toBe("visible");
   expect(errors).toEqual([]);
 });
+
+for (const [mode, zoom, plat] of [["en cristaux, de près", 10, false], ["de loin, sur l'image", 7, false], ["à plat", 10, true]] as const)
+  test(`anciennes mines : un clic ouvre la fiche du secteur, ${mode}`, async ({ page, request }) => {
+    const { secteurs } = (await (await request.get("/data/mines.json")).json()) as { secteurs: Points };
+    const errors = await open(page, `/?vue=territoire&p=mines${plat ? "&plat=1" : ""}`);
+    const r = secteurs.rows.find((l) => l[0] === "abbaretz")!;
+    const ici: [number, number] = [Number(r[2]), Number(r[3])];
+    await aller(page, ici, zoom);
+    const fiche = await cliquer(page, ici, 0);
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText("Abbaretz");
+    await expect(fiche).toContainText("Classe E");
+    await expect(fiche).toContainText("pas une pollution mesurée");
+    await expect(page).toHaveURL(/releve=mines/);
+    // le titre minier au même endroit a sa propre fiche
+    await fiche.getByRole("button", { name: /abbaretz/i }).first().click();
+    await expect(fiche).toContainText("Titre minier expiré");
+    expect(errors).toEqual([]);
+  });

@@ -1,0 +1,46 @@
+nom;dep;substances;famille;classe;stabilite;etude;etat;repere
+Pechelbronn;67;Hydrocarbures;charbon;C-;III;0;Surveillé par l'État;titre:Pechelbronn
+MDPA;68;Potasse, magnésie;sel;C-;III;0;Réhabilité, mis en sécurité et surveillé par l'État;commune:Wittelsheim
+Charrier-Saint-Clément;03;Cuivre, plomb;cuivre;D;I;1;État des milieux étudié sur place;titre:Charrier
+Auzelles;63;Plomb;plomb;D;III;1;État des milieux étudié sur place;titre:Auzelles
+Montmins;03;Tungstène;metaux;E;III;1;État des milieux étudié sur place;titre:Montmins
+Marsanges;43;Fluorine;fluorine;E;II;1;État des milieux étudié sur place;titre:Marsanges-la-Dreyt
+Barbecot-Roure;63;Plomb;plomb;E;III;0;Réhabilité et surveillé par l'État;titre:Barbecot
+La Ferrière-aux-Étangs;61;Fer;fer;C-;III;0;Une étude de 2009 n'indique pas de pollution des eaux ni des sols;commune:La Ferrière-aux-Étangs
+Surmoulin-Les Télots;71;Bitumes;charbon;C+;II;0;Étude d'orientation et étude sanitaire ciblée sur des habitations réalisées;commune:Saint-Forgeot
+Maine;71;Fluorine;fluorine;C-;I;0;Pas d'étude prévue par l'État;titre:Maine
+Chizeuil;71;Fer, pyrite;metaux;D;I;0;Réhabilité et traité, exploitant présent;titre:Chizeuil
+Huelgoat;29;Plomb;plomb;C+;III;1;État des milieux étudié sur place;titre:Huelgoat
+Pont-Péan;35;Plomb;plomb;D;II;0;Pas d'étude prévue, des études existent déjà;commune:Pont-Péan
+La Touche;35;Plomb;plomb;E;I;0;Pas d'étude prévue, des études existent déjà;titre:La Touche
+La Croix de Pallières;30;Plomb, zinc;plomb;D;III;1;État des milieux étudié sur place;titre:La Croix de Pallieres
+Lacoste;30;Plomb, zinc;plomb;D;III;1;État des milieux étudié sur place;titre:Lacoste
+Saint-Félix;30;Pyrite;metaux;D;I;1;État des milieux étudié sur place;commune:Saint-Félix-de-Pallières
+Mas-Dieu et Rousson;30;Zinc;plomb;D;II;0;Étude de l'état des milieux en cours;commune:Laval-Pradel
+Salsigne;11;Or, cuivre;metaux;C+;III;0;Réaménagé et surveillé par l'État, eaux traitées;titre:Salsigne
+Chassezac;30;Plomb;plomb;C-;III;0;Étude d'orientation réalisée, pas de suite programmée;titre:Chassezac
+La Caunette;11;Fer;fer;D;III;0;Géré et surveillé par l'État;titre:La Caunette
+Les Malines;30;Zinc;plomb;E;III;0;Réhabilitation par l'ADEME;titre:Les Malines
+Saint-Sauveur;30;Zinc;plomb;E;III;0;Étude de l'état des milieux en cours;titre:Saint-Sauveur
+Le Bleymard;48;Plomb, zinc;plomb;E;III;1;État des milieux étudié sur place;titre:Le Bleymard
+Le Bourneix;87;Or;metaux;C-;III;0;Surveillé, exploitant présent;titre:Le Bourneix
+Le Bourneix SMB;87;Or;metaux;C-;III;0;Réhabilité et traité par l'exploitant;titre:L'Aurieras
+Pic-de-la-Fourque;09;Tungstène;metaux;D;III;1;État des milieux étudié sur place;commune:Couflens
+Noailhac;81;Zinc;plomb;D;III;0;Réhabilité, traité et suivi, exploitant présent;titre:Noailhac
+Peyrebrune;81;Plomb;plomb;C+;III;0;Étude d'orientation réalisée, pas de suite programmée;titre:Peyrebrune
+Le Dadou;81;Fluorine;fluorine;C-;III;0;Exploitant présent;titre:Le Dadou
+Asprières;12;Plomb, fluorine;plomb;C+;III;1;Étude d'orientation et état des milieux étudiés;titre:Asprières
+Villefranche;12;Plomb;plomb;D;II;1;État des milieux étudié sur place;titre:Villefranche
+Séverac-le-Château;12;Bitumes;charbon;C-;III;0;Classé « pas minier » par l'État;commune:Sévérac d'Aveyron
+Sentein;09;Plomb, zinc, cuivre;plomb;E;II;1;État des milieux étudié sur place;titre:Sentein
+Pierrefitte;65;Plomb, zinc;plomb;E;II;0;Étude sanitaire ciblée sur des habitations réalisée;titre:Pierrefitte
+Planioles;46;Zinc;plomb;E;II;1;État des milieux étudié sur place;titre:Planioles
+Saint-Pierre-Montlimart;49;Or;metaux;D;I;1;État des milieux étudié en 2011, plan de gestion engagé en 2015;commune:Montrevault-sur-Èvre
+Abbaretz;44;Étain;metaux;E;II;1;État des milieux étudié par l'État;titre:Abbaretz
+Segré;49;Fer;fer;C-;III;0;Étude d'orientation réalisée, pas de suite programmée;commune:Segré-en-Anjou Bleu
+Peygros;83;Bauxite;bauxite;C-;II;0;Étude d'orientation réalisée, pas de suite programmée;titre:Peygros
+Fontsante;83;Fluorine, tungstène;fluorine;C+;III;0;Surveillé et géré par l'État;titre:Fontsante
+Chaliac;07;Plomb, zinc;plomb;D;I;1;État des milieux étudié sur place;titre:Chaliac
+Les Ardillats;69;Plomb;plomb;D;I;0;Étude sanitaire ciblée sur des habitations réalisée;titre:Les Ardillats
+Chessy;69;Cuivre;cuivre;D;I;0;Exploitant présent;titre:Chessy
+Largentière;07;Plomb;plomb;E;III;1;État des milieux étudié sur place;titre:Largenti
