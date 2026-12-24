@@ -1,5 +1,6 @@
 // Silhouette de la France en image, tirée du même contour que le voile (france.json) : les champs calculés
 // sur la carte graphique s'y découpent au pixel, le vent et les valeurs semées savent s'ils sont dedans.
+import { type Etats, resumer } from "./blocs.ts";
 import { OMBRAGE } from "./socle.ts";
 import { contourFrance } from "./masque.ts";
 
@@ -10,6 +11,8 @@ export type MasqueFrance = {
   rect: [number, number, number, number];
   /** présence du pays autour d'un point Mercator, très adoucie : 1 au cœur, 0,5 sur la côte, 0 au large */
   doux: (x: number, y: number) => number;
+  /** où sont la terre et la mer, en gros (calculé au premier appel) */
+  etats: () => Etats;
 };
 
 const T = 2048;
@@ -59,7 +62,8 @@ export function masqueFrance(): Promise<MasqueFrance | null> {
       const ty = fy - j;
       return (v(i, j) * (1 - tx) + v(i + 1, j) * tx) * (1 - ty) + (v(i, j + 1) * (1 - tx) + v(i + 1, j + 1) * tx) * ty;
     };
-    return { canvas, rect, doux };
+    let etats: Etats | null = null;
+    return { canvas, rect, doux, etats: () => (etats ??= resumer(ctx.getImageData(0, 0, T, T).data, T, T / 8)) };
   });
   return masque;
 }
