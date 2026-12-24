@@ -267,10 +267,10 @@ export const SOURCES: Record<SourceId, Source> = {
   },
   bruit: {
     titre: "Cartes de bruit stratégiques 2022 (routes et voies ferrées)",
-    producteur: "Cerema et Université Gustave Eiffel (directive 2002/49/CE)",
+    producteur: "Cerema et Université Gustave Eiffel ; DRIEAT Île-de-France pour la Métropole du Grand Paris (directive 2002/49/CE)",
     url: "https://www.data.gouv.fr/datasets/cartes-de-bruit-strategiques-des-reseaux-routiers-et-ferroviaires-non-concedes-directive-europeenne-2002-49-ce",
     licence: "lo2",
-    mention: "Cerema, cartes de bruit 2022",
+    mention: "Cerema et DRIEAT Île-de-France, cartes de bruit 2022",
   },
   rocch: {
     titre: "Contaminants chimiques dans les coquillages (réseau ROCCH)",

@@ -569,6 +569,9 @@ def check_other(name: str, d: dict, b: Bilan):
         for couche in ("route-jour", "route-nuit"):
             if len(d["departements"].get(couche, [])) < 85:
                 b.err(f"{couche} : {len(d['departements'].get(couche, []))} départements seulement")
+            absents = {"75", "92", "93", "94"} - set(d["departements"].get(couche, []))
+            if absents:
+                b.err(f"{couche} : {', '.join(sorted(absents))} absents")
         for couche, par in d["km2"].items():
             v = [par[n] for n in sorted(par, key=int)]
             if not v or v[0] <= 0 or any(b2 > a for a, b2 in zip(v, v[1:])):

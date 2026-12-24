@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Cartes de bruit des routes et des voies ferrées, jour (Lden) et nuit (Ln).
 
-Source : Cerema, cartes de bruit stratégiques 2022 (4e échéance) des réseaux routiers et ferroviaires non
-concédés, un zip de Shapefile par département sur data.gouv.fr (Licence Ouverte 2.0). Seules les cartes
-de type A (zones exposées) servent ; celles de type C (dépassement des valeurs limites) sont écartées.
+Sources, sur data.gouv.fr (Licence Ouverte 2.0), 4e échéance, 2022 :
+- Cerema, réseaux routiers et ferroviaires non concédés : un zip de Shapefile par département ;
+- DRIEAT Île-de-France, Métropole du Grand Paris : un lot par département (routes, SNCF, RATP, une partie de l'A4).
+Seules les cartes de type A (zones exposées) servent ; celles de type C (dépassement des valeurs limites) sont écartées.
 
-Non couverts : autoroutes concédées, Métropole du Grand Paris, avions et industries. La couche PEB de la
+Non couverts : presque toutes les autoroutes concédées, les avions et les industries. La couche PEB de la
 Géoplateforme (dgac_peb_arrete_wfs) ne donne que les arrêtés, pas les zones de bruit.
 
 Chaque isophone est cumulée (« au moins 55 dB », « au moins 60 dB »…), simplifiée, puis redécoupée en bandes
@@ -40,10 +41,10 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", 
 OUT = os.path.join(DATA, "bruit")
 JEU = "cartes-de-bruit-strategiques-des-reseaux-routiers-et-ferroviaires-non-concedes-directive-europeenne-2002-49-ce"
 API = f"https://www.data.gouv.fr/api/1/datasets/{JEU}/"
-VERSION = 2  # à augmenter quand le traitement change : force une nouvelle collecte
+VERSION = 3  # à augmenter quand le traitement change : force une nouvelle collecte
 NIVEAUX = {"jour": [55, 60, 65, 70, 75], "nuit": [50, 55, 60, 65, 70]}
 COUCHES = ["route-jour", "route-nuit", "rail-jour", "rail-nuit"]
-MIN_DEPS = 85
+MIN_DEPS = 95
 ZMIN, ZMAX = 5, 10
 EXTENT = 4096
 MARGE = 64 / EXTENT
@@ -79,32 +80,6 @@ def lots_metropole():
     return sorted(lots.items())
 
 
-def inspecter():
-    """Affiche le contenu des lots de la métropole, sans rien écrire."""
-    for titre, url in lots_metropole():
-        with tempfile.TemporaryDirectory() as tmp:
-            z = os.path.join(tmp, "a.zip")
-            with open(z, "wb") as f:
-                f.write(lire(url))
-            print(f"\n== {titre} : {os.path.getsize(z) / 1e6:.1f} Mo", flush=True)
-            d = os.path.join(tmp, "d")
-            os.makedirs(d)
-            ouvrir_zip(z, d)
-            for racine, _, fs in sorted(os.walk(d)):
-                for nom in sorted(fs):
-                    if not nom.lower().endswith((".shp", ".gpkg", ".tab", ".geojson")):
-                        if not nom.lower().endswith((".dbf", ".shx", ".prj", ".cpg", ".qix", ".sbn", ".sbx")):
-                            print("  autre :", nom)
-                        continue
-                    try:
-                        g = pyogrio.read_dataframe(os.path.join(racine, nom))
-                        col = next((c for c in g.columns if c.upper() == "LEGENDE"), None)
-                        print(f"  {nom} → {couche_du_fichier(os.path.splitext(nom)[0])} : {len(g)} objets, {g.crs and g.crs.to_string()[:16]}, {list(g.columns)}")
-                        print("     ", sorted(set(map(str, g[col])))[:12] if col else g.drop(columns="geometry").head(2).to_dict("records"), flush=True)
-                    except Exception as exc:  # noqa: BLE001
-                        print(f"  ✗ {nom} : {exc}")
-
-
 def couche_du_fichier(nom):
     """« N_BRUIT_ZBR_INFRA_R_A_LD_S_076 » → route-jour. None si ce n'est pas une zone exposée (type A)."""
     m = re.search(r"_([RF])_(?:.*_)?([ABCD])_(LD|LDEN|LN)(?:_|$)", nom.upper())
@@ -113,11 +88,22 @@ def couche_du_fichier(nom):
     return ("route" if m[1] == "R" else "rail") + ("-nuit" if m[3] == "LN" else "-jour")
 
 
+# Codes du standard CNIG, employés à la place des décibels par un gestionnaire d'autoroute (Sanef)
+CODES_CNIG = {"01": 50, "02": 55, "03": 60, "04": 65, "05": 70, "06": 70, "07": 75}
+
+
 def niveau(texte, indice):
-    """Borne basse de la bande, en dB : « Lden 55-60 », « 5559 », « >= 75 »… None si illisible."""
-    m = re.search(r"(?<!\d)([5-7][05])(?=\D|$|\d\d(?!\d))", str(texte))
-    v = int(m[1]) if m else None
+    """Borne basse de la bande, en dB : « 55 », « Lden 55-60 », « 5559 », « >= 75 », code « 02 »… None si illisible."""
+    t = str(texte).strip()
+    m = re.search(r"(?<!\d)([5-7][05])(?=\D|$|\d\d(?!\d))", t)
+    v = CODES_CNIG.get(t) or (int(m[1]) if m else None)
     return v if v in NIVEAUX[indice] else None
+
+
+def code_departement(nom):
+    """« N_BRUIT_ZBR_INFRA_R_A_LD_S_076 » → « 76 »."""
+    m = re.search(r"_S_0?(2[AB]|\d{2,3})$", nom.upper())
+    return m and m[1]
 
 
 def polygones(g):
@@ -157,7 +143,7 @@ def ouvrir_zip(chemin, dossier):
 def departement(arg):
     """Un département : isophones cumulées par couche et par niveau, en Web Mercator."""
     titre, url = arg
-    out, journal = {}, []
+    out, journal, deps = {}, [], {}
     with tempfile.TemporaryDirectory() as tmp:
         z = os.path.join(tmp, "a.zip")
         with open(z, "wb") as f:
@@ -174,19 +160,23 @@ def departement(arg):
                 journal.append(f"{nom} → {couche or 'écarté'}")
                 if not couche:
                     continue
-                g = pyogrio.read_dataframe(os.path.join(racine, nom))
+                # seule la colonne du niveau est lue : certaines dates, invalides, bloquent la lecture du reste
+                chemin = os.path.join(racine, nom)
+                champs = list(pyogrio.read_info(chemin)["fields"])
+                col = next((c for cherche in ("LEGENDE", "DB_LO") for c in champs if c.upper() == cherche), None)
+                if col is None:
+                    raise ValueError(f"{nom} : pas de colonne de niveau ({champs})")
+                g = pyogrio.read_dataframe(chemin, columns=[col])
                 if g.empty:
                     continue
                 if g.crs is None:
                     raise ValueError(f"{nom} : projection absente")
-                col = next((c for c in g.columns if c.upper() == "LEGENDE"), None)
-                if col is None:
-                    raise ValueError(f"{nom} : pas de colonne LEGENDE ({list(g.columns)})")
                 indice = couche.split("-")[1]
                 bornes = g[col].map(lambda t: niveau(t, indice))
-                journal.append(f"    {len(g)} objets, {g.crs.to_string()[:20]}, LEGENDE {sorted(set(map(str, g[col])))[:12]}")
+                journal.append(f"    {len(g)} objets, {g.crs.to_string()[:20]}, {col} {sorted(set(map(str, g[col])))[:12]}")
                 if bornes.isna().any():
                     journal.append(f"    ! {int(bornes.isna().sum())} objets sans niveau lisible : {sorted(set(map(str, g[col][bornes.isna()])))[:8]}")
+                deps.setdefault(couche, set()).add(code_departement(os.path.splitext(nom)[0]))
                 geo = shapely.make_valid(g.geometry.to_crs(3857).values)
                 for b, s in zip(bornes, geo):
                     if b == b and b is not None and s is not None:
@@ -197,7 +187,7 @@ def departement(arg):
                 plus = polygones(shapely.union_all(par.get(n, []) + [plus]))
                 cumul[n] = plus
             out[couche] = cumul
-    return titre, out, journal
+    return titre, out, journal, deps
 
 
 def tuiles_de(z, b):
@@ -311,6 +301,7 @@ def tuiler(arg):
 def main():
     jeu = json.loads(lire(API))
     res = sorted({(r["title"], r["url"]) for r in jeu["resources"] if ".zip" in (r["url"] + r["title"]).lower()})
+    res += lots_metropole()
     empreinte = hashlib.sha256(json.dumps([VERSION, res]).encode()).hexdigest()[:16]
     aujourdhui = dt.date.today().isoformat()
     chemin = os.path.join(DATA, "bruit.json")
@@ -332,23 +323,21 @@ def main():
         for i, t in enumerate(cf.as_completed(taches)):
             titre = taches[t]
             try:
-                _, out, journal = t.result()
+                _, out, journal, codes = t.result()
             except Exception as exc:  # noqa: BLE001
                 echecs.append(titre)
                 print(f"✗ {titre} : {exc}", flush=True)
                 continue
-            if i < 3 or not out or any("!" in j for j in journal):
+            if i < 3 or not out or "Lot" in titre or any("!" in j for j in journal):
                 print(f"{titre}\n  " + "\n  ".join(journal[:40]), flush=True)
-            m = re.search(r"(?<![0-9])0?(2[AB]|\d{2,3})(?![0-9])", re.sub(r"CBS\s*2022", "", titre, flags=re.I))
             for couche, cumul in out.items():
-                if m:
-                    deps[couche].append(m[1])
+                deps[couche] += [c for c in codes[couche] if c]
                 for n, g in cumul.items():
                     if not g.is_empty:
                         formes[couche][n].append(g)
                         surfaces[couche][n] += km2(g)
     print("Départements :", {c: len(v) for c, v in deps.items()}, "échecs :", echecs, flush=True)
-    if echecs or len(deps["route-jour"]) < MIN_DEPS or len(deps["route-nuit"]) < MIN_DEPS:
+    if echecs or any(len(set(deps[c])) < MIN_DEPS or not {"75", "92", "93", "94"} <= set(deps[c]) for c in ("route-jour", "route-nuit")):
         sys.exit("Collecte incomplète : rien n'est publié.")
 
     shutil.rmtree(OUT, ignore_errors=True)
@@ -379,7 +368,7 @@ def main():
 
     json.dump(
         {
-            "source": "Cerema, cartes de bruit stratégiques 2022",
+            "source": "Cerema et DRIEAT Île-de-France, cartes de bruit stratégiques 2022",
             "updated": aujourdhui,
             "empreinte": empreinte,
             "zmin": ZMIN,
@@ -395,4 +384,4 @@ def main():
 
 
 if __name__ == "__main__":
-    inspecter() if "--inspecter" in sys.argv else main()
+    main()

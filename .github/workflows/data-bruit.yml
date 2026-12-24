@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install geopandas pyogrio shapely mapbox-vector-tile
-      - run: python -u scripts/build_bruit.py --inspecter
+      - run: python -u scripts/build_bruit.py
       - name: Contrôle qualité (rien n'est publié en cas d'erreur)
         run: python scripts/check_data.py --only bruit
       - name: Commit
