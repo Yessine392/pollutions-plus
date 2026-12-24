@@ -86,6 +86,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "ammoniac",
+    titre: "Ammoniac de l'agriculture",
+    quoi: "estimation des tonnes émises par les bâtiments d'élevage et par les champs, par mailles de 0,1° (environ 80 km²), en métropole",
+    source: "EMEP/CEIP, d'après l'inventaire officiel de la France",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions/nh3",
+    licence: "CC BY 4.0",
+    rythme: "chaque mois, le 18 (un millésime par an)",
+    maxDays: 45,
+  },
+  {
     file: "atmo",
     titre: "Indice ATMO officiel",
     quoi: "indice de chaque commune et classe de cinq polluants, résumés par mailles de 12 km",

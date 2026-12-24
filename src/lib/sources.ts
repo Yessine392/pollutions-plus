@@ -82,6 +82,7 @@ export type SourceId =
   | "rocch"
   | "steu"
   | "atmo"
+  | "ammoniac"
   | "contours"
   | "reseau"
   | "fond"
@@ -278,6 +279,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/indice-de-la-qualite-de-lair-quotidien-par-commune-indice-atmo",
     licence: "odbl",
     mention: "Atmo France et AASQA, indice ATMO",
+  },
+  ammoniac: {
+    titre: "Émissions d'ammoniac de l'agriculture, sur la grille EMEP",
+    producteur: "EMEP/CEIP, d'après l'inventaire officiel de la France (Citepa)",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions/nh3",
+    licence: "cc-by-4",
+    mention: "EMEP/CEIP, émissions d'ammoniac",
   },
   contours: {
     titre: "Contours des communes",

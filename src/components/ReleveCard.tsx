@@ -24,7 +24,9 @@ import {
   qualifier,
 } from "@/lib/releves";
 import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type TerrLayers, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
+import type { Ammoniac, Bache } from "@/lib/ammoniac";
 import type { Site } from "@/lib/vueSite";
+import AmmoniacFiche from "./carte/AmmoniacFiche";
 import Volet, { Titre } from "./carte/Volet";
 import type { Place } from "./PollutionMap";
 
@@ -427,6 +429,7 @@ export default function ReleveCard({
   trouve,
   terr,
   eaux,
+  nh3,
   rivKey,
   onClose,
   onPick,
@@ -437,6 +440,7 @@ export default function ReleveCard({
   trouve: Trouve;
   terr: TerrLayers;
   eaux: Tableau | null;
+  nh3: { d: Ammoniac; bache: Bache } | null;
   rivKey: RiverKey;
   onClose: () => void;
   onPick: (p: Place) => void;
@@ -461,6 +465,8 @@ export default function ReleveCard({
     </div>
   );
   const ici: Place = { label: "Point sur la carte", lat, lon };
+
+  if (quoi === "ammoniac" && nh3) return <AmmoniacFiche d={nh3.d} bache={nh3.bache} cle={cle} boutons={boutons(ici)} onClose={onClose} />;
 
   if (bain) {
     const f = detail && detail !== "erreur" ? detail : null;

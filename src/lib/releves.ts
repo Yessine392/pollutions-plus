@@ -1,11 +1,12 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
-// du littoral, station d'épuration, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
+// du littoral, station d'épuration, nappe, rivière, chlordécone) ou un carreau de la carte de l'ammoniac. Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
+import { type Ammoniac, type Bache, carreauDe, centreCarreau } from "./ammoniac.ts";
 import { type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "nappe" | "riviere";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "nappe" | "riviere" | "ammoniac";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "nappe", "riviere"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "nappe", "riviere", "ammoniac"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -85,9 +86,15 @@ export function memeEndroit(d: Tableau, i: number, k: string): { cle: string; no
     .sort((a, b) => (b.max ?? -1) - (a.max ?? -1));
 }
 
-export type Trouve = { nom: string; lon: number; lat: number; ligne: number };
+export type Trouve = { nom: string; lon: number; lat: number; ligne: number; /** zoom utile pour voir ce qui est désigné */ zoom?: number };
 /** Le point de la carte que désigne une fiche, ou null s'il n'est pas (encore) dans les données chargées. */
-export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }): Trouve | null {
+export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; nh3?: { d: Ammoniac; bache: Bache } | null }): Trouve | null {
+  if (r.quoi === "ammoniac") {
+    const c = d.nh3 && carreauDe(d.nh3.bache, r.cle);
+    if (!c) return null;
+    const [lon, lat] = centreCarreau(c);
+    return { nom: d.nh3!.d.departements[c.dep].nom, lon, lat, ligne: c.dep, zoom: c.l === 3 ? 6.8 : 8.2 };
+  }
   const { terr } = d;
   if (r.quoi === "baignade") {
     const b = terr.baignade;

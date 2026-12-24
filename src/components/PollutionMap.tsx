@@ -26,8 +26,10 @@ import { FlowLayer, RIVER_STYLE, byZoom, mercX, mercY, type FlowPath } from "@/l
 import { FieldLayer, type FieldScale } from "@/lib/fieldLayer";
 import { TROIS, disposer, encreGouttes, goutteHTML, type Goutte, type RobinetData } from "@/lib/gouttes";
 import { GROSSIT, GouttesLayer, ZOOM_PLEIN } from "@/lib/gouttesLayer";
+import { type Bache, css, lireCarreau, teinteAmmoniac } from "@/lib/ammoniac";
 import { AtmoLayer } from "@/lib/atmoLayer";
 import { type Maille, couleurClasse, lireMaille, teintesAtmo } from "@/lib/atmoCarte";
+import { BacheLayer } from "@/lib/bacheLayer";
 import { type MasqueFrance, masqueFrance } from "@/lib/franceMask";
 import { type ZoneAir, ZONES_AIR } from "@/lib/outremer";
 import { poserOmbrage, poserSocle, surSocle } from "@/lib/socle";
@@ -151,6 +153,9 @@ function rangerSites(map: MLMap, enBilles: boolean) {
 }
 /** L'indice ATMO remplace le champ d'air sur la vue détaillée. */
 const atmoOn = (st: { mode: Mode; scale: Scale; atmo: unknown }) => st.mode === "air" && st.scale === "points" && !!st.atmo;
+/** La bâche de l'ammoniac aussi. */
+const nh3On = (st: { mode: Mode; scale: Scale; nh3: unknown }) => st.mode === "air" && st.scale === "points" && !!st.nh3;
+const sansChamp = (st: { mode: Mode; scale: Scale; atmo: unknown; nh3: unknown }) => atmoOn(st) || nh3On(st);
 const vueOn = (st: { mode: Mode; calques: Mode[] }, m: Mode) => st.mode === m || st.calques.includes(m);
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
@@ -241,7 +246,8 @@ type Props = {
   /** clic sur un point de mesure : sa fiche s'ouvre à la place de celle du lieu */
   onReleve?: (r: Releve) => void;
   /** endroit marqué sur la carte : le lieu choisi, ou le point de mesure dont la fiche est ouverte */
-  repere?: { lat: number; lon: number } | null;
+  /** zoom : au moins celui-ci en arrivant (9,5 sinon) */
+  repere?: { lat: number; lon: number; zoom?: number } | null;
   onSite?: (s: Site) => void;
   /** « Autour de chez moi » : le cercle du rayon et ce qu'il contient ; clic sur un point, ou à côté (null) */
   autour?: AutourCarte | null;
@@ -284,6 +290,9 @@ type Props = {
   /** indice ATMO officiel du jour choisi, en jetons empilés ; null : la carte des concentrations */
   atmo?: { mailles: Maille[]; pas: number } | null;
   onAtmoFail?: () => void;
+  /** ammoniac de l'agriculture, en bâche gonflée ; null : la carte des concentrations */
+  nh3?: Bache | null;
+  onNh3Fail?: () => void;
   terrKey: TerrKey;
   terrData: TerrLayers;
   /** Territoire : aplats et points au lieu des volumes */
@@ -829,6 +838,8 @@ export default function PollutionMap({
   showSat,
   atmo = null,
   onAtmoFail,
+  nh3 = null,
+  onNh3Fail,
   terrKey,
   terrData,
   aPlat = false,
@@ -874,12 +885,15 @@ export default function PollutionMap({
   const airRef = useRef<StrateLayer | null>(null);
   const satRef = useRef<StrateLayer | null>(null);
   const atmoRef = useRef<AtmoLayer | null>(null);
+  const bacheRef = useRef<BacheLayer | null>(null);
   const creuxRef = useRef<StrateLayer | null>(null);
   const presRef = useRef<VolumesPres | null>(null);
   const beforeRef = useRef<string | undefined>(undefined);
   const villesRef = useRef<(() => void) | null>(null);
   const onAtmoFailRef = useRef(onAtmoFail);
   onAtmoFailRef.current = onAtmoFail;
+  const onNh3FailRef = useRef(onNh3Fail);
+  onNh3FailRef.current = onNh3Fail;
   const masqueRef = useRef<MasqueFrance | null>(null);
   const horsSocleRef = useRef(false);
   const probeRef = useRef<HTMLDivElement>(null);
@@ -919,8 +933,8 @@ export default function PollutionMap({
   // clé stable : la liste est recréée à chaque rendu de la page
   const calquesKey = calques.join();
   const plastCatsKey = plastCats.join();
-  const stateRef = useRef({ mode, airKey, airGrid, zoneAir, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, terrKey, terrData, aPlat, calques, relief });
-  stateRef.current = { mode, airKey, airGrid, zoneAir, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, terrKey, terrData, aPlat, calques, relief };
+  const stateRef = useRef({ mode, airKey, airGrid, zoneAir, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, nh3, terrKey, terrData, aPlat, calques, relief });
+  stateRef.current = { mode, airKey, airGrid, zoneAir, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, nh3, terrKey, terrData, aPlat, calques, relief };
 
   const goutteSous = (ll: maplibregl.LngLat) => gouttesRef.current?.toucher(mercX(ll.lng), mercY(ll.lat)) ?? null;
 
@@ -1036,6 +1050,8 @@ export default function PollutionMap({
       // au-dessus du voile : les piles de la côte nord débordent sur la mer
       atmoRef.current = new AtmoLayer("atmo-jetons", !encrePapier(), () => setTimeout(() => onAtmoFailRef.current?.(), 0));
       map.addLayer(atmoRef.current);
+      bacheRef.current = new BacheLayer("ammoniac-bache", !encrePapier(), () => setTimeout(() => onNh3FailRef.current?.(), 0));
+      map.addLayer(bacheRef.current);
 
       // Socle en relief, sous toutes les données
       poserSocle(map, beforeAir);
@@ -2149,6 +2165,16 @@ export default function PollutionMap({
           }
           return;
         }
+        if (nh3On(st)) {
+          const c = bacheRef.current?.sous(e.point.x, e.point.y);
+          map.getCanvas().style.cursor = c ? "pointer" : "";
+          el.style.opacity = c ? "1" : "0";
+          if (c) {
+            el.style.transform = `translate(${e.point.x + 14}px, ${e.point.y + 14}px)`;
+            el.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:${css(teinteAmmoniac(c.dens, c.part))};margin-right:6px"></span>${lireCarreau(c)}`;
+          }
+          return;
+        }
         const v =
           st.mode === "air" && st.scale === "points" && st.showSat && st.sat
             ? satAt(st.sat, e.lngLat.lat, e.lngLat.lng)
@@ -2276,6 +2302,11 @@ export default function PollutionMap({
           return;
         }
         const st0 = stateRef.current;
+        const carreau = onReleveRef.current && nh3On(st0) ? bacheRef.current?.sous(e.point.x, e.point.y) : null;
+        if (carreau) {
+          onReleveRef.current!({ quoi: "ammoniac", cle: carreau.cle });
+          return;
+        }
         if (st0.scale === "rubans" && st0.reseau && st0.mode === "rivieres") {
           const f = pickReach(map.queryRenderedFeatures(e.point, { layers: ["reseau-hit"] }));
           if (f) {
@@ -2410,6 +2441,7 @@ export default function PollutionMap({
     airRef.current?.setMasque(m);
     satRef.current?.setMasque(m);
     creuxRef.current?.setMasque(m);
+    bacheRef.current?.setMasque(m);
     fieldRef.current?.setMasque(m, fondRef.current.hab.france !== false);
     syncAirRendu();
   }
@@ -2578,14 +2610,17 @@ export default function PollutionMap({
     const satOn = m === "air" && stateRef.current.showSat && !!stateRef.current.sat;
     const indiceOn = atmoOn(stateRef.current);
     atmoRef.current?.setVisible(indiceOn);
-    if (indiceOn && !villesRef.current) villesRef.current = monterVilles(map, "atmo-jetons");
-    else if (!indiceOn && villesRef.current) {
+    const bacheOn = nh3On(stateRef.current);
+    bacheRef.current?.setPlat(stateRef.current.aPlat);
+    bacheRef.current?.setVisible(bacheOn);
+    if ((indiceOn || bacheOn) && !villesRef.current) villesRef.current = monterVilles(map, "ammoniac-bache");
+    else if (!indiceOn && !bacheOn && villesRef.current) {
       villesRef.current();
       villesRef.current = null;
     }
     // l'air couvre tout : plus transparent quand il partage la carte avec des aplats
     const airOp = m === "air" ? (aplats ? 0.6 : 0.85) : ov.includes("air") ? (aplats ? 0.45 : 0.6) : 0;
-    airOpRef.current = satOn || indiceOn ? 0 : airOp;
+    airOpRef.current = satOn || indiceOn || bacheOn ? 0 : airOp;
     satOnRef.current = satOn;
     syncAirRendu();
     map.setPaintProperty("no2sat", "raster-opacity", satOn && fondRef.current.hab.relief3d ? 0.9 : 0.0);
@@ -2603,7 +2638,7 @@ export default function PollutionMap({
         ],
       });
     }
-    map.setLayoutProperty("stations", "visibility", m === "air" && !stateRef.current.showSat && !indiceOn ? "visible" : "none");
+    map.setLayoutProperty("stations", "visibility", m === "air" && !stateRef.current.showSat && !indiceOn && !bacheOn ? "visible" : "none");
     // en couche : les points et leur cœur lumineux, sans la nappe de chaleur qui masquerait le reste
     for (const id of ["eau-dots", "eau-core"]) map.setLayoutProperty(id, "visibility", on("eau") ? "visible" : "none");
     for (const id of ["eau-glow", "eau-heat"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
@@ -2728,6 +2763,7 @@ export default function PollutionMap({
   function syncAtmo() {
     const { atmo: d } = stateRef.current;
     if (d) atmoRef.current?.setMailles(d.mailles, d.pas, teintesAtmo());
+    if (stateRef.current.nh3) bacheRef.current?.setBache(stateRef.current.nh3);
   }
 
   function syncSols() {
@@ -2788,7 +2824,7 @@ export default function PollutionMap({
     if (!src) return;
     const pays = fondRef.current.hab.france !== false ? masqueRef.current?.doux : null;
     const features: GeoJSON.Feature[] = [];
-    if (g && m === "air" && stateRef.current.scale === "points" && !stateRef.current.showSat && !atmoOn(stateRef.current)) {
+    if (g && m === "air" && stateRef.current.scale === "points" && !stateRef.current.showSat && !sansChamp(stateRef.current)) {
       // pas régulier en degrés, choisi pour garder environ 90 px entre deux valeurs
       const pxPerDeg = (512 * 2 ** map.getZoom()) / 360;
       const step = [4, 2, 1, 0.5, 0.25, 0.125, 0.0625].find((s) => s * pxPerDeg <= 110) ?? 0.0625;
@@ -3016,7 +3052,7 @@ export default function PollutionMap({
     for (const [code, v] of Object.entries(tv)) map.setFeatureState({ source, id: code }, { color: v.color, h: v.h ?? 0 });
   }
 
-  useEffect(syncMode, [mode, showSols, showDc, showSeveso, showAccidents, showPlast, showPlastAcc, scale, showParcs, sat, showSat, atmo, calquesKey, rivKey, relief, billes, accidents, fond]);
+  useEffect(syncMode, [mode, showSols, showDc, showSeveso, showAccidents, showPlast, showPlastAcc, scale, showParcs, sat, showSat, atmo, nh3, aPlat, calquesKey, rivKey, relief, billes, accidents, fond]);
   // le relief se lit de biais : la carte s'incline à l'allumage et se redresse à l'extinction
   const reliefVu = relief && (scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins");
   const reliefVuRef = useRef(reliefVu);
@@ -3193,7 +3229,7 @@ export default function PollutionMap({
     const { airGrid, mode, timeIdx } = stateRef.current;
     w.setWind(airGrid?.wind ?? null, timeIdx);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    w.setActive(mode === "air" && !stateRef.current.showSat && !atmoOn(stateRef.current) && showWindRef.current && !!airGrid?.wind && !calm);
+    w.setActive(mode === "air" && !stateRef.current.showSat && !sansChamp(stateRef.current) && showWindRef.current && !!airGrid?.wind && !calm);
   }
   // Annotations : un repère, un trait fin et un libellé posés sur la donnée elle-même. Effacées de
   // trop près (la carte montre alors chaque point avec son infobulle) et de trop loin.
@@ -3303,7 +3339,7 @@ export default function PollutionMap({
     else map.once("idle", poser);
   }, [coupe]);
 
-  useEffect(syncVent, [mode, scale, showWind, showSat, atmo, airGrid, timeIdx]);
+  useEffect(syncVent, [mode, scale, showWind, showSat, atmo, nh3, airGrid, timeIdx]);
   // Panaches : les 150 plus gros émetteurs dans l'air soufflent dans le sens du vent réel
   useEffect(() => {
     const pl = plumeRef.current;
@@ -3358,8 +3394,8 @@ export default function PollutionMap({
     if (readyRef.current) void chargerMasque();
   }, [zoneAir]);
   useEffect(syncAir, [airGrid, airKey, timeIdx, mode, calquesKey]);
-  useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode, scale, showSat, atmo]);
-  useEffect(syncAtmo, [atmo]);
+  useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode, scale, showSat, atmo, nh3]);
+  useEffect(syncAtmo, [atmo, nh3]);
   useEffect(syncEau, [eau, waterKey]);
   useEffect(syncIndus, [indus, indusKey]);
   useEffect(syncRiv, [riv, rivKey]);
@@ -3389,7 +3425,7 @@ export default function PollutionMap({
     if (autourRef.current) return; // le cercle du rayon décide du cadrage
     // téléphone : la fiche couvre la moitié basse, le lieu se pose au milieu de ce qui reste visible
     const offset: [number, number] = [0, window.innerWidth < 640 ? -window.innerHeight * 0.2 : 0];
-    map.flyTo({ center: [repere.lon, repere.lat], zoom: Math.max(map.getZoom(), 9.5), offset, speed: 1.4, curve: 1.6 });
+    map.flyTo({ center: [repere.lon, repere.lat], zoom: Math.max(map.getZoom(), repere.zoom ?? 9.5), offset, speed: 1.4, curve: 1.6 });
   }, [repere]);
 
   // Autour de chez moi : le cercle et ses points, puis le cadrage quand le lieu ou le rayon change
