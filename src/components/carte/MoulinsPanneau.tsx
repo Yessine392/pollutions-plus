@@ -92,7 +92,7 @@ export default function MoulinsPanneau({
       </div>
       {totalL > 0 && (
         <p className="text-xs leading-relaxed text-white/70">
-          Le lindane, insecticide interdit dans les champs depuis 1998, se mesure encore dans {lieuxL} lieux de métropole sur {cherchesL}, et dans {Math.round((100 * trouvesL) / totalL)} %
+          Le lindane, insecticide interdit dans les champs depuis 1998, se mesure encore dans {lieuxL} des {cherchesL} lieux de métropole où on l&apos;a cherché, même peu de temps, et dans {Math.round((100 * trouvesL) / totalL)} %
           des prélèvements, à très faible dose.
         </p>
       )}
