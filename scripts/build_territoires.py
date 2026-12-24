@@ -138,6 +138,12 @@ def main():
         out["dep"][code] = {"nom": nom, "reg": dep_reg[code], "pts": c, **blank()}
     # l'outre-mer étirerait la grille d'un océan à l'autre : il se range en colonne, dans le coin de l'Atlantique
     grid = tile_grid({code: (sum(p[0] for p in dep_pts[code]) / len(dep_pts[code]), sum(p[1] for p in dep_pts[code]) / len(dep_pts[code])) for code in dep_pts if code not in OUTREMER})
+    # la Corse quitte le bord droit, où les boutons de la carte la couvrent
+    pris = set(grid.values())
+    for code in ("2A", "2B"):
+        col, row = grid[code]
+        if (col - 1, row) not in pris:
+            grid[code] = (col - 1, row)
     pris = set(grid.values())
     libres = [(c, r) for c in (0, 1) for r in range(11, 0, -1) if (c, r) not in pris]
     grid.update(zip(reversed(OUTREMER), libres))

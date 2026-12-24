@@ -72,7 +72,7 @@ export function territoireEn<T extends Boite>(lon: number, lat: number, list: T[
   return mieux;
 }
 
-export type VueCarte = { mode: string; terrKey: string; airKey: string; pollen: boolean; sat: boolean; satLocal: boolean; atmo: boolean; rubans: boolean; stations: boolean };
+export type VueCarte = { mode: string; terrKey: string; airKey: string; pollen: boolean; sat: boolean; satLocal: boolean; airLocal: boolean; atmo: boolean; rubans: boolean; stations: boolean };
 
 /** Ce qu'il faut savoir de la vue en cours sur ce territoire ; null quand elle s'y lit comme en métropole. */
 export function noteOutremer(dep: string, v: VueCarte): string | null {
@@ -81,7 +81,7 @@ export function noteOutremer(dep: string, v: VueCarte): string | null {
     if (v.atmo) return null;
     if (v.sat) return v.satLocal ? null : "La moyenne satellite de ce territoire n'est pas encore calculée.";
     if (v.pollen) return "Pas de prévision de pollens ici : le modèle européen s'arrête à l'Europe.";
-    return "Modèle mondial Copernicus, mailles de 45 km : une tendance à l'échelle de l'île ou du littoral. Les points sont les stations de mesure.";
+    return !v.airLocal ? null : "Modèle mondial Copernicus, mailles de 45 km : une tendance à l'échelle de l'île ou du littoral. Les points sont les stations de mesure.";
   }
   if (v.mode === "rivieres" && !v.stations) return "Aucune analyse publiée ici pour cette mesure sur les 24 derniers mois. Essayez une autre mesure dans le panneau.";
   if (v.mode === "rivieres" && v.rubans) return "Le tracé des cours d'eau ne couvre que la métropole : ici, chaque point est une station de mesure.";
