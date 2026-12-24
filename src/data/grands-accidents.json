@@ -177,8 +177,11 @@
     "aria": 4999,
     "nom": "Acroléine dans le Rhône",
     "date": "1976-07-10",
-    "insee": "69152",
-    "commune": "Pierre-Bénite",
+    "insee": "69149",
+    "commune": "Oullins-Pierre-Bénite",
+    "lon": 4.83001,
+    "lat": 45.70489,
+    "position": "Géorisques, usine chimique de Pierre-Bénite",
     "bilan": "367 tonnes de poissons morts sur 90 km",
     "recit": "Un opérateur vide par erreur un wagon plein : 20 tonnes d'acroléine partent dans le Rhône.",
     "suites": "La direction de l'usine n'est informée que 36 heures plus tard. Baignades et captages sont surveillés dans cinq départements."

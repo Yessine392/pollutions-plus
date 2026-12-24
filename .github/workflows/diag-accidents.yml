@@ -5,6 +5,9 @@ on:
     paths: [".github/workflows/diag-accidents.yml"]
 permissions:
   contents: write
+concurrency:
+  group: diag
+  cancel-in-progress: true
 jobs:
   collecte:
     runs-on: ubuntu-latest

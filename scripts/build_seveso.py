@@ -132,6 +132,21 @@ def communes() -> dict[str, tuple[str, float, float]]:
     return out
 
 
+def anciennes_communes(comm) -> dict[tuple[str, str], tuple[str, str, float, float]]:
+    """Communes fusionnées : (département, ancien nom) → commune actuelle et centre de l'ancienne."""
+    out: dict[tuple[str, str], tuple[str, str, float, float]] = {}
+    try:
+        for c in json.loads(get("https://geo.api.gouv.fr/communes_associees_deleguees?fields=code,nom,centre,chefLieu&format=json")):
+            chef = c.get("chefLieu") or ""
+            if c.get("centre") and chef in comm:
+                lon, lat = c["centre"]["coordinates"]
+                out[(dep_of(c["code"]), norm(c["nom"]))] = (chef, comm[chef][0], round(lon, 5), round(lat, 5))
+    except Exception as exc:  # noqa: BLE001
+        print("communes déléguées indisponibles :", exc)
+    print(f"communes fusionnées : {len(out)}")
+    return out
+
+
 # ── NAF rév. 2 : libellé → division (2 chiffres), fichiers dBase de l'INSEE ────────────────
 def read_dbf(raw: bytes) -> list[dict[str, str]]:
     n, hlen, rlen = struct.unpack("<IHH", raw[4:12])
@@ -272,7 +287,7 @@ def date_iso(s: str) -> str:
     return f"{m.group(1)}-{m.group(2)}-{m.group(3)}" if m else ""
 
 
-def lier_accidents(rows, sites, comm, naf) -> tuple[list[list], dict]:
+def lier_accidents(rows, sites, comm, naf, anciennes=None) -> tuple[list[list], dict]:
     by_commune: dict[tuple[str, str], list[int]] = defaultdict(list)
     for i, s in enumerate(sites):
         dep = dep_of(s["insee"])
@@ -338,10 +353,12 @@ def lier_accidents(rows, sites, comm, naf) -> tuple[list[list], dict]:
             commune = comm.get(insee, (grand["commune"],))[0]
         else:
             insee = insee_of.get((dep, town)) or (sites[cands[0]]["insee"] if cands else "")
-            if insee not in comm:
+            # ARIA garde le nom d'époque : une commune fusionnée se retrouve parmi les communes déléguées
+            place = (insee, *comm[insee]) if insee in comm else (anciennes or {}).get((dep, town))
+            if not place:
                 stats["commune_inconnue"] += 1
                 continue
-            commune, lon, lat = comm[insee]
+            insee, commune, lon, lat = place
             aiot = ""
         stats["majeur" if lien == 3 else "cite" if cite else "meme_activite"] += 1
         stats["sur_site" if site is not None else "entre_sites" if len(meme) > 1 else "position_connue" if grand and "lon" in grand else "centre_commune"] += 1
@@ -379,7 +396,7 @@ def main():
 
     text, titre = aria_csv()
     rows = parse_aria(text)
-    acc, stats = lier_accidents(rows, sites, comm, naf)
+    acc, stats = lier_accidents(rows, sites, comm, naf, anciennes_communes(comm))
     print("accidents :", len(acc), stats)
 
     # chaque site : nombre d'accidents placés sur lui et date du dernier
