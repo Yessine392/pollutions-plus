@@ -1,13 +1,14 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
-// du littoral, station d'épuration, médicaments, ancienne mine, décharge ou incinérateur, algues vertes, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
+// du littoral, déchets d'une plage, station d'épuration, maille de mer, médicaments, ancienne mine, décharge ou incinérateur, algues vertes, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
 import type { PesticidesAir } from "./moulins.ts";
+import { centreMaille, ligneNavires, nomMaille } from "./navires.ts";
 import { epciParCommune, fmtTonnes, GES_SECTEURS, partsGes, somme, territoireGes } from "./ges.ts";
 import { contoursMines, type MinesData, type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN, NIVEAU_MOTS, NIVEAU_NO2, ligneNiveau, niveauBornes, niveauClasse } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "medicaments" | "dechets" | "mines" | "algues" | "nappe" | "riviere" | "metaux" | "ges" | "pesticides-air";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "navires" | "medicaments" | "dechets" | "mines" | "algues" | "nappe" | "riviere" | "metaux" | "ges" | "feu" | "pesticides-air";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "medicaments", "dechets", "mines", "algues", "nappe", "riviere", "metaux", "ges", "pesticides-air"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "navires", "medicaments", "dechets", "mines", "algues", "nappe", "riviere", "metaux", "ges", "feu", "pesticides-air"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -90,6 +91,7 @@ export function memeEndroit(d: Tableau, i: number, k: string): { cle: string; no
 export type Trouve = { nom: string; lon: number; lat: number; ligne: number };
 /** Le point de la carte que désigne une fiche, ou null s'il n'est pas (encore) dans les données chargées. */
 export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; air?: PesticidesAir | null }): Trouve | null {
+  if (r.quoi === "feu") return null; // les feux ont leur propre fichier (feux.ts)
   const { terr } = d;
   if (r.quoi === "pesticides-air") {
     const ligne = d.air?.lieux.findIndex((l) => l.cle === r.cle) ?? -1;
@@ -104,13 +106,20 @@ export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; 
     const l = b.rows[ligne];
     return l ? { nom: String(l[n]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
   }
+  if (r.quoi === "navires") {
+    const ligne = terr.navires ? ligneNavires(terr.navires, r.cle) : -1;
+    if (!terr.navires || ligne < 0) return null;
+    const l = terr.navires.rows[ligne];
+    const [lon, lat] = centreMaille(l);
+    return { nom: nomMaille(l), lon, lat, ligne };
+  }
   if (r.quoi === "ges") {
     const g = terr.ges && !isAbsent(terr.ges) ? terr.ges : null;
     const l = g && territoireGes(g, r.cle);
     return l ? { nom: l[1], lon: l[2], lat: l[3], ligne: 0 } : null;
   }
   if (r.quoi === "mines") return terr.mines ? trouverMine(terr.mines, r.cle) : null;
-  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : r.quoi === "medicaments" ? terr.medicaments : r.quoi === "dechets" ? terr.dechets : r.quoi === "metaux" ? terr.metaux : r.quoi === "algues" ? terr.algues : d.eaux;
+  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : r.quoi === "plages" ? terr.plages : r.quoi === "medicaments" ? terr.medicaments : r.quoi === "dechets" ? terr.dechets : r.quoi === "metaux" ? terr.metaux : r.quoi === "algues" ? terr.algues : d.eaux;
   if (!t || isAbsent(t)) return null;
   const [x, y] = [t.columns.indexOf("lon"), t.columns.indexOf("lat")];
   const rows = t.rows as unknown as Ligne[];

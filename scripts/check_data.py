@@ -126,6 +126,7 @@ SPECS: dict[str, dict] = {
     "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
     # PhytAtmo, base annuelle relue chaque mois (le fichier est redaté à chaque lecture)
     "pesticides-air": {"keys": ["source", "updated", "annees", "substances", "prelevements", "tete", "lindane", "lieux"], "max_age": MENSUEL},
+    "feux": {"keys": ["source", "updated", "seuil_ha", "limite", "grille", "stations", "jours", "feux"], "max_age": 4},
     # rien de nouveau hors saison (d'octobre à février) : la fraîcheur est vérifiée semaine par semaine plus bas
     "pollens": {"keys": ["source", "updated", "annee", "debut", "semaines", "especes", "seuils", "points", "niveaux", "jours"], "max_age": 400},
     "territoires": {"keys": ["dep"], "max_age": MENSUEL},
@@ -220,6 +221,14 @@ SPECS: dict[str, dict] = {
         "date_max_age": 1100,
         "max_age": MENSUEL,
     },
+    # Déchets des plages (scripts/build_plages.py) : déchets pour 100 m, relevés trimestriels
+    "plages": {
+        "keys": ["source", "url", "edition", "annees", "updated", "seuil", "categories", "columns", "rows"],
+        "columns": ["code", "nom", "commune", "insee", "lat", "lon", "mediane", "min", "max", "parts", "releves"],
+        "min_rows": 50,
+        "values": {"mediane": (100000, 5000), "max": (200000, 20000)},
+        "max_age": MENSUEL,
+    },
     # Gaz à effet de serre (scripts/build_ges.py) : une édition de l'inventaire tous les deux ou trois ans
     "ges": {"keys": ["source", "updated", "annee", "ballon", "diametre", "dep", "epci"], "max_age": 900},
     # Métaux des sols (scripts/build_metaux.py) : campagne unique 2000-2009, rien n'y est jamais « périmé »
@@ -239,6 +248,15 @@ SPECS: dict[str, dict] = {
         # la plus grande, Seine aval à Achères, tourne autour de six millions d'équivalents-habitants
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
+    },
+    # Navires (scripts/build_navires.py, collecte annuelle) : tonnes par maille de 0,1°, estimées
+    "navires": {
+        "keys": ["source", "url", "updated", "annee", "annee_routes", "annees", "mers", "serie", "pm25", "limite", "columns", "rows"],
+        "columns": ["x", "y", "part", "mer", "nox", "sox", "pm25"],
+        "min_rows": 3900,
+        # la maille la plus chargée, dans le détroit du Pas de Calais, dépasse 1 000 t de NOx par an
+        "values": {"part": (1, None), "nox": (20000, 5000), "sox": (20000, 2000), "pm25": (5000, 500)},
+        "max_age": 400,
     },
     # Médicaments dans les rivières (scripts/build_medicaments.py) : huit molécules, trois ans et plus
     "medicaments": {
@@ -666,6 +684,8 @@ def check_other(name: str, d: dict, b: Bilan):
             # le plus fort prélèvement connu approche 300 ng/m³
             if any(not 0 <= x <= 3000 for x in v):
                 b.err(f"{l['nom']} : concentration impossible ({max(v)} ng/m³)")
+    elif name == "feux":
+        check_feux(d, b)
     elif name == "pollens":
         pts, ne, ns = d["points"], len(d["especes"]), d["semaines"]
         niveaux, jours = (base64.b64decode(d[k]) for k in ("niveaux", "jours"))
@@ -704,6 +724,41 @@ def check_other(name: str, d: dict, b: Bilan):
         b.info["rows"] = len(d.get("parcs", []))
         if len(d.get("parcs", [])) < 40:
             b.err(f"{len(d.get('parcs', []))} parcs seulement")
+
+
+def check_feux(d: dict, b: Bilan):
+    """L'année de feux, puis les fichiers mensuels (fumée calculée et moyennes des stations)."""
+    feux, jours, g = d["feux"], d["jours"], d["grille"]
+    b.info["rows"] = len(feux)
+    if len(feux) < 20:
+        b.err(f"{len(feux)} feux seulement sur douze mois")
+    for f in feux:
+        if not (41 <= f["lat"] <= 51.5 and -5.5 <= f["lon"] <= 10) or not f["contour"] or not d["seuil_ha"] <= f["ha"] <= 100000:
+            b.err(f"feu {f['id']} ({f['commune']}) : position, contour ou surface impossible")
+    dates = [j[0] for j in jours]
+    if len(dates) < 360 or dates != sorted(set(dates)) or dates[-1] != d["updated"]:
+        b.err(f"{len(dates)} jours, ou jours en désordre")
+    codes = {s[0] for s in d["stations"]}
+    trous = 0
+    for mois in sorted({j[:7] for j in dates}):
+        p = DATA / "feux" / f"{mois}.json"
+        if not p.exists():
+            b.err(f"feux/{mois}.json absent")
+            continue
+        lus = json.loads(p.read_text(encoding="utf-8"))["jours"]
+        for date in (x for x in dates if x.startswith(mois)):
+            j = lus.get(date)
+            if j is None:
+                b.err(f"{date} : jour absent de feux/{mois}.json")
+                continue
+            if j["fumee"] is not None and len(base64.b64decode(j["fumee"])) != g["nl"] * g["nc"]:
+                b.err(f"{date} : grille de fumée incomplète")
+            if any(not 0 <= v <= 2000 for v in j["pm10"].values()) or not set(j["pm10"]) <= codes:
+                b.err(f"{date} : moyenne impossible ou station inconnue")
+            trous += j["fumee"] is None or len(j["pm10"]) < 150
+    b.info["jours_incomplets"] = trous
+    if trous > 20:
+        b.warn(f"{trous} jours sans fumée calculée ou avec moins de 150 stations")
 
 
 def check_dataset(name: str, fix: bool, stale_is_error: bool) -> Bilan:

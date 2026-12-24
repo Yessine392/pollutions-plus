@@ -103,6 +103,8 @@ export type SourceId =
   | "ges"
   | "metaux"
   | "steu"
+  | "navires"
+  | "plages"
   | "dechets"
   | "camino"
   | "ddie"
@@ -113,6 +115,8 @@ export type SourceId =
   | "alguesGrille"
   | "atmo"
   | "pesticidesAir"
+  | "feux"
+  | "fumee"
   | "contours"
   | "reseau"
   | "fond"
@@ -300,6 +304,13 @@ export const SOURCES: Record<SourceId, Source> = {
     licence: "cc-by-4",
     mention: "Ifremer, ROCCH (SEANOE)",
   },
+  plages: {
+    titre: "Déchets comptés sur les plages",
+    producteur: "EMODnet Chemistry ; relevés du Cedre et de ses partenaires",
+    url: "https://emodnet.ec.europa.eu/geonetwork/srv/api/records/15ae0162-f5bd-402a-96a4-fcdf92682817",
+    licence: "cc-by-4",
+    mention: "EMODnet Chemistry, Commission européenne (DG MARE)",
+  },
   ges: {
     titre: "Émissions de gaz à effet de serre par territoire et par secteur (inventaire territorialisé 2021)",
     producteur: "Citepa pour le ministère de la Transition écologique (Ecolab)",
@@ -320,6 +331,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
     licence: "assainissement",
     mention: "Ministère chargé de l'écologie, assainissement collectif",
+  },
+  navires: {
+    titre: "Pollution de l'air par les navires, estimée par maille de 0,1°",
+    producteur: "EMEP/CEIP, inventaire européen des émissions ; limites en mer : Flanders Marine Institute, Marine Regions",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions",
+    licence: "cc-by-4",
+    mention: "EMEP/CEIP ; limites en mer : Marine Regions",
   },
   dechets: {
     titre: "Décharges et incinérateurs : méthane et CO₂ déclarés",
@@ -390,6 +408,20 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/base-de-donnee-de-surveillance-de-pesticides-dans-l-air-par-les-aasqa-a-partir-de-2002",
     licence: "odbl",
     mention: "Atmo France et associations agréées de surveillance de la qualité de l'air, PhytAtmo",
+  },
+  feux: {
+    titre: "Surfaces brûlées de plus de 100 hectares, vues par satellite",
+    producteur: "Commission européenne, système européen d'information sur les feux de forêt (EFFIS, Copernicus)",
+    url: "https://forest-fire.emergency.copernicus.eu/",
+    licence: "cc-by-4",
+    mention: "EFFIS, Copernicus",
+  },
+  fumee: {
+    titre: "Particules PM10 des feux, modèle CAMS Europe (donnée expérimentale, non validée)",
+    producteur: "Service Copernicus de surveillance de l'atmosphère (CAMS), fichiers convertis par Open-Meteo",
+    url: "https://open-meteo.com/en/docs/air-quality-api",
+    licence: "cc-by-4",
+    mention: "CAMS, Copernicus, via Open-Meteo",
   },
   contours: {
     titre: "Contours des communes",

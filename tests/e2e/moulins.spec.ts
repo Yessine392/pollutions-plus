@@ -65,3 +65,17 @@ test("pesticides dans l'air au clavier : le viseur lit un moulin, Entrée ouvre 
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/releve=pesticides-air/);
 });
+
+test("pesticides dans l'air et feux : une seule carte à la fois", async ({ page }) => {
+  await open(page, "/?vue=air&moulins=1");
+  await expect.poll(() => dessine(page), { timeout: 30_000 }).toBe(true);
+  const [moulins, feux] = [page.getByRole("button", { name: /Pesticides dans l'air/ }), page.getByRole("button", { name: /Feux de forêt et leur fumée/ })];
+  await feux.click();
+  await expect(moulins).toHaveAttribute("aria-pressed", "false");
+  await expect(page).toHaveURL(/feux=1/);
+  await expect(page).not.toHaveURL(/moulins=1/);
+  await expect.poll(() => dessine(page)).toBe(false);
+  await moulins.click();
+  await expect(feux).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => dessine(page)).toBe(true);
+});

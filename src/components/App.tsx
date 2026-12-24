@@ -63,8 +63,10 @@ import ThemeToggle from "./theme/ThemeToggle";
 import { CARTE_KEY, suites } from "@/lib/parcours";
 import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
+import { total } from "@/lib/navires";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
+import { OBJETS, bilanPlages } from "@/lib/plages";
 import { somme, totauxGes, ZOOM_EPCI } from "@/lib/ges";
 import { METAUX, bilanMetal, deMetal, fmtTeneur } from "@/lib/metaux";
 import { isMetal, ALGUES_FACTEUR, ALGUES_MILIEUX, BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey, partsNiveau } from "@/lib/territoire";
@@ -76,6 +78,10 @@ import LegendeGouttes from "./carte/LegendeGouttes";
 import AtmoPanneau from "./carte/AtmoPanneau";
 import MoulinsPanneau from "./carte/MoulinsPanneau";
 import { FAMILLES_AIR, MOIS_LONGS, ng, pic, teintesMoulins, type PesticidesAir } from "@/lib/moulins";
+import FeuCard from "./carte/FeuCard";
+import FeuxPanneau from "./carte/FeuxPanneau";
+import { useFeux } from "./carte/useFeux";
+import { PALIERS_PM10, hectares, jourCourt, jourLong, moisCourt } from "@/lib/feux";
 import { ATMO_NOM, ATMO_PILE, dominante, jourAtmo, joursAMontrer, maillesDuJour, nomClasse, polluantsDuJour, teintesAtmo, type AtmoCarte as AtmoCarteData } from "@/lib/atmoCarte";
 import { ATMO_SOUS } from "@/lib/atmo";
 import { dateAria, dateTerritoire, periodeAnalyses } from "@/lib/fraicheur";
@@ -888,12 +894,18 @@ export default function App() {
   const pestLu = pestAir && pestAir !== "absent" ? pestAir : null;
   const moulinsVus = showMoulins && !sansMoulins && mode === "air" && scale === "points" ? pestLu : null;
   const moulinsCarte = useMemo(() => (moulinsVus ? { lieux: moulinsVus.lieux, aPlat } : null), [moulinsVus, aPlat]);
+  // feux de l'année et leur fumée, jour par jour
+  const [showFeux, setShowFeux] = useState(false);
+  const [sansFeux, setSansFeux] = useState(false); // la carte graphique ne sait pas les dessiner
+  const feux = useFeux(showFeux && mode === "air");
+  const feuxVu = showFeux && !sansFeux && mode === "air" && scale === "points" ? feux.carte : null;
   // choisir un polluant ramène à la carte de ses concentrations
   const choisirAir = (k: AirKey) => {
     setAirKey(k);
     setPollensTous(false);
     setShowAtmo(false);
     setShowMoulins(false);
+    setShowFeux(false);
   };
   const satTop = useMemo(
     () =>
@@ -1219,6 +1231,9 @@ export default function App() {
         const p = pic(l);
         if (p) cands.push({ lon: l.lon, lat: l.lat, v: p.total, nom: l.nom, valeur: ng(p.total), note: `en ${MOIS_LONGS[p.mois]}${l.annees.length === 1 ? ` ${l.annees[0]}` : ""}` });
       }
+    } else if (feuxVu) {
+      const date = feuxVu.data.jours[feuxVu.jour][0];
+      for (const f of feuxVu.data.feux) if (f.date <= date) cands.push({ lon: f.lon, lat: f.lat, v: f.ha, nom: court(f.commune), valeur: hectares(f.ha), note: `feu du ${jourCourt(f.date)}` });
     } else if (mode === "air" && showSat) {
       for (const c of satTop) cands.push({ lon: c.lon, lat: c.lat, v: c.v, nom: c.nom, valeur: `${fmt(c.v, 0)} µmol/m²`, note: "moyenne de 30 jours" });
     } else if (mode === "air" && stations.length) {
@@ -1228,7 +1243,7 @@ export default function App() {
       }
     }
     return cands.length ? extremes(cands, 4) : null;
-  }, [place, releve, anim, site, coupe, billes, dechets, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu, moulinsVus]);
+  }, [place, releve, anim, site, coupe, billes, dechets, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu, moulinsVus, feuxVu]);
 
   // Profil le long de la coupe : champ d'air échantillonné, ou mesures ponctuelles dans un couloir de 8 km
   const profil = useMemo<Profil | null>(() => {
@@ -1271,7 +1286,7 @@ export default function App() {
   }, [coupe, mode, airVue, airKey, timeIdx, ensemble, robinet, eau, waterKey, rivData, rivKey, indus, indusKey]);
   const coupeOk = !billes && !dechets && (mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie");
   // Hors des vues qui savent faire une coupe, on la referme (ajustement pendant le rendu).
-  if ((!coupeOk || atmoVu || moulinsVus || (mode === "air" && !!AIR[airKey].pollen && !aPlat)) && coupe) setCoupe(null);
+  if ((!coupeOk || atmoVu || moulinsVus || feuxVu || (mode === "air" && !!AIR[airKey].pollen && !aPlat)) && coupe) setCoupe(null);
   useEffect(() => {
     if (!coupe?.trace) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setCoupe(null);
@@ -1282,13 +1297,14 @@ export default function App() {
   // Cartouche éditorial posé sur la carte (titre, codage, chiffre clé, légende), façon mapped.earth
   // les rendus (colonnes, nuit) ne sont dessinés que sur les deux fonds du site
   const surFondDuSite = fond.fond === "papier" || fond.fond === "sombre";
-  const volumeOk = ((mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal))) || dechets) && surFondDuSite && !fond.hab.relief3d && !calques.includes("air");
+  // le filet des navires se dessine en direct, sur n'importe quel fond
+  const volumeOk = ((mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal))) || dechets) && !fond.hab.relief3d && ((mode === "territoire" && terrKey === "navires") || (surFondDuSite && !calques.includes("air")));
   const enVolume = volumeOk && !aPlat;
   // Air : chaque polluant a sa forme (vitrail, brume, fleurs) ; « à plat » : la carte en feuilles, commune à tous
-  const formeOk = mode === "air" && scale === "points" && !showSat && !atmoVu && !moulinsVus && surFondDuSite && !fond.hab.relief3d && !calques.length && !zoneAir ? formeDe(airKey) : null;
+  const formeOk = mode === "air" && scale === "points" && !showSat && !atmoVu && !moulinsVus && !feuxVu && surFondDuSite && !fond.hab.relief3d && !calques.length && !zoneAir ? formeDe(airKey) : null;
   const formePrete = formeOk === "fleurs" ? !!pollens : !!formeOk;
   const forme = formePrete && !aPlat ? formeOk : null;
-  const platOk = volumeOk || formePrete || !!moulinsVus;
+  const platOk = volumeOk || formePrete || !!moulinsVus || (showFeux && mode === "air");
   const pollenSel = pollensTous ? null : airKey;
   // barre de couleurs du panneau : celle de la forme affichée, repère à sa place
   const barreAir = (() => {
@@ -1368,6 +1384,19 @@ export default function App() {
         contexte: `${moulinsVus.tete[0]} en tête : ${moulinsVus.tete[1]} % de tout ce qui est mesuré.`,
       };
       legende = { stops: [], gauche: "", droite: "", paliers: FAMILLES_AIR.map((f, i) => ({ couleur: teintes[i], mot: f, seuil: "" })) };
+    } else if (feuxVu) {
+      const [date, , mesurees, depassements] = feuxVu.data.jours[feuxVu.jour];
+      const passes = feuxVu.data.feux.filter((f) => f.date <= date);
+      titre = "Un feu, une allumette";
+      ligne = `Feux et fumée · ${jourLong(date)}`;
+      codage = `${aPlat ? "Un disque" : "Une allumette"} par feu de plus de ${feuxVu.data.seuil_ha} hectares. La fumée est calculée par un modèle, les points sont mesurés. Tête rougeoyante : feu parti depuis moins d'une semaine.${fin}`;
+      if (aPlat) codage = codage.replace("Tête rougeoyante", "Cercle orange");
+      chiffre = {
+        valeur: hectares(passes.reduce((s, f) => s + f.ha, 0)),
+        unite: `brûlés depuis le ${jourCourt(feuxVu.data.jours[0][0])}`,
+        contexte: `${passes.length} feux de plus de ${feuxVu.data.seuil_ha} hectares.${mesurees ? ` Ce jour-là, ${depassements} station${depassements > 1 ? "s" : ""} sur ${mesurees} au-dessus de ${feuxVu.data.limite} µg/m³ de PM10.` : ""}`,
+      };
+      legende = { stops: [], gauche: "", droite: "", paliers: PALIERS_PM10.map((p) => ({ couleur: p.couleur, mot: p.mot, seuil: "" })) };
     } else if (mode === "air" && showSat && sat) {
       // moyenne d'un mois vue de l'espace : ni l'heure, ni la prévision, ni les stations n'ont leur place ici
       const jour = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
@@ -1615,7 +1644,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "medicaments" ? "Résidus de médicaments · rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : terrKey === "algues" ? "Ce que les rivières nourrissent en mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "plages" ? "Ce que l'on ramasse sur 100 m" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "navires" ? "L'air au-dessus de la mer" : terrKey === "medicaments" ? "Résidus de médicaments · rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : terrKey === "algues" ? "Ce que les rivières nourrissent en mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1761,6 +1790,20 @@ export default function App() {
             unite: over ? "points au-dessus du maximum" : "du maximum, au point le plus chargé",
             contexte: over ? `sur ${points.length} comparables.` : `${haut.nom} ; aucun dépassement sur ${points.length} points comparables.`,
           };
+      } else if (terrKey === "plages" && terrData.plages) {
+        const d = terrData.plages;
+        const b = bilanPlages(d);
+        titre = enVolume ? "Ce que la mer nous rend" : "Les déchets des plages";
+        ligne = `Relevés du Cedre et partenaires · ${d.annees[0]}-${d.annees[1]}`;
+        if (enVolume) {
+          codage = `Devant chaque plage flotte ce qu'on y trouve : un objet vaut ${d.seuil} déchets pour 100 m, soit la valeur seuil européenne. Une plage en bon état n'en aurait qu'un. Les objets sont écartés vers le large pour rester visibles ; un cordage les relie à leur plage.${fin}`;
+          legende = { stops: [], gauche: "", droite: "", paliers: d.categories.filter((c) => c !== "coton" && c !== "megot" && c !== "autre").map((c) => ({ couleur: OBJETS[c].color, mot: OBJETS[c].court, seuil: "" })) };
+        }
+        chiffre = {
+          valeur: Math.round(b.mediane).toLocaleString("fr-FR"),
+          unite: "déchets pour 100 m de plage",
+          contexte: `relevé médian de ${b.plages} plages suivies en métropole ; ${b.sous ? b.sous : "aucune"} sous la valeur seuil de ${d.seuil}.`,
+        };
       } else if (terrKey === "steu" && terrData.steu) {
         const d = terrData.steu;
         const etats = d.rows.map((_, i) => steuEtat(ligneSteu(d, i)));
@@ -1775,6 +1818,20 @@ export default function App() {
           valeur: non.toLocaleString("fr-FR"),
           unite: `stations non conformes en ${d.annee}`,
           contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
+        };
+      } else if (terrKey === "navires" && terrData.navires) {
+        const d = terrData.navires;
+        titre = enVolume ? "Le filet des navires" : "L'air au-dessus de la mer";
+        ligne = `NOx · tonnes par km² · estimation ${d.annee}`;
+        if (enVolume) {
+          codage = `Plus une corde est épaisse et sombre, plus les navires qui passent là rejettent d'oxydes d'azote. La ligne à flotteurs suit la limite des eaux françaises. En approchant, le filet se resserre jusqu'aux mailles de l'inventaire. La place des routes est celle de ${d.annee_routes}.${fin}`;
+          if (theme !== "papier") codage = codage.replace("épaisse et sombre", "épaisse et claire");
+          legende = { stops: [], gauche: "", droite: "", paliers: paliersAPlat("navires", terrData)! };
+        }
+        chiffre = {
+          valeur: `${(Math.round(total(d, "nox") / 1000) * 1000).toLocaleString("fr-FR")} t`,
+          unite: `d'oxydes d'azote en ${d.annee}`,
+          contexte: "dans les eaux de métropole : une estimation, pas une mesure.",
         };
       } else if (terrKey === "medicaments" && terrData.medicaments) {
         const d = terrData.medicaments;
@@ -1910,7 +1967,7 @@ export default function App() {
               : null;
     return {
       date,
-      surtitre: atmoVu ? "Air · indice officiel" : moulinsVus ? "Air · pesticides" : surtitre,
+      surtitre: atmoVu ? "Air · indice officiel" : moulinsVus ? "Air · pesticides" : feuxVu ? "Air · feux de forêt" : surtitre,
       titre,
       ligne,
       codage,
@@ -1922,7 +1979,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, gesPres, showSat, sat, satTop, atmoVu, moulinsVus, aPlat, forme, pollens, pollenSel, saison, moisOn, mois, moisIdx, encres, theme, billes, dechets, lesAccidents, robinet, eau, rivData, indus]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, gesPres, showSat, sat, satTop, atmoVu, moulinsVus, feuxVu, aPlat, forme, pollens, pollenSel, saison, moisOn, mois, moisIdx, encres, theme, billes, dechets, lesAccidents, robinet, eau, rivData, indus]);
 
   const terrVue = mode === "territoire" || calques.includes("territoire");
   const releveTrouve = useMemo(() => {
@@ -1932,9 +1989,12 @@ export default function App() {
     const visible = releve.quoi === "pesticides-air" ? !!moulinsVus : releve.quoi === "nappe" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : releve.quoi === "dechets" ? dechets : terrVue && (terrKey === releve.quoi || (releve.quoi === "metaux" && isMetal(terrKey)));
     return visible ? trouver(releve, { terr: terrData, eaux: rivData, air: moulinsVus }) : null;
   }, [releve, moulinsVus, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData, dechets]);
-  const fiche = !!place || !!releveTrouve;
+  const feuOuvert = feuxVu && releve?.quoi === "feu" ? (feuxVu.data.feux.find((f) => String(f.id) === releve.cle) ?? null) : null;
+  const releveFeu = !!feuOuvert;
+  const feuxDate = feux.date;
+  const fiche = !!place || !!releveTrouve || releveFeu;
   // la fiche d'un point suit ses seules coordonnées : des données qui finissent de charger ne relancent pas le vol
-  const { lon: lonReleve, lat: latReleve } = releveTrouve ?? {};
+  const { lon: lonReleve, lat: latReleve } = releveTrouve ?? feuOuvert ?? {};
   // un bouquet de département n'existe que de loin : on ne s'en approche pas au point de le perdre
   const zoomReleve = releve?.quoi === "ges" && releve.cle.length !== 9 ? ZOOM_EPCI - 0.4 : undefined;
   const lieuGrand = useMemo(() => {
@@ -1977,6 +2037,7 @@ export default function App() {
     [environs, place, rayon, autourChoisi, catsMasquees],
   );
   const ouvrirReleve = (r: Releve, polluant?: RiverKey) => {
+    if (r.quoi === "feu") return; // les feux ne sont pas dans « Autour de chez moi »
     retourAutour.current = place;
     // la fiche d'un relevé s'ouvre sur la carte qui montre son point
     if (r.quoi === "riviere" || r.quoi === "nappe") {
@@ -1988,6 +2049,7 @@ export default function App() {
       setScale("points");
       setShowAtmo(false);
       setShowSat(false);
+      setShowFeux(false);
       setShowMoulins(true);
     } else if (r.quoi === "dechets") {
       setMode("industrie");
@@ -2048,7 +2110,11 @@ export default function App() {
       } catch {}
       if (q.get("atmo") === "1") setShowAtmo(true);
       else if (q.get("moulins") === "1") setShowMoulins(true);
-      else if (q.get("sat") === "1") setShowSat(true);
+      else if (q.get("feux") === "1") {
+        setShowFeux(true);
+        const jour = q.get("jour");
+        if (jour && /^\d{4}-\d\d-\d\d$/.test(jour)) feux.choisir(jour);
+      } else if (q.get("sat") === "1") setShowSat(true);
       if (q.get("anim") === "1") setAnim(true);
       const ech = q.get("echelle");
       if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes" || ech === "champ" || ech === "creux" || ech === "gouttes" || ech === "points") setScale(ech);
@@ -2119,6 +2185,10 @@ export default function App() {
     if (showSat && mode === "air") q.set("sat", "1");
     if (showAtmo && mode === "air") q.set("atmo", "1");
     if (showMoulins && mode === "air") q.set("moulins", "1");
+    if (showFeux && mode === "air") {
+      q.set("feux", "1");
+      if (feuxDate) q.set("jour", feuxDate);
+    }
     // la position de l'appareil ne s'écrit nulle part : ni dans l'adresse de la page, ni dans le retour à la carte
     if (place && !place.appareil) {
       if (autourOn) q.set("r", String(rayon));
@@ -2127,7 +2197,7 @@ export default function App() {
       q.set("lieu", place.label);
       if (place.citycode) q.set("insee", place.citycode);
     }
-    if (releveTrouve && releve) q.set("releve", releveVersParam(releve));
+    if ((releveTrouve || releveFeu) && releve) q.set("releve", releveVersParam(releve));
     if (calquesParam) q.set("c", calquesParam);
     if (site) siteToQuery(site, q);
     // le mode animation écrit ses propres réglages dans l'adresse : on les garde
@@ -2139,18 +2209,18 @@ export default function App() {
       }
     }
     window.history.replaceState(null, "", `?${q}`);
-    compterCarte(q.get("vue") ?? "", mode === "air" && showAtmo ? "atmo" : mode === "air" && showMoulins ? "pesticides-air" : (q.get("p") ?? ""));
+    compterCarte(q.get("vue") ?? "", showAtmo && mode === "air" ? "atmo" : showMoulins && mode === "air" ? "pesticides-air" : showFeux && mode === "air" ? "feux" : (q.get("p") ?? ""));
     // les autres pages proposent « Retour à la carte » vers cette vue exacte
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.appareil ? undefined : place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showMoulins, calquesParam, anim, platOk, aPlat, dechets, pollenOn, pollensTous, releve, releveTrouve]);
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showMoulins, showFeux, feuxDate, calquesParam, anim, platOk, aPlat, dechets, pollenOn, pollensTous, releve, releveTrouve, releveFeu]);
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
   const pUrl = mode === "air" ? airKey : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey;
 
-  const friseOuverte = !anim && (moisOn ? !!mois : mode === "air" && !!airGrid && !showSat && !atmoVu && !moulinsVus && forme !== "fleurs");
+  const friseOuverte = !anim && (moisOn ? !!mois : !!feuxVu || (mode === "air" && !!airGrid && !showSat && !atmoVu && !moulinsVus && forme !== "fleurs"));
   const friseVue = friseOuverte && !fiche;
 
   return (
@@ -2163,7 +2233,7 @@ export default function App() {
       data-nuit={nuit || undefined}
       data-creux={scale === "creux" || undefined}
       data-menu={menuFerme ? "ferme" : undefined}
-      data-atmo={atmoVu ? "" : undefined}
+      data-atmo={atmoVu || feuxVu ? "" : undefined}
       data-moulins={moulinsVus ? "" : undefined}
       data-anim={anim ? "" : undefined}
       data-frise={friseVue ? "" : undefined}
@@ -2236,6 +2306,9 @@ export default function App() {
         onAtmoFail={() => setSansAtmo(true)}
         moulins={moulinsCarte}
         onMoulinsFail={() => setSansMoulins(true)}
+        feux={feuxVu}
+        feuxPlat={aPlat}
+        onFeuxFail={() => setSansFeux(true)}
         terrKey={terrKey}
         terrData={terrData}
         aPlat={aPlat || (sansMetal && isMetal(terrKey))}
@@ -2255,7 +2328,7 @@ export default function App() {
         onIci={setIci}
         note={
           ici && !anim && !site
-            ? noteOutremer(ici, { mode, terrKey, airKey, pollen: !!AIR[airKey].pollen, sat: showSat, satMax: satLocal ? Math.max(...satLocal.values) : null, airLocal: !!zoneAir && !!airZones[zoneAir], atmo: !!atmoVu, moulins: moulinsVus ? moulinsVus.lieux : null, rubans: scale === "rubans", stations: stationsIci(rivData, ici, rivKey), retard: periodeEnRetard(rivData?.periodes?.[ici]) })
+            ? noteOutremer(ici, { mode, terrKey, airKey, pollen: !!AIR[airKey].pollen, sat: showSat, satMax: satLocal ? Math.max(...satLocal.values) : null, airLocal: !!zoneAir && !!airZones[zoneAir], atmo: !!atmoVu, moulins: moulinsVus ? moulinsVus.lieux : null, feux: !!feuxVu, rubans: scale === "rubans", stations: stationsIci(rivData, ici, rivKey), retard: periodeEnRetard(rivData?.periodes?.[ici]) })
             : null
         }
       />
@@ -2263,10 +2336,10 @@ export default function App() {
         <Cartouche
           data={cartouche}
           panneauFerme={menuFerme}
-          frise={(mode === "air" && !!airGrid && !showSat && !atmoVu && !moulinsVus && forme !== "fleurs") || moisOn}
+          frise={(mode === "air" && !!airGrid && !showSat && !atmoVu && !moulinsVus && forme !== "fleurs") || !!feuxVu || moisOn}
           relief={scale === "dep" || scale === "reg" || scale === "hex" || scale === "bassins" ? { on: relief, onToggle: () => setRelief((r) => !r) } : null}
           aPlat={platOk ? { on: aPlat, onToggle: () => setAPlat(!aPlat) } : null}
-          coupe={coupeOk && !atmoVu && !moulinsVus && forme !== "fleurs" ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
+          coupe={coupeOk && !atmoVu && !moulinsVus && !feuxVu && forme !== "fleurs" ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
         />
       )}
       {mode === "industrie" && scale === "points" && indus && !anim && !fiche && !site && !coupe && !moisOn && !billes && !dechets && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
@@ -2816,6 +2889,7 @@ export default function App() {
                   setShowAtmo(!showAtmo);
                   setShowSat(false);
                   setShowMoulins(false);
+                  setShowFeux(false);
                   if (!showAtmo && scale !== "points") setScale("points");
                 }}
                 aria-pressed={showAtmo}
@@ -2835,6 +2909,7 @@ export default function App() {
                   setShowMoulins(!showMoulins);
                   setShowSat(false);
                   setShowAtmo(false);
+                  setShowFeux(false);
                   if (!showMoulins && scale !== "points") setScale("points");
                 }}
                 aria-pressed={showMoulins}
@@ -2849,9 +2924,27 @@ export default function App() {
               {showMoulins && (
                 <MoulinsPanneau etat={sansMoulins ? "sans" : pestAir === "absent" ? "absent" : pestLu ? "ok" : "attente"} data={pestLu} onReleve={onReleve} aPlat={aPlat} setAPlat={setAPlat} />
               )}
+              <button
+                onClick={() => {
+                  setShowFeux(!showFeux);
+                  setShowAtmo(false);
+                  setShowMoulins(false);
+                  setShowSat(false);
+                  if (!showFeux && scale !== "points") setScale("points");
+                }}
+                aria-pressed={showFeux}
+                className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-xs ring-1 transition ${
+                  showFeux ? "bg-orange-500/10 ring-orange-300/40" : "bg-white/5 ring-white/10"
+                }`}
+              >
+                <span className={`h-3 w-3 shrink-0 rounded-full ${showFeux ? "bg-[#e8481c] shadow-[0_0_8px_#e8481c]" : "bg-white/20"}`} />
+                <span className="flex-1 text-white/80">Feux de forêt et leur fumée, jour par jour</span>
+                <span className="text-white/40">{showFeux ? "masquer" : "afficher"}</span>
+              </button>
+              {showFeux && <FeuxPanneau feux={feux} sans={sansFeux} plat={aPlat} onPlat={setAPlat} onFeu={(f) => onReleve({ quoi: "feu", cle: String(f.id) })} />}
               <div className="flex flex-wrap gap-1.5">
                 {airKeys(false).map((k) => (
-                  <Pill key={k} active={airKey === k && !showAtmo && !showMoulins} onClick={() => choisirAir(k)}>
+                  <Pill key={k} active={airKey === k && !showAtmo && !showFeux && !showMoulins} onClick={() => choisirAir(k)}>
                     {AIR[k].short}
                   </Pill>
                 ))}
@@ -2859,12 +2952,13 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="pp-eyebrow">Pollens</span>
                 <Pill
-                  active={pollenOn && pollensTous && !showAtmo && !showMoulins && !aPlat}
+                  active={pollenOn && pollensTous && !showAtmo && !showFeux && !showMoulins && !aPlat}
                   onClick={() => {
                     if (!pollenOn) setAirKey("grass_pollen");
                     setPollensTous(true);
                     setShowAtmo(false);
                     setShowMoulins(false);
+                    setShowFeux(false);
                     setShowSat(false);
                     setAPlat(false);
                     if (scale !== "points") setScale("points");
@@ -2873,7 +2967,7 @@ export default function App() {
                   Tous
                 </Pill>
                 {airKeys(true).map((k) => (
-                  <Pill key={k} active={airKey === k && !(pollensTous && forme === "fleurs") && !showAtmo && !showMoulins} onClick={() => choisirAir(k)}>
+                  <Pill key={k} active={airKey === k && !(pollensTous && forme === "fleurs") && !showAtmo && !showFeux && !showMoulins} onClick={() => choisirAir(k)}>
                     {AIR[k].short}
                   </Pill>
                 ))}
@@ -2883,6 +2977,7 @@ export default function App() {
                   setShowSat(!showSat);
                   setShowAtmo(false);
                   setShowMoulins(false);
+                  setShowFeux(false);
                   if (!showSat && scale !== "points") setScale("points");
                 }}
                 className={`pp-toggle flex w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-xs ring-1 transition ${
@@ -2936,6 +3031,8 @@ export default function App() {
                   )}
                 </div>
               )}
+              {!feuxVu && !moulinsVus && (
+              <>
               {forme === "fleurs" && pollens && (
                 <div className="space-y-2">
                   <p className="text-sm font-medium">{pollensTous ? "Une saison de pollens, une fleur par lieu" : a.label}</p>
@@ -3045,6 +3142,8 @@ export default function App() {
                 (CC BY 4.0)
               </p>
               {airError && <p className="text-xs text-rose-300">Prévisions momentanément indisponibles.</p>}
+              </>
+              )}
             </div>
           ) : mode === "rivieres" ? (
             <div className="pp-stagger space-y-3">
@@ -3418,6 +3517,11 @@ export default function App() {
 
         <div className="flex-1" />
 
+        {!place && feuOuvert && (
+          <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
+            <FeuCard key={feuOuvert.id} feu={feuOuvert} carte={feuxVu} onClose={fermerReleve} />
+          </div>
+        )}
         {!place && releve && releveTrouve && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
             <ReleveCard key={releveVersParam(releve)} releve={releve} terrKey={terrKey} trouve={releveTrouve} terr={terrData} eaux={rivData} air={moulinsVus} rivKey={rivKey} onClose={fermerReleve} onPick={onPick} onSite={setSite} onReleve={setReleve} />
@@ -3511,7 +3615,7 @@ export default function App() {
         </div>
       )}
 
-      {mode === "air" && airGrid && !anim && !showSat && !atmoVu && !moulinsVus && forme !== "fleurs" && (
+      {mode === "air" && airGrid && !anim && !showSat && !atmoVu && !moulinsVus && !feuxVu && forme !== "fleurs" && (
         <div
           className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${fiche ? "hidden xl:flex xl:pr-[420px]" : "flex xl:pr-[190px]"}`}
         >
@@ -3543,6 +3647,26 @@ export default function App() {
                 bas: d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" }),
               };
             })()}
+          />
+        </div>
+      )}
+
+      {feuxVu && feux.data && !anim && (
+        <div
+          className={`pointer-events-none absolute inset-x-0 bottom-0 justify-center px-2.5 max-sm:bottom-[calc(var(--pp-dock)+8px)] sm:p-5 sm:pl-[var(--pp-gauche)] ${fiche ? "hidden xl:flex xl:pr-[420px]" : "flex xl:pr-[190px]"}`}
+        >
+          <Frise
+            serie={feux.data.jours.map((j) => j[1] ?? 0)}
+            idx={feux.jour}
+            onIdx={(i) => feux.choisir(feux.data!.jours[i][0])}
+            playing={feux.joue}
+            onPlay={feux.jouer}
+            date={jourLong(feux.data.jours[feux.jour][0])}
+            etat="fumée calculée, France"
+            valeur={feux.data.jours[feux.jour][1] == null ? "pas de calcul ce jour-là" : `${fmt(feux.data.jours[feux.jour][1]!, 1)} µg/m³ de fumée en moyenne`}
+            reperes={[0, 0.25, 0.5, 0.75, 1].map((p) => [p, moisCourt(feux.data!.jours[Math.round(p * (feux.data!.jours.length - 1))][0], p === 0 || p === 1)])}
+            label="Jour affiché"
+            valueText={jourLong(feux.data.jours[feux.jour][0])}
           />
         </div>
       )}
@@ -3646,6 +3770,13 @@ export default function App() {
               données ouvertes d&apos;AWS.
             </p>
             <p className="mb-3">
+              <strong className="text-white">Feux et fumée.</strong> Surfaces brûlées de plus de 100 hectares cartographiées par satellite (EFFIS,
+              Copernicus) sur les douze derniers mois ; elles comptent aussi les brûlages de landes et de pâtures, et peuvent différer du bilan
+              des préfectures. Fumée : particules PM10 des feux au ras du sol, calculées par le modèle européen CAMS (Copernicus), via Open-Meteo ;
+              Copernicus précise que cette donnée est expérimentale et non validée. Points : PM10 de toutes origines mesurées par les stations
+              (LCSQA et AASQA), en moyenne sur le jour.
+            </p>
+            <p className="mb-3">
               <strong className="text-white">Pollens.</strong> Prévisions de concentration de six pollens par le modèle européen CAMS
               (Copernicus), via Open-Meteo. Le repère est le seuil d&apos;exposition élevée retenu par Atmo France pour son indice
               pollen (2025). Hors saison, le modèle est à zéro.
@@ -3673,7 +3804,11 @@ export default function App() {
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
               par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
               2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
-              jamais comptée comme conforme. Médicaments dans les rivières : huit molécules cherchées dans tous les grands bassins (Hub&apos;Eau),
+              jamais comptée comme conforme. Navires : émissions dans l&apos;air estimées par l&apos;inventaire européen EMEP/CEIP, par
+              maille de 0,1 degré, dans les eaux françaises de métropole (limites : Marine Regions). La place des routes date de 2019.
+              Déchets des plages : comptages de la surveillance officielle (Cedre et partenaires) sur 100 m,
+              publiés par EMODnet Chemistry ; un échantillon d&apos;une soixantaine de plages de métropole.
+              Médicaments dans les rivières : huit molécules cherchées dans tous les grands bassins (Hub&apos;Eau),
               comptées comme trouvées à partir du même seuil partout ; les analyses trop peu sensibles sont écartées, jamais lues comme des zéros.
               Anciennes mines : titres miniers expirés du cadastre minier Camino, secteurs de déchets
               miniers classés par l&apos;État (inventaire de la directive 2006/21/CE, état 2024, placé à quelques kilomètres près) et
