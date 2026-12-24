@@ -2633,8 +2633,8 @@ export default function PollutionMap({
     airRef.current?.setMasque(m);
     satRef.current?.setMasque(m);
     creuxRef.current?.setMasque(m);
-    brumeRef.current?.setMasque(m);
     metauxRef.current?.setMasque(m);
+    brumeRef.current?.setMasque(m);
     fieldRef.current?.setMasque(m, fondRef.current.hab.france !== false);
     syncAirRendu();
   }
