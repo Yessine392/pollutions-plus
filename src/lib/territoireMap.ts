@@ -10,11 +10,11 @@ import { cernerApprox, positionHTML } from "./positions.ts";
 import { espece, ligneBaignade, titresEn, trouverMine } from "./releves.ts";
 import { METAUX, depasse, fmtTeneur, mesureMetal, pxParKm, type Coulee } from "./metaux.ts";
 import { encre } from "./theme.ts";
-import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, BRUIT_KEYS, BRUIT_TUILES, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv, type LigneNiveau, type NiveauData, ligneNiveau, niveauClasse, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, NIVEAU_NO2 } from "./territoire";
+import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, BRUIT_KEYS, BRUIT_TUILES, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ALGUES_MILIEUX, ligneAlgues, type AlguesData, type AlguesGrille, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv, type LigneNiveau, type NiveauData, ligneNiveau, niveauClasse, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, NIVEAU_NO2 } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
-const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "mines-points"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "mines", ...BRUIT_KEYS, ...METAUX_KEYS]; // couches sans aplat communal
+const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "mines-points", "algues"];
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "mines", "algues", ...BRUIT_KEYS, ...METAUX_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -241,6 +241,7 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
   );
   ajouterSteu(map, pointsBefore);
   ajouterMines(map, beforeId, pointsBefore);
+  ajouterAlgues(map, pointsBefore);
 }
 
 /** Anciennes mines : le contour des titres expirés, puis un disque par secteur classé et par site d'uranium. */
@@ -289,6 +290,28 @@ export function creuserMines(map: maplibregl.Map, volume: boolean) {
       : ["interpolate", ["linear"], ["zoom"], 4, ["+", 1.6, ["*", 1.5, ["get", "t"]]], 10, ["+", 4.5, ["*", 3, ["get", "t"]]]]) as unknown as maplibregl.ExpressionSpecification,
   );
   map.setPaintProperty("mines-bord", "line-width", ["interpolate", ["linear"], ["zoom"], 5, volume ? 0.4 : 0.8, 12, 1.6]);
+}
+
+/** Algues vertes : à l'embouchure, un disque d'aire proportionnelle à la surface échouée, sous les feuilles en volume. */
+function ajouterAlgues(map: maplibregl.Map, avant: string | undefined) {
+  map.addSource("algues", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const rayon = (k: number) => ["+", 2.5, ["*", k, ["get", "r"]]];
+  map.addLayer(
+    {
+      id: "algues",
+      type: "circle",
+      source: "algues",
+      layout: { visibility: "none", "circle-sort-key": ["-", ["get", "r"]] },
+      paint: {
+        "circle-color": ["match", ["get", "m"], "plage", ALGUES_MILIEUX.plage.color, ALGUES_MILIEUX.vasiere.color] as unknown as maplibregl.ExpressionSpecification,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, rayon(0.5), 8, rayon(1.6), 12, rayon(2.4)] as unknown as maplibregl.ExpressionSpecification,
+        "circle-opacity": 0.88,
+        "circle-stroke-color": encrePapier() ? "#2B5B1A" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": 1,
+      },
+    },
+    avant,
+  );
 }
 
 /** Stations d'épuration : un disque par station, d'aire et de couleur parlantes, sous les bassins en volume. */
@@ -570,7 +593,13 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const cle = d && mineSous(d, e.features ?? [], e.lngLat);
     if (d && cle) show(e, mineHtml(d, cle));
   });
-  for (const l of ["mines-fill", "mines-points", "baignade", "sis", "chlord", "zv-fill", "rocch", "steu"])
+  map.on("mousemove", "algues", (e) => {
+    if (pied(e.point)) return void popup.remove();
+    const d = get().data.algues;
+    const i = Number(e.features?.[0]?.properties?.i);
+    if (d?.rows[i]) show(e, alguesHtml(d, i));
+  });
+  for (const l of ["mines-fill", "mines-points", "baignade", "sis", "chlord", "zv-fill", "rocch", "steu", "algues"])
     map.on("mouseleave", l, () => {
       map.getCanvas().style.cursor = "";
       popup.remove();
@@ -645,6 +674,29 @@ export function mineHtml(d: MinesData, cle: string): string {
   }
   const r = d.titres.rows[t.ligne];
   return tete(r[2], "Titre minier expiré") + ligne(`${esc(r[3].slice(0, 3).map((i) => d.substances[i]).join(", "))} · ${fmtN(r[6], r[6] < 10 ? 1 : 0)} km²`) + ligne(r[5] ? `Expiré en ${r[5]}` : "Expiré") + LIGNE_FICHE;
+}
+
+/** Bulle d'un secteur d'échouage d'algues vertes. */
+export function alguesHtml(d: AlguesData, i: number) {
+  const s = ligneAlgues(d, i);
+  const m = ALGUES_MILIEUX[s.milieu];
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  return (
+    `<div style="font-weight:600">${esc(s.nom)}</div>` +
+    `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${m.color}"></span> <b>${fmtN(s.ha, 1)} hectares</b> d'algues échouées</div>` +
+    ligne(`${m.mesure}, depuis ${s.depuis}`) +
+    ligne(`Nitrates de ses rivières en 2024 : ${fmtN(s.no3_2024, 1)} mg/L`) +
+    LIGNE_FICHE
+  );
+}
+/** Bulle d'une case de la grille : `part`, couverture additionnée sur les inventaires ; `cote`, en mètres. */
+export function caseAlguesHtml(d: AlguesGrille, c: { part: number; cote: number }) {
+  const pct = Math.max(1, Math.round((100 * c.part) / d.inventaires));
+  return (
+    `<div style="font-weight:600">Algues en putréfaction</div>` +
+    `<div style="font-size:12px;margin-top:3px"><b>${pct} %</b> du sol couvert en moyenne, là où il y en a</div>` +
+    `<div style="opacity:.8;font-size:12px;margin-top:2px">${d.inventaires} inventaires d'été, de 2008 à 2022 · carré de ${fmtN(c.cote)} m</div>`
+  );
 }
 
 /** Bulle d'un point ROCCH : métaux réglementés face au maximum autorisé, puis les autres familles mesurées. */
@@ -744,6 +796,7 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean;
   for (const l of ["rocch", "rocch-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "littoral" ? "visible" : "none");
   map.setLayoutProperty("steu", "visibility", st.active && st.key === "steu" ? "visible" : "none");
   for (const l of ["mines-fill", "mines-bord", "mines-points"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "mines" ? "visible" : "none");
+  map.setLayoutProperty("algues", "visibility", st.active && st.key === "algues" ? "visible" : "none");
   for (const k of BRUIT_KEYS) if (map.getLayer(`bruit-${k}`)) map.setLayoutProperty(`bruit-${k}`, "visibility", st.active && st.key === k ? "visible" : "none");
   const metal = st.active && isMetal(st.key) && !st.metal?.volume;
   map.setLayoutProperty("metaux", "visibility", metal ? "visible" : "none");
@@ -819,6 +872,17 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean;
         ...mi.uranium.rows.map((u) => point(u[2], u[3], { cle: `u:${u[0]}`, k: 8, t: u[6] >= 2 ? 1 : 0 })),
         ...mi.secteurs.rows.map((s) => point(s[2], s[3], { cle: `s:${s[0]}`, k: s[8], t: 1 + CLASSES_MINE[s[9]].rang })),
       ],
+    });
+  }
+  const al = st.data.algues;
+  if (al && !seen.has(al)) {
+    seen.add(al);
+    (map.getSource("algues") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: al.rows.map((_, i) => {
+        const s = ligneAlgues(al, i);
+        return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { i, m: s.milieu, r: Math.sqrt(s.ha) } };
+      }),
     });
   }
   if (fills) colorier(map, st);

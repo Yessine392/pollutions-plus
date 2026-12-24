@@ -1,7 +1,7 @@
 // Sources des données et licences : une seule liste, lue par l'API, les cartes intégrables, la page /licences et les exports.
 // Chaque réponse de l'API et chaque intégration rappelle les sources qu'elle utilise et leurs conditions de réutilisation.
 
-export type LicenceId = "lo2" | "lo1" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "terrain" | "domaine-public" | "non-precisee";
+export type LicenceId = "lo2" | "lo1" | "odbl" | "cc-by-4" | "copernicus" | "carto" | "hydrosheds" | "barpi" | "assainissement" | "ccomptes" | "terrain" | "domaine-public" | "non-precisee";
 
 export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations: string }> = {
   lo2: {
@@ -62,6 +62,11 @@ export const LICENCES: Record<LicenceId, { nom: string; url: string; obligations
     url: "https://www.ecologie.gouv.fr/gestion-lapres-mine",
     obligations: "Tableau publié par le ministère sans licence indiquée : citer la source et la date.",
   },
+  ccomptes: {
+    nom: "Conditions de reproduction de la Cour des comptes",
+    url: "https://www.ccomptes.fr/fr/mentions-legales",
+    obligations: "Reproduction autorisée en citant www.ccomptes.fr, le titre et la date du document, sans en altérer les chiffres ni le sens.",
+  },
   carto: {
     nom: "Conditions d'usage CARTO et OpenStreetMap",
     url: "https://carto.com/attributions",
@@ -104,6 +109,8 @@ export type SourceId =
   | "mimausa"
   | "niveauVie"
   | "airCommunes"
+  | "algues"
+  | "alguesGrille"
   | "atmo"
   | "contours"
   | "reseau"
@@ -354,6 +361,20 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/concentration-de-polluants-dans-lair",
     licence: "lo2",
     mention: "Ineris, air par commune",
+  },
+  algues: {
+    titre: "Algues vertes en Bretagne : surfaces échouées et nitrates des rivières, par secteur",
+    producteur: "Cour des comptes, « La lutte contre la prolifération des algues vertes en Bretagne » (juillet 2026), d'après le CEVA, la DREAL Bretagne et l'agence de l'eau Loire-Bretagne",
+    url: "https://www.ccomptes.fr/fr/publications/la-lutte-contre-la-proliferation-des-algues-vertes-en-bretagne",
+    licence: "ccomptes",
+    mention: "Cour des comptes, juillet 2026 (www.ccomptes.fr)",
+  },
+  alguesGrille: {
+    titre: "Zones de putréfaction d'algues vertes en Bretagne, douze inventaires de 2008 à 2022",
+    producteur: "DREAL Bretagne",
+    url: "https://www.data.gouv.fr/datasets/69b203005b213eaf43a4f8bf",
+    licence: "lo2",
+    mention: "DREAL Bretagne",
   },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",

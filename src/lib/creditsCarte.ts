@@ -50,6 +50,7 @@ export const SOURCES_TERRITOIRE: Record<TerrKey, SourceId[]> = {
   "metaux-zn": ["metaux"],
   "metaux-ni": ["metaux"],
   "metaux-cr": ["metaux"],
+  algues: ["algues", "alguesGrille", "rivieres", "reseau"],
   bruit: ["bruit"],
   "bruit-rail": ["bruit"],
   "bruit-nuit": ["bruit"],

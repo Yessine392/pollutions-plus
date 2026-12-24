@@ -11,7 +11,7 @@ import { encrePapier } from "@/lib/pollutants";
 import { GES_SECTEURS, partsGes, somme, totauxGes } from "@/lib/ges";
 import LegendeBallons from "./carte/LegendeBallons";
 import { METAUX, bilanMetal, deMetal, fmtTeneur, pxParKm, rayonKm } from "@/lib/metaux";
-import { METAUX_KEYS, isMetal, type MetalKey, type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, type NiveauData, niveauBornes, partsNiveau } from "@/lib/territoire";
+import { METAUX_KEYS, isMetal, type MetalKey, type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ALGUES_MILIEUX, BRETAGNE, ligneAlgues, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, type NiveauData, niveauBornes, partsNiveau } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -39,9 +39,10 @@ export default function TerritoirePanel({
   const absent = t.files.some((f) => isAbsent(data[f]));
   const ready = t.files.every((f) => data[f]);
 
-  // La chlordécone ne concerne que les Antilles : la carte s'y rend si elle regarde ailleurs
+  // Chlordécone aux Antilles, algues vertes en Bretagne : la carte s'y rend si elle regarde ailleurs ou de trop loin
   useEffect(() => {
-    if (terrKey !== "chlordecone") return;
+    const zone = terrKey === "chlordecone" ? ANTILLES : terrKey === "algues" ? BRETAGNE : null;
+    if (!zone) return;
     let timer = 0;
     let tries = 0;
     const fly = () => {
@@ -51,9 +52,11 @@ export default function TerritoirePanel({
         return;
       }
       const c = map.getCenter();
-      if (c.lng > -63 && c.lng < -60 && c.lat > 13.5 && c.lat < 17.5) return;
+      const [o, s, e, n] = zone;
+      const dedans = c.lng > o - 1 && c.lng < e + 1 && c.lat > s - 1 && c.lat < n + 1;
+      if (dedans && (zone === ANTILLES || map.getZoom() > 6.4)) return;
       const wide = window.innerWidth >= 640;
-      map.fitBounds(ANTILLES, { padding: wide ? { top: 60, bottom: 60, left: 430, right: 60 } : { ...margesTelephone(), left: 20, right: 20 }, duration: 1800, essential: true });
+      map.fitBounds(zone, { padding: wide ? { top: zone === BRETAGNE ? 170 : 60, bottom: 60, left: 430, right: 60 } : { ...margesTelephone(), left: 20, right: 20 }, duration: 1800, essential: true, ...(zone === BRETAGNE && { maxZoom: 7.5 }) });
     };
     fly();
     return () => window.clearTimeout(timer);
@@ -282,6 +285,21 @@ export default function TerritoirePanel({
           .filter((s) => s[9] === "E")
           .sort((a, b) => a[1].localeCompare(b[1], "fr"))
           .map((s) => ({ key: s[0], label: s[1], value: `${s[7].toLowerCase()} · ${s[6]}`, color: MINERAIS[s[8]].color, releve: { quoi: "mines", cle: `s:${s[0]}` } as Releve })),
+      };
+    }
+    if (terrKey === "algues" && data.algues) {
+      const d = data.algues;
+      const { annees, plages, vasieres } = d.serie;
+      const n = annees.length - 1;
+      return {
+        big: `${fmt(Math.round(vasieres[n]))} ha`,
+        text: `d'algues vertes dans les vasières bretonnes au plus fort de ${annees[n]}, et ${fmt(Math.round(plages[n]))} ha en moyenne sur les plages. En ${annees[0]} : ${fmt(Math.round(vasieres[0]))} et ${fmt(Math.round(plages[0]))} ha.`,
+        topTitle: "Les plus grandes surfaces, en moyenne",
+        top: d.rows
+          .map((_, i) => ligneAlgues(d, i))
+          .sort((a, b) => b.ha - a.ha)
+          .slice(0, 6)
+          .map((s) => ({ key: s.code, label: s.nom, value: `${fmt(s.ha)} ha`, color: ALGUES_MILIEUX[s.milieu].color, releve: { quoi: "algues", cle: s.code } as Releve })),
       };
     }
     if (terrKey === "baignade" && data.baignade) {
@@ -580,6 +598,21 @@ export default function TerritoirePanel({
           <Link className="underline decoration-white/20 hover:text-white/70" href="/recits/niveau-de-vie">
             Lire le récit
           </Link>
+        </p>
+      )}
+      {terrKey === "algues" && data.algues && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur une feuille pour sa surface et les nitrates de ses rivières. Elle est posée au large pour rester lisible : l&apos;attache
+          montre l&apos;embouchure. Les plages sont comptées en moyenne de trois survols par an, les vasières à leur maximum de l&apos;année :
+          les deux ne se comparent pas directement. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.algues.url} target="_blank" rel="noreferrer">
+            Cour des comptes, juillet 2026
+          </a>{" "}
+          et, de près,{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href={data.algues_grille?.url ?? "https://geobretagne.fr"} target="_blank" rel="noreferrer">
+            DREAL Bretagne
+          </a>
+          .
         </p>
       )}
       {terrKey === "chlordecone" && (

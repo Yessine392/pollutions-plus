@@ -67,7 +67,7 @@ import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
 import { somme, totauxGes, ZOOM_EPCI } from "@/lib/ges";
 import { METAUX, bilanMetal, deMetal, fmtTeneur } from "@/lib/metaux";
-import { isMetal, BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey, partsNiveau } from "@/lib/territoire";
+import { isMetal, ALGUES_FACTEUR, ALGUES_MILIEUX, BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey, partsNiveau } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -786,12 +786,18 @@ export default function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setRubans(d as RubansData))
       .catch(() => {});
+  }, [scale]);
+  // les algues vertes montrent, de près, les rivières qui les nourrissent
+  const avecReseau = scale === "rubans" || (terrOn && terrKey === "algues");
+  useEffect(() => {
+    if (!avecReseau || loaded.current.has("reseau")) return;
+    loaded.current.add("reseau");
     // réseau détaillé (HydroRIVERS) : publié par la collecte data-reseau.yml ; absent, les rubans suffisent
     fetch("/data/carte/reseau.json")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setReseau(d as ReseauCarte))
       .catch(() => {});
-  }, [scale]);
+  }, [avecReseau]);
 
   useEffect(() => {
     if (!showParcs || loaded.current.has("parcs")) return;
@@ -1567,7 +1573,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : terrKey === "algues" ? "Ce que les rivières nourrissent en mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1756,6 +1762,20 @@ export default function App() {
           valeur: `${pc(p[0].usine)} %`,
           unite: "des plus modestes près d'un site Seveso",
           contexte: `contre ${pc(p[4].usine)} % des plus aisés. À la campagne, l'écart s'inverse. Un lien ne dit pas la cause.`,
+        };
+      } else if (terrKey === "algues" && terrData.algues) {
+        const { serie, rows, periode } = terrData.algues;
+        const n = serie.annees.length - 1;
+        titre = "Où s'échouent les algues vertes ?";
+        ligne = `Bretagne · moyenne ${periode[0]}-${periode[1]}`;
+        if (enVolume) {
+          codage = `Une feuille d'ulve par secteur suivi, reliée à son embouchure : son aire est ${ALGUES_FACTEUR} fois la surface échouée. Le long des rivières, la couleur suit les nitrates, du bleu au rouge. Plages et vasières ne sont pas mesurées de la même façon.${fin}`;
+          legende = { stops: [], gauche: "", droite: "", paliers: Object.values(ALGUES_MILIEUX).map((m) => ({ couleur: m.color, mot: m.mot, seuil: "" })) };
+        }
+        chiffre = {
+          valeur: Math.round(serie.vasieres[n]).toLocaleString("fr-FR"),
+          unite: `hectares d'algues dans les vasières en ${serie.annees[n]}`,
+          contexte: `au plus fort de l'année, et ${Math.round(serie.plages[n]).toLocaleString("fr-FR")} ha en moyenne sur les plages. ${rows.length} secteurs sont chiffrés un par un.`,
         };
       } else if (terrKey === "nitrates" && terrData.nitrates_zv && !isAbsent(terrData.nitrates_zv)) {
         const { km2 } = terrData.nitrates_zv;
@@ -3567,7 +3587,9 @@ export default function App() {
               sites d&apos;uranium de la base MIMAUSA de l&apos;ASNR. Ce classement dit un risque possible, pas une pollution mesurée.
               Niveau de vie : médiane de chaque commune (Insee, Filosofi), rapprochée du NO₂ de fond
               (Ineris) et de la distance entre la mairie et le site Seveso le plus proche. Les cinq groupes comptent chacun un
-              cinquième des habitants ; une commune mêle des habitants modestes et aisés, et un lien ne prouve pas une cause.
+              cinquième des habitants ; une commune mêle des habitants modestes et aisés, et un lien ne prouve pas une cause. Algues vertes : surfaces échouées et nitrates des rivières bretonnes, rapport de la Cour
+              des comptes de juillet 2026 (mesures du CEVA, de la DREAL et de l&apos;agence de l&apos;eau) ; de près, grille de 25 mètres
+              des algues en putréfaction, DREAL Bretagne.
             </p>
             <p className="mb-3">
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,

@@ -8,6 +8,8 @@ type Carte = {
   getLayoutProperty(id: string, p: string): unknown;
   getPaintProperty(id: string, p: string): unknown;
   getPitch(): number;
+  getZoom(): number;
+  isMoving(): boolean;
   jumpTo(o: { center: [number, number]; zoom: number }): void;
   project(ll: [number, number]): { x: number; y: number };
   getCanvas(): HTMLCanvasElement;

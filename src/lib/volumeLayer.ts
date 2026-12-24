@@ -1,12 +1,13 @@
-// Colonnes, blocs, perles, éprouvettes, bassins, cristaux, buttes, cheminées, maisons et ballons dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// Colonnes, blocs, perles, éprouvettes, bassins, cristaux, buttes, cheminées, maisons, ballons et feuilles d'ulve dessinés en direct sur la carte graphique (WebGL2). Même regard que les
 // rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
 // vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom ; seule la
 // maison, trop détaillée, vient d'une planche d'images (maison.ts).
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 import { CADRE, MAISON, planche } from "./maison.ts";
+import { FS_ULVE } from "./ulve.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "bassin" | "maison" | "cristal" | "butte" | "cheminee" | "ballon" | "fil";
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "maison" | "cristal" | "butte" | "cheminee" | "ballon" | "fil" | "ulve";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après.
  * Maison : la hauteur est sa taille avant et après (0 à 1) ; à la place des couleurs, son numéro sur la planche et son
  * retard dans la vague d'apparition (0 à 1). */
@@ -31,7 +32,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 5 : maison, 9 : cristal, 12 : butte, 13 : cheminée, 14 : ballon, 15 : fil
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 5 : maison, 9 : cristal, 10 : ulve, 12 : butte, 13 : cheminée, 14 : ballon, 15 : fil
 uniform float u_ombre;
 uniform int u_vise;
 uniform vec4 u_cadre;  // maison : cadre de son image, en rayons
@@ -40,6 +41,7 @@ out vec2 v_p;
 out vec2 v_uv;         // maison : place dans son image
 flat out vec3 v_teinte;
 flat out vec4 v_f;     // rayon, angle, hauteur, éclairci
+flat out vec2 v_d;     // écart à la place, en pixels
 flat out vec3 v_face;  // prisme : direction de la première face, demi-largeur
 void main() {
   float r = a_forme.x * u_ech.x;
@@ -49,6 +51,7 @@ void main() {
   if (u_forme == 14 || u_forme == 15) { r *= h; ecart *= h; }
   v_teinte = mix(a_c0, a_c1, u_ech.z);
   v_f = vec4(r, a_forme.y, h, gl_InstanceID == u_vise ? 1.0 : 0.0);
+  v_d = ecart;
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   v_uv = q;
   if ((r < 0.3 && u_forme != 15) || (u_forme == 15 && u_ombre > 0.5) || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
@@ -94,13 +97,17 @@ void main() {
     if (u_ombre > 0.5) t = vec2(t.x * 0.8 + h * 0.34, -h * 0.26);
     bas = min(vec2(0.0), t) - r - 2.0;
     haut = max(vec2(0.0), t) + r + 2.0;
+  } else if (u_forme == 10) {
+    // la feuille déborde de son rayon moyen, et son attache la relie à sa place
+    bas = min(vec2(-r * 1.6), -v_d - 5.0 - abs(v_d.yx) * 0.13);
+    haut = max(vec2(r * 1.6), -v_d + 5.0 + abs(v_d.yx) * 0.13);
   } else if (u_forme == 1) {
     // boule : h est l'altitude de son centre
     if (u_ombre > 0.5) { bas = vec2(-r * 1.6); haut = vec2(r * 1.6 + h * 0.4); bas.y -= h * 0.4; }
     else { bas.y += h * 0.51; haut.y += h * 0.51; }
   } else haut.y += h;
   v_p = mix(bas, haut, q);
-  if (u_ombre > 0.5 && u_forme != 1 && u_forme != 14) {
+  if (u_ombre > 0.5 && u_forme != 1 && u_forme != 14 && u_forme != 10) {
     // l'ombre est une bande couchée vers le sud-est : un rectangle dans son sens, sans coins vides à peindre
     const vec2 SENS = vec2(0.857493, -0.514496);
     float l = max(r * 1.15 + 1.0, r + 2.0);
@@ -114,6 +121,7 @@ precision highp float;
 in vec2 v_p;
 flat in vec3 v_teinte;
 flat in vec4 v_f;
+flat in vec2 v_d;
 uniform float u_ombre;
 uniform float u_sombre;
 uniform float u_opacite;
@@ -460,8 +468,8 @@ void main() {
   o *= u_opacite;
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, maison: FS_MAISON, cristal: FS_CRISTAL, butte: FS_BUTTE, cheminee: FS_CHEMINEE, ballon: FS_BALLON, fil: FS_FIL };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, maison: 5, cristal: 9, butte: 12, cheminee: 13, ballon: 14, fil: 15 };
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, maison: FS_MAISON, cristal: FS_CRISTAL, butte: FS_BUTTE, cheminee: FS_CHEMINEE, ballon: FS_BALLON, fil: FS_FIL, ulve: COMMUN + FS_ULVE };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, maison: 5, cristal: 9, butte: 12, cheminee: 13, ballon: 14, fil: 15, ulve: 10 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour", "u_cadre", "u_planche"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };

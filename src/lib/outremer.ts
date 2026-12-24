@@ -109,6 +109,7 @@ export function noteOutremer(dep: string, v: VueCarte): string | null {
     if (v.terrKey.startsWith("metaux")) return "Aucun prélèvement ici : les mesures publiées de ce réseau ne couvrent que la métropole.";
     if (v.terrKey === "littoral") return "Aucun point ici : les fichiers de l'Ifremer que nous utilisons ne contiennent pas de mesure outre-mer sur les trois dernières années.";
     if (v.terrKey === "mines") return "Aucune mine à montrer ici : cette carte ne couvre que la métropole, y compris pour la Guyane et ses mines d'or.";
+    if (v.terrKey === "algues") return "Aucune feuille ici : ces relevés d'ulves échouées ne couvrent que la Bretagne.";
     if (v.terrKey === "chlordecone" && dep !== "971" && dep !== "972") return "Aucun point ici : la chlordécone est suivie sur cette carte en Guadeloupe et en Martinique, où elle a été épandue.";
   }
   return null;
