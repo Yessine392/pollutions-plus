@@ -38,6 +38,7 @@ const COUCHES: Record<string, Record<string, { short: string }>> = { air: AIR, e
 function nomCarte(vue: string, couche: string): string {
   const v = VUE_LABEL[vue] ?? vue;
   if (couche === "atmo") return `${v} · Indice ATMO`;
+  if (couche === "ammoniac") return `${v} · Ammoniac agricole`;
   if (couche === "feux") return `${v} · Feux et fumée`;
   if (couche === "tous") return `${v} · Vue d'ensemble`;
   return `${v} · ${COUCHES[vue]?.[couche]?.short ?? couche}`;

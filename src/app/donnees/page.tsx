@@ -79,7 +79,7 @@ const JEUX: Jeu[] = [
   {
     file: "sols",
     titre: "Sols pollués",
-    quoi: "sites appelant une action des pouvoirs publics (ex-BASOL)",
+    quoi: "sites où une pollution est connue ou suspectée par l'État (ex-BASOL), instruction en cours ou clôturée",
     source: "Géorisques, service WFS",
     url: "https://www.data.gouv.fr/datasets/information-de-ladministration-concernant-une-pollution-suspectee-ou-averee-ex-basol",
     licence: "Licence Ouverte 2.0",
@@ -97,6 +97,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "ammoniac",
+    titre: "Ammoniac de l'agriculture",
+    quoi: "estimation des tonnes émises par les bâtiments d'élevage et par les champs, par mailles de 0,1° (environ 80 km²), en métropole",
+    source: "EMEP/CEIP, d'après l'inventaire officiel de la France",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions/nh3",
+    licence: "CC BY 4.0",
+    rythme: "chaque mois, le 18 (un millésime par an)",
+    maxDays: 45,
+  },
+  {
     file: "atmo",
     titre: "Indice ATMO officiel",
     quoi: "indice de chaque commune et classe de cinq polluants, résumés par mailles de 12 km",
@@ -105,6 +115,16 @@ const JEUX: Jeu[] = [
     licence: "ODbL",
     rythme: "chaque jour",
     maxDays: 2,
+  },
+  {
+    file: "pesticides-air",
+    titre: "Pesticides mesurés dans l'air",
+    quoi: "72 substances cherchées presque partout, moyenne par mois et par semaine, lieu par lieu",
+    source: "Atmo France et associations agréées de surveillance de la qualité de l'air (PhytAtmo)",
+    url: "https://www.data.gouv.fr/datasets/base-de-donnee-de-surveillance-de-pesticides-dans-l-air-par-les-aasqa-a-partir-de-2002",
+    licence: "ODbL",
+    rythme: "chaque mois, le 18 (la base évolue une fois par an)",
+    maxDays: 45,
   },
   {
     file: "feux",

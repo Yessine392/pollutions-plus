@@ -25,6 +25,8 @@ import {
   qualifier,
   titresEn,
 } from "@/lib/releves";
+import type { Ammoniac, Bache } from "@/lib/ammoniac";
+import AmmoniacFiche from "./carte/AmmoniacFiche";
 import { type NaviresData, densite, densiteFr, rang, teinteNavires, tonnesFr, total, tropBas } from "@/lib/navires";
 import { MEDIC_CLASSES, type Medic, type MedicData, fmtMedic, ligneMedic, medicClass, medicVoisins } from "@/lib/medicaments";
 import { METAUX, bilanMetal, depasse, fmtTeneur, mesureMetal } from "@/lib/metaux";
@@ -32,6 +34,8 @@ import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, type TerrKey, ALG
 import { OBJETS, PLAGES_CLASSES, type Plage, type PlagesData, lignePlage, plageClass } from "@/lib/plages";
 import { teinteRampe } from "@/lib/volumes";
 import type { Site } from "@/lib/vueSite";
+import type { PesticidesAir } from "@/lib/moulins";
+import FicheMoulin from "./carte/FicheMoulin";
 import { type DechetsData, type SiteDechets, couleursDechets, ligneDechets, methaneDe, parPeriode, tonnes } from "@/lib/dechets";
 import Volet, { Titre } from "./carte/Volet";
 import type { Place } from "./PollutionMap";
@@ -1088,6 +1092,8 @@ export default function ReleveCard({
   trouve,
   terr,
   eaux,
+  nh3,
+  air,
   rivKey,
   onClose,
   onPick,
@@ -1100,6 +1106,8 @@ export default function ReleveCard({
   trouve: Trouve;
   terr: TerrLayers;
   eaux: Tableau | null;
+  nh3: { d: Ammoniac; bache: Bache } | null;
+  air?: PesticidesAir | null;
   rivKey: RiverKey;
   onClose: () => void;
   onPick: (p: Place) => void;
@@ -1125,6 +1133,12 @@ export default function ReleveCard({
     </div>
   );
   const ici: Place = { label: "Point sur la carte", lat, lon };
+
+  if (quoi === "ammoniac" && nh3) return <AmmoniacFiche d={nh3.d} bache={nh3.bache} cle={cle} boutons={boutons(ici)} onClose={onClose} />;
+  if (quoi === "pesticides-air" && air) {
+    const l = air.lieux[ligne];
+    return <FicheMoulin l={l} source={air.source} onClose={onClose} boutons={boutons({ label: l.nom, lat, lon, citycode: l.insee ?? undefined })} />;
+  }
 
   if (bain) {
     const f = detail && detail !== "erreur" ? detail : null;

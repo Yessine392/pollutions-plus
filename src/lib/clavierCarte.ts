@@ -194,10 +194,14 @@ export function clavierCarte(map: MLMap, lire: () => string, dessines: (a: Pt, b
   const focus = () => toile.matches(":focus-visible") && activer();
   // la vraie souris reprend la main ; les événements simulés plus haut ne comptent pas
   const vraieSouris = (e: Event) => e.isTrusted && quitter();
+  // Le rappel des touches s'affiche sous une souris posée là : le navigateur annonce qu'elle sort de la carte, ce
+  // qui effacerait l'infobulle du viseur avant sa lecture.
+  const sortie = (e: Event) => actif && e.isTrusted && e.stopPropagation();
 
   boite.addEventListener("keydown", touche, true);
   boite.addEventListener("pointermove", vraieSouris);
   boite.addEventListener("pointerdown", vraieSouris);
+  boite.addEventListener("mouseout", sortie, true);
   toile.addEventListener("focus", focus);
   toile.addEventListener("blur", quitter);
   map.on("moveend", viser);
@@ -206,6 +210,7 @@ export function clavierCarte(map: MLMap, lire: () => string, dessines: (a: Pt, b
     boite.removeEventListener("keydown", touche, true);
     boite.removeEventListener("pointermove", vraieSouris);
     boite.removeEventListener("pointerdown", vraieSouris);
+    boite.removeEventListener("mouseout", sortie, true);
     toile.removeEventListener("focus", focus);
     toile.removeEventListener("blur", quitter);
     map.off("moveend", viser);
