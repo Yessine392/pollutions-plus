@@ -45,8 +45,8 @@ export default async function Page() {
           <Eyebrow>Récit · Air</Eyebrow>
           <Titre>Ce que voit le satellite</Titre>
           <P>
-            Chaque jour, le satellite européen Sentinel-5P survole la France et mesure le dioxyde d&apos;azote (NO₂) entre le sol et le haut
-            de l&apos;atmosphère. Ce gaz sort des pots d&apos;échappement et des cheminées. Il ne vit que quelques heures : là où on le voit,
+            Chaque jour, le satellite européen Sentinel-5P survole la France et mesure le dioxyde d&apos;azote (NO₂) dans toute la basse
+            atmosphère, du sol à une dizaine de kilomètres d&apos;altitude. Ce gaz sort des pots d&apos;échappement et des cheminées. Il ne vit que quelques heures : là où on le voit,
             c&apos;est là qu&apos;on l&apos;émet.
           </P>
           <Defiler />
@@ -60,8 +60,8 @@ export default async function Page() {
           <Big>{d.jours} jours</Big>
           <H>de mesures, superposées en une seule image</H>
           <P>
-            Du {date(d.debut)} au {date(d.fin)}. Les zones sans couleur sont sous le niveau de fond ({n(d.med)} {d.unite}, valeur médiane de
-            la carte). Les villes s&apos;allument comme des braises.
+            Du {date(d.debut)} au {date(d.fin)}. Les zones sans couleur sont sous {n(GRILLE.seuils[0])} {d.unite} ; la valeur médiane de la carte est
+            de {n(d.med)} {d.unite}. Les villes s&apos;allument comme des braises.
           </P>
           <Legende items={leg} />
         </>
