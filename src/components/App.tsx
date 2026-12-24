@@ -67,6 +67,7 @@ import LegendeGouttes from "./carte/LegendeGouttes";
 import AtmoPanneau from "./carte/AtmoPanneau";
 import { ATMO_NOM, ATMO_PILE, dominante, jourAtmo, joursAMontrer, maillesDuJour, nomClasse, polluantsDuJour, teintesAtmo, type AtmoCarte as AtmoCarteData } from "@/lib/atmoCarte";
 import { ATMO_SOUS } from "@/lib/atmo";
+import { dateAria, dateTerritoire, periodeAnalyses } from "@/lib/fraicheur";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
 import { coursParNom } from "@/lib/cours";
 import CalquesPanel from "./CalquesPanel";
@@ -83,6 +84,7 @@ import SevesoToggles from "./SevesoToggles";
 import PlastiqueToggles from "./PlastiqueToggles";
 import { PLAST_CATS, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToParam, cleValide } from "@/lib/calques";
+import { usePiege } from "@/lib/usePiege";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 const SiteView = dynamic(() => import("./site/SiteView"), { ssr: false });
@@ -290,6 +292,17 @@ export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "
       )}
     </div>
   );
+}
+
+/** Onglets au clavier : les flèches, Début et Fin passent d'un onglet à l'autre, Entrée le choisit. */
+function flechesOnglets(e: React.KeyboardEvent<HTMLElement>) {
+  const onglets = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const i = onglets.indexOf(document.activeElement as HTMLElement);
+  const n = onglets.length;
+  const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+  if (i < 0 || j < 0) return;
+  e.preventDefault();
+  onglets[j].focus();
 }
 
 function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -603,31 +616,13 @@ export default function App() {
   };
   // Boîte « Sources et méthode » : focus à l'ouverture, Échap pour fermer, retour du focus au bouton
   const aboutRef = useRef<HTMLDivElement>(null);
+  usePiege(aboutRef, about);
   useEffect(() => {
     if (!about) return;
-    const back = document.activeElement as HTMLElement | null;
     aboutRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAbout(false);
-      if (e.key === "Tab" && aboutRef.current) {
-        const f = aboutRef.current.querySelectorAll<HTMLElement>("button, a[href], input");
-        if (!f.length) return;
-        const first = f[0];
-        const last = f[f.length - 1];
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === aboutRef.current)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setAbout(false);
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      back?.focus();
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [about]);
   // Échap désélectionne le cours d'eau choisi (la fiche d'un lieu a son propre Échap)
   const coursChoisi = !!coursSel && !place && !releve && !site;
@@ -1623,7 +1618,23 @@ export default function App() {
           };
       }
     }
+    // de quand datent les données, quand la ligne ne le dit pas déjà
+    const date =
+      mode === "eau"
+        ? periodeAnalyses(ensemble ? robinet : eau, waterKey)
+        : mode === "rivieres"
+          ? moisOn && mois
+            ? null
+            : periodeAnalyses(rivData, rivKey)
+          : mode === "industrie"
+            ? billes && lesAccidents
+              ? dateAria(lesAccidents)
+              : indus && `Déclarations ${indus.annee}`
+            : mode === "territoire"
+              ? dateTerritoire(terrKey, terrData)
+              : null;
     return {
+      date,
       surtitre: atmoVu ? "Air · indice officiel" : surtitre,
       titre,
       ligne,
@@ -1634,7 +1645,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents, robinet, eau, rivData, indus]);
 
   const terrVue = mode === "territoire" || calques.includes("territoire");
   const releveTrouve = useMemo(() => {
@@ -2114,7 +2125,6 @@ export default function App() {
               type="button"
               {...panelSwipe.handlers}
               onClick={(e) => e.detail === 0 && setPanelOpen((o) => !o)}
-              aria-label={panelOpen ? "Replier les réglages" : "Déplier les réglages"}
               aria-expanded={panelOpen}
               aria-controls="pp-panel-details"
               className="min-w-0 flex-1 touch-none pb-1.5 pt-5 text-left"
@@ -2128,6 +2138,7 @@ export default function App() {
                   </>
                 )}
               </span>
+              <span className="sr-only"> {panelOpen ? "Replier les réglages" : "Déplier les réglages"}</span>
             </button>
             <button
               type="button"
@@ -2164,6 +2175,7 @@ export default function App() {
               )}
             </button>
           </div>
+          <p className="mb-1.5 truncate text-[10px] text-white/60 sm:hidden">{cartouche.date ?? cartouche.ligne}</p>
           {cartouche.legende && (
             <div className="mb-1 flex items-center gap-2 text-[10px] text-white/60 sm:hidden">
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.[0].mot ?? cartouche.legende.gauche}</span>
@@ -2175,7 +2187,7 @@ export default function App() {
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.at(-1)?.mot ?? cartouche.legende.droite}</span>
             </div>
           )}
-          <div className="pp-seg pp-vues grid grid-cols-6 gap-1 p-1" role="tablist" aria-label="Vue">
+          <div className="pp-seg pp-vues grid grid-cols-6 gap-1 p-1" role="tablist" aria-label="Vue" onKeyDown={flechesOnglets}>
             {(["air", "eau", "rivieres", "nappes", "industrie", "territoire"] as const).map((m) => {
               const active = m === "nappes" ? mode === "rivieres" && milieu === "nap" : m === "rivieres" ? mode === m && milieu === "riv" : mode === m;
               return (

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { airZone } from "./fixtures.mjs";
+import { airZone, mockExternal } from "./fixtures.mjs";
 import { expectDrawn, open } from "./helpers";
 
 test("à La Réunion, le modèle d'air change de grille et la carte dit sa finesse", async ({ page }) => {
@@ -25,4 +25,23 @@ test("en Martinique, les stations de rivière remplacent les rubans", async ({ p
   await expect(page.getByText("chaque point est une station de mesure")).toBeVisible();
   await expectDrawn(page, ["riv-dots"]);
   expect(errors).toEqual([]);
+});
+
+test("outre-mer : un clic avant l'arrivée de la carte n'est pas perdu", async ({ page }) => {
+  // le code de la carte arrive en dernier, comme sur une connexion lente
+  let lacher = () => {};
+  const attendre = new Promise<void>((f) => (lacher = f));
+  await page.route((u) => u.pathname.startsWith("/_next/static/chunks/"), async (r) => {
+    const reponse = await r.fetch();
+    const body = await reponse.text();
+    if (body.includes("NavigationControl.ZoomIn") && body.includes("Carte des pollutions")) await attendre;
+    await r.fulfill({ response: reponse, body });
+  });
+  await page.addInitScript(() => localStorage.setItem("pp-intro-vu", "1"));
+  await mockExternal(page);
+  await page.goto("/?vue=rivieres&p=gly", { waitUntil: "commit" });
+  await page.getByRole("button", { name: "Voir Martinique sur la carte" }).click();
+  expect(await page.evaluate(() => !!window.__carte)).toBe(false);
+  lacher();
+  await expect(page.getByText("chaque point est une station de mesure")).toBeVisible();
 });

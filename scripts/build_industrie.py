@@ -14,6 +14,7 @@ import math
 import re
 import statistics
 import unicodedata
+import urllib.error
 import urllib.request
 import zipfile
 from collections import defaultdict
@@ -187,7 +188,11 @@ def latest_zip():
             data = get(url)
             print("IREP :", url, len(data), "octets")
             return y, data
-        except Exception as exc:  # noqa: BLE001
+        except urllib.error.HTTPError as exc:
+            # seul un 404 dit que l'année n'est pas publiée ; sur une panne, descendre à l'année
+            # d'avant publierait des données plus anciennes sans le dire
+            if exc.code != 404:
+                raise
             print("absent :", url, exc)
     raise SystemExit("aucun millésime IREP trouvé")
 
