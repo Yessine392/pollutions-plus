@@ -35,6 +35,7 @@ OUT = Path(__file__).resolve().parent.parent / "public" / "data" / "steu.json"
 SITE = "https://assainissement.developpement-durable.gouv.fr"
 SOURCE = "Ministère chargé de l'écologie, portail de l'assainissement collectif (base ERU)"
 UA = {"User-Agent": "pollutions-plus-data-build"}
+ABERRANT = 10  # charge reçue de plus de dix fois la taille de la station : erreur de saisie, écartée
 PREMIERE = 2023  # première année de la conformité réglementaire
 
 csv.field_size_limit(1 << 24)
@@ -167,18 +168,23 @@ def main():
     st = ranger(brut)
     resume(brut, st)
     avant = ranger(collecte(annee - 1)) if annee > PREMIERE else {}
-    lignes_out, sans_place = [], 0
+    lignes_out, sans_place, ecartes = [], 0, []
     for code, r in sorted(st.items()):
         lat, lon = nombre(r["lat"]), nombre(r["lon"])
         if not lat or not lon:
             sans_place += 1
             continue
+        capacite, charge = round(nombre(r["capacite"]) or 0) or None, round(nombre(r["charge"]) or 0) or None
+        if capacite and charge and charge > ABERRANT * capacite:
+            print("charge écartée :", r["nom"], charge, "pour", capacite)
+            ecartes.append([code, charge])
+            charge = None
         rl, ro = nombre(r["rlat"]), nombre(r["rlon"])
         rejet = [round(rl, 4), round(ro, 4)] if rl and ro else None
         lignes_out.append(
             [
                 code, r["nom"], r["commune"], r["insee"], round(lat, 5), round(lon, 5),
-                round(nombre(r["capacite"]) or 0) or None, round(nombre(r["charge"]) or 0) or None,
+                capacite, charge,
                 avis(r["equip"]), avis(r["perf"]), avis(avant[code]["perf"]) if code in avant else None,
                 avis(r["dbo"]), avis(r["dco"]), avis(r["azote"]), avis(r["phosphore"]), avis(r["collecte"]),
                 r["cause"], r["milieu"], r["cours"], rejet,
@@ -190,7 +196,7 @@ def main():
         json.dumps(
             {
                 "source": SOURCE, "url": SITE + "/pages/data/basededonneesteu.php", "annee": annee,
-                "generated": date.today().isoformat(), "sans_place": sans_place,
+                "generated": date.today().isoformat(), "sans_place": sans_place, "charges_ecartees": ecartes,
                 "colonnes": ["code", "nom", "commune", "insee", "lat", "lon", "capacite", "charge", "equip", "perf", "perf_avant",
                              "dbo", "dco", "azote", "phosphore", "collecte", "cause", "milieu", "cours", "rejet"],
                 "rows": lignes_out,
