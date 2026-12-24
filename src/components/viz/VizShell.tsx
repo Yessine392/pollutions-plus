@@ -4,6 +4,7 @@ import { SiteNav } from "@/components/usages/SiteNav";
 import { CartePill } from "@/components/usages/CartePill";
 
 export const VIZ = [
+  { id: "voisins", href: "/visualisations/voisins", titre: "La France et ses voisins", forme: "Filtres à particules", texte: "Un an de particules fines dans des filtres, de l'Écosse à la Sicile, et les eaux de baignade comparées pays par pays." },
   { id: "tuiles", href: "/visualisations/tuiles", titre: "La France en tuiles", forme: "Grille et bandes", texte: "Une tuile par département, une bande par année : les nitrates depuis 2000, le glyphosate depuis 2008, l'air depuis 2021." },
   { id: "cretes", href: "/visualisations/cretes", titre: "Les crêtes du robinet", forme: "Crêtes", texte: "La silhouette de chaque région : où se situent ses communes face à la limite des nitrates, des pesticides, des PFAS." },
   { id: "essaim", href: "/visualisations/essaim", titre: "L'essaim des sites industriels", forme: "Essaim", texte: "Un point par site, du plus petit rejet au plus gros : la foule au milieu, quelques géants isolés à droite." },

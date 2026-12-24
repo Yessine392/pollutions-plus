@@ -74,6 +74,22 @@ const formes: Record<string, () => React.ReactNode> = {
       const c = i < 5 ? "#f43f5e" : i < 22 ? "#fbbf24" : i < 78 ? "#38bdf8" : "#3b5068";
       return <rect key={i} x={20 + (i % 17) * 12} y={14 + Math.floor(i / 17) * 12} width={10} height={10} rx={2} fill={c} />;
     }),
+  voisins: () => {
+    const teintes = ["#e3cb9f", "#ddbf8c", "#c99b62", "#ad7440", "#5a3422", "#15100f"];
+    const rangs = [[0, 0, 1, 1, 2], [0, 1, 1, 0, 2, 3], [1, 0, 1, 2, 4], [1, 1, 2, 4, 5, 3], [2, 1, 1, 3, 4]];
+    return rangs.flatMap((l, j) =>
+      l.map((t, i) => {
+        const [x, y] = [48 + i * 28 + (l.length === 5 ? 14 : 0), 16 + j * 23];
+        const fr = (j === 1 || j === 2) && i > 0 && i < 3;
+        return (
+          <g key={`${j}-${i}`}>
+            <circle cx={x} cy={y} r={11.5} fill="#f8f4ea" stroke={fr ? "#3b7be0" : "#aeb5b8"} strokeWidth={3} />
+            <circle cx={x} cy={y} r={7.6} fill={teintes[t]} />
+          </g>
+        );
+      }),
+    );
+  },
   bulles: () =>
     ([[70, 52, 30, 4], [118, 40, 20, 4], [150, 72, 26, 4], [108, 84, 16, 4], [186, 44, 13, 4], [42, 92, 11, 4], [196, 86, 9, 4]] as number[][]).map(([x, y, r], i) => (
       <circle key={i} cx={x} cy={y} r={r} fill="#e24d8b" fillOpacity={0.45} stroke="#e24d8b" strokeWidth={1.4} />

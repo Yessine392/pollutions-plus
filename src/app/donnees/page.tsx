@@ -97,6 +97,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "voisins",
+    titre: "La France et ses voisins",
+    quoi: "particules fines de l'année, estimées de la même façon en France et chez sept voisins, stations européennes et eaux de baignade",
+    source: "SatPM (université Washington à Saint-Louis), Agence européenne pour l'environnement, Eurostat",
+    url: "https://www.satpm.org/v6-gl-03",
+    licence: "CC BY 4.0",
+    rythme: "chaque mois, le 21 (un millésime par an)",
+    maxDays: 45,
+  },
+  {
     file: "ammoniac",
     titre: "Ammoniac de l'agriculture",
     quoi: "estimation des tonnes émises par les bâtiments d'élevage et par les champs, par mailles de 0,1° (environ 80 km²), en métropole",
