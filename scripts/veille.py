@@ -109,7 +109,31 @@ def problemes_site():
             out.append(f"`/api/air` : pas de prévision ({d.get('error', 'grille vide')})")
     except Exception as exc:  # noqa: BLE001
         out.append(f"`/api/air` ne répond pas ({exc})")
+    for zone in ZONES_AIR:
+        chemin = f"/api/air?zone={zone}"
+        try:
+            _, raw = get(site + chemin, timeout=120)
+            manque = trous_air(json.loads(raw))
+            if manque:
+                out.append(f"`{chemin}` : {manque}")
+        except Exception as exc:  # noqa: BLE001
+            out.append(f"`{chemin}` ne répond pas ({exc})")
     return out
+
+
+ZONES_AIR = ("antilles", "guyane", "reunion", "mayotte")  # celles de src/lib/outremer.ts
+
+
+def trous_air(d):
+    """Ce qui manque à une prévision d'air outre-mer (heures, polluants ou vent), chaîne vide si tout y est."""
+    if "error" in d or not d.get("times"):
+        return f"pas de prévision ({d.get('error', 'grille vide')})"
+    def vide(series):
+        return not any(v is not None for heure in series or [] for v in heure)
+    vides = [k for k, series in (d.get("values") or {}).items() if vide(series)]
+    if not d.get("values") or vides:
+        return f"polluants sans valeur ({', '.join(vides) or 'tous'})"
+    return "pas de vent" if vide((d.get("wind") or {}).get("u")) else ""
 
 
 SEUIL_ERREURS = 20  # erreurs côté navigateur en 24 h au-delà desquelles on prévient
