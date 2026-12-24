@@ -193,3 +193,13 @@ test("MapLibre ne fait pas partie du JavaScript initial", async ({ page }) => {
     expect(js, s).not.toContain("maplibregl-ctrl");
   }
 });
+
+test("industrie : la part envoyée en station d'épuration est dite à part du rejet direct", async ({ page }) => {
+  const errors = await open(page, "/?vue=industrie&p=metaux");
+  await expectDrawn(page, ["industrie"]);
+  await expect(page.getByTestId("indus-station")).toContainText("station d'épuration");
+  await page.goto("/?vue=industrie&p=co2");
+  await expectDrawn(page, ["industrie"]);
+  await expect(page.getByTestId("indus-station")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

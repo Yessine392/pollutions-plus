@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import { INDUS, RIVER, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
+import { precisionEau } from "@/lib/rejets";
 import { communeContext, communeSummary, featuredCommunes } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 import { codeActuel } from "@/lib/communes";
@@ -282,7 +283,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                   <p className="mt-1 text-xs text-orange-200/80">
                     {[
                       ...(x.co2 > 0 ? [`${INDUS.co2.short} ${fmtMass(x.co2)}`] : []),
-                      ...x.top.slice(0, 3).map(([, p, q]) => `${p.replace(/\s*\(.*$/, "")} ${fmtMass(q)}`),
+                      ...x.top.slice(0, 3).map(([m, p, q]) => `${p.replace(/\s*\(.*$/, "")} ${fmtMass(q)}${precisionEau(m)}`),
                     ].join(" · ")}{" "}
                     par an
                   </p>

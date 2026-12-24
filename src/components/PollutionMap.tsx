@@ -12,6 +12,7 @@ import { reprendreCadrage } from "@/lib/cadrage";
 import FondsPanel from "./FondsPanel";
 import { IconePleinEcran } from "./carte/PanneauBoutons";
 import { margeGauche, margesTelephone } from "@/lib/panneau";
+import { encreStation, iconeRejet, precisionEau, versStation } from "@/lib/rejets";
 import { Echelle } from "@/lib/echelle";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
@@ -196,7 +197,8 @@ const HEX_RELIEF_M = 110000;
 const HEX_FILL_OPACITY: maplibregl.ExpressionSpecification = ["case", ["!=", ["get", "has"], true], 0, ["boolean", ["feature-state", "hover"], false], 1, 0.82];
 // Sites industriels : les gros disques laissent voir ce qu'ils recouvrent, leur bord net les cerne
 const INDUS_OPACITY: maplibregl.ExpressionSpecification = ["interpolate", ["linear"], ["get", "size"], 0, 0.6, 0.12, 0.85, 0.5, 0.55, 1, 0.45];
-const INDUS_STROKE: maplibregl.ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 4, 0.6, 10, 1.4];
+const INDUS_VERS_STATION: maplibregl.ExpressionSpecification = [">", ["get", "station"], ["*", 0.5, ["get", "v"]]];
+const INDUS_STROKE: maplibregl.ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 4, ["case", INDUS_VERS_STATION, 1.8, 0.6], 10, ["case", INDUS_VERS_STATION, 3, 1.4]];
 const TERR_FILL_OPACITY: maplibregl.ExpressionSpecification = ["case", ["boolean", ["feature-state", "hover"], false], 0.92, 0.68];
 
 // Cadrage d'ouverture : la France entière dans l'espace libre, à droite du panneau et du cartouche, au-dessus
@@ -773,6 +775,7 @@ function indusGeoJSON(d: IndusData, key: IndusKey): GeoJSON.FeatureCollection {
         activite: r[c.indexOf("activite")],
         v,
         size: Math.sqrt(v / max),
+        station: versStation(c, r, key),
         rank: vals.length > 1 ? lo / (vals.length - 1) : 1,
         top: JSON.stringify(r[c.indexOf("top")]),
       },
@@ -1894,7 +1897,13 @@ export default function PollutionMap({
           "circle-color": indusColor,
           "circle-radius": indusRadius(1),
           "circle-opacity": INDUS_OPACITY,
-          "circle-stroke-color": papier ? "rgba(60,16,92,0.9)" : ["interpolate", ["linear"], ["get", "size"], 0, "rgba(255,214,170,0.12)", 0.1, "rgba(255,226,196,0.55)", 0.5, "rgba(255,240,235,0.9)"],
+          // contour bleu : l'essentiel part à une station d'épuration, pas à la rivière (métaux, PFAS)
+          "circle-stroke-color": [
+            "case",
+            INDUS_VERS_STATION,
+            encreStation(papier),
+            papier ? "rgba(60,16,92,0.9)" : ["interpolate", ["linear"], ["get", "size"], 0, "rgba(255,214,170,0.12)", 0.1, "rgba(255,226,196,0.55)", 0.5, "rgba(255,240,235,0.9)"],
+          ],
           "circle-stroke-width": INDUS_STROKE,
         },
       });
@@ -2189,12 +2198,12 @@ export default function PollutionMap({
         } catch {}
         const list = top
           .slice(0, 4)
-          .map(([m, pol, q]) => `<div style="opacity:.75;font-size:11px">${m === "air" ? "🌫" : m === "eau" ? "💧" : "⛰"} ${pol} : ${fmtMass(q)}</div>`)
+          .map(([m, pol, q]) => `<div style="opacity:.75;font-size:11px">${iconeRejet(m)} ${pol} : ${fmtMass(q)}${precisionEau(m)}</div>`)
           .join("");
         inPopup
           .setLngLat(e.lngLat)
           .setHTML(
-            `<strong>${p.nom}</strong><br/><span style="opacity:.7">${p.commune} · ${p.activite || "activité non précisée"}</span><br/>${k.short} rejeté : <strong>${fmtMass(+p.v)}/an</strong>${list ? `<div style="margin-top:4px">${list}</div>` : ""}<div style="margin-top:5px;font-size:10.5px;opacity:.72">Cliquer : vue satellite, avant / après</div>`,
+            `<strong>${p.nom}</strong><br/><span style="opacity:.7">${p.commune} · ${p.activite || "activité non précisée"}</span><br/>${k.short} rejeté : <strong>${fmtMass(+p.v)}/an</strong>${+p.station > 0 ? `, dont ${fmtMass(+p.station)} vers une station d'épuration` : ""}${list ? `<div style="margin-top:4px">${list}</div>` : ""}<div style="margin-top:5px;font-size:10.5px;opacity:.72">Cliquer : vue satellite, avant / après</div>`,
           )
           .addTo(map);
       });
