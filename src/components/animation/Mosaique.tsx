@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
+import { usePiege } from "@/lib/usePiege";
 import { ACCENT, type Echelle, type France, type Zone, couleur, depsOf, fmtVal, valeurA } from "@/lib/animation";
 
 export type DepGeo = { code: string; nom: string; rings: [number, number][][] };
@@ -29,10 +30,9 @@ export default function Mosaique({
   onClose: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  usePiege(box); // avant le focus : il retient d'où l'on vient
   useEffect(() => {
-    const back = document.activeElement as HTMLElement | null;
     box.current?.focus();
-    return () => back?.focus();
   }, []);
 
   const deps = depsOf(zone);
