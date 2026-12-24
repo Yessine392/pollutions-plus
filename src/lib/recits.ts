@@ -332,7 +332,7 @@ export async function recitFriches() {
     sols: sols?.rows.length ?? 0,
     statuts,
     polluants: [...polluants.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7),
-    sis: sisPts.length,
+    sis: (sis as { total?: number } | null)?.total ?? sisPts.length, // un secteur a une ligne par commune
     usinesGaz,
   };
 }

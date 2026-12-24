@@ -63,6 +63,13 @@ export function choisirTheme(t: Theme) {
   abonnes.forEach((cb) => cb());
 }
 
+/**
+ * Couleur de donnée utilisée comme encre d'un texte : même teinte, mais assez foncée sur papier et assez claire
+ * sur le noir pour rester lisible (bornes --pp-l-min et --pp-l-max, posées avec le thème). Un navigateur
+ * sans couleurs relatives ignore la règle et garde la couleur du texte autour.
+ */
+export const encre = (c: string) => `oklch(from ${c} clamp(var(--pp-l-min), l, var(--pp-l-max)) min(c, var(--pp-c-max)) h)`;
+
 /** Pose le thème sur <html>, d'où descendent toutes les couleurs. */
 export function poserTheme(t: Theme) {
   document.documentElement.dataset.theme = t;

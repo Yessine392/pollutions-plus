@@ -36,6 +36,7 @@ export default async function Image() {
     (
       <div
         style={{
+          position: "relative",
           width: "100%",
           height: "100%",
           display: "flex",
@@ -47,6 +48,7 @@ export default async function Image() {
             "radial-gradient(circle at 78% 30%, rgba(244,63,94,0.55), transparent 40%), radial-gradient(circle at 60% 85%, rgba(45,212,191,0.45), transparent 45%), radial-gradient(circle at 92% 80%, rgba(249,115,22,0.5), transparent 35%), #0b0f17",
         }}
       >
+        <div style={{ position: "absolute", left: 64, bottom: 18, display: "flex", fontSize: 17, opacity: 0.6 }}>{"Sources : Hub'Eau (ARS), Géorisques"}</div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", fontSize: 96, fontWeight: 700, letterSpacing: -3 }}>
             Pollutions<span style={{ color: "#5eead4" }}>+</span>

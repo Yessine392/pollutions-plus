@@ -15,6 +15,8 @@ export type CartoucheData = {
   surtitre: string;
   titre: string;
   ligne: string;
+  /** De quand datent les données (src/lib/fraicheur.ts), quand la ligne ne le dit pas déjà */
+  date?: string | null;
   codage: string;
   /** compteur : le chiffre roule jusqu'à sa nouvelle valeur au lieu d'apparaître (relecture des mois) */
   chiffre?: { valeur: string; unite: string; contexte: string; compteur?: number } | null;
@@ -129,12 +131,14 @@ export default function Cartouche({
           <span className="text-[11px] leading-tight text-white/75">{data.chiffre.unite}</span>
         </p>
       )}
+      <p className="pp-mono mt-1 text-[10px] leading-tight text-white/60">{data.date ?? data.ligne}</p>
     </div>
     <aside aria-label="Ce que montre la carte" className="pp-cartouche pointer-events-none absolute left-[var(--pp-gauche)] top-[104px] z-[1] xl:top-[var(--pp-cartouche-haut)] hidden w-[220px] xl:w-[330px] 2xl:w-[440px] lg:block">
       <div key={data.titre + data.surtitre} className="pp-fade">
         <p className="pp-eyebrow pp-cartouche-eyebrow">{data.surtitre}</p>
         <h2 title={data.codage} className="pp-display mt-1.5 text-[23px] leading-[1.04] xl:text-[30px] 2xl:text-[40px] tracking-[-0.025em] text-white">{data.titre}</h2>
         <p className="pp-mono mt-2 text-[11px] uppercase tracking-[0.16em] text-white/70">{data.ligne}</p>
+        {data.date && <p data-fraicheur className="pp-mono mt-1 text-[11px] tracking-[0.04em] text-white/60">{data.date}</p>}
         <p className="mt-2 hidden max-w-[38ch] text-[13px] leading-snug text-white/60 2xl:block">{data.codage}</p>
       </div>
       {data.chiffre && (

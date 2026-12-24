@@ -4,6 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
+import { codesDe } from "@/lib/communes";
 
 const memo = new Map<string, Promise<unknown>>();
 function load<T>(name: string): Promise<T | null> {
@@ -81,7 +82,12 @@ export async function communeExtra(insee: string, here: { lon: number; lat: numb
   ]);
 
   const pr = pest?.rows.find((r) => r[6].includes(insee));
-  const cs = casias?.v[insee];
+  // radon.json et casias.json gardent les codes d'avant fusion, et les arrondissements de Paris, Lyon et Marseille :
+  // on additionne les anciens sites et on retient le potentiel radon le plus élevé
+  const codes = await codesDe(insee);
+  const rd = codes.flatMap((c) => radon?.v[c] ?? []);
+  const cas = codes.flatMap((c) => (casias?.v[c] ? [casias.v[c]] : []));
+  const cs = cas.length ? { n: cas.reduce((a, x) => a + x[0], 0), actifs: cas.reduce((a, x) => a + x[1], 0), km2: cas.reduce((a, x) => a + x[2], 0) } : null;
 
   let zvHit: CommuneExtra["zv"] = null;
   if (zv && !insee.startsWith("97")) {
@@ -112,9 +118,9 @@ export async function communeExtra(insee: string, here: { lon: number; lat: numb
 
   return {
     drom: insee.startsWith("97"),
-    radon: radon?.v[insee] ?? null,
+    radon: rd.length ? (Math.max(...rd) as 1 | 2 | 3) : null,
     pesticides: pr ? { annee: pest!.annee, cp: pr[0], communes: pr[6].length, kgKm2: pr[1], kg: pr[2], cmr: pr[3], gly: pr[4] } : null,
-    casias: cs ? { n: cs[0], actifs: cs[1], parKm2: cs[2] > 0 ? cs[0] / cs[2] : 0 } : null,
+    casias: cs ? { n: cs.n, actifs: cs.actifs, parKm2: cs.km2 > 0 ? cs.n / cs.km2 : 0 } : null,
     zv: zvHit,
     chlordecone: ch,
   };

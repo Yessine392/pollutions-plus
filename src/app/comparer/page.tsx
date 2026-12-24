@@ -8,10 +8,12 @@ import { SiteNav } from "@/components/usages/SiteNav";
 import { indiceCommune } from "@/lib/indice";
 import { WATER, type WaterKey, fmt } from "@/lib/pollutants";
 import { communeSummary } from "@/lib/server-data";
+import { COMMUNE_SOURCES } from "@/lib/sources";
+import { SourcesDonnees } from "@/components/site/SourcesDonnees";
 
 export const metadata: Metadata = {
   title: "Comparer des communes : eau, air, industrie, sols · Pollutions+",
-  description: "Comparez jusqu'à quatre communes françaises : eau du robinet, rivières, NO₂ satellite, industrie et sols pollués.",
+  description: "Comparez jusqu'à quatre communes françaises : eau du robinet, air, rivières, industrie et sols pollués.",
   alternates: { canonical: "/comparer" },
 };
 
@@ -130,6 +132,7 @@ async function Content({ searchParams }: { searchParams: PageProps<"/comparer">[
               json={`/api/export/${data.map((d) => d.s.code).join(",")}?format=json`}
             />
           </div>
+          <SourcesDonnees ids={COMMUNE_SOURCES} className="mt-6" />
         </>
       )}
     </>
