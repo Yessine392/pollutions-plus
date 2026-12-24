@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSwipe } from "@/lib/useSwipe";
 import { type AirGrid, expandZeros, sampleGridSmooth } from "@/lib/grid";
+import { type ZoneAir, calerHeures, noteOutremer, periodeEnRetard, stationsIci, zoneAirDe } from "@/lib/outremer";
 import {
   fmt,
   AIR,
@@ -504,6 +505,9 @@ export default function App() {
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<EauKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
+  // outre-mer : la carte et la fiche lisent la grille du territoire, la frise et les classements celle de métropole
+  const [ici, setIci] = useState<string | null>("fx");
+  const [airZones, setAirZones] = useState<Partial<Record<ZoneAir, AirGrid>>>({});
   const [airError, setAirError] = useState(false);
   const eau = byKey[`eau-${waterKey}`] ?? null;
   const [robinet, setRobinet] = useState<RobinetData | null>(null);
@@ -798,6 +802,25 @@ export default function App() {
       .then((d) => d && setSat(d as SatData))
       .catch(() => {});
   }, [showSat]);
+  const zoneAir = zoneAirDe(ici);
+  const zoneLieu = zoneAirDe(place?.citycode?.slice(0, 3));
+  useEffect(() => {
+    if (!airGrid) return;
+    for (const z of new Set([zoneAir, zoneLieu])) {
+      if (!z || loaded.current.has(`air-${z}`)) continue;
+      loaded.current.add(`air-${z}`);
+      fetch(`/api/air?zone=${z}`)
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((g: AirGrid) => {
+          const cale = calerHeures(expandZeros(g), airGrid.times);
+          if (cale) setAirZones((a) => ({ ...a, [z]: cale }));
+        })
+        .catch(() => loaded.current.delete(`air-${z}`)); // nouvel essai au prochain passage
+    }
+  }, [airGrid, zoneAir, zoneLieu]);
+  const airCarte = (zoneAir && airZones[zoneAir]) || airGrid;
+  const satLocal = zoneAir ? sat?.outremer?.[zoneAir] : undefined;
+  const satCarte = useMemo(() => (sat && satLocal ? { ...sat, ...satLocal } : sat), [sat, satLocal]);
   useEffect(() => {
     if (!showAtmo || loaded.current.has("atmo")) return;
     loaded.current.add("atmo");
@@ -1811,7 +1834,8 @@ export default function App() {
       <PollutionMap
         mode={mode}
         airKey={airKey}
-        airGrid={airGrid}
+        airGrid={airCarte}
+        zoneAir={zoneAir}
         timeIdx={timeIdx}
         waterKey={waterKey}
         eau={eau}
@@ -1861,7 +1885,7 @@ export default function App() {
         onCours={(id) => setCoursSel((s) => (id === null || s?.id === id ? null : { id, bassin: s?.bassin ?? false }))}
         parcs={parcs}
         showParcs={showParcs}
-        sat={sat}
+        sat={satCarte}
         showSat={showSat}
         atmo={atmoCarte}
         onAtmoFail={() => setSansAtmo(true)}
@@ -1876,7 +1900,15 @@ export default function App() {
         annots={annots}
         coupe={coupe && coupe.pts.length ? { pts: coupe.pts, survol: coupeSurvol } : null}
       />
-      <OutreMer hidden={fiche} />
+      <OutreMer
+        hidden={fiche}
+        onIci={setIci}
+        note={
+          ici && !anim && !site
+            ? noteOutremer(ici, { mode, terrKey, airKey, pollen: !!AIR[airKey].pollen, sat: showSat, satMax: satLocal ? Math.max(...satLocal.values) : null, airLocal: !!zoneAir && !!airZones[zoneAir], atmo: !!atmoVu, rubans: scale === "rubans", stations: stationsIci(rivData, ici, rivKey), retard: periodeEnRetard(rivData?.periodes?.[ici]) })
+            : null
+        }
+      />
       {!fiche && !anim && !site && scale !== "tiles" && (
         <Cartouche
           data={cartouche}
@@ -2960,7 +2992,7 @@ export default function App() {
               sols={sols}
               dc={dc}
               place={place}
-              airGrid={airGrid}
+              airGrid={(zoneLieu && airZones[zoneLieu]) || airGrid}
               nowIdx={nowIdx}
               onClose={fermerPlace}
               onSite={setSite}

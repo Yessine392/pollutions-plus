@@ -254,6 +254,7 @@ export class StrateLayer implements CustomLayerInterface {
   private tex: WebGLTexture | null = null;
   private masqueTex: WebGLTexture | null = null;
   private masque: MasqueFrance | null = null;
+  private masqueSale = false;
   private echec = false;
   private champ: Champ | null = null;
   private avant: Float32Array | null = null;
@@ -282,6 +283,7 @@ export class StrateLayer implements CustomLayerInterface {
     gl.deleteProgram(this.prog);
   }
   setMasque(m: MasqueFrance | null) {
+    this.masqueSale ||= m !== this.masque;
     this.masque = m;
     this.map?.triggerRepaint();
   }
@@ -343,7 +345,11 @@ export class StrateLayer implements CustomLayerInterface {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
-    if (this.masque && !this.masqueTex) this.masqueTex = textureMasque(gl, this.masque);
+    if (this.masque && (this.masqueSale || !this.masqueTex)) {
+      gl.deleteTexture(this.masqueTex);
+      this.masqueTex = textureMasque(gl, this.masque);
+      this.masqueSale = false;
+    }
 
     const L = this.loc;
     gl.useProgram(this.prog);
