@@ -15,10 +15,6 @@ jobs:
     steps:
       - name: Format des sources
         run: |
-          W="https://services.sandre.eaufrance.fr/geo/odp?service=WFS&version=2.0.0&request=GetFeature"
-          curl -sS -m 300 "$W&typeNames=sa:SysTraitementEauxUsees&count=2&outputFormat=text/csv" | head -c 6000; echo
-          curl -sS -m 60 "$W&typeNames=sa:SysTraitementEauxUsees&resultType=hits" | head -c 900; echo
-          for p in basededonneesteu basededonneecollecte; do
-            echo "== $p"
-            curl -sSL -m 60 "https://assainissement.developpement-durable.gouv.fr/pages/data/$p.php" | grep -iE "<form|<select|<option|<input|<button|href=.*(csv|json|zip)|fetch|ajax|url *:|\.js" | cut -c1-260 | head -150
-          done
+          B="https://assainissement.developpement-durable.gouv.fr"
+          curl -sSL -m 60 "$B/pages/data/basededonneesteu.php" | tr '\n\t' '  ' | grep -oE '<button class="fr-btn" onClick="getDataExport.{0,900}'; echo
+          curl -sSL -m 60 "$B/public/js/exportbasededonnee_min.js" | fold -w 1400 | head -40
