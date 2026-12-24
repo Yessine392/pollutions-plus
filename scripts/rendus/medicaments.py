@@ -10,7 +10,7 @@ from collections import defaultdict
 
 import bpy
 import numpy as np
-from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.ndimage import binary_closing, gaussian_filter, map_coordinates
 
 from base import SORTIE, TMP, X0, X1, Y0, Y1, ecarts, l93, lire, teinte, tuiler
 from scene import copies, finir, lin, maillage, matiere, rendre, scene, sol, soleil
@@ -122,15 +122,25 @@ def feuille(x, y, z, mat, r=1.0):
     for a, b in zip(x, y):
         dx, dy = XX - a, YY - b
         M |= np.hypot(np.maximum(abs(dx * c + dy * s) - BULLE * 1.05, 0), dy * c - dx * s) < BULLE * 1.45
+    M = binary_closing(M, iterations=round(4 / r))  # pas de fente entre deux alvéoles du bord
     i = np.arange(M.size, dtype="i4").reshape(M.shape)
     f = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
     f = f[M.ravel()[f].all(1)]
     P = np.stack([XX, YY - z * math.tan(math.radians(INCL)), np.full(XX.shape, z)], -1).reshape(-1, 3)
-    g, f2 = np.unique(f, return_inverse=True)
-    maillage(P[g], f2.reshape(-1, 4), mat, lisse=True)
     a = np.concatenate([f[:, [k, (k + 1) % 4]] for k in range(4)])
     _, u, n = np.unique(np.sort(a, 1) @ np.array([M.size, 1], "i8"), return_index=True, return_counts=True)
-    haut = P[a[u[n == 1]]]
+    b = a[u[n == 1]]  # arêtes du bord : chaque sommet glisse vers ses deux voisins, l'escalier de la grille s'efface
+    v, k = np.unique(b, return_inverse=True)
+    k = k.reshape(-1, 2)
+    for _ in range(12):
+        s, c = np.zeros((len(v), 3)), np.zeros(len(v))
+        for p, q in ((0, 1), (1, 0)):
+            np.add.at(s, k[:, p], P[v[k[:, q]]])
+            np.add.at(c, k[:, p], 1)
+        P[v] = 0.5 * P[v] + 0.5 * s / c[:, None]
+    g, f2 = np.unique(f, return_inverse=True)
+    maillage(P[g], f2.reshape(-1, 4), mat, lisse=True)
+    haut = P[b]
     bas = haut * [1, 1, 0]
     v = np.stack([haut[:, 0], bas[:, 0], bas[:, 1], haut[:, 1]], 1).reshape(-1, 3)
     maillage(v, np.arange(len(v)).reshape(-1, 4), matiere(tuple(lin(teinte("#CDBFA6", "#2A3346"))), rugosite=1, brillant=0))

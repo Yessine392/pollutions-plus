@@ -106,6 +106,10 @@ export function noteOutremer(dep: string, v: VueCarte): string | null {
   if (v.mode === "territoire") {
     if (v.terrKey === "nitrates") return "Aucune zone à montrer ici : la délimitation publiée par le Sandre que nous utilisons ne couvre que la métropole.";
     if (v.terrKey === "littoral") return "Aucun point ici : les fichiers de l'Ifremer que nous utilisons ne contiennent pas de mesure outre-mer sur les trois dernières années.";
+    if (v.terrKey === "medicaments") {
+      if (dep === "971" || dep === "973") return "Aucun point ici : ces huit médicaments n'y ont pas été assez cherchés dans les rivières depuis 2023, ou les analyses ne sont pas publiées.";
+      if (dep === "974" || dep === "976") return "Ici, les analyses sont trop peu sensibles ou incomplètes pour se comparer à la métropole : ouvrez la fiche d'un point pour le détail.";
+    }
     if (v.terrKey === "chlordecone" && dep !== "971" && dep !== "972") return "Aucun point ici : la chlordécone est suivie sur cette carte en Guadeloupe et en Martinique, où elle a été épandue.";
   }
   return null;
