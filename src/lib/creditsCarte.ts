@@ -54,6 +54,8 @@ export const SOURCES_TERRITOIRE: Record<TerrKey, SourceId[]> = {
   medicaments: ["rivieres"],
   mines: ["camino", "ddie", "mimausa"],
   niveau: ["niveauVie", "airCommunes", "seveso"],
+  evolution: ["rivieres"],
+  "evolution-nap": ["nappes"],
   metaux: ["metaux"],
   "metaux-pb": ["metaux"],
   "metaux-cd": ["metaux"],

@@ -68,8 +68,9 @@ import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
 import { OBJETS, bilanPlages } from "@/lib/plages";
 import { somme, totauxGes, ZOOM_EPCI } from "@/lib/ges";
+import { bilanEvolution, cssEcart, milieuEvolution, periodes } from "@/lib/evolution";
 import { METAUX, bilanMetal, deMetal, fmtTeneur } from "@/lib/metaux";
-import { isMetal, ALGUES_FACTEUR, ALGUES_MILIEUX, BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, RADIO_RAMPE, ligneRadio, radioSol, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey, partsNiveau } from "@/lib/territoire";
+import { isMetal, isEvolution, ALGUES_FACTEUR, ALGUES_MILIEUX, BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, RADIO_RAMPE, ligneRadio, radioSol, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey, partsNiveau } from "@/lib/territoire";
 import { paliersMedic } from "@/lib/medicaments";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
@@ -528,6 +529,7 @@ export default function App() {
   const creuxOk = mode === "rivieres" && milieu === "nap" && !calques.some((c) => c === "air" || c === "territoire");
   const [sansGouttes, setSansGouttes] = useState(false); // la carte graphique ne sait pas les dessiner
   const [sansMetal, setSansMetal] = useState(false);
+  const [sansSequins, setSansSequins] = useState(false);
   const gouttesOk = mode === "eau" && !sansGouttes;
   const defaultScale: Scale = gouttesOk ? "gouttes" : creuxOk ? "masses" : champOk ? "champ" : mode === "rivieres" ? "rubans" : "points";
   const wanted = scaleSel ?? defaultScale;
@@ -1348,7 +1350,7 @@ export default function App() {
   // les rendus (colonnes, nuit) ne sont dessinés que sur les deux fonds du site
   const surFondDuSite = fond.fond === "papier" || fond.fond === "sombre";
   // le filet des navires se dessine en direct, sur n'importe quel fond
-  const volumeOk = ((mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal))) || dechets || !!usines) && !fond.hab.relief3d && ((mode === "territoire" && terrKey === "navires") || (surFondDuSite && !calques.includes("air")));
+  const volumeOk = ((mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal) || (isEvolution(terrKey) && !sansSequins))) || dechets || !!usines) && !fond.hab.relief3d && ((mode === "territoire" && terrKey === "navires") || (surFondDuSite && !calques.includes("air")));
   const enVolume = volumeOk && !aPlat;
   // Air : chaque polluant a sa forme (vitrail, brume, fleurs) ; « à plat » : la carte en feuilles, commune à tous
   const formeOk = mode === "air" && scale === "points" && !showSat && !atmoVu && !nh3Vu && !moulinsVus && !feuxVu && surFondDuSite && !fond.hab.relief3d && !calques.length && !zoneAir ? formeDe(airKey) : null;
@@ -1841,6 +1843,25 @@ export default function App() {
             contexte: `sur ${b.compares.toLocaleString("fr-FR")} comparés à leur région. La moitié des sols contiennent moins de ${fmtTeneur(b.mediane)} mg/kg ; le maximum relevé est ${fmtTeneur(b.tete[0].surf)}.`,
           };
         }
+      } else if (isEvolution(terrKey)) {
+        const d = terrData["carte/evolution"];
+        const nap = terrKey === "evolution-nap";
+        titre = "Côté pile, côté face";
+        codage = enVolume
+          ? `La France cousue de sequins, un tous les 10 km. Couché vers le bas et bleu-vert : les nitrates ont baissé. Couché vers le haut et rouge : ils ont monté. Debout et doré : presque rien n'a bougé. Tissu nu : pas assez de points suivis. En approchant, chaque point de mesure a son sequin.${fin}`
+          : `Un disque par point de mesure suivi depuis 2000. Bleu-vert : les nitrates ont baissé. Rouge : ils ont monté. Doré : presque rien n'a bougé.${fin}`;
+        const couleur = (v: number) => cssEcart(v, theme !== "papier");
+        legende = { stops: [], gauche: "", droite: "", paliers: [{ couleur: couleur(-10), mot: "en baisse", seuil: "" }, { couleur: couleur(0), mot: "stable", seuil: "" }, { couleur: couleur(10), mot: "en hausse", seuil: "" }] };
+        ligne = "Nitrates";
+        if (d && !isAbsent(d)) {
+          const b = bilanEvolution(d[milieuEvolution(terrKey)]);
+          ligne = `Nitrates · ${periodes(d)}`;
+          chiffre = {
+            valeur: `${Math.round((100 * b.baisse) / b.n)} %`,
+            unite: `des points suivis ${nap ? "dans les nappes" : "en rivière"} ont baissé`,
+            contexte: `et ${Math.round((100 * b.hausse) / b.n)} % ont monté, sur ${b.n.toLocaleString("fr-FR")}. Les autres ont changé de moins de 2 mg par litre.`,
+          };
+        }
       } else if (terrKey === "radon" && terrData.radon) {
         const classes = Object.values(terrData.radon.v);
         const n3 = classes.filter((c) => c === 3).length;
@@ -2110,8 +2131,11 @@ export default function App() {
     if (!releve) return null;
     // une fiche ne vaut que sur la carte qui montre son point
     const nap = RIVER[rivKey].milieu === "nap";
-    const visible = releve.quoi === "ammoniac" ? !!nh3Vu : releve.quoi === "pesticides-air" ? !!moulinsVus : releve.quoi === "nappe" || releve.quoi === "masse" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : releve.quoi === "dechets" ? dechets : releve.quoi === "usine" ? !!usines : terrVue && (terrKey === releve.quoi || (releve.quoi === "metaux" && isMetal(terrKey)));
-    return visible ? trouver(releve, { terr: terrData, eaux: rivData, masses, air: moulinsVus, nh3: nh3Vu, indus }) : null;
+    const visible = releve.quoi === "ammoniac" ? !!nh3Vu : releve.quoi === "pesticides-air" ? !!moulinsVus : releve.quoi === "nappe" || releve.quoi === "masse" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : releve.quoi === "dechets" ? dechets : releve.quoi === "usine" ? !!usines : terrVue && (terrKey === releve.quoi || (releve.quoi === "metaux" && isMetal(terrKey)) || (releve.quoi === "evolution" && isEvolution(terrKey)));
+    const vu = visible ? trouver(releve, { terr: terrData, eaux: rivData, masses, air: moulinsVus, nh3: nh3Vu, indus }) : null;
+    const evol = terrData["carte/evolution"];
+    // rivières et nappes partagent leur fichier, pas leur carte
+    return vu && releve.quoi === "evolution" && evol && !isAbsent(evol) && vu.ligne < evol.rivieres.length !== (terrKey === "evolution") ? null : vu;
   }, [releve, nh3Vu, moulinsVus, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData, dechets, usines, indus, masses]);
   const feuOuvert = feuxVu && releve?.quoi === "feu" ? (feuxVu.data.feux.find((f) => String(f.id) === releve.cle) ?? null) : null;
   const releveFeu = !!feuOuvert;
@@ -2393,6 +2417,7 @@ export default function App() {
         ensemble={ensemble}
         onSansGouttes={() => setSansGouttes(true)}
         onSansMetal={() => setSansMetal(true)}
+        onSansSequins={() => setSansSequins(true)}
         place={place}
         onPick={onPick}
         onUnpick={() => {
@@ -2455,7 +2480,7 @@ export default function App() {
         onFeuxFail={() => setSansFeux(true)}
         terrKey={terrKey}
         terrData={terrData}
-        aPlat={aPlat || (sansMetal && isMetal(terrKey))}
+        aPlat={aPlat || (sansMetal && isMetal(terrKey)) || (sansSequins && isEvolution(terrKey))}
         forme={forme}
         pollens={pollens}
         pollenSel={pollenSel}

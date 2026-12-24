@@ -14,6 +14,7 @@ import {
   INDICE_VERSION,
   airPalier,
   eauPalier,
+  niveauNonConforme,
   niveauScore,
   scoreGrade,
   type ContexteKey,
@@ -142,7 +143,7 @@ const RADON: Record<1 | 2 | 3, string> = {
 };
 
 async function build(): Promise<Built> {
-  const [eau, ind, sols, riv, radon, seveso, sis, air, com] = await Promise.all([
+  const [eau, ind, sols, riv, radon, seveso, sis, sise, air, com] = await Promise.all([
     loadData("eau"),
     loadData("industrie"),
     loadData("sols"),
@@ -150,6 +151,7 @@ async function build(): Promise<Built> {
     loadData<{ v: Record<string, 1 | 2 | 3> }>("radon"),
     loadData("seveso"),
     loadData("sis"),
+    loadData("sise"),
     stationsAir(),
     communes(),
   ]);
@@ -189,6 +191,12 @@ async function build(): Promise<Built> {
   const rc = riv?.columns ?? [];
   if (riv) riv.rows.forEach((r, i) => gRiv.add(r[2] as number, r[3] as number, i));
 
+  const controle = new Map<string, { n: number; nc: number }>();
+  if (sise) {
+    const at = (r: unknown[], k: string) => (r[sise.columns.indexOf(k)] as number) || 0;
+    for (const r of sise.rows) controle.set(String(r[0]), { n: at(r, "n"), nc: at(r, "nc_bact") + at(r, "nc_pc") });
+  }
+
   const list: Indice[] = [];
   for (const row of eau.rows) {
     const code = row[0] as string;
@@ -213,10 +221,21 @@ async function build(): Promise<Built> {
         source: `${row[col(`${k}_n`)]} analyse${(row[col(`${k}_n`)] as number) > 1 ? "s" : ""}, dernière le ${row[col(`${k}_date`)]}${p.grade === "D" || p.grade === "E" ? ` (${fr(last, 3)} ${WATER[k].unit})` : ""}`,
       });
     }
-    const eauNote: Note = pEau.length ? noteDe(pEau, (w) =>
+    let eauNote: Note = pEau.length ? noteDe(pEau, (w) =>
       w.valeur > 0
         ? `${w.label} : ${fr(w.valeur, 3)} ${w.unite} au plus sur 12 mois, ${fr((w.valeur / w.seuil) * 100, 0)} % de la limite${w.grade === "E" ? ", toujours au-dessus à la dernière analyse" : w.grade === "D" ? ", conforme à la dernière analyse" : ""}`
         : "Rien de détecté sur 12 mois") : null;
+
+    // Conclusions de l'ARS sur tous les paramètres : une eau souvent non conforme n'a pas mieux que D, même si ces trois mesures sont bonnes
+    const ars = controle.get(code);
+    const plancher = ars ? niveauNonConforme(ars.nc, ars.n) : null;
+    if (eauNote && ars && plancher != null && plancher > eauNote.niveau)
+      eauNote = {
+        ...eauNote,
+        grade: "D",
+        niveau: plancher,
+        detail: `${ars.nc} non-conformité${ars.nc > 1 ? "s" : ""} sur ${fr(ars.n)} prélèvement${ars.n > 1 ? "s" : ""} en 12 mois selon l'ARS (${fr((ars.nc / ars.n) * 100, 0)} %)`,
+      };
 
     // Air : station de fond la plus proche par polluant
     const pAir: (Parametre & { lieu: string })[] = [];
