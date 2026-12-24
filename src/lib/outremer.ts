@@ -105,6 +105,7 @@ export function noteOutremer(dep: string, v: VueCarte): string | null {
   }
   if (v.mode === "territoire") {
     if (v.terrKey === "nitrates") return "Aucune zone à montrer ici : la délimitation publiée par le Sandre que nous utilisons ne couvre que la métropole.";
+    if (v.terrKey === "ges" && dep === "976") return "Pas de bouquet ici : Mayotte ne figure pas dans les fichiers publiés de l'inventaire 2021.";
     if (v.terrKey === "littoral") return "Aucun point ici : les fichiers de l'Ifremer que nous utilisons ne contiennent pas de mesure outre-mer sur les trois dernières années.";
     if (v.terrKey === "chlordecone" && dep !== "971" && dep !== "972") return "Aucun point ici : la chlordécone est suivie sur cette carte en Guadeloupe et en Martinique, où elle a été épandue.";
   }

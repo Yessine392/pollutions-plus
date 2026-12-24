@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { EauKey } from "@/lib/pollutants";
+import LegendeBallons from "./LegendeBallons";
 import LegendeGouttes from "./LegendeGouttes";
 
 // Cartouche éditorial posé sur la carte, à la manière des « salles des cartes » de mapped.earth :
@@ -29,6 +30,8 @@ export type CartoucheData = {
   /** Carte en gouttes : une ligne de légende par polluant */
   gouttes?: readonly EauKey[] | null;
   /** Barre de répartition : la part de chaque plus gros émetteur, du plus grand au plus petit (somme ≤ 1) */
+  /** carte en ballons : tonnes que vaut un ballon à l'échelle en cours */
+  ballon?: number;
   parts?: { valeurs: number[]; texte: string } | null;
   aide: string;
 };
@@ -154,6 +157,7 @@ export default function Cartouche({
       )}
       {data.parts && <Parts p={data.parts} />}
       {data.gouttes && <LegendeGouttes cles={data.gouttes} className="mt-3" />}
+      {data.ballon && <LegendeBallons tonnes={data.ballon} className="mt-3" />}
       {data.legende?.paliers ? (
         <Paliers l={data.legende} />
       ) : data.legende && (

@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
+import { GES_SECTEURS, partsGes, somme, totauxGes } from "@/lib/ges";
+import LegendeBallons from "./carte/LegendeBallons";
 import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
@@ -18,6 +20,7 @@ export default function TerritoirePanel({
   onPick,
   onReleve,
   volume,
+  gesPres,
 }: {
   terrKey: TerrKey;
   setTerrKey: (k: TerrKey) => void;
@@ -26,6 +29,8 @@ export default function TerritoirePanel({
   onReleve: (r: Releve) => void;
   /** Choix entre la carte en volume et sa version à plat ; null quand la couche n'en a qu'une */
   volume: { on: boolean; set: (v: boolean) => void } | null;
+  /** carte en ballons : bouquets par intercommunalité plutôt que par département */
+  gesPres: boolean;
 }) {
   const t = TERR[terrKey];
   const absent = t.files.some((f) => isAbsent(data[f]));
@@ -71,6 +76,24 @@ export default function TerritoirePanel({
           .sort((a, b) => b[1] - a[1])
           .slice(0, 5)
           .map((r) => ({ key: r[0], label: `${r[0].replace(/\+/g, ", ")} (${r[6].length} commune${r[6].length > 1 ? "s" : ""})`, value: `${fmt(Math.round(r[1]))} kg/km²` })),
+      };
+    }
+    if (terrKey === "ges" && data.ges && !isAbsent(data.ges)) {
+      const d = data.ges;
+      const totaux = totauxGes(d);
+      const part = (s: number) => Math.round((100 * totaux[s]) / somme(totaux));
+      return {
+        big: `${Math.round(somme(totaux) / 1e6)} Mt`,
+        text: `de gaz à effet de serre émis en ${d.annee}, outre-mer compris sauf Mayotte, absente des données publiées : ${totaux
+          .map((_, s) => s)
+          .sort((a, b) => totaux[b] - totaux[a])
+          .map((s) => `${GES_SECTEURS[s].mot} ${part(s)} %`)
+          .join(", ")}.`,
+        topTitle: "Intercommunalités qui émettent le plus",
+        top: [...d.epci]
+          .sort((a, b) => somme(b[7]) - somme(a[7]))
+          .slice(0, 6)
+          .map((r) => ({ key: r[0], label: r[1], value: `${(somme(r[7]) / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mt, ${GES_SECTEURS[partsGes(r)[0].secteur].mot}`, releve: { quoi: "ges", cle: r[0] } as Releve })),
       };
     }
     if (terrKey === "casias" && data.casias) {
@@ -232,6 +255,7 @@ export default function TerritoirePanel({
   }, [terrKey, data]);
 
   const leg = legend(terrKey, classes);
+  const ballons = terrKey === "ges" && volume?.on && data.ges && !isAbsent(data.ges) ? data.ges.ballon[gesPres ? "epci" : "dep"] : 0;
   const sources = t.files
     .flatMap((f) => {
       const d = data[f];
@@ -324,7 +348,8 @@ export default function TerritoirePanel({
           {"lumYears" in stat && stat.lumYears && <LumYears {...stat.lumYears} />}
         </div>
       )}
-      {leg.length > 0 && (
+      {ballons > 0 && <LegendeBallons tonnes={ballons} />}
+      {ballons === 0 && leg.length > 0 && (
         <ul className="space-y-1">
           {leg.map((l) => (
             <li key={l.label} className="flex items-center gap-2 text-[11px] text-white/65">
@@ -402,6 +427,16 @@ export default function TerritoirePanel({
       {terrKey === "baignade" && (
         <p className="text-[11px] text-white/40">
           Points agrandis : qualité {BAIGNADE_Q[2].label.toLowerCase()} ou {BAIGNADE_Q[1].label.toLowerCase()}. Cliquez sur un point pour tous ses prélèvements.
+        </p>
+      )}
+      {terrKey === "ges" && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur un bouquet pour sa fiche. L&apos;inventaire vaut à l&apos;échelle de l&apos;intercommunalité, pas de la commune. Les forêts, qui absorbent du CO₂, ne sont pas
+          comptées ; les transports comprennent une part des trajets internationaux. Paris et les trois départements voisins forment un seul bouquet, et une intercommunalité sous 25 000 tonnes n&apos;a pas de ballon. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://www.data.gouv.fr/datasets/6931f06c3a3cc103dae27465" target="_blank" rel="noreferrer">
+            inventaire territorialisé du Citepa
+          </a>
+          , publié par le ministère de la Transition écologique.
         </p>
       )}
       {terrKey === "littoral" && (

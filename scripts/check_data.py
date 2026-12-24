@@ -207,6 +207,8 @@ SPECS: dict[str, dict] = {
         "date_max_age": 1100,
         "max_age": MENSUEL,
     },
+    # Gaz à effet de serre (scripts/build_ges.py) : une édition de l'inventaire tous les deux ou trois ans
+    "ges": {"keys": ["source", "updated", "annee", "ballon", "diametre", "dep", "epci"], "max_age": 900},
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »

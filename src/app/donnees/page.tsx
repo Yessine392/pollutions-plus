@@ -226,6 +226,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "ges",
+    titre: "Gaz à effet de serre par territoire",
+    quoi: "émissions estimées de 2021, en équivalent CO₂, par département et par intercommunalité : transports, industrie, bâtiments, agriculture, déchets, énergie",
+    source: "Inventaire territorialisé du Citepa pour le ministère de la Transition écologique (Ecolab), édition 2023",
+    url: "https://www.data.gouv.fr/datasets/6931f06c3a3cc103dae27465",
+    licence: "Licence Ouverte 2.0",
+    rythme: "à chaque nouvelle édition de l'inventaire",
+    maxDays: 900,
+  },
+  {
     file: "seveso",
     titre: "Établissements Seveso",
     quoi: "sites à risque d'accident majeur, seuil haut et seuil bas, avec leur position et leur état",
