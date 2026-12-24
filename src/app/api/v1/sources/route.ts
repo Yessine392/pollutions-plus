@@ -7,7 +7,7 @@ export function GET() {
   return apiJson(
     {
       licence_pollutions_plus:
-        "Les agrégats produits par Pollutions+ suivent la licence de leurs sources : Licence Ouverte 2.0 pour les données publiques françaises, ODbL pour ce qui vient d'OpenStreetMap. Citez « Pollutions+ » et les sources.",
+        "Les agrégats produits par Pollutions+ suivent la licence de leurs sources : Licence Ouverte pour les données publiques françaises, ODbL pour ce qui vient d'OpenStreetMap et pour l'indice ATMO, conditions Copernicus pour le satellite. La base ARIA (BARPI) est réservée aux usages non commerciaux. Citez « Pollutions+ » et les sources.",
       mention_complete: attribution(ids.filter((i) => i !== "fond")),
       sources: ids.map((id) => ({ id, ...SOURCES[id], licence: LICENCES[SOURCES[id].licence].nom })),
       licences: LICENCES,

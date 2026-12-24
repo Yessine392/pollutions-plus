@@ -34,7 +34,7 @@ test("littoral : les éprouvettes dessinées portent les valeurs calculées par 
 });
 
 test("survol : chaque perle, chaque éprouvette et chaque bassin se trouve au centre de sa silhouette visible", () => {
-  for (const f of ["baignade", "littoral", "steu", "radio"]) {
+  for (const f of ["baignade", "littoral", "steu", "medicaments", "radio"]) {
     const contours = (lire(`rendus/${f}.json`).rows as unknown[][]).map((r) => deplier(r.at(-1) as number[]));
     const col = indexer(contours);
     let trouves = 0;

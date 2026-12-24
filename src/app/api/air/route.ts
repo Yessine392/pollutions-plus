@@ -1,10 +1,14 @@
 import { connection } from "next/server";
 import { LATS, LONS, type AirGrid } from "@/lib/grid";
+import { openMeteo } from "@/lib/openMeteo";
+import { VILLES } from "@/lib/villes";
 import { ZONES_AIR, type ZoneAir, grilleZone } from "@/lib/outremer";
 
 // Prévisions CAMS Europe (Copernicus, ~10 km) via l'API ouverte Open-Meteo.
 // Outre-mer (?zone=reunion…), hors du modèle européen : CAMS mondial (~45 km), sans pollens.
 // La réponse est mise en cache 3 h par le CDN.
+export const maxDuration = 180; // jusqu'à 70 s d'attente pour l'air, puis pour le vent, si le quota de la minute est dépassé
+
 const VARS = [
   "pm2_5",
   "pm10",
@@ -19,7 +23,7 @@ const VARS = [
   "ragweed_pollen",
 ] as const;
 const VARS_MONDE = VARS.filter((v) => !v.endsWith("_pollen"));
-const CHUNK = 120; // 486 points au total, sous la limite de 600 appels/min d'Open-Meteo
+const CHUNK = 120; // 486 points de grille et 30 villes, sous la limite de 600 appels/min d'Open-Meteo
 
 type OMResponse = { hourly: { time: string[] } & Record<string, (number | null)[]> };
 
@@ -33,9 +37,7 @@ async function fetchChunk(points: [number, number][], monde: boolean): Promise<O
     past_days: "1",
     forecast_days: "3",
   });
-  const res = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${params}`);
-  if (!res.ok) throw new Error(`Open-Meteo ${res.status}: ${await res.text()}`);
-  const json = await res.json();
+  const json = await openMeteo<OMResponse | OMResponse[]>(`https://air-quality-api.open-meteo.com/v1/air-quality?${params}`);
   return Array.isArray(json) ? json : [json];
 }
 
@@ -55,9 +57,7 @@ async function fetchWind(times: string[], lats: number[], lons: number[]): Promi
     past_days: "1",
     forecast_days: "3",
   });
-  const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
-  if (!res.ok) throw new Error(`Open-Meteo vent ${res.status}`);
-  const json = await res.json();
+  const json = await openMeteo<OMResponse | OMResponse[]>(`https://api.open-meteo.com/v1/forecast?${params}`);
   const list: OMResponse[] = Array.isArray(json) ? json : [json];
   const idx = times.map((t) => list[0].hourly.time.indexOf(t));
   const comp = (sign: (d: number) => number) =>
@@ -84,8 +84,22 @@ export async function GET(req: Request) {
   try {
     const chunks: [number, number][][] = [];
     for (let i = 0; i < points.length; i += CHUNK) chunks.push(points.slice(i, i + CHUNK));
-    const results = (await Promise.all(chunks.map((c) => fetchChunk(c, !!zone)))).flat();
-    const times = results[0].hourly.time;
+    const [results, villes] = await Promise.all([
+      Promise.all(chunks.map((c) => fetchChunk(c, !!zone))).then((r) => r.flat()),
+      // les grandes villes à leur emplacement exact : entre deux points de la grille, elles seraient lissées
+      zone
+        ? null
+        : fetchChunk(VILLES.map(([, lat, lon]) => [lat, lon]), false).catch((e) => {
+            console.error(e);
+            return null;
+          }),
+    ]);
+    // Dernières heures pas encore calculées par le modèle : on les retire, un zéro passerait pour de l'air pur
+    const calculee = (t: number) => results.some((r) => r.hourly.nitrogen_dioxide?.[t] != null);
+    let fin = results[0].hourly.time.length;
+    while (fin > 0 && !calculee(fin - 1)) fin--;
+    if (!fin) throw new Error("Open-Meteo : aucune heure calculée");
+    const times = results[0].hourly.time.slice(0, fin);
     const wind = await fetchWind(times, zone ? lats : W_LATS, zone ? lons : W_LONS).catch((e) => {
       console.error(e);
       return undefined;
@@ -114,9 +128,13 @@ export async function GET(req: Request) {
       values,
       wind,
       zeros,
+      villes: villes
+        ? Object.fromEntries(VARS.filter((v) => !zeros.includes(v)).map((v) => [v, villes.map((r) => times.map((_, t) => r.hourly[v]?.[t] ?? null))]))
+        : undefined,
     };
     return Response.json(body, {
-      headers: { "Cache-Control": "public, s-maxage=10800, stale-while-revalidate=3600" },
+      // outre-mer, peu consulté : la dernière réponse sert encore 12 h pendant que la suivante se prépare
+      headers: { "Cache-Control": `public, s-maxage=10800, stale-while-revalidate=${zone ? 43200 : 3600}` },
     });
   } catch (e) {
     return Response.json({ error: String(e) }, { status: 502, headers: { "Cache-Control": "no-store" } });

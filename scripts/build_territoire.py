@@ -33,6 +33,8 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
+import positions
+
 ROOT = Path(__file__).resolve().parent.parent / "public" / "data"
 UA = {"User-Agent": "pollutions-plus-data-build"}
 DGF = "https://www.data.gouv.fr/api/1/datasets"
@@ -244,23 +246,77 @@ def build_casias(areas):
 
 
 def build_sis():
-    pts = []
-    for rows in wfs_pages("ms:SSP_CLASSIF_SIS_GE", ["id", "code_metier", "nom_etablissement", "nom_commune", "code_insee", "x_wgs84", "y_wgs84"], "id"):
+    pts, sites = [], []
+    champs = ["id", "code_metier", "nom_etablissement", "nom_commune", "code_insee", "x_wgs84", "y_wgs84", "adresse", "code_postal"]
+    for rows in wfs_pages("ms:SSP_CLASSIF_SIS_GE", champs, "id"):
         for r in rows:
             try:
-                lon, lat = float(r["x_wgs84"]), float(r["y_wgs84"])
+                lon, lat = round(float(r["x_wgs84"]), 5), round(float(r["y_wgs84"]), 5)
             except ValueError:
                 continue
-            pts.append([r["code_metier"], r["nom_etablissement"][:80], r["nom_commune"].title(), r["code_insee"], round(lon, 5), round(lat, 5)])
-    print(f"sis : {len(pts)} secteurs")
+            pts.append([r["code_metier"], r["nom_etablissement"][:80], r["nom_commune"].title(), r["code_insee"], lon, lat, positions.EXACT])
+            sites.append({"nom": r["nom_etablissement"], "lon": lon, "lat": lat, "insee": [r["code_insee"]], "commune": r["nom_commune"],
+                          "cp": r["code_postal"], "adresse": r["adresse"], "polygone": True})
+    # un secteur à cheval sur plusieurs communes a une ligne par commune, avec le même point
+    par_code = {}
+    for p, s in zip(pts, sites):
+        par_code.setdefault((p[0], p[4], p[5]), set()).add(p[3])
+    for p, s in zip(pts, sites):
+        s["insee"] = sorted(par_code[(p[0], p[4], p[5])])
+    communes = positions.Communes.charger()
+    bouges = signales = 0
+    for i, c in positions.controler_sols(sites, communes).items():
+        p = pts[i]
+        if "point" in c:
+            print(f"  {p[1][:40]} ({p[2]}) : {p[4]}, {p[5]} remplacé par {c['point']}, précision {c['precis']}")
+            p[4], p[5] = c["point"]
+            bouges += 1
+        elif "insee" in c:
+            print(f"  {p[1][:40]} : commune {p[2]} corrigée en {communes.nom[c['insee']]}")
+            p[2], p[3] = communes.nom[c["insee"]], c["insee"]
+        p[6] = c.get("precis", positions.HORS_COMMUNE)
+        signales += p[6] != positions.EXACT
+    total = len({p[0] for p in pts})
+    print(f"sis : {len(pts)} lignes, {total} secteurs, {bouges} déplacés, {signales} signalés")
     if len(pts) < 1000:
         raise RuntimeError(f"sis : seulement {len(pts)} secteurs")
     write("sis.json", {
         "source": "Géorisques, secteurs d'information sur les sols (SIS), arrêtés préfectoraux",
         "updated": TODAY,
-        "columns": ["code", "nom", "commune", "insee", "lon", "lat"],
+        "total": total,
+        "columns": ["code", "nom", "commune", "insee", "lon", "lat", "precis"],
+        "controle": {"positions": {"deplaces": bouges, "signales": signales}},
         "rows": pts,
     })
+
+
+def caler_baignade(rows, communes, officiels):
+    """Remet à sa place une eau de baignade située loin de sa commune quand le rapportage européen, autre fichier du
+    ministère, l'y place ; sinon la signale. Ajoute la colonne « precis »."""
+    for r in rows:
+        ecart = communes.ecart((r[5], r[6]), [r[2]])
+        precis = positions.EXACT
+        if ecart is not None and ecart > positions.DOUTE_KM:
+            autre = officiels.get(cle_site(r[2], r[0]))
+            if autre and (communes.ecart(autre, [r[2]]) or 0) <= positions.DOUTE_KM:
+                print(f"  {r[0]} ({r[1]}) : {r[5]}, {r[6]} remplacé par {autre}")
+                r[5], r[6] = autre
+            else:
+                precis = positions.HORS_COMMUNE
+        r.append(precis)
+
+
+def sites_rapportage():
+    """{commune et nom: (lon, lat)} d'après les listes de sites du rapportage, la plus récente en dernier."""
+    par, out = fichiers_rapportage(json.loads(fetch(f"{DGF}/{RAPPORTAGE}/"))["resources"]), {}
+    for an in sorted(par):
+        for r in lignes(par[an]["sites"]) if "sites" in par[an] else ():
+            try:
+                lon, lat = (round(float(champ(r, k).replace(",", ".")), 5) for k in ("longitude", "latitude"))
+            except ValueError:
+                continue
+            out[cle_site(champ(r, "code insee").zfill(5), champ(r, "nom du site"))] = (lon, lat)
+    return out
 
 
 QUALITES = {"excellent": 4, "bon": 3, "suffisant": 2, "insuffisant": 1}
@@ -288,12 +344,13 @@ def build_baignade():
     print(f"baignade : {len(out)} sites, classes :", {k: sum(1 for x in out if x[4] == q) for k, q in [*QUALITES.items(), ("non classé", 0)]})
     if len(out) < 2000:
         raise RuntimeError(f"baignade : seulement {len(out)} sites")
+    caler_baignade(out, positions.Communes.charger(), sites_rapportage())
     write("baignade.json", {
         "source": "Ministère de la Santé (contrôle sanitaire des ARS), dernier classement publié, via data.gouv.fr (TACCT), Licence Ouverte",
         "updated": TODAY,
         "publie": (modif or "")[:10],
         # qualité : 4 excellente, 3 bonne, 2 suffisante, 1 insuffisante, 0 non classé
-        "columns": ["nom", "commune", "insee", "eau", "qualite", "lon", "lat"],
+        "columns": ["nom", "commune", "insee", "eau", "qualite", "lon", "lat", "precis"],
         "rows": out,
     })
     aligner_classements()
