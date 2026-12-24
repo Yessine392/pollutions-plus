@@ -537,7 +537,7 @@ main[data-menu="ferme"] .pp-volet {
   }
   /* la mention des sources laisse sa place au bouton « Outre-mer », à gauche */
   .pp-app:not([data-lieu]) .maplibregl-ctrl-attrib {
-    max-width: calc(100vw - 8rem);
+    max-width: calc(100vw - 10.5rem);
   }
   /* fiche d'un lieu : seule la mention des sources reste au-dessus d'elle ; tuiles : la carte est recouverte,
      ses boutons cacheraient des départements */
@@ -835,6 +835,12 @@ button.pp-marker::after {
 }
 .pp-app[data-tuiles] .pp-echelle {
   display: none;
+}
+/* la mention des sources passe à la ligne plutôt que de couvrir le panneau de gauche */
+@media (min-width: 640px) {
+  .pp-app:not([data-lieu]) .maplibregl-ctrl-attrib {
+    max-width: calc(100vw - var(--pp-gauche) - 60px);
+  }
 }
 .maplibregl-ctrl-attrib {
   background: rgba(12, 16, 28, 0.7) !important;
