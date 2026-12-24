@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
+import { kilosPropres } from "@/lib/pesticides";
 
 const read = <T>(rel: string) =>
   readFile(join(process.cwd(), "public", "data", rel), "utf8")
@@ -104,21 +105,8 @@ export async function depMetrics(): Promise<{ v: Record<string, Partial<Record<D
   if (pest) {
     sources.push(pest.source);
     annees.pest = pest.annee;
-    // les groupes de grandes villes réunissent plusieurs codes postaux déjà présents seuls : on ne garde que le reste
-    const known = new Map<string, number>();
-    for (const r of pest.rows) if (!r[0].includes("+")) known.set(r[0], r[2]);
-    const seen = new Set<string>();
-    for (const r of pest.rows) {
-      const dep = depOf(r[6][0]);
-      if (!r[0].includes("+")) add(dep, "pest", r[2] / 1000);
-      else {
-        const cps = r[0].split("+");
-        const unk = cps.filter((c) => !known.has(c)).join("+");
-        if (!unk || seen.has(unk)) continue;
-        seen.add(unk);
-        add(dep, "pest", Math.max(0, r[2] - cps.reduce((s, c) => s + (known.get(c) ?? 0), 0)) / 1000);
-      }
-    }
+    const propres = kilosPropres(pest.rows);
+    for (const r of pest.rows) add(depOf(r[6][0]), "pest", (propres.get(r[0]) ?? 0) / 1000);
   }
   const cas = await read<{ source: string; v: Record<string, [number, number, number]> }>("casias.json");
   if (cas) {

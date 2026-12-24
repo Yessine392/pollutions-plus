@@ -85,10 +85,18 @@ def gpkg_url():
     return FALLBACK, ""
 
 
-def pratique(changes):
+def dernier_mois(dates):
+    """Mois le plus récent d'une liste de dates « 2018-12, 2022-11 » ; "" s'il n'y en a pas."""
+    return max(re.findall(r"\d{4}-\d{2}", dates or ""), default="")
+
+
+def pratique(changes, extinction=None, abandon=None):
     s = (changes or "").strip().upper()
     if s == "HT" or not s:
         return PRATIQUES.index("HT")
+    # une commune qui a rallumé après sa dernière extinction n'éteint plus : l'abandon l'emporte
+    if "A" in s and "E" in s and dernier_mois(abandon) > dernier_mois(extinction):
+        return PRATIQUES.index("A")
     for i, p in enumerate(PRATIQUES[:4]):
         if p in s:
             return i
@@ -133,7 +141,7 @@ def main():
             continue
         nom, pop = r[1], r[2] or 0
         dates = {k: (r[3 + i] or "").strip() or None for i, k in enumerate(["E", "R", "A", "D"])}
-        p = pratique(r[7])
+        p = pratique(r[7], dates["E"], dates["A"])
         comptes[PRATIQUES[p]] += 1
         par_mois = dict(zip(mois, r[n:]))
         serie = []
@@ -152,10 +160,11 @@ def main():
             evol = round((sum(fin) / len(fin) - b) / b * 100)
         v[code] = [r2(last), evol, p]
         detail[code] = [nom, pop, [r2(x) for x in serie], (r[7] or "").strip() or None, dates["E"], dates["R"], dates["A"], dates["D"]]
-        if p in (0, 1):
+        # habitants des communes en extinction totale : ni les extinctions partielles, ni les abandons
+        if p == 0:
             pop_ext += pop
-        if p == 0 and pop:
-            top.append((code, nom, pop, dates["E"]))
+            if pop:
+                top.append((code, nom, pop, dates["E"]))
 
     if len(v) < 30000:
         raise RuntimeError(f"{len(v)} communes seulement")
