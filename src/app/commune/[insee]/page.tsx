@@ -3,11 +3,12 @@ import { ACC_RAMP, GRAVITE, SEVESO_BAS, SEVESO_HAUT, ficheAria } from "@/lib/sev
 import { grandAccident } from "@/lib/grandsAccidents";
 import { PLAST_CATS, PLAST_COLOR, PLAST_COURT, PLAST_FEU, PLAST_LABEL, type PlastCat } from "@/lib/plastique";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import { INDUS, RIVER, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
 import { communeContext, communeSummary, featuredCommunes } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
+import { codeActuel } from "@/lib/communes";
 import { depOf, indiceCommune } from "@/lib/indice";
 import { frise } from "@/lib/usages";
 import { Frise } from "@/components/usages/Frise";
@@ -78,6 +79,9 @@ function Tile({ label, value, sub, alert }: { label: string; value: string; sub?
 
 async function Content({ params }: { params: PageProps<"/commune/[insee]">["params"] }) {
   const { insee } = await params;
+  // commune fusionnée ou arrondissement : la fiche est celle de la commune actuelle
+  const actuel = await codeActuel(insee);
+  if (actuel) permanentRedirect(`/commune/${actuel}`);
   const [s, ctx] = await Promise.all([communeSummary(insee), communeContext(insee)]);
   if (!s) notFound();
   const crumbs = [
@@ -420,10 +424,10 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
 
       <section className="mb-10">
         <h2 id="sols" className="mb-4 scroll-mt-6 text-xl font-semibold">
-          Les sols pollués à moins de 3 km
+          Les sols pollués à moins de 3 km du centre
         </h2>
         {s.sols.length === 0 ? (
-          <p className="text-white/55">Aucun site recensé par l&apos;État.</p>
+          <p className="text-white/55">Aucun site recensé par l&apos;État à moins de 3 km du centre.</p>
         ) : (
           <ul className="space-y-1.5 text-sm">
             {s.sols.map((x, i) => (
@@ -433,6 +437,12 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
               </li>
             ))}
           </ul>
+        )}
+        {s.solsLoin.length > 0 && (
+          <p className="mt-3 text-sm text-white/65">
+            Plus loin dans la commune : {s.solsLoin.slice(0, 5).map((x) => `${x.nom} (${fmt(x.d, 1)} km)`).join(", ")}
+            {s.solsLoin.length > 5 && ` et ${s.solsLoin.length - 5} autre${s.solsLoin.length > 6 ? "s" : ""}`}.
+          </p>
         )}
         <p className="mt-2 text-xs text-white/40">Sites pollués appelant une action des pouvoirs publics (ex-BASOL, Géorisques).</p>
       </section>

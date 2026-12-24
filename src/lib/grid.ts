@@ -29,7 +29,14 @@ export type AirGrid = {
   // variables nulles partout sur toute la période (pollens hors saison) : absentes de values
   // dans la réponse de /api/air, recréées par expandZeros() à la réception
   zeros?: string[];
+  // villes[var][indice dans VILLES][timeIndex] : le modèle à l'emplacement exact des grandes villes (maille de 0,1°)
+  villes?: Record<string, (number | null)[][]>;
 };
+
+/** Série horaire d'une grande ville (indice dans VILLES) : sa propre maille, sinon la grille de la carte. */
+export function serieVille(g: AirGrid, v: string, i: number, lat: number, lon: number): (number | null)[] {
+  return g.villes?.[v]?.[i] ?? g.times.map((_, t) => sampleGridSmooth(g, v, t, lat, lon));
+}
 
 /** Recrée les variables omises car nulles partout : un seul tableau de zéros partagé par toutes les heures. */
 export function expandZeros(g: AirGrid): AirGrid {

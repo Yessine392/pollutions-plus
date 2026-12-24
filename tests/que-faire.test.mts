@@ -71,3 +71,40 @@ test("accords : pluriel des groupes de mots et article des communes", async () =
   const r = queFaire(base({ sols: [1, 2].map((i) => ({ nom: `F${i}`, statut: "", d: i, polluants: [] })) }));
   assert.match(r.constats.find((c) => c.ancre === "sols")!.titre, /^2 sols pollués recensés/);
 });
+
+const sise = (o: Partial<NonNullable<QueFaireInput["s"]["sise"]>>) => ({
+  n: 100, ncBact: 0, ncPc: 0, derog: 0, derniere: "2026-10-01", derniereNc: null, tfa: null, tfaRepere: 2.2,
+  paramsNc: [] as [string, number][], period: { from: "2025-11-01", to: "2026-10-31" }, updated: "2026-12-24", url: "", ...o,
+});
+const bonne = { pfas: null, no3: stat(20), pest: null };
+
+test("nitrates bons mais eau déclarée non conforme par l'ARS : pas de bonne nouvelle", () => {
+  const r = queFaire(base({ eau: bonne, sise: sise({ ncPc: 7, paramsNc: [["CHLORIDAZONE DESPHÉNYL", 7]] }) }));
+  assert.equal(r.ton, "vigilance");
+  assert.ok(!r.constats.some((c) => c.ton === "ok"));
+  assert.match(r.constats[0].titre, /7 non-conformités sur 100 prélèvements/);
+  assert.match(r.constats[0].detail, /7 en chimie \(Chloridazone desphényl\)/);
+});
+
+test("un écart isolé sur des centaines de prélèvements reste une information", () => {
+  const r = queFaire(base({ eau: bonne, sise: sise({ n: 880, ncPc: 1, paramsNc: [["PLOMB", 1]] }) }));
+  assert.ok(!r.constats.some((c) => c.ton === "ok" || c.ton === "vigilance"));
+  assert.match(r.constats[0].titre, /1 non-conformité sur 880/);
+});
+
+test("eau sous dérogation : signalée, jamais présentée comme conforme", () => {
+  const r = queFaire(base({ eau: bonne, sise: sise({ derog: 3 }) }));
+  assert.equal(r.constats[0].ton, "vigilance");
+  assert.match(r.constats[0].titre, /dérogation/);
+});
+
+test("eau conforme : le constat dit ce qui n'a pas été analysé", () => {
+  const r = queFaire(base({ eau: bonne, sise: sise({}) }));
+  assert.equal(r.constats[0].ton, "ok");
+  assert.match(r.constats[0].detail, /Pas d'analyse de PFAS ni de pesticides publiée/);
+});
+
+test("sols pollués loin du centre d'une grande commune : annoncés", () => {
+  const r = queFaire(base({ solsLoin: [{ nom: "Friche", statut: "En cours", d: 9 }] }));
+  assert.ok(r.constats.some((c) => /loin du centre/.test(c.titre)));
+});

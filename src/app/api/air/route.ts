@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { LATS, LONS, type AirGrid } from "@/lib/grid";
 import { openMeteo } from "@/lib/openMeteo";
+import { VILLES } from "@/lib/villes";
 import { ZONES_AIR, type ZoneAir, grilleZone } from "@/lib/outremer";
 
 // Prévisions CAMS Europe (Copernicus, ~10 km) via l'API ouverte Open-Meteo.
@@ -22,7 +23,7 @@ const VARS = [
   "ragweed_pollen",
 ] as const;
 const VARS_MONDE = VARS.filter((v) => !v.endsWith("_pollen"));
-const CHUNK = 120; // 486 points au total, sous la limite de 600 appels/min d'Open-Meteo
+const CHUNK = 120; // 486 points de grille et 30 villes, sous la limite de 600 appels/min d'Open-Meteo
 
 type OMResponse = { hourly: { time: string[] } & Record<string, (number | null)[]> };
 
@@ -83,8 +84,22 @@ export async function GET(req: Request) {
   try {
     const chunks: [number, number][][] = [];
     for (let i = 0; i < points.length; i += CHUNK) chunks.push(points.slice(i, i + CHUNK));
-    const results = (await Promise.all(chunks.map((c) => fetchChunk(c, !!zone)))).flat();
-    const times = results[0].hourly.time;
+    const [results, villes] = await Promise.all([
+      Promise.all(chunks.map((c) => fetchChunk(c, !!zone))).then((r) => r.flat()),
+      // les grandes villes à leur emplacement exact : entre deux points de la grille, elles seraient lissées
+      zone
+        ? null
+        : fetchChunk(VILLES.map(([, lat, lon]) => [lat, lon]), false).catch((e) => {
+            console.error(e);
+            return null;
+          }),
+    ]);
+    // Dernières heures pas encore calculées par le modèle : on les retire, un zéro passerait pour de l'air pur
+    const calculee = (t: number) => results.some((r) => r.hourly.nitrogen_dioxide?.[t] != null);
+    let fin = results[0].hourly.time.length;
+    while (fin > 0 && !calculee(fin - 1)) fin--;
+    if (!fin) throw new Error("Open-Meteo : aucune heure calculée");
+    const times = results[0].hourly.time.slice(0, fin);
     const wind = await fetchWind(times, zone ? lats : W_LATS, zone ? lons : W_LONS).catch((e) => {
       console.error(e);
       return undefined;
@@ -113,6 +128,9 @@ export async function GET(req: Request) {
       values,
       wind,
       zeros,
+      villes: villes
+        ? Object.fromEntries(VARS.filter((v) => !zeros.includes(v)).map((v) => [v, villes.map((r) => times.map((_, t) => r.hourly[v]?.[t] ?? null))]))
+        : undefined,
     };
     return Response.json(body, {
       // outre-mer, peu consulté : la dernière réponse sert encore 12 h pendant que la suivante se prépare
