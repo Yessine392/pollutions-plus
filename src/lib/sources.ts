@@ -76,6 +76,7 @@ export type SourceId =
   | "bruit"
   | "rocch"
   | "atmo"
+  | "pesticidesAir"
   | "contours"
   | "reseau"
   | "fond"
@@ -265,6 +266,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://www.data.gouv.fr/datasets/indice-de-la-qualite-de-lair-quotidien-par-commune-indice-atmo",
     licence: "odbl",
     mention: "Atmo France et AASQA, indice ATMO",
+  },
+  pesticidesAir: {
+    titre: "Pesticides mesurés dans l'air ambiant (base PhytAtmo)",
+    producteur: "Atmo France et les associations régionales agréées de surveillance de la qualité de l'air (AASQA)",
+    url: "https://www.data.gouv.fr/datasets/base-de-donnee-de-surveillance-de-pesticides-dans-l-air-par-les-aasqa-a-partir-de-2002",
+    licence: "odbl",
+    mention: "Atmo France et associations agréées de surveillance de la qualité de l'air, PhytAtmo",
   },
   contours: {
     titre: "Contours des communes",
