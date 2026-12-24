@@ -81,21 +81,34 @@ export async function classements() {
       sols: t.sols,
     });
   }
-  const pires = [...list].sort((a, b) => a.score - b.score || a.nom.localeCompare(b.nom)).slice(0, 30);
+  // Des centaines de communes partagent le score 0 : sans départage, la liste serait simplement alphabétique.
+  // On les range par ampleur du dépassement (pire valeur rapportée à la limite) dans le domaine qui fait la note.
+  const depassement = (x: (typeof list)[number]) =>
+    (x.notes[x.determinant]?.parametres ?? []).reduce((m, p) => (p.valeur / p.seuil > m.fois ? { label: p.label, fois: p.valeur / p.seuil } : m), { label: "", fois: 0 });
+  const plancher = list.reduce((m, x) => Math.min(m, x.score), 100);
+  const auPlancher = list.filter((x) => x.score === plancher).length;
+  const pires = list
+    .map((x) => ({ code: x.code, nom: x.nom, dep: x.dep, grade: x.grade, score: x.score, pire: depassement(x) }))
+    .sort((a, b) => a.score - b.score || b.pire.fois - a.pire.fois || a.nom.localeCompare(b.nom))
+    .slice(0, 30);
   const eau = await loadData("eau");
   const top = (k: WaterKey) => {
-    if (!eau) return [];
+    if (!eau) return { items: [], total: 0 };
     const c = eau.columns;
     const iMax = c.indexOf(`${k}_max`);
-    return eau.rows
-      .filter((r) => ((r[iMax] as number) ?? 0) > WATER[k].limit)
+    const over = eau.rows.filter((r) => ((r[iMax] as number) ?? 0) > WATER[k].limit);
+    const items = over
       .sort((a, b) => (b[iMax] as number) - (a[iMax] as number))
       .slice(0, 30)
       .map((r) => ({ code: r[0] as string, nom: r[1] as string, v: r[iMax] as number }));
+    return { items, total: over.length };
   };
+  // la collecte couvre 12 mois jusqu'au jour du relevé, mais les dernières analyses publiées sont plus anciennes
+  const iDates = eau ? (Object.keys(WATER) as WaterKey[]).map((k) => eau.columns.indexOf(`${k}_date`)) : [];
+  const derniere = eau ? eau.rows.reduce<string>((m, r) => iDates.reduce((d, i) => (typeof r[i] === "string" && r[i] > d ? (r[i] as string) : d), m), "") : "";
   const total = list.length;
   const repartition = (["A", "B", "C", "D", "E"] as Grade[]).map((g) => list.filter((x) => x.grade === g).length);
-  return { deps, pires, pfas: top("pfas"), no3: top("no3"), pest: top("pest"), total, repartition };
+  return { deps, pires, auPlancher, plancher, derniere: derniere || null, pfas: top("pfas"), no3: top("no3"), pest: top("pest"), total, repartition };
 }
 
 /** Chiffres et points du récit PFAS, tous tirés des fichiers de données. */

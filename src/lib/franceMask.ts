@@ -17,15 +17,19 @@ const N = 96;
 const mercX = (lon: number) => (lon + 180) / 360;
 const mercY = (lat: number) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
 
-let masque: Promise<MasqueFrance | null> | null = null;
+const masques = new Map<string, Promise<MasqueFrance | null>>();
 
-export function masqueFrance(): Promise<MasqueFrance | null> {
-  masque ??= contourFrance().then((polys) => {
+/** `emprise` : la métropole par défaut, ou celle d'un territoire d'outre-mer. */
+export function masqueFrance(emprise: readonly [number, number, number, number] = OMBRAGE): Promise<MasqueFrance | null> {
+  const cle = emprise.join();
+  const deja = masques.get(cle);
+  if (deja) return deja;
+  const masque = contourFrance().then((polys) => {
     if (!polys) {
-      masque = null; // réseau coupé : on pourra réessayer
+      masques.delete(cle); // réseau coupé : on pourra réessayer
       return null;
     }
-    const [o, s, e, n] = OMBRAGE;
+    const [o, s, e, n] = emprise;
     const rect: MasqueFrance["rect"] = [mercX(o), mercY(n), mercX(e), mercY(s)];
     const [x0, y0, x1, y1] = rect;
     const canvas = document.createElement("canvas");
@@ -61,6 +65,7 @@ export function masqueFrance(): Promise<MasqueFrance | null> {
     };
     return { canvas, rect, doux };
   });
+  masques.set(cle, masque);
   return masque;
 }
 

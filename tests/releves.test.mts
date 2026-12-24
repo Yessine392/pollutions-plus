@@ -102,3 +102,12 @@ test("la carte des baignades montre le dernier classement officiel", () => {
   const faux = b.rows.filter((r) => (officiel.get(cleBaignade(String(r[i]), String(r[n]))) ?? r[q]) !== r[q]);
   assert.deepEqual(faux, []);
 });
+
+test("station d'épuration : le code de la carte ouvre sa fiche", () => {
+  const steu = lire("steu");
+  const r = steu.rows[7];
+  const v = (c: string) => r[steu.columns.indexOf(c)];
+  assert.deepEqual(trouver({ quoi: "steu", cle: r[0] }, { terr: { steu }, eaux: null }), { nom: v("nom"), lon: v("lon"), lat: v("lat"), ligne: 7 });
+  assert.equal(trouver({ quoi: "steu", cle: "inconnu" }, { terr: { steu }, eaux: null }), null);
+  assert.deepEqual(releveDepuisParam(`steu:${r[0]}`), { quoi: "steu", cle: r[0] });
+});
