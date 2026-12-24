@@ -181,7 +181,7 @@ function decrire(cat: CatAutour, l: unknown[]): Detail {
       resume: med == null ? "Pas assez de mesures valides cette semaine" : `Niveau habituel : ${fmt(Math.round(med))} nSv/h`,
       lignes: [
         commune,
-        ...(sol != null ? [`Rayonnement naturel, dont ${fmt(Math.round(sol))} nSv/h venus surtout du sol.`] : med != null ? ["Cette balise ne se compare pas aux autres."] : []),
+        ...(sol != null ? [`Dont ${fmt(Math.round(sol))} nSv/h venus surtout du sol.`] : med != null ? ["Cette balise ne se compare pas aux autres."] : []),
       ],
       alerte: null,
       releve: { quoi: "radio", cle: code },

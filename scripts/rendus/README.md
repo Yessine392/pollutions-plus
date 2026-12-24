@@ -67,7 +67,7 @@ Ce que montrent ces cartes en clair et en foncé :
 - stations d'épuration : un bassin par station de 2 000 équivalents-habitants et plus, écarté de ses voisins (3 km en
   médiane, 58 km au plus autour de Paris). Le rayon suit la racine cubique de la pollution reçue, donc le volume lui est
   proportionnel, avec une taille minimale pour rester visible. L'angle de la passerelle n'est pas une donnée.
-- radioactivité mesurée : une gerbe par balise, une trace par nSv/h, écartée de ses voisines (2,5 km en médiane, 25 km
+- radioactivité mesurée : une gerbe par balise, une trace par nSv/h, écartée de ses voisines (3 km en médiane, 25 km
   au plus). Bleu : part des rayons cosmiques, estimée d'après l'altitude ; chaud : le reste. Perle grise : balise non
   comparable. La direction des traces n'est pas une donnée. L'infobulle lit les mesures de la semaine, pas celles du dessin.
 - zones vulnérables : un plateau d'une seule hauteur. Les sillons sont un motif, pas une donnée.
