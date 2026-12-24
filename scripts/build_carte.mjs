@@ -33,6 +33,8 @@ const write = (f, d) => {
 };
 const BASE = ["code", "nom", "lon", "lat"];
 const DROP = ["last", "date"];
+/** Prélèvement le plus récent d'une colonne de dates (AAAA-MM-JJ), ou null. */
+const plusRecent = (rows, i) => (i < 0 ? null : rows.reduce((m, r) => (typeof r[i] === "string" && r[i] > m ? r[i] : m), "").slice(0, 10) || null);
 const round = (v, d) => (typeof v === "number" ? Math.round(v * 10 ** d) / 10 ** d : v);
 
 export function splitByKey(d) {
@@ -49,6 +51,7 @@ export function splitByKey(d) {
     const { columns: _c, rows: _r, ...meta } = d;
     res[k] = {
       ...meta,
+      derniere: plusRecent(d.rows, c.indexOf(`${k}_date`)),
       columns: cols.map((i) => c[i]),
       // coordonnées à 4 décimales (une dizaine de mètres) : invisible à l'échelle de la carte
       rows: d.rows.filter((r) => r[iN]).map((r) => cols.map((i, j) => (j === 2 || j === 3 ? round(r[i], 4) : r[i]))),
@@ -81,7 +84,8 @@ export function robinet(eau, sise) {
     else lignes.set(b[0], [...b, null, null, null, tfa]);
   }
   const rows = [...lignes.values()].filter((r) => typeof r[2] === "number" && typeof r[3] === "number" && r.slice(4).some((v) => v !== null));
-  return { updated: eau.updated, period: eau.period, source: eau.source, columns: [...BASE, "no3", "pest", "pfas", "tfa"], rows };
+  const derniere = ["no3", "pest", "pfas"].map((k) => plusRecent(eau.rows, eau.columns.indexOf(`${k}_date`)) ?? "").sort().at(-1) || null;
+  return { updated: eau.updated, period: eau.period, derniere, source: eau.source, columns: [...BASE, "no3", "pest", "pfas", "tfa"], rows };
 }
 
 const RIV_KEYS = ["no3", "gly", "ampa"];
