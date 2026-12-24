@@ -1,5 +1,6 @@
 "use client";
 // Fiche d'un point de mesure cliqué sur la carte : ce qu'on y a relevé, face aux limites, avec la source.
+import { periodeStation } from "@/lib/outremer";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { type RiverKey, RIVER, fmt, isMg, riverKeys } from "@/lib/pollutants";
 import {
@@ -276,7 +277,7 @@ function Eaux({ d, r, cles, actif, enCours }: { d: Tableau; r: Tableau["rows"][n
   const chiffre = (k: RiverKey, v: number) => `${fmt(v, isMg(k) ? 1 : 3)} ${RIVER[k].unit}`;
   return (
     <section>
-      <Titre n="01" sur={`Analyses depuis ${d.debut ? jour(d.debut).slice(3) : "24 mois"}`}>
+      <Titre n="01" sur={periodeStation(d, String(r[0]), +r[d.columns.indexOf("lon")]!, +r[d.columns.indexOf("lat")]!) ?? `Analyses depuis ${d.debut ? jour(d.debut).slice(3) : "24 mois"}`}>
         La pire valeur, face au repère
       </Titre>
       <ul className="space-y-4 text-sm">

@@ -8,6 +8,7 @@ export const SECTIONS: { titre: string; liens: Lien[] }[] = [
   {
     titre: "Chez moi",
     liens: [
+      { href: "/?autour=1", label: "Autour de chez moi", note: "Ce qui se trouve à côté de votre adresse" },
       { href: "/ma-commune", label: "Ma commune", note: "Le bilan de votre commune en une page" },
       { href: "/mes-lieux", label: "Mes lieux", note: "Les communes que vous suivez, avec alertes" },
       { href: "/comparer", label: "Comparer", note: "Deux à quatre communes côte à côte" },
@@ -16,7 +17,7 @@ export const SECTIONS: { titre: string; liens: Lien[] }[] = [
   {
     titre: "Explorer",
     liens: [
-      { href: "/classements", label: "Classements", note: "Les départements, du meilleur au pire" },
+      { href: "/classements", label: "Classements", note: "Les départements, du plus exposé au moins exposé" },
       { href: "/territoires", label: "Territoires", note: "Régions et départements, puis leurs communes" },
       { href: "/tendances", label: "Tendances", note: "Vingt-cinq ans de mesures" },
       { href: "/historique", label: "Historique", note: "L'air jour par jour, archivé chaque matin" },

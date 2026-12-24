@@ -23,6 +23,11 @@ const CLASSES: { key: string; titre: string }[] = [
 ];
 
 const mega = (v: number, unite: string) => unite === "t/an" && v >= 1e6;
+const POLLUANTS: Record<string, string> = { co2: "CO₂", nox: "NOx", so2: "SO₂", cov: "COV", metaux: "métaux", pm10: "PM10", nh3: "ammoniac", pfas: "PFAS" };
+const tonnes = (kg: number) => {
+  const [v, u] = kg >= 1e9 ? [kg / 1e9, "millions de tonnes"] : [kg / 1e3, "tonnes"];
+  return `${v.toLocaleString("fr-FR", { maximumFractionDigits: v < 10 ? 1 : 0 })} ${v < 2 ? u.replace("millions", "million") : u}`;
+};
 const pct = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, signDisplay: "always" });
 
 function Col({ items, sens }: { items: Rang[]; sens: "hausse" | "baisse" }) {
@@ -110,6 +115,9 @@ export default async function Page() {
             <section className="mb-12" aria-label="En un coup d'œil">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {tuiles.map((s) => {
+                  const iLast = s.zone.reduce<number>((m, v, i) => (v != null && s.ind.annees[i] !== fr.partielle ? i : m), -1);
+                  // dernière année encore mal remplie : les analyses de rivière arrivent avec des mois de retard
+                  const manque = iLast > 0 && s.n[iLast - 1] ? 1 - (s.n[iLast] ?? 0) / s.n[iLast - 1] : 0;
                   const last = [...s.zone].map((v, i) => [v, s.ind.annees[i]] as const).reverse().find(([v, y]) => v != null && y !== fr.partielle);
                   return (
                     <div key={s.key} className="flex flex-col rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
@@ -122,7 +130,7 @@ export default async function Page() {
                             : last[0]!.toLocaleString("fr-FR", { maximumFractionDigits: s.ind.dec ?? 1 })}
                         <span className="ml-1.5 font-sans text-sm font-normal tracking-normal text-white/45">{last && mega(last[0]!, s.ind.unite) ? "millions de t/an" : s.ind.unite}</span>
                       </p>
-                      <p className="text-xs text-white/40">{last ? `en ${last[1]}` : ""}</p>
+                      <p className="text-xs text-white/40">{last ? `en ${last[1]}${manque > 0.1 ? `, avec ${Math.round(manque * 100)} % de ${s.ind.milieu === "industrie" ? "déclarants" : "mesures"} en moins qu'en ${last[1] - 1}` : ""}` : ""}</p>
                       <div className="mt-2">
                         <Sparkline v={s.zone} annees={s.ind.annees} partielle={fr.partielle} color={accent[s.ind.milieu]} wide />
                       </div>
@@ -171,8 +179,9 @@ export default async function Page() {
           <ul className="list-disc space-y-2 pl-5">
             <li>
               Une tendance est calculée sur les années mesurées (au moins cinq) : la pente est celle de Theil-Sen, insensible à une année
-              exceptionnelle, et le test de Mann-Kendall vérifie qu&apos;elle ne doit pas au hasard (moins de 5 % de chances). Sous 1 % par an, on
-              parle de stabilité.
+              exceptionnelle, et le test de Mann-Kendall vérifie qu&apos;elle ne doit pas au hasard (moins de 5 % de chances). Si le test ne tranche
+              pas, ou sous 1 % par an, on écrit « sans évolution nette » : cela ne prouve pas que la pollution est stable, surtout pour l&apos;air,
+              mesuré ici depuis cinq ans seulement.
             </li>
             <li>L&apos;année en cours est montrée en pointillés et n&apos;entre pas dans le calcul : ses mesures ne sont pas toutes publiées.</li>
             <li>
@@ -181,7 +190,10 @@ export default async function Page() {
             </li>
             <li>
               Industrie : les établissements ne déclarent leurs rejets qu&apos;au-dessus de seuils. Une baisse peut venir d&apos;une fermeture ou
-              d&apos;un passage sous le seuil.
+              d&apos;un passage sous le seuil. 2003, première année du registre, compte environ un quart de déclarants en moins.
+            </li>
+            <li>
+              La variation totale compare la moyenne des trois premières années à celle des trois dernières.
             </li>
             <li>
               Sources : Hub&apos;Eau (contrôle sanitaire des ARS, agences de l&apos;eau, OFB, banque ADES du BRGM), LCSQA (mesures des AASQA),
@@ -197,8 +209,8 @@ export default async function Page() {
                 {f.ecartees.length} déclarations industrielles écartées des courbes, manifestement erronées à la source
               </summary>
               <p className="mt-2">
-              Plus de 50 fois les autres années du même site, ou au-delà de ce qu&apos;aucun site français ne rejette :{" "}
-              {f.ecartees.map(([, nom, k, y, q]) => `${nom} en ${y} (${k.toUpperCase()}, ${(q / 1e9).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mt déclarées)`).join(" ; ")}.
+              Très au-dessus des autres années du même site, ou au-delà de ce qu&apos;aucun site français ne rejette :{" "}
+              {f.ecartees.map(([, nom, k, y, q]) => `${nom} en ${y} (${POLLUANTS[k] ?? k}, ${tonnes(q)} déclarées)`).join(" ; ")}.
               </p>
             </details>
           )}

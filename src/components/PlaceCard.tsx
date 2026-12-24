@@ -1,8 +1,10 @@
 "use client";
 
+import { periodeStation } from "@/lib/outremer";
 import { useEffect, useState } from "react";
 import Volet, { Titre } from "./carte/Volet";
 import type { Lecture } from "@/lib/releves";
+import Autour, { type AutourProps } from "./carte/Autour";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
 import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, EAU, type EauKey, eauKeys, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
@@ -79,7 +81,9 @@ function libParam(s: string) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-async function reverse(lat: number, lon: number): Promise<{ label: string; citycode: string } | null> {
+async function reverse(place: Place): Promise<{ label: string; citycode: string } | null> {
+  // la position de l'appareil ne part qu'arrondie : trois décimales, une centaine de mètres
+  const [lat, lon] = [place.lat, place.lon].map((v) => (place.appareil ? v.toFixed(3) : v));
   try {
     const res = await fetch(`https://data.geopf.fr/geocodage/reverse?lat=${lat}&lon=${lon}&limit=1`);
     const j = await res.json();
@@ -156,7 +160,9 @@ export default function PlaceCard({
   dc,
   onSite,
   lecture,
+  autour,
 }: {
+  autour?: AutourProps;
   /** ce que dit de cette commune la carte affichée */
   lecture?: (insee: string, lieu: { lon: number; lat: number }) => Lecture | null;
   onSite?: (s: Site) => void;
@@ -181,7 +187,7 @@ export default function PlaceCard({
       try {
         let code = place.citycode;
         if (!code) {
-          const r = await reverse(place.lat, place.lon);
+          const r = await reverse(place);
           if (r && alive) setLabel(r.label);
           code = r?.citycode;
         }
@@ -256,7 +262,7 @@ export default function PlaceCard({
       n: (best.r[c.indexOf(`${k}_n`)] as number) || 0,
       nq: (best.r[c.indexOf(`${k}_nq`)] as number) || 0,
     }));
-    return { nom: best.r[1] as string, d: best.d, vals };
+    return { nom: best.r[1] as string, d: best.d, vals, periode: periodeStation(riv, String(best.r[0]), best.r[2] as number, best.r[3] as number) };
   })();
 
   const polluted = (sols?.rows ?? [])
@@ -304,7 +310,8 @@ export default function PlaceCard({
 
   const lu = insee && lecture ? lecture(insee, place) : null;
   // la carte affichée ouvre la fiche : les autres sections se décalent d'un numéro
-  const num = (n: number) => String(n + (lu ? 1 : 0)).padStart(2, "0");
+  const proche = !!autour?.actif;
+  const num = (n: number) => String(n + (lu ? 1 : 0) + (proche ? 1 : 0)).padStart(2, "0");
 
   return (
     <Volet
@@ -327,7 +334,8 @@ export default function PlaceCard({
               <FollowButton code={insee} nom={nomCommune(label)} size="sm" />
             </div>
           )}
-          {onSite && (
+          {/* la vue satellite écrit le lieu dans l'adresse de la page : pas pour la position de l'appareil */}
+          {onSite && !place.appareil && (
             <button
               type="button"
               onClick={() => onSite({ nom: label, lat: place.lat, lon: place.lon, kind: "lieu" })}
@@ -362,13 +370,15 @@ export default function PlaceCard({
               />
             )}
           </div>
-          {resume && <p className="mt-3 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/80">{resume}</p>}
+          {/* les environs passent avant la phrase de résumé : elle les repousserait hors de l'écran du téléphone */}
+          {resume && !proche && <p className="mt-3 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/80">{resume}</p>}
         </>
       }
     >
+        {autour && <Autour n="01" stations={stations} {...autour} />}
         {lu && (
           <section data-testid="lecture-carte">
-            <Titre n="01" sur={lu.sur}>{lu.titre}</Titre>
+            <Titre n={proche ? "02" : "01"} sur={lu.sur}>{lu.titre}</Titre>
             <p className="flex flex-wrap items-baseline gap-x-2">
               <span className="pp-display pp-accent-text text-[1.7rem] leading-none">{lu.valeur}</span>
               <span className="text-sm text-white/75">{lu.unite}</span>
@@ -520,11 +530,12 @@ export default function PlaceCard({
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-white/40">Pire valeur sur 24 mois (nitrates en mg/L, autres en µg/L). n.q. : non quantifié.</p>
+            <p className="mt-2 text-[11px] text-white/40">Pire valeur sur {river.periode ?? "24 mois"} (nitrates en mg/L, autres en µg/L). n.q. : non quantifié.</p>
           </section>
         )}
 
-        {indus && (
+        {/* la liste des environs dit déjà les sites, un par un */}
+        {indus && !proche && (
           <section>
             <Titre n={num(4)} sur="Industrie">Les industriels autour</Titre>
             {neighbours.length === 0 ? (

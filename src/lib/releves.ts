@@ -16,7 +16,7 @@ export function releveDepuisParam(p: string | null): Releve | null {
 }
 
 type Ligne = (string | number | null)[];
-export type Tableau = { columns: string[]; rows: Ligne[]; source?: string; updated?: string | null; debut?: string };
+export type Tableau = { columns: string[]; rows: Ligne[]; source?: string; updated?: string | null; debut?: string; periodes?: Record<string, [string, string]> };
 
 /** Clé d'un site de baignade, la même que scripts/build_territoire.py (cle_site) : aucun code dans le fichier de la carte. */
 export const cleBaignade = (insee: string, nom: string) =>

@@ -35,7 +35,9 @@ export default function Fleuve({ indics }: { indics: RegSeries[] }) {
 
   const tot = ind.annees.map((_, j) => couches.reduce((s, c) => s + c.v[j], 0));
   const maxT = Math.max(...tot, 1);
-  const X = (j: number) => mg.l + (j / (n - 1)) * (largeur - mg.l - mg.r);
+  const an0 = ind.annees[0], duree = Math.max(1, ind.annees[n - 1] - an0);
+  const X = (j: number) => mg.l + ((ind.annees[j] - an0) / duree) * (largeur - mg.l - mg.r);
+  const manquantes = Array.from({ length: duree }, (_, i) => an0 + i).filter((a) => !ind.annees.includes(a));
   const ph = H - mg.t - mg.b;
   const Y = (v: number, j: number) => {
     if (mode === "part") return mg.t + ph - (v / (tot[j] || 1)) * ph;
@@ -62,8 +64,8 @@ export default function Fleuve({ indics }: { indics: RegSeries[] }) {
   const ticks = mode === "part" ? [0, 25, 50, 75, 100] : graduations(maxT, 4);
   const viser = (e: React.PointerEvent) => {
     const b = e.currentTarget.getBoundingClientRect();
-    const j = Math.round(((e.clientX - b.left - mg.l) / (largeur - mg.l - mg.r)) * (n - 1));
-    setHi(Math.max(0, Math.min(n - 1, j)));
+    const x = e.clientX - b.left;
+    setHi(ind.annees.reduce((m, _, j) => (Math.abs(X(j) - x) < Math.abs(X(m) - x) ? j : m), 0));
   };
   const pasAn = n > 16 && largeur < 620 ? 5 : n > 12 ? 4 : 2;
   const ech = graduations(maxT, 4)[1] ?? maxT;
@@ -137,6 +139,7 @@ export default function Fleuve({ indics }: { indics: RegSeries[] }) {
       </div>
       <p className="mt-3 max-w-3xl text-xs leading-relaxed text-white/50">
         Somme des quantités déclarées chaque année par les établissements au registre des émissions polluantes (IREP), de {ind.annees[0]} à {ind.annees[n - 1]}. Seuls les sites au-dessus du seuil de déclaration y figurent, et leur nombre change d&apos;une année à l&apos;autre : une baisse peut aussi venir d&apos;un site passé sous le seuil ou fermé. Les erreurs de saisie manifestes sont écartées, comme sur la page Tendances.
+        {manquantes.length ? ` Aucune valeur disponible pour ${manquantes.join(", ")} : la courbe relie les années voisines.` : ""}
       </p>
       <Tableau titre={`${ind.label} par région`} colonnes={["Région", ...ind.annees.filter((_, j) => (n - 1 - j) % 4 === 0).map(String)]} lignes={couches.map((c) => [c.nom, ...c.v.filter((_, j) => (n - 1 - j) % 4 === 0).map((v) => masse(v))])} />
     </div>
