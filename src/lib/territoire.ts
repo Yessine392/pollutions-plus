@@ -1,8 +1,9 @@
 // Vue « Territoire » : ce que le sol, l'agriculture et la géologie laissent autour de nous.
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
+import { MAISON } from "./maison.ts";
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | ArtifKey | LumKey | BruitKey | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "niveau" | ArtifKey | LumKey | BruitKey | BivKey;
 export type BruitKey = "bruit" | "bruit-rail" | "bruit-air" | "bruit-ind";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
@@ -64,6 +65,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Ce que l'État pense des eaux rendues aux rivières et à la mer par les stations de 2 000 équivalents-habitants et plus. « Non conforme » peut signaler un rejet trop chargé, mais aussi un suivi incomplet.",
     files: ["steu"],
+  },
+  niveau: {
+    label: "Niveau de vie et pollution",
+    short: "Niveau de vie",
+    blurb:
+      "Qui vit à côté des usines, et qui respire l'air le plus chargé ? Chaque maison réunit trois données d'une commune : le niveau de vie médian de ses habitants, le NO₂ de son air et la distance de sa mairie au site Seveso le plus proche. Voir les deux ensemble ne dit pas que l'un cause l'autre.",
+    files: ["niveau_vie"],
   },
   bruit: {
     label: "Bruit des routes",
@@ -157,7 +165,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "niveau"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -224,6 +232,55 @@ export const ROCCH_CLASSES: { max: number; label: string; color: string }[] = [
 export const ROCCH_NC = "#64748b";
 export const rocchClass = (r: number | null) => (r == null ? -1 : ROCCH_CLASSES.findIndex((c) => r <= c.max));
 
+/** Niveau de vie, air et sites Seveso par commune de métropole (scripts/build_niveau_vie.py). */
+export type NiveauData = {
+  source: string;
+  url: string;
+  updated: string;
+  annee: number;
+  annees_air: [number, number];
+  sites: number;
+  /** habitants des communes dont l'Insee ne publie pas le niveau de vie */
+  sans_niveau: number;
+  population: number;
+  /** limites des cinq groupes, qui comptent chacun un cinquième des habitants */
+  bornes: number[];
+  columns: string[];
+  rows: (string | number | null)[][];
+  /** Paris, Lyon et Marseille entiers : `rows` les donne par arrondissement */
+  villes: (string | number | null)[][];
+};
+/** Repères : NO₂ de l'OMS en moyenne annuelle (µg/m³), et distance à un site Seveso (km). */
+export const NIVEAU_NO2 = 10;
+export const NIVEAU_KM = 5;
+/** Toits des maisons et aplats de la version à plat, du plus modeste au plus aisé. */
+export const NIVEAU_COULEURS = [...MAISON.sombre.toits];
+export const NIVEAU_MOTS = ["le plus modeste", "modeste", "moyen", "aisé", "le plus aisé"];
+/** Groupe de niveau de vie, 0 (le plus modeste) à 4 (le plus aisé). */
+export const niveauClasse = (d: Pick<NiveauData, "bornes">, v: number) => d.bornes.filter((b) => v > b).length;
+export type LigneNiveau = { insee: string; nom: string; lon: number; lat: number; pop: number; niveau: number; no2: number | null; seveso: number; ville: 0 | 1 };
+export const ligneNiveau = (d: Pick<NiveauData, "columns">, r: NiveauData["rows"][number]) => Object.fromEntries(d.columns.map((c, k) => [c, r[k]])) as LigneNiveau;
+export type PartNiveau = { pop: number; usine: number; air: number };
+/** Habitants de chaque groupe, et part de ceux qui vivent près d'un site Seveso ou au-dessus du repère de l'air. */
+export function partsNiveau(d: NiveauData, garder: (l: LigneNiveau) => boolean = () => true): PartNiveau[] {
+  const g = [0, 1, 2, 3, 4].map(() => ({ pop: 0, usine: 0, air: 0 }));
+  for (const r of d.rows) {
+    const l = ligneNiveau(d, r);
+    if (!garder(l)) continue;
+    const c = g[niveauClasse(d, l.niveau)];
+    c.pop += l.pop;
+    if (l.seveso < NIVEAU_KM) c.usine += l.pop;
+    if ((l.no2 ?? 0) > NIVEAU_NO2) c.air += l.pop;
+  }
+  return g.map((c) => ({ pop: c.pop, usine: c.pop ? c.usine / c.pop : 0, air: c.pop ? c.air / c.pop : 0 }));
+}
+/** Bornes d'un groupe en toutes lettres : « moins de 22 830 € », « 22 830 à 24 640 € »… */
+export const niveauBornes = (d: Pick<NiveauData, "bornes">, k: number) => {
+  const e = (v: number) => v.toLocaleString("fr-FR");
+  const b = d.bornes;
+  return k === 0 ? `moins de ${e(b[0])} €` : k === 4 ? `plus de ${e(b[3])} €` : `${e(b[k - 1])} à ${e(b[k])} €`;
+};
+
 type Avis = 0 | 1 | null;
 /** Stations d'épuration de 2 000 équivalents-habitants (EH) et plus (scripts/build_steu.py). Avis de l'État :
  * 1 conforme, 0 non conforme, null sans avis ; une absence d'avis n'est jamais comptée comme conforme. */
@@ -271,7 +328,7 @@ export const STEU_ETATS: { label: string; mot: string; color: string }[] = [
 ];
 export const steuEtat = (s: Pick<Steu, "perf" | "perf_avant">) => (s.perf == null ? 3 : s.perf ? 0 : s.perf_avant === 0 ? 2 : 1);
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "niveau_vie";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch"];
@@ -354,6 +411,7 @@ export type TerrLayers = Partial<{
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
   steu: SteuData;
+  niveau_vie: NiveauData;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -374,6 +432,7 @@ export function encresTerritoire(papier: boolean) {
   poser(RAMP, papier ? ["#f4ebd3", "#f1cf8c", "#eda85a", "#dd5a41", "#a3265a", "#3d0b3c"] : RAMP_SOMBRE);
   poser(ARTIF_RAMP, papier ? ["#e3e9d3", "#bcd09c", "#e4cd8c", "#dc9a5e", "#b4533f", "#5a2233"] : ARTIF_SOMBRE);
   (papier ? BIV_PAPIER : BIV_SOMBRE).forEach((l, i) => poser(BIV_COLORS[i], l));
+  poser(NIVEAU_COULEURS, MAISON[papier ? "clair" : "sombre"].toits);
   RADON_COLORS[1] = papier ? "rgba(120,110,90,0.10)" : "rgba(148,163,184,0.10)";
   // mêmes couleurs que les rendus (scripts/rendus), qui passent la main à ces couches en approchant
   RADON_COLORS[2] = papier ? "#e39c66" : "#c98a3e";
@@ -439,11 +498,16 @@ export function communeValues(key: TerrKey, d: TerrLayers): Map<string, number> 
   } else if (key === "radon") {
     if (!d.radon) return null;
     for (const [c, v] of Object.entries(d.radon.v)) m.set(c, v);
+  } else if (key === "niveau") {
+    if (!d.niveau_vie) return null;
+    const j = d.niveau_vie.columns.indexOf("niveau");
+    for (const r of [...d.niveau_vie.rows, ...d.niveau_vie.villes]) m.set(String(r[0]), r[j] as number);
   } else return null;
   return m;
 }
 
-export function classify(key: TerrKey, vals: Map<string, number>): Classes {
+export function classify(key: TerrKey, vals: Map<string, number>, d: TerrLayers): Classes {
+  if (key === "niveau") return { breaks: d.niveau_vie?.bornes ?? [], colors: NIVEAU_COULEURS, byCode: vals };
   if (key === "radon") return { breaks: [1, 2, 3], colors: [RADON_COLORS[1], RADON_COLORS[2], RADON_COLORS[3]], byCode: vals };
   if (key === "lumiere") return { breaks: LUM_BREAKS, colors: LUM_RAMP, byCode: vals };
   if (key === "lumiere-evol") return { breaks: EVOL_BREAKS, colors: EVOL_RAMP, byCode: vals };
@@ -600,8 +664,9 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "littoral") return ROCCH_CLASSES.slice(0, 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" }));
   if (key === "steu") return STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" }));
   if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
+  if (key === "niveau") return NIVEAU_COULEURS.map((couleur, k) => ({ couleur, mot: NIVEAU_MOTS[k], seuil: "" }));
   const v = communeValues(key, d);
-  const c = v && classify(key, v);
+  const c = v && classify(key, v, d);
   return c && c.colors.map((couleur, i) => ({ couleur, mot: "", seuil: i ? fmtN(c.breaks[i - 1], key === "artif" ? 2 : 0) : "" }));
 }
 
@@ -614,6 +679,7 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));
   if (key === "lumiere-ext") return PRATIQUE.map((p) => ({ color: p.color, label: p.label }));
+  if (key === "niveau") return c ? NIVEAU_COULEURS.map((color, k) => ({ color, label: `${NIVEAU_MOTS[k]} : ${niveauBornes({ bornes: c.breaks }, k)}` })) : [];
   if (key === "lumiere-evol")
     return EVOL_RAMP.map((color, j) => ({
       color,

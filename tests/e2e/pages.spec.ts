@@ -8,6 +8,7 @@ const PAGES = [
   ["/comparer", /Comparer des communes/],
   ["/territoires", /territoire par territoire/],
   ["/recits/pfas", /polluants éternels/],
+  ["/recits/niveau-de-vie", /à côté des usines/],
   ["/donnees", /État des données/],
   ["/commune/01276", /Pollution à/],
 ] as const;

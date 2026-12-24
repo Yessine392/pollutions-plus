@@ -40,10 +40,10 @@ import type { Site } from "@/lib/vueSite";
 import type { Annot } from "@/lib/annotations";
 import { PLAST_ACC, PLAST_CATS, PLAST_COLOR, PLAST_FEU, PLAST_LABEL, plastAccidentHTML, plastAccidentsGeoJSON, plastiqueGeoJSON, plastiqueHTML, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 import { ACC_RAMP, ARIA_FICHE, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsGeoJSON, sevesoGeoJSON, sevesoHTML } from "@/lib/seveso";
-import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
+import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, maisonHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
 import { syncPlateaux } from "@/lib/plateaux";
 import { VolumeLayer } from "@/lib/volumeLayer";
-import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
+import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueMaisons, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
 import {
   AIR,
@@ -302,7 +302,7 @@ type Props = {
 };
 
 /** Couches du territoire dessinées en volume, sur fond clair comme sur fond foncé */
-const TERR_RENDU: Record<(typeof EN_VOLUME)[number], RenduId> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu" };
+const TERR_RENDU: Record<Exclude<(typeof EN_VOLUME)[number], "niveau">, RenduId> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu" };
 
 // Strates de l'air : trois feuilles par palier de la légende ; la couleur est celle du milieu de la feuille
 function stratesAir(k: AirKey): Strates {
@@ -311,6 +311,9 @@ function stratesAir(k: AirKey): Strates {
   for (let i = 0; i < bands.length - 1; i++) for (const t of [1 / 3, 2 / 3, 1]) niveaux.push(bands[i] + (bands[i + 1] - bands[i]) * t);
   return { niveaux, couleurs: [0, ...niveaux].map((v, i, l) => airColor(k, (v + (l[i + 1] ?? v)) / 2)), guide: who };
 }
+/** Les maisons sont dessinées en direct à tous les zooms : aucun rendu calculé d'avance, mêmes conditions que les autres volumes. */
+const maisonsVoulues = (st: { mode: Mode; calques: Mode[]; terrKey: TerrKey; aPlat: boolean }, f: FondState) =>
+  st.mode === "territoire" && st.terrKey === "niveau" && !st.aPlat && !f.hab.relief3d && !st.calques.includes("air") && (f.fond === "papier" || f.fond === "sombre");
 /** Rendu calculé d'avance à montrer pour la vue en cours (sur les deux fonds du site, le clair et le foncé). */
 function renduVoulu(st: { mode: Mode; calques: Mode[]; scale: Scale; terrKey: TerrKey; rivKey: RiverKey; coursSel: unknown; billes: boolean; aPlat: boolean }, f: FondState): RenduId | null {
   // le bloc des nappes est détouré : il se pose sur tous les fonds
@@ -320,6 +323,7 @@ function renduVoulu(st: { mode: Mode; calques: Mode[]; scale: Scale; terrKey: Te
   if (f.fond !== "papier" && f.fond !== "sombre") return null;
   if (st.mode === "territoire" && !st.calques.includes("air")) {
     // volumes dessinés couchés vers le nord : ils ne se drapent pas sur un terrain en 3D
+    if (st.terrKey === "niveau") return null;
     if (isVolume(st.terrKey)) return f.hab.relief3d || st.aPlat ? null : TERR_RENDU[st.terrKey];
     if (st.terrKey === "lumiere") return "nuit";
   }
@@ -2275,6 +2279,11 @@ export default function PollutionMap({
           onReleveRef.current!(releve);
           return;
         }
+        const maison = presRef.current?.commune(pres ?? null);
+        if (maison) {
+          choisir({ label: maison.nom, lat: maison.lat, lon: maison.lon, citycode: maison.code }, e.point);
+          return;
+        }
         const st0 = stateRef.current;
         if (st0.scale === "rubans" && st0.reseau && st0.mode === "rivieres") {
           const f = pickReach(map.queryRenderedFeatures(e.point, { layers: ["reseau-hit"] }));
@@ -2342,7 +2351,7 @@ export default function PollutionMap({
     syncAllRef.current = syncAll;
     function syncAll() {
       syncMode();
-      if (mapRef.current) syncTerritoire(mapRef.current, { active: vueOn(stateRef.current, "territoire"), key: stateRef.current.terrKey, data: stateRef.current.terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif" });
+      if (mapRef.current) syncTerritoire(mapRef.current, { active: vueOn(stateRef.current, "territoire"), key: stateRef.current.terrKey, data: stateRef.current.terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif", maisons: maisonsVoulues(stateRef.current, fondRef.current) });
       syncPres();
       syncAtmo();
       syncAir();
@@ -2456,6 +2465,8 @@ export default function PollutionMap({
           ? [d.baignade, () => vueBaignade(d.baignade!, (i) => baignadeHtml(d.baignade!, i))]
           : rendu === "littoral"
             ? [rocch, () => vueLittoral(rocch!, (i) => rocchHtml(rocch!, rocch!.rows[i]))]
+            : maisonsVoulues(st, f)
+              ? [d.niveau_vie, () => vueMaisons(d.niveau_vie!, (g) => maisonHtml(d.niveau_vie!, g))]
             : rendu === "steu"
               ? [d.steu, () => vueSteu(d.steu!, (i) => steuHtml(d.steu!, i))]
             : rendu === "billes"
@@ -2463,7 +2474,7 @@ export default function PollutionMap({
               : nappe
                 ? [st.riv?.columns.includes(`${nappe}_max`) ? st.riv : null, () => vueNappes(st.riv!, nappe, RIVER[nappe].ref, (r) => eauHtml(st.riv!, r, nappe))]
                 : [null, () => null];
-    const cle = `${rendu}|${nappe}`;
+    const cle = `${rendu}|${nappe}|${maisonsVoulues(st, f)}`;
     const avant = vueRef.current;
     if (avant.cle !== cle || avant.donnee !== donnee) vueRef.current = { cle, donnee, vue: donnee ? faire() : null };
     presRef.current?.montrer(vueRef.current.vue);
@@ -3052,7 +3063,7 @@ export default function PollutionMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
-    syncTerritoire(map, { active: mode === "territoire" || calquesKey.split(",").includes("territoire"), key: terrKey, data: terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif" });
+    syncTerritoire(map, { active: mode === "territoire" || calquesKey.split(",").includes("territoire"), key: terrKey, data: terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif", maisons: maisonsVoulues(stateRef.current, fondRef.current) });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- l'état se lit dans stateRef
   }, [mode, terrKey, terrData, calquesKey, fond, aPlat]);
   useEffect(syncPres, [mode, rivKey, riv, scale, terrKey, terrData, calquesKey, coursSel, billes, accidents, fond, aPlat]);

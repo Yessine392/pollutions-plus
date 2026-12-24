@@ -236,6 +236,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "niveau_vie",
+    titre: "Niveau de vie et pollution",
+    quoi: "niveau de vie médian de chaque commune de métropole, NO₂ de fond sur trois ans et distance de la mairie au site Seveso le plus proche",
+    source: "Insee (Filosofi), Ineris et Ecolab, Géorisques",
+    url: "https://www.insee.fr/fr/metadonnees/source/serie/s1172",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque trimestre (un millésime par an)",
+    maxDays: 130,
+  },
+  {
     file: "seveso",
     titre: "Établissements Seveso",
     quoi: "sites à risque d'accident majeur, seuil haut et seuil bas, avec leur position et leur état",

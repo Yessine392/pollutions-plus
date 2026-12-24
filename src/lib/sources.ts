@@ -81,6 +81,8 @@ export type SourceId =
   | "bruit"
   | "rocch"
   | "steu"
+  | "niveauVie"
+  | "airCommunes"
   | "atmo"
   | "contours"
   | "reseau"
@@ -271,6 +273,20 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
     licence: "assainissement",
     mention: "Ministère chargé de l'écologie, assainissement collectif",
+  },
+  niveauVie: {
+    titre: "Niveau de vie médian par commune (Filosofi) et grille de densité",
+    producteur: "Insee",
+    url: "https://www.insee.fr/fr/metadonnees/source/serie/s1172",
+    licence: "lo2",
+    mention: "Insee, Filosofi",
+  },
+  airCommunes: {
+    titre: "Concentration de fond du dioxyde d'azote par commune",
+    producteur: "Ineris, via l'Ecolab (ministère de la Transition écologique)",
+    url: "https://www.data.gouv.fr/datasets/concentration-de-polluants-dans-lair",
+    licence: "lo2",
+    mention: "Ineris, air par commune",
   },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",

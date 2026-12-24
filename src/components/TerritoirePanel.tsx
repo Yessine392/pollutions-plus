@@ -4,9 +4,11 @@ import { type Releve, cleBaignade } from "@/lib/releves";
 import { margesTelephone } from "@/lib/panneau";
 import { useEffect, useMemo, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
+import Link from "next/link";
+import LegendeMaisons from "./carte/LegendeMaisons";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
-import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, type NiveauData, niveauBornes, partsNiveau, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -53,7 +55,7 @@ export default function TerritoirePanel({
   const biv = useMemo(() => (isBiv(terrKey) ? bivariate(terrKey, data) : null), [terrKey, data]);
   const classes = useMemo(() => {
     const v = communeValues(terrKey, data);
-    return v ? classify(terrKey, v) : null;
+    return v ? classify(terrKey, v, data) : null;
   }, [terrKey, data]);
 
   // Chiffre clé et palmarès de la couche en cours
@@ -208,6 +210,17 @@ export default function TerritoirePanel({
           })),
       };
     }
+    if (terrKey === "niveau" && data.niveau_vie) {
+      const d = data.niveau_vie;
+      const [p, ville, campagne] = [partsNiveau(d), partsNiveau(d, (l) => !!l.ville), partsNiveau(d, (l) => !l.ville)];
+      const pc = (v: number) => `${Math.round(v * 100)} %`;
+      return {
+        big: `${pc(p[0].usine)} contre ${pc(p[4].usine)}`,
+        text: `des habitants vivent dans une commune dont la mairie est à moins de ${NIVEAU_KM} km d'un site Seveso : d'abord le groupe le plus modeste, puis le plus aisé. En ville, l'écart est de ${pc(ville[0].usine)} contre ${pc(ville[4].usine)} ; à la campagne, il s'inverse (${pc(campagne[0].usine)} contre ${pc(campagne[4].usine)}).`,
+        topTitle: "",
+        top: [],
+      };
+    }
     if (terrKey === "steu" && data.steu) {
       const d = data.steu;
       const l = d.rows.map((_, i) => ligneSteu(d, i)).map((s) => ({ s, e: steuEtat(s) }));
@@ -339,6 +352,8 @@ export default function TerritoirePanel({
           {"lumYears" in stat && stat.lumYears && <LumYears {...stat.lumYears} />}
         </div>
       )}
+      {terrKey === "niveau" && volume?.on && data.niveau_vie && <LegendeMaisons clair={encrePapier()} />}
+      {terrKey === "niveau" && data.niveau_vie && <NiveauBarres d={data.niveau_vie} />}
       {leg.length > 0 && (
         <ul className="space-y-1">
           {leg.map((l) => (
@@ -443,6 +458,17 @@ export default function TerritoirePanel({
           .
         </p>
       )}
+      {terrKey === "niveau" && data.niveau_vie && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Le niveau de vie est la médiane de toute la commune : ses quartiers peuvent être très différents. Chaque groupe compte un
+          cinquième des habitants de métropole ; {fmt(Math.round(data.niveau_vie.sans_niveau / 1000))} 000 personnes vivent dans une commune
+          trop petite pour être publiée. Pour l&apos;air, les plus modestes et les plus aisés sont les plus exposés, parce qu&apos;ils
+          vivent plus souvent en ville.{" "}
+          <Link className="underline decoration-white/20 hover:text-white/70" href="/recits/niveau-de-vie">
+            Lire le récit
+          </Link>
+        </p>
+      )}
       {terrKey === "chlordecone" && (
         <p className="text-[11px] leading-relaxed text-white/40">
           Points cerclés de blanc : eaux souterraines. Cliquez sur un point pour l&apos;évolution année par année. Les sols contaminés eux-mêmes ne sont pas encore publiés en données ouvertes à l&apos;échelle des deux îles.
@@ -453,6 +479,30 @@ export default function TerritoirePanel({
           Sources : {sources.join(" · ")}.
         </p>
       )}
+    </div>
+  );
+}
+
+/** Part des habitants de chaque groupe près d'un site Seveso, et dans un air au-dessus du repère de l'OMS. */
+function NiveauBarres({ d }: { d: NiveauData }) {
+  const p = partsNiveau(d);
+  return (
+    <div className="space-y-2">
+      {(["usine", "air"] as const).map((k) => (
+        <div key={k}>
+          <p className="mb-1 text-[11px] text-white/65">{k === "usine" ? `À moins de ${NIVEAU_KM} km d'un site Seveso` : "NO₂ au-dessus du repère de l'OMS"}</p>
+          <div className="grid grid-cols-5 gap-1">
+            {p.map((g, i) => (
+              <div key={i} title={`Groupe ${NIVEAU_MOTS[i]} : ${niveauBornes(d, i)}`}>
+                <div className="flex h-9 items-end">
+                  <div className="w-full rounded-t-[3px]" style={{ height: `${g[k] * 100}%`, background: NIVEAU_COULEURS[i] }} />
+                </div>
+                <p className="pp-num mt-0.5 text-center text-[11px] text-white/75">{Math.round(g[k] * 100)} %</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

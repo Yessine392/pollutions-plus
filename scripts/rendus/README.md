@@ -22,6 +22,7 @@ aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 | `rivieres.py sombre` | `rivieres-no3-sombre/`, etc. | comme en clair |
 | `papier.py` | `papier/`, le fond en relief de toutes les vues | relief seul |
 | `nuit.py` | `nuit/` | `lumiere.json` |
+| `niveau_vie.py` | `niveau-vie.json` : France déformée et maisons du récit `/recits/niveau-de-vie` (dessin : `village.ts`, `maison.ts`) | `niveau_vie.json` |
 | `billes.py` | `billes/`, `billes-sombre/`, `billes.json` (place de chaque bille, pour l'infobulle) | `accidents.json`, `seveso.json` |
 
 `preparer.py communes` et `preparer.py relief` fabriquent les fichiers de travail (communes en grille,
