@@ -60,7 +60,7 @@ test("une mesure jamais faite sur le territoire est signalée", () => {
 
 test("une publication en retard donne sa vraie période", () => {
   const d = { periodes: { "972": ["2022-12-19", "2024-12-18"] as [string, string], "02": ["2022-12-10", "2024-12-09"] as [string, string] } };
-  assert.equal(periodeStation(d, "08205101", -61, 14.6), "24 derniers mois publiés (décembre 2022 à décembre 2024)");
+  assert.equal(periodeStation(d, "08205101", -61, 14.6), "derniers mois publiés (décembre 2022 à décembre 2024)");
   assert.equal(periodeStation(d, "03205101", 2, 48), null);
   assert.equal(periodeStation({}, "08205101", -61, 14.6), null);
   assert.ok(periodeStation(d, "02070900", 6, 48.7));

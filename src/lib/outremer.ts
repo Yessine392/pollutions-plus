@@ -60,9 +60,9 @@ export function stationsIci(d: Tableau | null, dep: string | null, cle: string):
 }
 
 const mois = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
-/** « 24 derniers mois publiés (décembre 2022 à décembre 2024) » là où la publication est en retard, sinon null. */
+/** « derniers mois publiés (décembre 2022 à décembre 2024) » là où la publication est en retard, sinon null. */
 export function periodeEnRetard(p: [string, string] | undefined): string | null {
-  return p ? `24 derniers mois publiés (${mois(p[0])} à ${mois(p[1])})` : null;
+  return p ? `derniers mois publiés (${mois(p[0])} à ${mois(p[1])})` : null;
 }
 /** Période d'une station : `periodes` est rangé par territoire d'outre-mer (« 972 ») ou agence de l'eau (« 02 », début du code). */
 export function periodeStation(d: { periodes?: Record<string, [string, string]> } | null, code: string, lon: number, lat: number): string | null {

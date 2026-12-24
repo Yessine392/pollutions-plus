@@ -65,7 +65,7 @@ def fetch(code, dept, start, end):
     return out
 
 
-RETARD = dt.timedelta(days=90)  # moins de trois mois d'analyses dans la fenêtre : la publication s'est arrêtée
+RETARD = dt.timedelta(days=90)  # une publication arrêtée dans les trois premiers mois de la fenêtre compte comme en retard
 DEUX_ANS = dt.timedelta(days=730)
 
 
@@ -76,29 +76,37 @@ def groupe(dept, station):
     return station[:2] if station[:2] in BASSINS else None
 
 
-def periodes_en_retard(dernieres, start):
-    """Publication arrêtée depuis presque deux ans : on garde les 24 derniers mois publiés plutôt qu'une carte vide."""
+def periodes_en_retard(jours, start):
+    """Publication arrêtée depuis presque deux ans : on garde les derniers mois publiés plutôt qu'une carte vide.
+    `jours` : groupe -> station -> jours d'analyse. Quelques stations encore suivies ne suffisent pas (Artois-Picardie :
+    9 sur plusieurs centaines) : l'arrêt se juge au nombre de stations, sur l'année qui précède et depuis."""
+    borne = start + RETARD
+    limite, un_an = borne.isoformat(), (borne - dt.timedelta(days=365)).isoformat()
     out = {}
-    for g, derniere in dernieres.items():
-        fin = dt.date.fromisoformat(derniere)
-        if fin < start + RETARD:
-            out[g] = (fin - DEUX_ANS, fin)
+    for g, stations in jours.items():
+        avant = [max(j for j in js if j < limite) for js in stations.values() if any(un_an <= j < limite for j in js)]
+        depuis = [max(js) for js in stations.values() if max(js) >= limite]
+        if depuis and len(depuis) * 2 >= len(avant):
+            continue
+        arret = max(avant or [max(js) for js in stations.values()])
+        fin = max([arret, *depuis])
+        out[g] = (dt.date.fromisoformat(arret) - DEUX_ANS, dt.date.fromisoformat(fin))
     return dict(sorted(out.items()))
 
 
 def collecter(start, end):
     """Analyses par paramètre et département, et périodes des publications en retard. Un an de plus que la fenêtre
     est lu partout, cinq ans outre-mer, pour voir qui a cessé de publier."""
-    lues, dernieres = {}, {}
+    lues, jours = {}, {}
     debuts = {d: end - dt.timedelta(days=5 * 365) if d.startswith("97") else start - dt.timedelta(days=365) for d in DEPTS}
     for key, code in PARAMS.items():
         for d in DEPTS:
             lues[key, d] = fetch(code, d, debuts[d], end)
             for r in lues[key, d]:
                 g, jour = groupe(d, r.get("code_station") or ""), (r.get("date_prelevement") or "")[:10]
-                if g and jour > dernieres.get(g, ""):
-                    dernieres[g] = jour
-    periodes = periodes_en_retard(dernieres, start)
+                if g and jour:
+                    jours.setdefault(g, {}).setdefault(r["code_station"], set()).add(jour)
+    periodes = periodes_en_retard(jours, start)
     # agences en retard : la première des deux années manque encore
     for (key, d), rows in lues.items():
         manque = [periodes[g][0] for g in {groupe(d, r.get("code_station") or "") for r in rows} if g in periodes]

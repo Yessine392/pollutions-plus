@@ -36,6 +36,17 @@ class Retards(unittest.TestCase):
         self.assertEqual(jours("08"), [("02001", "2023-01-05"), ("02001", "2024-12-09"), ("03001", "2026-06-01")])
         self.assertEqual(jours("972"), [("08205101", "2024-12-18")])
 
+    def test_quelques_stations_encore_suivies(self):
+        """Une station sur trois publie encore : les deux autres restent, et ses analyses récentes aussi."""
+        self.base = [("08", s, j) for s, j in [
+            ("01001", "2024-12-10"), ("01001", "2022-12-20"), ("01002", "2024-11-05"),
+            ("01003", "2024-10-01"), ("01003", "2025-09-10"),
+        ]]
+        end = dt.date(2026, 12, 24)
+        lues, periodes = br.collecter(end - br.DEUX_ANS, end)
+        self.assertEqual(periodes, {"01": (dt.date(2022, 12, 11), dt.date(2025, 9, 10))})
+        self.assertEqual(len(lues["no3", "08"]), 5)
+
 
 if __name__ == "__main__":
     unittest.main()
