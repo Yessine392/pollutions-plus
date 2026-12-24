@@ -79,7 +79,7 @@ export function dateTerritoire(k: TerrKey, donnees: Partial<Record<TerrFile, unk
   if (k === "radon") return f("radon") && "Classement publié en 2019";
   if (k === "baignade") return f("baignade")?.publie ? `Publié le ${jourCourt(f("baignade")!.publie!)}` : null;
   if (k === "nitrates") return f("nitrates_zv") && releve("Zonage", f("nitrates_zv")!);
-  if (k === "mines") return f("mines") && releve("Titres", f("mines")!);
+  if (k === "mines") return f("mines") && releve("Cadastre minier", f("mines")!);
   if (k === "chlordecone") return periodeAnalyses(f("chlordecone"));
   if (k === "artif-ocs" || k === "artif-imp") {
     const m = f("artif")?.millesimes_ocs;
