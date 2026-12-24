@@ -1,4 +1,4 @@
-// Colonnes, blocs, perles, éprouvettes, bassins, plaquettes, cristaux, buttes, cheminées, maisons, ballons, feuilles d'ulve, objets flottants et gerbes dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// Colonnes, blocs, perles, éprouvettes, bassins, plaquettes, cristaux, buttes, cheminées, maisons, ballons, feuilles d'ulve, objets flottants, gerbes, briques, trous et gouttes d'encre dessinés en direct sur la carte graphique (WebGL2). Même regard que les
 // rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
 // vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom ; seule la
 // maison, trop détaillée, vient d'une planche d'images (maison.ts).
@@ -6,8 +6,9 @@ import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 import { CADRE, MAISON, planche } from "./maison.ts";
 import { FS_ULVE } from "./ulve.ts";
+import { FS_BRIQUE, FS_ENCRE, FS_TROU } from "./briqueTrouEncre.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "bassin" | "puits" | "plaquette" | "maison" | "cristal" | "butte" | "cheminee" | "ballon" | "fil" | "ulve" | "image" | "lien" | "gerbe";
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "puits" | "plaquette" | "maison" | "cristal" | "butte" | "cheminee" | "ballon" | "fil" | "ulve" | "image" | "lien" | "gerbe" | "brique" | "trou" | "encre";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après.
  * Maison : la hauteur est sa taille avant et après (0 à 1) ; à la place des couleurs, son numéro sur la planche et son
  * retard dans la vague d'apparition (0 à 1). */
@@ -38,7 +39,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : puits, 5 : maison, 6 : image, 7 : lien, 8 : plaquette, 9 : cristal, 10 : ulve, 12 : butte, 13 : cheminée, 14 : ballon, 15 : fil, 11 : gerbe
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : puits, 5 : maison, 6 : image, 7 : lien, 8 : plaquette, 9 : cristal, 10 : ulve, 12 : butte, 13 : cheminée, 14 : ballon, 15 : fil, 11 : gerbe, 16 : brique, 17 : trou, 18 : encre
 uniform float u_ombre;
 uniform int u_vise;
 uniform float u_passage;
@@ -57,14 +58,16 @@ void main() {
   vec2 ecart = a_place.zw * u_ech.x;
   // ballons et ficelles : la hauteur dit le gonflement (0 à 1), ils montent depuis leur attache en se gonflant
   if (u_forme == 14 || u_forme == 15) { r *= h; ecart *= h; }
-  v_teinte = u_forme == 8 ? a_c1 : mix(a_c0, a_c1, u_ech.z);
+  v_teinte = u_forme == 8 || u_forme >= 17 ? a_c1 : mix(a_c0, a_c1, u_ech.z);
   v_c0 = a_c0;
   v_f = vec4(r, a_forme.y, h, gl_InstanceID == u_vise ? 1.0 : 0.0);
   v_d = ecart;
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   v_uv = q;
-  if ((r < 0.3 && u_forme != 15) || (u_forme == 15 && u_ombre > 0.5) || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+  if ((r < 0.3 && u_forme != 15) || (u_forme == 15 && u_ombre > 0.5) || (u_forme == 0 && h <= 0.0) || (u_forme == 16 && u_ombre > 0.5 && a_forme.y <= 0.0) || (u_forme >= 17 && u_ombre > 0.5)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   gl_Position = u_matrix * vec4(a_place.xy, 0.0, 1.0);
+  // un trou serré par ses voisins s'est écarté ; il revient à sa place en approchant
+  if (u_forme == 17) gl_Position = u_matrix * vec4(a_place.xy + a_c0.xy * (1.0 - u_passage), 0.0, 1.0);
   if (u_forme == 6 || u_forme == 7) {
     vec4 bout = u_matrix * vec4(a_place.xy + a_c0.xy * (1.0 - u_passage), 0.0, 1.0);
     bout.xy += a_place.zw * u_ech.x * u_passage * 2.0 / u_ecran * bout.w;
@@ -135,13 +138,21 @@ void main() {
     // puits : le volume descend sous le sol, seule la margelle déborde (et l'eau, quand il est plein)
     bas = vec2(-r * 1.35 - 2.0, -r * 1.5 - 2.0); haut = vec2(r * 1.35 + 2.0, r * 1.5 + 2.0);
     if (u_ombre > 0.5) { bas.y -= r * 0.4; haut.x += r * 0.5; }
+  } else if (u_forme == 16) {
+    haut.y += h * 1.4;
+    if (u_ombre > 0.5) { bas = vec2(-r * 1.2, -r * 1.2 - 0.36 * h * a_forme.y); haut = vec2(r * 1.2 + 0.6 * h * a_forme.y, r * 1.2); }
+  } else if (u_forme == 17) {
+    // en foncé, la lumière déborde du trou
+    bas = vec2(-r * 1.9 - 5.0); haut = -bas;
+  } else if (u_forme == 18) {
+    bas = vec2(-r * 1.4 - 2.0); haut = -bas;
   } else if (u_forme == 11) {
     // les traces du sol montent un peu plus haut qu'elles ne descendent, celles du ciel jusqu'à h
     haut.y = max(r * 1.25, h) + 2.0;
     if (u_ombre > 0.5) { haut.x += r * 0.14; bas.y -= r * 0.10; }
   } else haut.y += h;
   v_p = mix(bas, haut, q);
-  if (u_ombre > 0.5 && u_forme != 1 && u_forme != 4 && u_forme != 14 && u_forme != 10 && u_forme != 11) {
+  if (u_ombre > 0.5 && u_forme != 1 && u_forme != 4 && u_forme != 14 && u_forme != 10 && u_forme != 11 && u_forme != 16) {
     // l'ombre est une bande couchée vers le sud-est : un rectangle dans son sens, sans coins vides à peindre
     const vec2 SENS = vec2(0.857493, -0.514496);
     float l = max(r * 1.15 + 1.0, r + 2.0);
@@ -712,8 +723,8 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, puits: FS_PUITS, plaquette: FS_PLAQUETTE, maison: FS_MAISON, image: FS_IMAGE, lien: FS_LIEN, cristal: FS_CRISTAL, butte: FS_BUTTE, cheminee: FS_CHEMINEE, ballon: FS_BALLON, fil: FS_FIL, ulve: COMMUN + FS_ULVE, gerbe: FS_GERBE };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, puits: 4, plaquette: 8, maison: 5, image: 6, lien: 7, cristal: 9, butte: 12, cheminee: 13, ballon: 14, fil: 15, ulve: 10, gerbe: 11 };
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, puits: FS_PUITS, plaquette: FS_PLAQUETTE, maison: FS_MAISON, image: FS_IMAGE, lien: FS_LIEN, cristal: FS_CRISTAL, butte: FS_BUTTE, cheminee: FS_CHEMINEE, ballon: FS_BALLON, fil: FS_FIL, ulve: COMMUN + FS_ULVE, gerbe: FS_GERBE, brique: COMMUN + FS_BRIQUE, trou: COMMUN + FS_TROU, encre: COMMUN + FS_ENCRE };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, puits: 4, plaquette: 8, maison: 5, image: 6, lien: 7, cristal: 9, butte: 12, cheminee: 13, ballon: 14, fil: 15, ulve: 10, gerbe: 11, brique: 16, trou: 17, encre: 18 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour", "u_cadre", "u_planche", "u_passage", "u_cases"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
@@ -805,7 +816,7 @@ export class VolumeLayer implements CustomLayerInterface {
         const r = d[o + 4] * e.rayon;
         const haut = (d[o + 6] + (d[o + 7] - d[o + 6]) * t) * e.haut;
         const image = lot.forme === "image";
-        const [ici, px_] = image ? [1 - (e.passage ?? 0), e.passage ?? 0] : [0, 1];
+        const [ici, px_] = image ? [1 - (e.passage ?? 0), e.passage ?? 0] : lot.forme === "trou" ? [1 - (e.passage ?? 0), 1] : [0, 1];
         const x = w / 2 + (d[o] + d[o + 8] * ici - cx) * taille + d[o + 2] * e.rayon * px_;
         const y = h / 2 + (d[o + 1] + d[o + 9] * ici - cy) * taille - d[o + 3] * e.rayon * px_;
         const dx = px - x;
@@ -815,6 +826,11 @@ export class VolumeLayer implements CustomLayerInterface {
           const [sx, sy] = [Math.sin(d[o + 5]), Math.cos(d[o + 5])];
           const part = Math.max(0, Math.min(1, (dx * sx + dy * sy) / haut));
           if (Math.hypot(dx - sx * haut * part, dy - sy * haut * part) <= r * (1 - 0.7 * Math.max(0, part - 0.7) / 0.3)) return { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
+          continue;
+        }
+        if (lot.forme === "trou") {
+          // le pied est la vraie place de la commune, pas celle du trou écarté
+          if (Math.hypot(dx, dy) <= Math.max(r, 3)) return { cle: lot.cles?.[i], lot: l, i, pied: { x: w / 2 + (d[o] - cx) * taille, y: h / 2 + (d[o + 1] - cy) * taille } };
           continue;
         }
         if (Math.abs(dx) > (lot.forme === "ballon" ? r * 1.1 : lot.forme === "puits" ? r * MARGELLE : r)) continue;
@@ -827,7 +843,7 @@ export class VolumeLayer implements CustomLayerInterface {
           continue;
         }
         const pris =
-          image ? Math.hypot(dx, dy) <= r : lot.forme === "ballon" ? Math.hypot(dx, dy) <= r * 1.1 : lot.forme === "puits" ? Math.hypot(dx, dy) <= r * MARGELLE : lot.forme === "maison" ? dy > -r * 0.9 && dy < r * 1.05 : lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : lot.forme === "plaquette" ? Math.abs(dy - haut) <= r * 0.46 : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
+          image ? Math.hypot(dx, dy) <= r : lot.forme === "ballon" ? Math.hypot(dx, dy) <= r * 1.1 : lot.forme === "puits" ? Math.hypot(dx, dy) <= r * MARGELLE : lot.forme === "encre" ? Math.hypot(dx, dy) <= Math.max(r * 0.92, 4) : lot.forme === "brique" ? dy >= -r && dy <= r + haut * 1.3 : lot.forme === "maison" ? dy > -r * 0.9 && dy < r * 1.05 : lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : lot.forme === "plaquette" ? Math.abs(dy - haut) <= r * 0.46 : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
         if (pris) return { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
       }
     }
@@ -978,7 +994,7 @@ export class VolumeLayer implements CustomLayerInterface {
         gl.uniform2f(loc.u_cases, l.planche.colonnes, l.planche.lignes);
       }
       // l'ombre d'une image est déjà dans la planche ; un cordage n'en porte pas
-      for (const ombre of l.forme === "maison" || l.forme === "image" || l.forme === "lien" ? [0] : [1, 0]) {
+      for (const ombre of l.forme === "maison" || l.forme === "image" || l.forme === "lien" || l.forme === "trou" || l.forme === "encre" ? [0] : [1, 0]) {
         gl.uniform1f(loc.u_ombre, ombre);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, l.n);
       }

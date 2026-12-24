@@ -70,9 +70,9 @@ import { OBJETS, bilanPlages } from "@/lib/plages";
 import { somme, totauxGes, ZOOM_EPCI } from "@/lib/ges";
 import { bilanEvolution, cssEcart, milieuEvolution, periodes } from "@/lib/evolution";
 import { METAUX, bilanMetal, deMetal, fmtTeneur } from "@/lib/metaux";
-import { isMetal, isEvolution, ALGUES_FACTEUR, ALGUES_MILIEUX, BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, RADIO_RAMPE, ligneRadio, radioSol, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey, partsNiveau } from "@/lib/territoire";
+import { bivariate, isMetal, isEvolution, ALGUES_FACTEUR, ALGUES_MILIEUX, BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, RADIO_RAMPE, ligneRadio, radioSol, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey, partsNiveau } from "@/lib/territoire";
 import { paliersMedic } from "@/lib/medicaments";
-import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
+import type { EauData, FormeSites, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
 import LegendeGouttes from "./carte/LegendeGouttes";
@@ -103,9 +103,11 @@ import CoupePanel from "./carte/CoupePanel";
 import { resumeAccidents } from "@/lib/seveso";
 import SevesoToggles from "./SevesoToggles";
 import DechetsToggle from "./DechetsToggle";
+import FormeSitesToggle from "./FormeSitesToggle";
+import { BRIQUES, ENCRES, FILS, LUEURS, ORDRE_BRIQUES, ROUILLES } from "@/lib/cinqTeintes";
 import PlastiqueToggles from "./PlastiqueToggles";
 import { couleursDechets } from "@/lib/dechets";
-import { PLAST_CATS, type PlastCat, type PlastiqueData } from "@/lib/plastique";
+import { PLAST_CATS, PLAST_COLOR, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToParam, cleValide } from "@/lib/calques";
 import { usePiege } from "@/lib/usePiege";
 
@@ -462,6 +464,7 @@ export default function App() {
   const [showAccidents, setShowAccidents] = useState(true);
   const [billesSel, setBillesSel] = useState(false);
   const [dechetsSel, setDechetsSel] = useState(false);
+  const [formeSel, setFormeSel] = useState<FormeSites | null>(null);
   // Plastique : sites du plastique (Géorisques) et accidents qui citent un plastique (ARIA), masqués au départ
   const [plastique, setPlastique] = useState<PlastiqueData | { absent: true } | null>(null);
   const [showPlast, setShowPlast] = useState(false);
@@ -636,7 +639,8 @@ export default function App() {
     };
   }, []);
   // la lumière la nuit et la vue satellite d'un site se lisent dans le noir, même en thème papier
-  const nuit = mode === "territoire" && isLum(terrKey);
+  // (sauf le carton percé des extinctions, qui a son visage de jour)
+  const nuit = mode === "territoire" && isLum(terrKey) && !(terrKey === "lumiere-ext" && !aPlat && !fond.hab.relief3d && !calques.includes("air"));
   const themeVu: Theme = nuit || site ? "sombre" : theme;
   useLayoutEffect(() => {
     poserTheme(themeVu);
@@ -1212,15 +1216,30 @@ export default function App() {
   const billes = billesSel && mode === "industrie" && scale === "points" && !calques.length && !anim && !fond.hab.relief3d && !!lesAccidents;
   // Décharges et incinérateurs : une carte à part entière, qui remplace les autres sites de la vue
   const dechets = dechetsSel && mode === "industrie" && scale === "points" && !calques.length && !anim;
+  // Sols pollués en gouttes d'encre, sites du plastique en briques : même principe
+  const solsLus = sols && "rows" in sols ? sols : null;
+  const plastLu = plastique && "rows" in plastique ? plastique : null;
+  const formeSites = mode === "industrie" && scale === "points" && !calques.length && !anim && !dechets && !billes && (formeSel === "buvard" ? solsLus : plastLu) ? formeSel : null;
+  const inventaire = formeSites === "buvard" ? solsLus?.updated : plastLu?.updated;
+  const choisirForme = (v: FormeSites | null) => {
+    if (v) {
+      setBillesSel(false);
+      choisirDechets(false);
+    }
+    setFormeSel(v);
+  };
   const choisirDechets = (v: boolean) => {
-    if (v) setBillesSel(false);
+    if (v) {
+      setBillesSel(false);
+      setFormeSel(null);
+    }
     else if (releve?.quoi === "dechets") setReleve(null);
     setDechetsSel(v);
   };
   // Annotations sur la carte (façon mapped.earth) : les quatre valeurs les plus fortes de la vue,
   // nommées à leur place. Seulement sur les rendus à l'échelle du point (pas les aplats).
   const annots = useMemo<Annot[] | null>(() => {
-    if (place || releve || anim || site || coupe || billes || dechets) return null;
+    if (place || releve || anim || site || coupe || billes || dechets || formeSites) return null;
     const ponctuel = scale === "points" || scale === "gouttes" || scale === "champ" || scale === "puits" || scale === "creux" || scale === "rubans"; // les nappes nommées portent déjà leurs noms
     if (!ponctuel) return null;
     const cands: Candidat[] = [];
@@ -1278,7 +1297,7 @@ export default function App() {
       }
     }
     return cands.length ? extremes(cands, 4) : null;
-  }, [place, releve, anim, site, coupe, billes, dechets, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu, nh3Vu, moulinsVus, feuxVu]);
+  }, [place, releve, anim, site, coupe, billes, dechets, formeSites, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu, nh3Vu, moulinsVus, feuxVu]);
 
   // Profil le long de la coupe : champ d'air échantillonné, ou mesures ponctuelles dans un couloir de 8 km
   const profil = useMemo<Profil | null>(() => {
@@ -1319,7 +1338,7 @@ export default function App() {
     }
     return null;
   }, [coupe, mode, airVue, airKey, timeIdx, ensemble, robinet, eau, waterKey, rivData, rivKey, indus, indusKey]);
-  const coupeOk = !billes && !dechets && (mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie");
+  const coupeOk = !billes && !dechets && !formeSites && (mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie");
   // Hors des vues qui savent faire une coupe, on la referme (ajustement pendant le rendu).
   if ((!coupeOk || atmoVu || nh3Vu || moulinsVus || feuxVu || (mode === "air" && !!AIR[airKey].pollen && !aPlat)) && coupe) setCoupe(null);
   useEffect(() => {
@@ -1333,7 +1352,7 @@ export default function App() {
   // les rendus (colonnes, nuit) ne sont dessinés que sur les deux fonds du site
   const surFondDuSite = fond.fond === "papier" || fond.fond === "sombre";
   // le filet des navires se dessine en direct, sur n'importe quel fond
-  const volumeOk = ((mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal) || (isEvolution(terrKey) && !sansSequins))) || dechets) && !fond.hab.relief3d && ((mode === "territoire" && terrKey === "navires") || (surFondDuSite && !calques.includes("air")));
+  const volumeOk = ((mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal) || (isEvolution(terrKey) && !sansSequins))) || dechets || !!formeSites) && !fond.hab.relief3d && ((mode === "territoire" && terrKey === "navires") || (surFondDuSite && !calques.includes("air")));
   const enVolume = volumeOk && !aPlat;
   // Air : chaque polluant a sa forme (vitrail, brume, fleurs) ; « à plat » : la carte en feuilles, commune à tous
   const formeOk = mode === "air" && scale === "points" && !showSat && !atmoVu && !nh3Vu && !moulinsVus && !feuxVu && surFondDuSite && !fond.hab.relief3d && !calques.length && !zoneAir ? formeDe(airKey) : null;
@@ -1692,6 +1711,42 @@ export default function App() {
           paliers: enVolume ? [...d.periodes.map(([de, a], i) => ({ couleur: couches[i], mot: `${de} à ${a}`, seuil: "" })), four] : [{ couleur: couches[2], mot: "décharge", seuil: "" }, four],
         };
       }
+    } else if (formeSites === "buvard" && solsLus) {
+      const iPol = solsLus.columns.indexOf("polluants");
+      const listes = solsLus.rows.map((r) => r[iPol] as unknown as string[]).filter((l) => ENCRES.some((e) => l.includes(e.famille)));
+      const cites = ENCRES.map((e) => listes.filter((l) => l.includes(e.famille)).length);
+      const nom = theme === "papier" ? "papier" : "sombre";
+      titre = "Ce que la terre a bu";
+      ligne = "Sites et sols pollués · polluants nommés";
+      codage = enVolume
+        ? `Une goutte d'encre par groupe de sites ; en approchant, elle se sépare jusqu'à un site par goutte. Chaque anneau est une famille de polluants, sa surface dit combien de sites la citent. Gouttes d'eau grises, de près : aucun polluant nommé.${fin}`
+        : `Un point par site pollué ou potentiellement pollué, plus terne quand son instruction est close.${fin}`;
+      chiffre = {
+        valeur: `${Math.round((100 * cites[0]) / listes.length)}\u00a0%`,
+        unite: "des sites citent des métaux",
+        contexte: `sur ${listes.length.toLocaleString("fr-FR")} sites au polluant nommé. Les hydrocarbures suivent : ${Math.round((100 * cites[6]) / listes.length)} %.`,
+      };
+      legende = { stops: [], gauche: "", droite: "", paliers: enVolume ? ENCRES.map((e) => ({ couleur: e[nom], mot: e.mot, seuil: "" })) : [{ couleur: "#e0a96d", mot: "en cours", seuil: "" }, { couleur: "#8b6b4a", mot: "clôturée", seuil: "" }] };
+    } else if (formeSites === "briques" && plastLu) {
+      const iAcc = plastLu.columns.indexOf("accidents");
+      const accidentes = plastLu.rows.filter((r) => Number(r[iAcc]) > 0);
+      const nom = theme === "papier" ? "papier" : "sombre";
+      titre = "Le plastique, brique par brique";
+      ligne = "Sites autorisés · production, usage et tri";
+      codage = enVolume
+        ? `Une brique par site du plastique, empilées par carré de 8 km de côté ; en approchant, les piles se partagent jusqu'à l'adresse de chaque site. Les ${theme === "papier" ? "noires" : "blanches"} comptent les accidents rattachés à ces sites.${fin}`
+        : `Un point par site du plastique, un autre par accident où un plastique est cité.${fin}`;
+      chiffre = {
+        valeur: plastLu.rows.length.toLocaleString("fr-FR"),
+        unite: "sites du plastique",
+        contexte: `dont ${accidentes.length.toLocaleString("fr-FR")} ont connu au moins un accident recensé, ${accidentes.reduce((s, r) => s + Number(r[iAcc]), 0).toLocaleString("fr-FR")} en tout.`,
+      };
+      legende = {
+        stops: [],
+        gauche: "",
+        droite: "",
+        paliers: enVolume ? [...ORDRE_BRIQUES, "accident" as const].map((c) => ({ couleur: BRIQUES[c][nom], mot: BRIQUES[c].mot, seuil: "" })) : PLAST_CATS.map((c) => ({ couleur: PLAST_COLOR[c], mot: BRIQUES[c].mot, seuil: "" })),
+      };
     } else if (mode === "industrie") {
       titre = `Rejets de ${INDUS[indusKey].short} de l'industrie`;
       ligne = "Registre national IREP · chaque site déclaré";
@@ -1867,12 +1922,12 @@ export default function App() {
             stops: [],
             gauche: "",
             droite: "",
-            paliers: ROCCH_CLASSES.slice(0, over ? 6 : 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" })),
+            paliers: ROCCH_CLASSES.slice(0, over ? 6 : 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)}\u00a0%` : "" })),
           };
         }
         if (haut)
           chiffre = {
-            valeur: over ? over.toLocaleString("fr-FR") : `${Math.round(haut.part * 100)} %`,
+            valeur: over ? over.toLocaleString("fr-FR") : `${Math.round(haut.part * 100)}\u00a0%`,
             unite: over ? "points au-dessus du maximum" : "du maximum, au point le plus chargé",
             contexte: over ? `sur ${points.length} comparables.` : `${haut.nom} ; aucun dépassement sur ${points.length} points comparables.`,
           };
@@ -1960,7 +2015,7 @@ export default function App() {
           maisons = { bornes: d.bornes, clair: theme === "papier" };
         } else codage = "Niveau de vie médian de chaque commune, en cinq groupes qui comptent chacun un cinquième des habitants. Survolez une commune pour son air et ses sites Seveso.";
         chiffre = {
-          valeur: `${pc(p[0].usine)} %`,
+          valeur: `${pc(p[0].usine)}\u00a0%`,
           unite: "des plus modestes près d'un site Seveso",
           contexte: `contre ${pc(p[4].usine)} % des plus aisés. À la campagne, l'écart s'inverse. Un lien ne dit pas la cause.`,
         };
@@ -2015,6 +2070,65 @@ export default function App() {
           unite: "classés vulnérables",
           contexte: `soit environ ${Math.round((km2 / 543940) * 100)} % de la métropole.`,
         };
+      } else if (terrKey === "casias" && terrData.casias) {
+        const { total, v } = terrData.casias;
+        const l = Object.values(v).filter(([n, , km2]) => n > 0 && km2 > 0).sort((a, b) => b[0] / b[2] - a[0] / a[2]);
+        const surface = Object.values(v).reduce((s, r) => s + (r[2] || 0), 0);
+        const tous = l.reduce((s, r) => s + r[0], 0);
+        let [n, km2] = [0, 0];
+        for (const r of l) {
+          if (n >= tous / 2) break;
+          n += r[0];
+          km2 += r[2];
+        }
+        titre = enVolume ? "La rouille du passé" : "Les anciens sites industriels";
+        ligne = "Inventaire CASIAS · sites recensés";
+        if (enVolume) {
+          codage = `La tôle rouille là où l'industrie s'est installée : plus une commune compte d'anciens sites au km², plus la rouille la couvre. La forme des taches est un dessin. Chaque rivet est un secteur où une étude de sol est obligatoire avant de construire. Ancien site ne veut pas dire sol pollué.${fin}`;
+          const c = ROUILLES[theme === "papier" ? "papier" : "sombre"];
+          legende = { stops: [], gauche: "", droite: "", paliers: c.map((couleur, i) => ({ couleur, mot: "", seuil: i ? ["0,1", "0,5", "2", "6", "20"][i - 1] : "" })) };
+        }
+        chiffre = {
+          valeur: `${((100 * km2) / surface).toLocaleString("fr-FR", { maximumFractionDigits: 1 })}\u00a0%`,
+          unite: "du territoire porte la moitié des sites",
+          contexte: `sur ${total.toLocaleString("fr-FR")} anciens sites industriels et de services recensés.`,
+        };
+      } else if (terrKey === "x-pest" && enVolume) {
+        const b = bivariate("x-pest", terrData);
+        titre = "Ce que l'on verse, ce que l'on boit";
+        ligne = "Pesticides achetés × pesticides au robinet";
+        codage = `Une étoffe : les fils verticaux sont les pesticides achetés, les fils horizontaux ceux retrouvés au robinet. Plus un fil est épais et vif, plus la mesure est forte ; pas de fil horizontal, pas d'analyse. En approchant, l'étoffe se resserre. L'eau peut venir d'ailleurs : un lien visible n'est pas une preuve.${fin}`;
+        if (b) {
+          const part = (x: number) => (100 * b.counts[2][x]) / b.counts.reduce((s, l) => s + l[x], 0);
+          chiffre = {
+            valeur: `${part(2).toLocaleString("fr-FR", { maximumFractionDigits: 0 })}\u00a0%`,
+            unite: "au-dessus de la limite là où l'on achète le plus",
+            contexte: `au moins une fois en un an, contre ${part(0).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % des communes là où l'on achète le moins.`,
+          };
+        }
+        const f = FILS[theme === "papier" ? "papier" : "sombre"];
+        legende = {
+          stops: [],
+          gauche: "",
+          droite: "",
+          paliers: [
+            { couleur: f.chaine[1], mot: "peu d'achats", seuil: "" },
+            { couleur: f.chaine[3], mot: "beaucoup", seuil: "" },
+            { couleur: f.trame[1], mot: "peu au robinet", seuil: "" },
+            { couleur: f.trame[3], mot: "à la limite", seuil: "" },
+          ],
+        };
+      } else if (terrKey === "lumiere-ext" && enVolume && lum && !isAbsent(lum)) {
+        const { pratiques } = lum.france;
+        titre = "Éteindre, trou par trou";
+        ligne = `Éclairage public · ${lum.annees[0]}-${lum.annees[lum.annees.length - 1]}`;
+        codage = `Un trou par commune, grand comme sa lumière d'il y a dix ans ; un cache bouche la part disparue depuis. La couleur dit ce qu'elle a fait de ses rues. De loin, les trous trop serrés s'écartent ; en approchant, chacun revient à sa place.${fin}`;
+        chiffre = {
+          valeur: (pratiques.E ?? 0).toLocaleString("fr-FR"),
+          unite: "communes éteignent leurs rues en cœur de nuit",
+          contexte: `${(pratiques.A ?? 0).toLocaleString("fr-FR")} ont éteint, puis rallumé.`,
+        };
+        legende = { stops: [], gauche: "", droite: "", paliers: Object.values(LUEURS).map((l) => ({ couleur: l[theme === "papier" ? "papier" : "sombre"], mot: l.mot, seuil: "" })) };
       } else if (isBruit(terrKey) && terrData.bruit && !isAbsent(terrData.bruit)) {
         const c = bruitClasses(terrKey);
         const km2 = terrData.bruit.km2[BRUIT_TUILES[terrKey]];
@@ -2036,7 +2150,7 @@ export default function App() {
         ligne = `Lumière vers le ciel · ${lum.annees[0]}-${lum.annees[lum.annees.length - 1]}`;
         if (surFondDuSite) codage = `En or, la lumière qui reste ; en bleu, celle qui s'est éteinte depuis ${lum.annees[0]}.${fin}`;
         chiffre = {
-          valeur: `${evol > 0 ? "+" : "−"}${Math.abs(evol)} %`,
+          valeur: `${evol > 0 ? "+" : "−"}${Math.abs(evol)}\u00a0%`,
           unite: `de lumière depuis ${lum.annees[0]}`,
           contexte: `${(pratiques.E ?? 0).toLocaleString("fr-FR")} communes éteignent leurs rues en cœur de nuit.`,
         };
@@ -2063,6 +2177,8 @@ export default function App() {
           : mode === "industrie"
             ? billes && lesAccidents
               ? dateAria(lesAccidents)
+              : formeSites && inventaire
+                ? `Inventaire relevé le ${new Date(inventaire).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" })}`
               : indus && `Déclarations ${indus.annee}`
             : mode === "territoire"
               ? dateTerritoire(terrKey, terrData)
@@ -2081,7 +2197,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, gesPres, showSat, sat, satTop, atmoVu, nh3Vu, moulinsVus, feuxVu, aPlat, forme, pollens, pollenSel, saison, moisOn, mois, moisIdx, encres, theme, billes, dechets, lesAccidents, robinet, eau, rivData, indus]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, formeSites, solsLus, plastLu, inventaire, gesPres, showSat, sat, satTop, atmoVu, nh3Vu, moulinsVus, feuxVu, aPlat, forme, pollens, pollenSel, saison, moisOn, mois, moisIdx, encres, theme, billes, dechets, lesAccidents, robinet, eau, rivData, indus]);
 
   const terrVue = mode === "territoire" || calques.includes("territoire");
   const releveTrouve = useMemo(() => {
@@ -2164,6 +2280,7 @@ export default function App() {
       setScale(null);
       setCalques([]);
       setBillesSel(false);
+      setFormeSel(null);
       setDechetsSel(true);
     } else if (r.quoi !== "ammoniac") {
       setMode("territoire");
@@ -2276,6 +2393,8 @@ export default function App() {
       const fiche = releveDepuisParam(q.get("releve"));
       setReleve(fiche);
       if (vue === "industrie" && (q.get("dechets") === "1" || fiche?.quoi === "dechets")) setDechetsSel(true);
+      const fs = q.get("sites");
+      if (vue === "industrie" && (fs === "buvard" || fs === "briques")) setFormeSel(fs);
       const sq = siteFromQuery(q);
       if (sq) setSite(sq);
     }, 0);
@@ -2291,6 +2410,7 @@ export default function App() {
     if (showParcs) q.set("parcs", "1");
     if (platOk && aPlat) q.set("plat", "1");
     if (dechets) q.set("dechets", "1");
+    if (formeSites) q.set("sites", formeSites);
     if (showSat && mode === "air") q.set("sat", "1");
     if (showAtmo && mode === "air") q.set("atmo", "1");
     if (showNh3 && mode === "air") q.set("nh3", "1");
@@ -2324,7 +2444,7 @@ export default function App() {
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.appareil ? undefined : place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showNh3, showMoulins, showFeux, feuxDate, calquesParam, anim, platOk, aPlat, dechets, pollenOn, pollensTous, releve, releveTrouve, releveFeu]);
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showNh3, showMoulins, showFeux, feuxDate, calquesParam, anim, platOk, aPlat, dechets, formeSites, pollenOn, pollensTous, releve, releveTrouve, releveFeu]);
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -2398,14 +2518,15 @@ export default function App() {
         showAccidents={showAccidents}
         billes={billes}
         dechets={dechets}
+        formeSites={formeSites}
         plastique={plastique && "rows" in plastique ? plastique : null}
         showPlast={showPlast}
         showPlastAcc={showPlastAcc}
         plastCats={plastCats}
         showWind={showWind}
         vagues={showWind || showPlumes}
-        showPlumes={showPlumes && !showSpikes && !billes && !dechets}
-        showSpikes={showSpikes && !billes && !dechets}
+        showPlumes={showPlumes && !showSpikes && !billes && !dechets && !formeSites}
+        showSpikes={showSpikes && !billes && !dechets && !formeSites}
         scale={scale}
         rubans={rubans}
         reseau={reseau}
@@ -2457,7 +2578,7 @@ export default function App() {
           coupe={coupeOk && !atmoVu && !nh3Vu && !moulinsVus && !feuxVu && forme !== "fleurs" ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
         />
       )}
-      {mode === "industrie" && scale === "points" && indus && !anim && !fiche && !site && !coupe && !moisOn && !billes && !dechets && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
+      {mode === "industrie" && scale === "points" && indus && !anim && !fiche && !site && !coupe && !moisOn && !billes && !dechets && !formeSites && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
       {coupe?.trace && (
         <div
           className="pp-coupe-trace absolute inset-0 z-[2] cursor-crosshair"
@@ -3420,10 +3541,11 @@ export default function App() {
                 {indusAvail.map((k) => (
                   <Pill
                     key={k}
-                    active={!dechets && indusKey === k}
+                    active={!dechets && !formeSites && indusKey === k}
                     onClick={() => {
                       // choisir un polluant ramène à la carte de tous les sites
                       if (dechetsSel) choisirDechets(false);
+                      setFormeSel(null);
                       setIndusKey(k);
                     }}
                   >
@@ -3502,6 +3624,8 @@ export default function App() {
                 </button>
               )}
               {scale === "points" && <DechetsToggle on={dechetsSel} onToggle={() => choisirDechets(!dechetsSel)} />}
+              {scale === "points" && solsLus && <FormeSitesToggle forme="buvard" on={formeSel === "buvard"} onToggle={() => choisirForme(formeSel === "buvard" ? null : "buvard")} />}
+              {scale === "points" && plastLu && <FormeSitesToggle forme="briques" on={formeSel === "briques"} onToggle={() => choisirForme(formeSel === "briques" ? null : "briques")} />}
               <SevesoToggles
                 seveso={seveso}
                 accidents={accidents}
@@ -3512,6 +3636,7 @@ export default function App() {
                   // les billes sont dessinées à plat : elles ne se drapent pas sur un terrain en 3D
                   if (!billesSel && fond.hab.relief3d) setFond({ ...fond, hab: { ...fond.hab, relief3d: false } });
                   if (!billesSel) choisirDechets(false);
+                  setFormeSel(null);
                   setBillesSel((v) => !v);
                 }}
                 onSeveso={() => setShowSeveso((v) => !v)}
