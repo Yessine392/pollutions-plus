@@ -22,6 +22,8 @@ jobs:
           python-version: "3.12"
       - run: python scripts/build_seveso.py
         continue-on-error: true
+      # positions recoupées avec industrie.json : en cas d'échec, rien n'est publié
+      - run: python scripts/positions.py seveso
       - name: Contrôle qualité (rien n'est publié en cas d'erreur)
         run: |
           ONLY=$(for f in seveso accidents; do [ -f "public/data/$f.json" ] && printf "%s," "$f"; done)
@@ -32,5 +34,9 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           for f in seveso accidents; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
           git diff --cached --quiet || git commit -m "Données Seveso et accidents : mise à jour $(date +%Y-%m-%d)"
-          git pull --rebase origin main
-          git push
+          for essai in 1 2 3 4 5; do
+            git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep $((essai * 5))
+          done
+          exit 1

@@ -1,4 +1,4 @@
-// Chiffres et points des récits (nitrates, pesticides, friches, NO₂, lumière la nuit, sols consommés), tous calculés à partir des fichiers de données du site.
+// Chiffres et points des récits (nitrates, pesticides, friches, NO₂, niveau de vie, lumière la nuit, sols consommés), tous calculés à partir des fichiers de données du site.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
@@ -6,6 +6,7 @@ import { loadData } from "@/lib/indice";
 import { kilosPropres } from "@/lib/pesticides";
 import type { Pt } from "@/lib/recit-types";
 import { depOfInsee } from "@/lib/server-data";
+import { type NiveauData, type PartNiveau, partsNiveau } from "@/lib/territoire";
 
 type Row = (string | number | null | unknown[])[];
 type Table = { columns: string[]; rows: Row[]; [k: string]: unknown };
@@ -331,7 +332,7 @@ export async function recitFriches() {
     sols: sols?.rows.length ?? 0,
     statuts,
     polluants: [...polluants.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7),
-    sis: sisPts.length,
+    sis: (sis as { total?: number } | null)?.total ?? sisPts.length, // un secteur a une ligne par commune
     usinesGaz,
   };
 }
@@ -425,6 +426,34 @@ export async function recitNo2() {
     indN: topNox.length,
     noxTot: Math.round(noxTot / 1000),
     annee: (ind?.annee as number) ?? null,
+  };
+}
+
+// ── Niveau de vie ─────────────────────────────────────────────────────────
+
+/** Qui vit près d'un site Seveso ou dans un air au-dessus du repère de l'OMS, selon le niveau de vie de sa commune. */
+export async function recitNiveauVie() {
+  "use cache";
+  cacheLife("days");
+  const d = await loadData<NiveauData>("niveau_vie");
+  if (!d) throw new Error("niveau_vie.json absent");
+  const deps = (...l: string[]) => partsNiveau(d, (c) => l.includes(depOfInsee(c.insee)));
+  const part = (g: PartNiveau[], k: "usine" | "air") => g.reduce((s, x) => s + x[k] * x.pop, 0) / g.reduce((s, x) => s + x.pop, 0);
+  const [tout, ville, campagne] = [partsNiveau(d), partsNiveau(d, (c) => !!c.ville), partsNiveau(d, (c) => !c.ville)];
+  const [seineSaintDenis, hautsDeSeine, rhone] = [deps("93"), deps("92"), deps("69")];
+  const poids = (g: PartNiveau[], k: number) => g[k].pop / g.reduce((s, x) => s + x.pop, 0);
+  const parts = (k: "usine" | "air") => ({ tout: tout.map((g) => g[k]), ville: ville.map((g) => g[k]), campagne: campagne.map((g) => g[k]) });
+  return {
+    annee: d.annee,
+    air: d.annees_air,
+    sites: d.sites,
+    bornes: d.bornes,
+    sansNiveau: d.sans_niveau / d.population,
+    parts: { usine: parts("usine"), air: parts("air") },
+    ville: tout.map((g, k) => ville[k].pop / g.pop),
+    seineSaintDenis: { usine: part(seineSaintDenis, "usine"), modestes: poids(seineSaintDenis, 0) },
+    hautsDeSeine: { air: part(hautsDeSeine, "air"), aises: poids(hautsDeSeine, 4) },
+    rhone: { modestes: rhone[0].usine, aises: rhone[4].usine },
   };
 }
 
@@ -583,13 +612,14 @@ export async function recitSols() {
 export async function recitsChiffres() {
   "use cache";
   cacheLife("days");
-  const [n, p, f, a, l, s] = await Promise.all([recitNitrates(), recitPesticides(), recitFriches(), recitNo2(), recitNuit(), recitSols()]);
+  const [n, p, f, a, v, l, s] = await Promise.all([recitNitrates(), recitPesticides(), recitFriches(), recitNo2(), recitNiveauVie(), recitNuit(), recitSols()]);
   const paris = a?.villes.find((v) => v.nom === "Paris");
   const creuse = a?.campagne[0];
   return {
     nitrates: { rivBzh: n.medBzh, rivFr: n.medFr, robOver: n.robOverN },
     pesticides: { tonnes: Math.round(p.total[0] / 1000), annee: p.annee },
     friches: { total: f.total, communes: f.communes },
+    niveau: { modestes: v.parts.usine.tout[0], aises: v.parts.usine.tout[4] },
     no2: { ratio: paris?.v && creuse?.v ? Math.round(paris.v / creuse.v) : null },
     nuit: { evol: l?.evol ?? null, debut: l?.annees[0] ?? null },
     sols: { ha: s?.ha ?? null, debut: s?.annees[0] ?? null },

@@ -6,6 +6,10 @@
 //   radon, zones  socle soulevé par classe de radon, plateau labouré des zones vulnérables aux nitrates ;
 //   baignade     une perle par site ; littoral : une éprouvette par point de suivi des coquillages ;
 //   steu         un bassin rond par station d'épuration, son volume suit la pollution reçue ;
+//   medicaments  la France en plaquette d'aluminium, une gélule par alvéole de 34 × 25 km ;
+//   dechets      une butte en couches par décharge, une cheminée par incinérateur (vue Industrie) ;
+//   mines        la roche ouverte en géode sous les anciens titres miniers, un cristal par minerai ;
+//   algues       une feuille d'ulve par secteur breton d'échouage, cent fois la surface mesurée ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
 //   nappes-*     la France creusée en terrasses, transparente hors du bloc, en clair et en foncé (-sombre) ;
 //   billes       une bille par accident industriel, sur son propre sol, opaque en clair comme en foncé ;
@@ -14,15 +18,17 @@
 // Ils portent la carte jusqu'à l'échelle d'une région, puis s'effacent devant les mêmes volumes dessinés en
 // direct, qui s'adaptent à l'échelle : volumesPres.ts, plateaux.ts et, pour les nappes, strateLayer.ts. Les strates de l'air, elles, sont calculées en direct (strateLayer.ts).
 import { deplier, indexer, type Colonnes } from "./colonnes.ts";
-import { BAIGNADE_Q, STEU_ETATS } from "./territoire.ts";
+import { MEDIC_CLASSES, fmtMedic, medicClass } from "./medicaments.ts";
+import { ALGUES_MILIEUX, BAIGNADE_Q, STEU_ETATS, type Algues } from "./territoire.ts";
 import type { ExpressionSpecification, GeoJSONSource, Map as MLMap } from "maplibre-gl";
 import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
 type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
-export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "steu" | "zones" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
-const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "steu", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
+/** « ges » n'a pas d'image : ses ballons sont dessinés en direct à tous les zooms (volumesPres.ts) */
+export type RenduId = "ges" | "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "steu" | "medicaments" | "algues" | "mines" | "zones" | "nuit" | "billes" | "dechets" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
+const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "steu", "medicaments", "mines", "algues", "zones", "nuit", "billes", "dechets", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 export const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -152,9 +158,9 @@ const VIDE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [
 /** Jusqu'ici on lit les colonnes ; au-delà, les communes */
 export const ZOOM_COLONNES = 7.9;
 
-type Volume = "pesticides" | "artif" | "baignade" | "littoral" | "steu";
-const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral", "steu"];
-export type Survol = { html: string; commune?: { code: string; nom: string }; /** point de mesure que représente le volume : sa fiche s'ouvre au clic */ point?: { quoi: "baignade"; nom: string; insee: string } | { quoi: "littoral"; nom: string; lonlat: [number, number] } | { quoi: "steu"; code: string } };
+type Volume = "pesticides" | "artif" | "baignade" | "littoral" | "steu" | "medicaments" | "dechets" | "algues";
+const VOLUMES: Volume[] = ["pesticides", "artif", "baignade", "littoral", "steu", "medicaments", "dechets", "algues"];
+export type Survol = { html: string; commune?: { code: string; nom: string }; /** point de mesure que représente le volume : sa fiche s'ouvre au clic */ point?: { quoi: "baignade"; nom: string; insee: string } | { quoi: "littoral"; nom: string; lonlat: [number, number] } | { quoi: "steu" | "medicaments"; code: string } | { quoi: "dechets"; code: string } | { quoi: "algues"; code: string } };
 const FICHE = `<div style="opacity:.72;font-size:11px;margin-top:3px">Cliquer : la fiche des relevés</div>`;
 type Lot = { col: Colonnes; lire: (i: number) => Survol };
 const lots: Partial<Record<Volume, Lot | "attente">> = {};
@@ -231,9 +237,46 @@ function lotSteu(d: { annee: number; rows: [string, string, string, number, numb
   };
 }
 
-const LOTS = { pesticides: lotPesticides, artif: lotArtif, baignade: lotBaignade, littoral: lotLittoral, steu: lotSteu } as Record<Volume, (d: never) => Lot>;
+function lotMedicaments(d: { rows: [number | null, number | null, string[], number[]][] }): Lot {
+  return {
+    col: indexer(d.rows.map((r) => deplier(r[3]))),
+    lire: (i) => {
+      const [n8, total, points] = d.rows[i];
+      const nb8 = n8 == null ? "" : n8.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+      return {
+        html:
+          `<div style="font-weight:600">${n8 == null ? "Analyses trop peu sensibles ou incomplètes" : n8 ? `${nb8} médicament${n8 >= 2 ? "s" : ""} sur 8 par prélèvement` : "Aucun des huit médicaments, le plus souvent"}</div>` +
+          `<div><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${MEDIC_CLASSES[medicClass(n8)].color}"></span> ${n8 == null ? "impossible de comparer aux autres" : `${fmtMedic(total ?? 0)} en tout`}</div>` +
+          sous(points.length > 1 ? `Médiane de ${points.length} points de mesure sur 34 × 25 km` : "Un seul point de mesure sur 34 × 25 km") +
+          `<div style="opacity:.72;font-size:11px;margin-top:3px">Cliquer : la fiche du point${points.length > 1 && n8 != null ? " le plus chargé" : ""}</div>`,
+        point: { quoi: "medicaments", code: points[0] },
+      };
+    },
+  };
+}
+
+/** Sa bulle vient des données de la carte (dechetsHtml) : l'image n'apporte que la silhouette de chaque site. */
+function lotDechets(d: { rows: [string, number[]][] }): Lot {
+  return { col: indexer(d.rows.map((r) => deplier(r[1]))), lire: (i) => ({ html: "", point: { quoi: "dechets", code: d.rows[i][0] } }) };
+}
+
+function lotAlgues(d: { rows: [string, string, Algues["milieu"], number, number, number[]][] }): Lot {
+  return {
+    col: indexer(d.rows.map((r) => deplier(r[5]))),
+    lire: (i) => {
+      const [code, nom, milieu, ha, depuis] = d.rows[i];
+      const m = ALGUES_MILIEUX[milieu];
+      return {
+        html: `<div style="font-weight:600">${esc(nom)}</div><div><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${m.color}"></span> <b>${nb(ha)} hectares</b> d'algues échouées</div>${sous(`${m.mesure}, depuis ${depuis}`)}${FICHE}`,
+        point: { quoi: "algues", code },
+      };
+    },
+  };
+}
+
+const LOTS = { pesticides: lotPesticides, artif: lotArtif, baignade: lotBaignade, littoral: lotLittoral, steu: lotSteu, medicaments: lotMedicaments, dechets: lotDechets, algues: lotAlgues } as Record<Volume, (d: never) => Lot>;
 /** Points exacts qui prennent la suite d'un rendu : cachés tant que celui-ci les remplace */
-const POINTS: Partial<Record<Volume, string[]>> = { baignade: ["baignade", "baignade-glow"], littoral: ["rocch", "rocch-glow"], steu: ["steu"] };
+const POINTS: Partial<Record<Volume, string[]>> = { baignade: ["baignade", "baignade-glow"], littoral: ["rocch", "rocch-glow"], steu: ["steu"], medicaments: ["medic"], dechets: ["dechets"], algues: ["algues"] };
 
 /** Les colonnes se lisent-elles en ce moment (vue en volume, vue d'assez loin) ? */
 export const colonnesLisibles = (map: MLMap) => volume !== null && map.getZoom() < ZOOM_COLONNES;
