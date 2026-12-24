@@ -40,7 +40,7 @@ jobs:
           python nappes.py no3
           RENDUS_PX_KM=2.6 python nappes.py ades pfas
           python billes.py
-          for n in radon baignade littoral steu zones; do
+          for n in radon baignade littoral steu dechets zones; do
             python $n.py
             RENDUS_THEME=sombre python $n.py
           done

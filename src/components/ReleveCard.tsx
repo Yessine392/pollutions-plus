@@ -25,6 +25,7 @@ import {
 } from "@/lib/releves";
 import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type TerrLayers, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
 import type { Site } from "@/lib/vueSite";
+import { type DechetsData, type SiteDechets, couleursDechets, ligneDechets, methaneDe, parPeriode, tonnes } from "@/lib/dechets";
 import Volet, { Titre } from "./carte/Volet";
 import type { Place } from "./PollutionMap";
 
@@ -422,6 +423,103 @@ function Station({ d, s }: { d: SteuData; s: Steu }) {
   );
 }
 
+/** Barres par année ; une année sous le seuil garde un trait, une année sans déclaration reste vide. */
+function Annees({ annees, barres, legende }: { annees: number[]; barres: { v: number | null; parts: { v: number; couleur: string }[] }[]; legende: (i: number) => string }) {
+  const haut = Math.max(...barres.map((b) => b.v ?? 0), 1);
+  return (
+    <>
+      <div className="flex h-24 items-end gap-[2px]" role="img" aria-label={annees.map((_, i) => legende(i)).join(" ; ")}>
+        {barres.map((b, i) => (
+          <span key={annees[i]} title={legende(i)} className="flex h-full flex-1 flex-col justify-end">
+            {b.v ? (
+              b.parts.map((p, k) => <span key={k} className={k ? "" : "rounded-t-[2px]"} style={{ height: `${(p.v / haut) * 100}%`, background: p.couleur }} />)
+            ) : (
+              <span style={{ height: b.v === 0 ? 2 : 0, background: "rgba(128,128,128,.6)" }} />
+            )}
+          </span>
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-[10px] text-white/45">
+        <span>{annees[0]}</span>
+        <span>{annees[annees.length - 1]}</span>
+      </div>
+    </>
+  );
+}
+
+function Pastille({ couleur }: { couleur: string }) {
+  return <span className="mr-2 inline-block h-2 w-2 rounded-full ring-1 ring-black/20" style={{ background: couleur }} aria-hidden="true" />;
+}
+
+function Decharge({ d, s }: { d: DechetsData; s: SiteDechets }) {
+  const { couches } = couleursDechets();
+  const ch4 = s.ch4 ?? [];
+  const periode = (a: number) => d.periodes.findIndex(([de, fin]) => a >= de && a <= fin);
+  const sommes = parPeriode(d, s);
+  return (
+    <>
+      <section>
+        <Titre n="01" sur="Couche par couche">
+          {tonnes(sommes.reduce((a, b) => a + b, 0))} de méthane depuis {d.periodes[0][0]}
+        </Titre>
+        <ul className="space-y-1.5 text-sm">
+          {d.periodes
+            .map(([de, a], i) => (
+              <li key={de} className="flex items-baseline justify-between gap-3">
+                <span className="text-white/80">
+                  <Pastille couleur={couches[i]} />
+                  {de} à {a}
+                </span>
+                <span className="pp-num text-white/90">{sommes[i] ? tonnes(sommes[i]) : "aucune quantité publiée"}</span>
+              </li>
+            ))
+            .reverse()}
+        </ul>
+        <p className="mt-2 text-[11px] leading-relaxed text-white/45">Le volume de chaque couche de la butte suit ces quantités.</p>
+      </section>
+      <section>
+        <Titre n="02" sur="Année par année">
+          {ch4.some((v) => v) ? `Jusqu'à ${tonnes(Math.max(...ch4.map((v) => v ?? 0)))} en ${d.annees[ch4.indexOf(Math.max(...ch4.map((v) => v ?? 0)))]}` : "Aucune quantité publiée"}
+        </Titre>
+        <Annees annees={d.annees} barres={ch4.map((v, i) => ({ v, parts: [{ v: v ?? 0, couleur: couches[periode(d.annees[i])] ?? "rgba(128,128,128,.6)" }] }))} legende={(i) => `${d.annees[i]} : ${methaneDe(d, ch4[i])}`} />
+        <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+          Trait gris : moins de {d.seuil_ch4} tonnes dans l&apos;année, la quantité n&apos;est alors pas publiée. Vide : rien de déclaré. Barres grises : avant {d.periodes[0][0]}, hors de la butte. Le méthane vient des déchets qui fermentent, parfois longtemps après leur enfouissement ; à masse égale, il réchauffe
+          environ 28 fois plus que le CO₂ sur cent ans.
+        </p>
+      </section>
+    </>
+  );
+}
+
+function Incinerateur({ d, s }: { d: DechetsData; s: SiteDechets }) {
+  const { couches, corps } = couleursDechets();
+  const [co2, bio] = [s.co2 ?? [], s.bio ?? []];
+  const [v, b] = [co2[co2.length - 1] ?? 0, bio[bio.length - 1] ?? null];
+  return (
+    <section>
+      <Titre n="01" sur="Année par année">
+        {tonnes(v)} de CO₂ en {d.annee}
+      </Titre>
+      <Annees
+        annees={d.annees}
+        barres={co2.map((t, i) => ({ v: t, parts: [{ v: Math.max(0, (t ?? 0) - (bio[i] ?? 0)), couleur: corps }, { v: Math.min(t ?? 0, bio[i] ?? 0), couleur: couches[3] }] }))}
+        legende={(i) => `${d.annees[i]} : ${co2[i] ? `${tonnes(co2[i])} de CO₂${bio[i] ? `, dont ${Math.round((bio[i] / co2[i]) * 100)} % de biomasse` : ""}` : "pas de quantité publiée"}`}
+      />
+      <ul className="mt-3 space-y-1 text-xs text-white/75">
+        <li>
+          <Pastille couleur={corps} />
+          Plastiques et autres matières fossiles{b != null && v ? ` : ${Math.round((1 - b / v) * 100)} %` : ""}
+        </li>
+        <li>
+          <Pastille couleur={couches[3]} />
+          Biomasse (restes alimentaires, papier, bois){b != null && v ? ` : ${Math.round((b / v) * 100)} %` : " : part non publiée"}
+        </li>
+      </ul>
+      <p className="mt-2 text-[11px] leading-relaxed text-white/45">La hauteur de la cheminée suit le CO₂ total de {d.annee}. Les parts sont celles que l&apos;exploitant déclare.</p>
+    </section>
+  );
+}
+
 export default function ReleveCard({
   releve,
   trouve,
@@ -567,6 +665,41 @@ export default function ReleveCard({
             portail national de l&apos;assainissement collectif
           </a>
           , ministère chargé de l&apos;écologie, station {cle}.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "dechets" && terr.dechets) {
+    const d = terr.dechets;
+    const s = ligneDechets(d, ligne);
+    const { couches, corps } = couleursDechets();
+    const retirees = d.ecartees.filter(([id]) => id === s.id || s.reunis.some(([r]) => r === id));
+    return (
+      <Volet
+        surtitre={s.sorte === "d" ? "Décharge" : "Incinérateur de déchets"}
+        titre={nomPropre(nom)}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">{nomPropre(s.commune)}</p>
+            <Etat couleur={s.sorte === "d" ? couches[2] : corps}>
+              En {d.annee} : <strong>{s.sorte === "d" ? methaneDe(d, s.ch4?.at(-1) ?? null) : `${tonnes(s.co2?.at(-1) ?? 0)} de CO₂`}</strong>
+            </Etat>
+            {boutons({ label: nomPropre(s.commune), lat, lon, citycode: s.insee })}
+          </>
+        }
+      >
+        {s.sorte === "d" ? <Decharge d={d} s={s} /> : <Incinerateur d={d} s={s} />}
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={`https://www.georisques.gouv.fr/risques/installations/donnees/details/${s.id}`} target="_blank" rel="noreferrer">
+            Géorisques, installation {s.id}
+          </a>
+          , rejets déclarés par l&apos;exploitant au registre national. Les tonnages de déchets reçus n&apos;y sont pas lisibles pour l&apos;instant.
+          {s.reunis.length > 0 && ` Additionne ${s.reunis.length + 1} déclarations du même endroit : ${[nom, ...s.reunis.map(([, n]) => n)].map(nomPropre).join(", ")}.`}
+          {retirees.map(([, , gaz, a, t]) => ` Valeur de ${a} écartée, sans rapport avec les autres années : ${tonnes(t)} de ${gaz === "ch4" ? "méthane" : "CO₂"}.`).join("")}
+          {s.centre_commune === 1 && " Position approximative : le centre de la commune."}
         </p>
       </Volet>
     );

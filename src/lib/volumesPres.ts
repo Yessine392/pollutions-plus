@@ -3,6 +3,7 @@
 import * as maplibregl from "maplibre-gl";
 import type { Map as MLMap } from "maplibre-gl";
 import { communeEn } from "./communesTuiles.ts";
+import { INCLINAISON, RAYON_CHEMINEE, couleursDechets, hauteurCheminee, ligneDechets, parPeriode, quantite, rayonButte, terrasses, type DechetsData } from "./dechets.ts";
 import { mercX, mercY } from "./flowLayer.ts";
 import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLONNES, type NappeKey } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
@@ -144,6 +145,37 @@ export function vueSteu(d: SteuData, bulle: (i: number) => string): VuePoints {
     bulle: (c) => bulle(c as number),
     releve: (c) => ({ quoi: "steu", cle: ligneSteu(d, c as number).code }),
     lots: () => [{ forme: "bassin", echelle: taille(1.1), donnees: new Float64Array(l.flatMap((p) => p.d)), cles: l.map((p) => p.i) }],
+  };
+}
+
+/** Buttes et cheminées, aux tailles du rendu (scripts/rendus/dechets.py) à l'échelle du zoom 7,6, sur leur place exacte. */
+export function vueDechets(d: DechetsData, bulle: (i: number) => string): VuePoints {
+  const t = couleursDechets();
+  const [couches, corps] = [t.couches.map(rgb), rgb(t.corps)];
+  const px = pxParKm(ZOOM_PRES[0], kmParUnite(46.5)); // les images ont une seule échelle pour tout le pays
+  const sites = d.rows.map((_, i) => ({ i, s: ligneDechets(d, i), q: quantite(d, ligneDechets(d, i)) }));
+  const cheminees = sites.filter(({ s }) => s.sorte === "i").sort((a, b) => b.s.lat - a.s.lat);
+  const buttes: { i: number; d: number[] }[] = [];
+  // les petites buttes passent devant les grandes ; dans chacune, les couches se posent de bas en haut
+  for (const { i, s } of sites.filter((x) => x.s.sorte === "d").sort((a, b) => b.q - a.q)) {
+    const r = rayonButte(quantite(d, s)) * px;
+    for (const c of terrasses(parPeriode(d, s)))
+      buttes.push({ i, d: volume(mercX(s.lon), mercY(s.lat), r * c.r, Math.max(1, r * c.h * INCLINAISON), couches[c.periode], { dy: r * c.bas * INCLINAISON, angle: (i * 2.399963) % (2 * Math.PI) }) });
+  }
+  return {
+    genre: "points",
+    source: d,
+    bulle: (c) => bulle(c as number),
+    releve: (c) => ({ quoi: "dechets", cle: ligneDechets(d, c as number).id }),
+    lots: () => [
+      { forme: "butte", echelle: taille(1.1), donnees: new Float64Array(buttes.flatMap((b) => b.d)), cles: buttes.map((b) => b.i) },
+      {
+        forme: "cheminee",
+        echelle: (z) => ({ rayon: croissance(z, 1.1), haut: croissance(z, 1.1) * tassement(z, 0.7) }),
+        donnees: new Float64Array(cheminees.flatMap(({ s, q }) => volume(mercX(s.lon), mercY(s.lat), RAYON_CHEMINEE * 1.25 * px, hauteurCheminee(q) * px * INCLINAISON, corps))),
+        cles: cheminees.map((c) => c.i),
+      },
+    ],
   };
 }
 

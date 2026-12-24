@@ -1,10 +1,10 @@
-// Colonnes, blocs, perles, éprouvettes et bassins dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// Colonnes, blocs, perles, éprouvettes, bassins, buttes et cheminées dessinés en direct sur la carte graphique (WebGL2). Même regard que les
 // rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
 // vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "bassin";
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "butte" | "cheminee";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après */
 export const FLOTTANTS = 14;
 export type Lot = {
@@ -27,7 +27,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : butte, 5 : cheminée
 uniform float u_ombre;
 uniform int u_vise;
 out vec2 v_p;
@@ -229,8 +229,75 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3 };
+// Une couche de décharge : un tas aplati, au contour un peu irrégulier (l'angle n'est qu'une graine, le même pour
+// toutes les couches d'une butte)
+const FS_BUTTE = `${COMMUN}
+float rayon(vec2 d) {
+  float a = atan(d.y, d.x), s = v_f.y;
+  return v_f.x * (1.0 + 0.035 * cos(2.0 * a + s) + 0.028 * cos(3.0 * a + s * 1.7) + 0.014 * cos(5.0 * a + s * 2.3)) / 1.077;
+}
+void main() {
+  float r = v_f.x, h = v_f.z;
+  if (u_ombre > 0.5) {
+    ombre((1.0 - smoothstep(r * 0.7, r * 1.08, balaye(v_p, vec2(0.6, -0.36) * h))) * mix(0.26, 0.42, u_sombre));
+    return;
+  }
+  const vec2 LUM = vec2(-0.86, 0.5);
+  vec2 q = v_p - vec2(0.0, clamp(v_p.y, 0.0, h));
+  float bord = length(q) - rayon(q);
+  float a = clamp(0.5 - bord, 0.0, 1.0);
+  if (a <= 0.0) discard;
+  vec2 p = v_p - vec2(0.0, h);
+  float dessus = length(p) - rayon(p);
+  vec2 n = p / max(length(p), 1e-3);
+  float f = dot(n, LUM);
+  vec3 flanc = v_teinte * (0.62 + 0.24 * dot(normalize(q + vec2(0.0, -1e-3)), LUM));
+  float arete = smoothstep(-0.16 * r - 1.4, -0.3, dessus);
+  vec3 c = v_teinte * (1.02 + 0.05 * dot(p / r, LUM));
+  c = mix(c, c + 0.30 * (1.0 - c), arete * max(f, 0.0));
+  c *= 1.0 - 0.26 * arete * max(-f, 0.0);
+  c = mix(flanc, c, clamp(0.5 - dessus, 0.0, 1.0));
+  c = mix(c, vec3(1.0), 0.20 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
+
+// Cheminée d'incinérateur : un socle, un fût qui s'affine, sa bande claire, et le foyer qui rougeoie à la bouche
+const FS_CHEMINEE = `${COMMUN}
+void main() {
+  float r = v_f.x, h = v_f.z, g = r * 0.8;
+  if (u_ombre > 0.5) {
+    vec2 b = vec2(0.6, -0.36) * h;
+    float t = clamp(dot(v_p, b) / max(dot(b, b), 1e-4), 0.0, 1.0);
+    ombre((1.0 - smoothstep(-r * 0.25, r * 0.2, length(v_p - b * t) - g * (1.0 - 0.36 * t))) * mix(0.26, 0.42, u_sombre));
+    return;
+  }
+  vec2 p = v_p - vec2(0.0, h);
+  float t = clamp(v_p.y / h, 0.0, 1.0);
+  float rf = g * (1.0 - 0.36 * t), rh = g * 0.64;
+  float fut = max(abs(v_p.x) - rf, max(-v_p.y, v_p.y - h));
+  float socle = length(v_p) - r;
+  float haut = length(p) - rh;
+  float a = clamp(0.5 - min(min(fut, haut), socle), 0.0, 1.0);
+  if (a <= 0.0) discard;
+  float x = clamp(v_p.x / rf, -1.0, 1.0);
+  float jour = 0.86 - 0.30 * x - 0.16 * x * x;
+  // la bande suit la rondeur du fût, vu d'un peu haut
+  float th = clamp((v_p.y + rf * (1.0 - sqrt(1.0 - x * x)) * 0.8 + rf * 0.6) / h, 0.0, 1.2);
+  vec3 bande = mix(vec3(0.957, 0.945, 0.918), vec3(0.227, 0.290, 0.388), u_sombre);
+  float e = 0.8 / h;
+  vec3 c = mix(v_teinte, bande, smoothstep(0.78 - e, 0.78 + e, th) * (1.0 - smoothstep(0.91 - e, 0.91 + e, th))) * jour;
+  c = mix(v_teinte * (0.72 - 0.16 * v_p.x / r), c, clamp(0.5 - min(fut, haut), 0.0, 1.0));
+  c = mix(c, v_teinte * 1.12, clamp(0.5 - haut, 0.0, 1.0));
+  float feu = length(p) - rh * 0.70;
+  c = mix(c, mix(vec3(1.0, 0.416, 0.169), vec3(1.0, 0.72, 0.42), smoothstep(0.0, -rh * 0.7, feu)), clamp(0.5 - feu, 0.0, 1.0));
+  c = mix(c, vec3(1.0), 0.20 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
+
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, butte: FS_BUTTE, cheminee: FS_CHEMINEE };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, butte: 4, cheminee: 5 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
