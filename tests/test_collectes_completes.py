@@ -2,6 +2,7 @@
 python -m unittest discover -s tests"""
 import sys
 import unittest
+import urllib.error
 import urllib.parse
 from pathlib import Path
 from unittest import mock
@@ -95,6 +96,16 @@ class Industrie(unittest.TestCase):
         self.assertEqual(e, {"A": [["co2", 3603000000, 15600000], ["Perfluorocarbures (PFC)", 1.61e7, None]]})
         self.assertEqual([r[2] for r in rows], [0, 5476000000, 900000000])
         self.assertEqual([t[1] for t in rows[0][10]], ["Sulfates"])
+
+
+class Millesime(unittest.TestCase):
+    def test_une_panne_ne_fait_pas_publier_une_annee_plus_ancienne(self):
+        absent = urllib.error.HTTPError("u", 404, "Not Found", None, None)
+        with mock.patch.object(ind, "get", side_effect=[absent, b"zip"]):
+            self.assertEqual(ind.latest_zip()[1], b"zip")
+        with mock.patch.object(ind, "get", side_effect=[absent, urllib.error.URLError("reset"), b"vieux"]):
+            with self.assertRaises(urllib.error.URLError):
+                ind.latest_zip()
 
 
 class Masses(unittest.TestCase):

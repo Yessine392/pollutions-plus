@@ -22,10 +22,10 @@ export function TrendBadge({ t, unite, compact }: { t: Tendance; unite?: string;
       <span aria-hidden="true">{st.arrow}</span>
       {st.mot}
       {!compact && (t.sens === "hausse" || t.sens === "baisse") && t.penteRel != null && (
-        <span className="pp-num font-normal opacity-80">{nf1.format(t.penteRel)} %/an</span>
+        <span className="pp-num font-normal">{nf1.format(t.penteRel)} %/an</span>
       )}
       {!compact && (t.sens === "hausse" || t.sens === "baisse") && tot != null && (
-        <span className="pp-num font-normal opacity-60">
+        <span className="pp-num font-normal">
           · {nf0.format(tot)} % entre {t.bouts!.de.join("-")} et {t.bouts!.a.join("-")}
         </span>
       )}
