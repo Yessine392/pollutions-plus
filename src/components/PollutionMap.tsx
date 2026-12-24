@@ -1071,14 +1071,15 @@ export default function PollutionMap({
     if (windCanvasRef.current) windRef.current = new WindLayer(map, windCanvasRef.current);
     plumeRef.current = new PlumeLayer(map, encrePapier());
     if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
-    // téléphone : la mention des sources se lit quelques secondes, puis se replie sous son « i »
-    if (window.innerWidth < 640)
-      map.once("styledata", () =>
-        setTimeout(() => {
-          const mention = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
-          mention?.classList.remove("maplibregl-compact-show");
-        }, 6000),
-      );
+    // la mention des sources se lit quelques secondes, puis se replie sous son « i » quand elle prend la place d'autre
+    // chose : l'écran d'un téléphone, ou la frise du temps, dont elle couvrait les dates
+    map.once("styledata", () =>
+      setTimeout(() => {
+        if (window.innerWidth >= 640 && !document.querySelector(".pp-frise")) return;
+        const mention = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+        mention?.classList.remove("maplibregl-compact-show");
+      }, 6000),
+    );
     // premier ajouté, donc tout en bas, juste au-dessus de la mention des sources
     const zoomFrance = () => {
       const vue = cadrage();
