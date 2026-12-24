@@ -16,6 +16,7 @@ import { type Repere, kmParUnite, repereEn } from "./repere.ts";
 import { type Releve, cleBaignade, ligneBaignade } from "./releves.ts";
 import { ALGUES_FACTEUR, ALGUES_MILIEUX, type AlguesData, type AlguesGrille, ligneAlgues, type MinesData, BAIGNADE_Q, CLASSES_MINE, MINERAIS, NIVEAU_KM, NIVEAU_NO2, ROCCH_CLASSES, STEU_ETATS, comCode, ligneSteu, niveauClasse, rocchClass, rocchRatio, type PointsData, type RocchData, type NiveauData, type SteuData, steuEtat, RADIO_RAMPE, ligneRadio, radioSol, type RadioData } from "./territoire.ts";
 import { NIVEAUX_SEMIS, PAS_SEMIS, contoursMercator, hasard, semerTitres } from "./mines.ts";
+import { type Creux, POIDS, PROFONDEUR, type RejetsEau, type SiteEau, type SitePoids, creuxEn, croissancePoids, ligneEau, rayonPoids, serrer } from "./usines.ts";
 import { normeUlve } from "./ulve.ts";
 import { type Lot, type VolumeLayer } from "./volumeLayer.ts";
 import { TRAMES, ZOOM_PRES, anneaux, blocs, caseEn, casesDans, centreCase, croissance, empiler, empriseKm, grouper, hautPesticides, lisse, niveau, pxParKm, rgb, sondes, tassement, teinteRampe, type Trame } from "./volumes.ts";
@@ -329,6 +330,76 @@ export function vueDechets(d: DechetsData, bulle: (i: number) => string): VuePoi
         echelle: (z) => ({ rayon: croissance(z, 1.1), haut: croissance(z, 1.1) * tassement(z, 0.7) }),
         donnees: new Float64Array(cheminees.flatMap(({ s, q }) => volume(mercX(s.lon), mercY(s.lat), RAYON_CHEMINEE * 1.25 * px, hauteurCheminee(q) * px * INCLINAISON, corps))),
         cles: cheminees.map((c) => c.i),
+      },
+    ],
+  };
+}
+
+/** Planche des usines (scripts/rendus/usines.py) : rayon de chaque objet dans sa case, écart du pied au centre, prise du pointeur. */
+const planchePoids = () => ({ url: `/data/rendus/objets-usines${encrePapier() ? "" : "-sombre"}.webp`, colonnes: POIDS.length + 1, lignes: 1 });
+const OBJET = { poids: { rayon: 0.66, pied: 0.405, prise: [0.68, -1.14, 0.86] }, vanne: { rayon: 0.85, pied: 0.121, prise: [0.88, -0.68, 1.1] } } satisfies Record<string, { rayon: number; pied: number; prise: [number, number, number] }>;
+
+export type ClePoids = { site: SitePoids; k: number };
+/** Un poids par usine et par polluant de l'air. À chaque demi-zoom, ils se resserrent autour de leur vraie place. */
+export function vuePoids(sites: SitePoids[], creux: Creux, bulle: (c: ClePoids) => string): VuePoints {
+  const l = sites.flatMap((site) => {
+    const [x, y] = [mercX(site.lon), mercY(site.lat)];
+    return site.t.flatMap((t, k) => (t > 0 ? [{ cle: { site, k }, x, y, r: rayonPoids(t), bas: creuxEn(creux, x, y) * PROFONDEUR }] : []));
+  });
+  l.sort((a, b) => b.r - a.r);
+  const faits = new Map<number, { dx: number; dy: number }[]>();
+  // écart de chaque poids à sa place, en pixels au zoom 5,5
+  const ecarts = (n: number) => {
+    const deja = faits.get(n);
+    if (deja) return deja;
+    const e = (512 * 2 ** n) / croissancePoids(n);
+    const p = serrer(l.map((q) => ({ x: q.x * e, y: q.y * e, r: q.r })));
+    const d = p.map((q, i) => ({ dx: q.x - l[i].x * e, dy: l[i].y * e - q.y - l[i].bas }));
+    faits.set(n, d);
+    return d;
+  };
+  let avant: { dx: number; dy: number }[] | null = null;
+  return {
+    genre: "points",
+    source: l,
+    toujours: true,
+    niveau: (z) => Math.max(3, Math.min(14, Math.floor(z * 2) / 2)),
+    duree: (premier) => (premier ? 1100 : 380),
+    bulle: (c) => bulle(c as ClePoids),
+    releve: (c) => ({ quoi: "usine", cle: (c as ClePoids).site.id }),
+    lots(n) {
+      const d = ecarts(n);
+      const de = avant;
+      avant = d;
+      const e = (512 * 2 ** n) / croissancePoids(n);
+      const { rayon, pied, prise } = OBJET.poids;
+      // du nord au sud, là où chacun est posé : celui de devant cache le pied de celui de derrière
+      const ordre = l.map((q, i) => ({ q, i, sud: q.y * e - d[i].dy })).sort((a, b) => a.sud - b.sud);
+      const donnees = new Float64Array(ordre.flatMap(({ q, i }) => volume(q.x, q.y, q.r / rayon, 1, [pied, 0, 0], { ...d[i], angle: q.cle.k + 1, h0: de ? 1 : 0, c0: de ? [de[i].dx, de[i].dy, 0] : [d[i].dx, d[i].dy + 26, 0] })));
+      return [{ forme: "objet", echelle: (z) => ({ rayon: croissancePoids(z), haut: 1 }), planche: planchePoids(), prise, donnees, cles: ordre.map((o) => o.q.cle) }];
+    },
+  };
+}
+
+/** Un volant de vanne par usine qui rejette directement dans l'eau, au bout de son tuyau. */
+export function vueVannes(d: RejetsEau, bulle: (s: SiteEau) => string): VuePoints {
+  const l = d.rows.map((_, i) => ligneEau(d, i)).sort((a, b) => b.lat - a.lat);
+  const { rayon, pied, prise } = OBJET.vanne;
+  return {
+    genre: "points",
+    source: d,
+    toujours: true,
+    duree: () => 900,
+    bulle: (s) => bulle(s as SiteEau),
+    releve: (s) => ({ quoi: "usine", cle: (s as SiteEau).id }),
+    lots: () => [
+      {
+        forme: "objet",
+        echelle: (z) => ({ rayon: 1.22 ** (Math.min(z, 11) - 5.5), haut: 1 }),
+        planche: planchePoids(),
+        prise,
+        donnees: new Float64Array(l.flatMap((s) => volume(mercX(s.lon), mercY(s.lat), (5 + 9 * Math.sqrt(s.t / 6420)) / rayon, 1, [pied, 0, 0], { h0: 0, c0: [0, 0, 0] }))),
+        cles: l,
       },
     ],
   };

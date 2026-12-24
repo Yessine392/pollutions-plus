@@ -7,7 +7,7 @@ import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 import { CADRE, MAISON, planche } from "./maison.ts";
 import { FS_ULVE } from "./ulve.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "bassin" | "puits" | "plaquette" | "maison" | "cristal" | "butte" | "cheminee" | "ballon" | "fil" | "ulve" | "image" | "lien" | "gerbe";
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "puits" | "plaquette" | "maison" | "cristal" | "butte" | "cheminee" | "ballon" | "fil" | "ulve" | "image" | "lien" | "gerbe" | "objet";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après.
  * Maison : la hauteur est sa taille avant et après (0 à 1) ; à la place des couleurs, son numéro sur la planche et son
  * retard dans la vague d'apparition (0 à 1). */
@@ -16,6 +16,9 @@ export const FLOTTANTS = 14;
  *  MARGE_IMAGE pour son ombre) ; un « lien » est le cordage qui la retient. Leur place glisse, selon `passage`, de
  *  leur point de la carte (écart en Mercator, à la place de la première couleur) à leur écart en pixels. */
 export const MARGE_IMAGE = 1.6;
+/** Un « objet » est aussi une case de planche, posée debout sur la carte : la hauteur est sa taille avant et après (0 à 1), son
+ *  écart en pixels passe de la première couleur (x, y) à l'écart, et la deuxième couleur porte en x ce qui sépare son pied
+ *  du centre de la case, en rayons. */
 export type Lot = {
   forme: Forme;
   /** faces d'un prisme (4 ou 6) */
@@ -27,6 +30,8 @@ export type Lot = {
   echelle: (zoom: number) => { rayon: number; haut: number; etage?: number; passage?: number };
   /** planche des images : adresse, colonnes, lignes */
   planche?: { url: string; colonnes: number; lignes: number };
+  /** objet : ce qui répond au pointeur, en rayons depuis le centre de sa case : demi-largeur, bas, haut */
+  prise?: [number, number, number];
 };
 
 const VS = `#version 300 es
@@ -38,7 +43,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : puits, 5 : maison, 6 : image, 7 : lien, 8 : plaquette, 9 : cristal, 10 : ulve, 12 : butte, 13 : cheminée, 14 : ballon, 15 : fil, 11 : gerbe
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : puits, 5 : maison, 6 : image, 7 : lien, 8 : plaquette, 9 : cristal, 10 : ulve, 12 : butte, 16 : objet, 13 : cheminée, 14 : ballon, 15 : fil, 11 : gerbe
 uniform float u_ombre;
 uniform int u_vise;
 uniform float u_passage;
@@ -80,6 +85,13 @@ void main() {
     v_p = vec2(q.x, q.y * 2.0 - 1.0) * vec2(1.0, r + 1.0);
     if (q.x > 0.5) gl_Position = bout;
     gl_Position.xy += cote * v_p.y * 2.0 / u_ecran * gl_Position.w;
+    return;
+  }
+  if (u_forme == 16) {
+    r *= mix(a_forme.z, a_forme.w, u_ech.z);
+    v_p = (q * 2.0 - 1.0) * ${MARGE_IMAGE};
+    vec2 e = mix(a_c0.xy, a_place.zw, u_ech.z) * u_ech.x;
+    gl_Position.xy += (v_p * r + vec2(e.x, e.y + a_c1.x * r)) * 2.0 / u_ecran * gl_Position.w;
     return;
   }
   v_face = vec3(0.0);
@@ -712,8 +724,8 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, puits: FS_PUITS, plaquette: FS_PLAQUETTE, maison: FS_MAISON, image: FS_IMAGE, lien: FS_LIEN, cristal: FS_CRISTAL, butte: FS_BUTTE, cheminee: FS_CHEMINEE, ballon: FS_BALLON, fil: FS_FIL, ulve: COMMUN + FS_ULVE, gerbe: FS_GERBE };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, puits: 4, plaquette: 8, maison: 5, image: 6, lien: 7, cristal: 9, butte: 12, cheminee: 13, ballon: 14, fil: 15, ulve: 10, gerbe: 11 };
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, puits: FS_PUITS, plaquette: FS_PLAQUETTE, maison: FS_MAISON, image: FS_IMAGE, objet: FS_IMAGE, lien: FS_LIEN, cristal: FS_CRISTAL, butte: FS_BUTTE, cheminee: FS_CHEMINEE, ballon: FS_BALLON, fil: FS_FIL, ulve: COMMUN + FS_ULVE, gerbe: FS_GERBE };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, puits: 4, plaquette: 8, maison: 5, image: 6, objet: 16, lien: 7, cristal: 9, butte: 12, cheminee: 13, ballon: 14, fil: 15, ulve: 10, gerbe: 11 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour", "u_cadre", "u_planche", "u_passage", "u_cases"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
@@ -804,6 +816,15 @@ export class VolumeLayer implements CustomLayerInterface {
         const o = i * FLOTTANTS;
         const r = d[o + 4] * e.rayon;
         const haut = (d[o + 6] + (d[o + 7] - d[o + 6]) * t) * e.haut;
+        if (lot.forme === "objet") {
+          const g = r * (d[o + 6] + (d[o + 7] - d[o + 6]) * t);
+          const de = (k: number) => (d[o + 8 + k] * (1 - t) + d[o + 2 + k] * t) * e.rayon;
+          const pied = { x: w / 2 + (d[o] - cx) * taille + de(0), y: h / 2 + (d[o + 1] - cy) * taille - de(1) };
+          const [large, bas, haut] = lot.prise ?? [1, -1, 1];
+          const v = (pied.y - py) / g - d[o + 11];
+          if (Math.abs(px - pied.x) <= large * g && v >= bas && v <= haut) return { cle: lot.cles?.[i], lot: l, i, pied };
+          continue;
+        }
         const image = lot.forme === "image";
         const [ici, px_] = image ? [1 - (e.passage ?? 0), e.passage ?? 0] : [0, 1];
         const x = w / 2 + (d[o] + d[o + 8] * ici - cx) * taille + d[o + 2] * e.rayon * px_;
@@ -978,7 +999,7 @@ export class VolumeLayer implements CustomLayerInterface {
         gl.uniform2f(loc.u_cases, l.planche.colonnes, l.planche.lignes);
       }
       // l'ombre d'une image est déjà dans la planche ; un cordage n'en porte pas
-      for (const ombre of l.forme === "maison" || l.forme === "image" || l.forme === "lien" ? [0] : [1, 0]) {
+      for (const ombre of l.forme === "maison" || l.forme === "image" || l.forme === "objet" || l.forme === "lien" ? [0] : [1, 0]) {
         gl.uniform1f(loc.u_ombre, ombre);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, l.n);
       }

@@ -102,8 +102,10 @@ import CoupePanel from "./carte/CoupePanel";
 import { resumeAccidents } from "@/lib/seveso";
 import SevesoToggles from "./SevesoToggles";
 import DechetsToggle from "./DechetsToggle";
+import UsinesToggles from "./UsinesToggles";
 import PlastiqueToggles from "./PlastiqueToggles";
 import { couleursDechets } from "@/lib/dechets";
+import { POIDS, VANNES, type Usines, resumePoids, sitesPoids, teintesVannes, usinesDepuisParam } from "@/lib/usines";
 import { PLAST_CATS, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToParam, cleValide } from "@/lib/calques";
 import { usePiege } from "@/lib/usePiege";
@@ -461,6 +463,7 @@ export default function App() {
   const [showAccidents, setShowAccidents] = useState(true);
   const [billesSel, setBillesSel] = useState(false);
   const [dechetsSel, setDechetsSel] = useState(false);
+  const [usinesSel, setUsinesSel] = useState<Usines | null>(null);
   // Plastique : sites du plastique (Géorisques) et accidents qui citent un plastique (ARIA), masqués au départ
   const [plastique, setPlastique] = useState<PlastiqueData | { absent: true } | null>(null);
   const [showPlast, setShowPlast] = useState(false);
@@ -757,6 +760,7 @@ export default function App() {
       need.push(["plastique", setPlastique as (d: never) => void]);
     }
     if (indusOn && dechetsSel) need.push(["terr:dechets", ((d: unknown) => setTerrData((prev) => ({ ...prev, dechets: d as TerrLayers["dechets"] }))) as (d: never) => void]);
+    if (indusOn && usinesSel) need.push(["terr:rejets_eau", ((d: unknown) => setTerrData((prev) => ({ ...prev, rejets_eau: d as TerrLayers["rejets_eau"] }))) as (d: never) => void]);
     // Vue Territoire : un fichier par couche, à la demande
     if (terrOn)
       for (const f of TERR[terrKey].files as TerrFile[])
@@ -771,7 +775,7 @@ export default function App() {
         .then((d) => d && set(d as never))
         .catch(() => {});
     }
-  }, [place, terrKey, waterKey, rivKey, riv, eauOn, rivMilieu, indusOn, dechetsSel, terrOn, ensemble, scale]);
+  }, [place, terrKey, waterKey, rivKey, riv, eauOn, rivMilieu, indusOn, dechetsSel, usinesSel, terrOn, ensemble, scale]);
 
   // Survol d'un onglet : ses fichiers partent tout de suite (cache HTTP d'une heure), le clic les trouve prêts
   const prefetched = useRef(new Set<string>());
@@ -1211,14 +1215,27 @@ export default function App() {
   // Décharges et incinérateurs : une carte à part entière, qui remplace les autres sites de la vue
   const dechets = dechetsSel && mode === "industrie" && scale === "points" && !calques.length && !anim;
   const choisirDechets = (v: boolean) => {
-    if (v) setBillesSel(false);
-    else if (releve?.quoi === "dechets") setReleve(null);
+    if (v) {
+      setBillesSel(false);
+      choisirUsines(null);
+    } else if (releve?.quoi === "dechets") setReleve(null);
     setDechetsSel(v);
   };
+  // Vannes ou poids des usines : chacune une carte à part entière, elle aussi
+  const usines = mode === "industrie" && scale === "points" && !calques.length && !anim && !dechets && !billes ? usinesSel : null;
+  function choisirUsines(u: Usines | null) {
+    if (u) {
+      setBillesSel(false);
+      setDechetsSel(false);
+    }
+    if (releve?.quoi === "usine" || (u && releve?.quoi === "dechets")) setReleve(null);
+    setUsinesSel(u);
+  }
+  const usinesPesees = useMemo(() => (usines === "poids" && indus ? resumePoids(sitesPoids(indus)) : null), [usines, indus]);
   // Annotations sur la carte (façon mapped.earth) : les quatre valeurs les plus fortes de la vue,
   // nommées à leur place. Seulement sur les rendus à l'échelle du point (pas les aplats).
   const annots = useMemo<Annot[] | null>(() => {
-    if (place || releve || anim || site || coupe || billes || dechets) return null;
+    if (place || releve || anim || site || coupe || billes || dechets || usines) return null;
     const ponctuel = scale === "points" || scale === "gouttes" || scale === "champ" || scale === "puits" || scale === "creux" || scale === "rubans"; // les nappes nommées portent déjà leurs noms
     if (!ponctuel) return null;
     const cands: Candidat[] = [];
@@ -1276,7 +1293,7 @@ export default function App() {
       }
     }
     return cands.length ? extremes(cands, 4) : null;
-  }, [place, releve, anim, site, coupe, billes, dechets, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu, nh3Vu, moulinsVus, feuxVu]);
+  }, [place, releve, anim, site, coupe, billes, dechets, usines, scale, mode, indus, indusKey, ensemble, ensembleStats, eau, waterKey, rivData, rivKey, stations, airKey, showSat, satTop, atmoVu, nh3Vu, moulinsVus, feuxVu]);
 
   // Profil le long de la coupe : champ d'air échantillonné, ou mesures ponctuelles dans un couloir de 8 km
   const profil = useMemo<Profil | null>(() => {
@@ -1317,7 +1334,7 @@ export default function App() {
     }
     return null;
   }, [coupe, mode, airVue, airKey, timeIdx, ensemble, robinet, eau, waterKey, rivData, rivKey, indus, indusKey]);
-  const coupeOk = !billes && !dechets && (mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie");
+  const coupeOk = !billes && !dechets && !usines && (mode === "air" || mode === "eau" || mode === "rivieres" || mode === "industrie");
   // Hors des vues qui savent faire une coupe, on la referme (ajustement pendant le rendu).
   if ((!coupeOk || atmoVu || nh3Vu || moulinsVus || feuxVu || (mode === "air" && !!AIR[airKey].pollen && !aPlat)) && coupe) setCoupe(null);
   useEffect(() => {
@@ -1331,7 +1348,7 @@ export default function App() {
   // les rendus (colonnes, nuit) ne sont dessinés que sur les deux fonds du site
   const surFondDuSite = fond.fond === "papier" || fond.fond === "sombre";
   // le filet des navires se dessine en direct, sur n'importe quel fond
-  const volumeOk = ((mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal))) || dechets) && !fond.hab.relief3d && ((mode === "territoire" && terrKey === "navires") || (surFondDuSite && !calques.includes("air")));
+  const volumeOk = ((mode === "territoire" && (isVolume(terrKey) || (isMetal(terrKey) && !sansMetal))) || dechets || !!usines) && !fond.hab.relief3d && ((mode === "territoire" && terrKey === "navires") || (surFondDuSite && !calques.includes("air")));
   const enVolume = volumeOk && !aPlat;
   // Air : chaque polluant a sa forme (vitrail, brume, fleurs) ; « à plat » : la carte en feuilles, commune à tous
   const formeOk = mode === "air" && scale === "points" && !showSat && !atmoVu && !nh3Vu && !moulinsVus && !feuxVu && surFondDuSite && !fond.hab.relief3d && !calques.length && !zoneAir ? formeDe(airKey) : null;
@@ -1690,6 +1707,32 @@ export default function App() {
           paliers: enVolume ? [...d.periodes.map(([de, a], i) => ({ couleur: couches[i], mot: `${de} à ${a}`, seuil: "" })), four] : [{ couleur: couches[2], mot: "décharge", seuil: "" }, four],
         };
       }
+    } else if (usines === "vannes") {
+      const d = terrData.rejets_eau;
+      titre = "Ce que les usines versent à la rivière";
+      ligne = `Rejets directs dans l'eau${d ? ` · ${d.annee}` : ""}`;
+      codage = `${enVolume ? "Chaque volant rouge est une usine" : "Chaque point rouge est une usine"} ; le tuyau suit la rivière jusqu'à la mer. Sa section dit les tonnes additionnées depuis l'amont, sa couleur ce qu'elles ajoutent à chaque litre, au débit moyen. En route, la rivière en dégrade une partie, qui n'est pas retirée.${fin}`;
+      if (d) {
+        chiffre = {
+          valeur: `${d.total_t.toLocaleString("fr-FR")} t`,
+          unite: "de matières polluantes (DCO)",
+          contexte: `par ${d.rows.length} usines, dont ${Math.round((d.papier[1] / d.total_t) * 100)} % par ${d.papier[0]} papeteries et cartonneries. Sous ${d.seuil_t} tonnes par an, un rejet n'est pas chiffré. Les usines raccordées à une station d'épuration n'y sont pas.`,
+        };
+        legende = { stops: [], gauche: "", droite: "", paliers: teintesVannes().map((couleur, i) => ({ couleur, mot: i ? "" : "mg/L ajoutés", seuil: i ? VANNES.seuils[i - 1].toLocaleString("fr-FR") : "" })) };
+      }
+    } else if (usines === "poids") {
+      titre = "Le poids des usines dans l'air";
+      ligne = `Rejets déclarés dans l'air${indus ? ` · ${indus.annee}` : ""}`;
+      codage = enVolume
+        ? `Chaque poids est un polluant rejeté par une usine ; son volume suit les tonnes déclarées. Les poids trop serrés s'écartent un peu ; en approchant, chacun revient à sa place.${fin}`
+        : `Un disque par usine ; sa surface suit les tonnes déclarées, sa couleur est celle du polluant le plus lourd.${fin}`;
+      if (usinesPesees)
+        chiffre = {
+          valeur: `${(Math.round(usinesPesees.total / 100) * 100).toLocaleString("fr-FR")} t`,
+          unite: "de cinq polluants",
+          contexte: `par ${usinesPesees.n} usines ; ${usinesPesees.moitie} d'entre elles en rejettent la moitié. Sans poids ne veut pas dire sans rejet : chaque polluant a son seuil de déclaration. À masse égale, leurs effets diffèrent.`,
+        };
+      legende = { stops: [], gauche: "", droite: "", paliers: POIDS.map((p) => ({ couleur: p.couleur, mot: p.mot, seuil: "" })) };
     } else if (mode === "industrie") {
       titre = `Rejets de ${INDUS[indusKey].short} de l'industrie`;
       ligne = "Registre national IREP · chaque site déclaré";
@@ -2060,16 +2103,16 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, gesPres, showSat, sat, satTop, atmoVu, nh3Vu, moulinsVus, feuxVu, aPlat, forme, pollens, pollenSel, saison, moisOn, mois, moisIdx, encres, theme, billes, dechets, lesAccidents, robinet, eau, rivData, indus]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, gesPres, showSat, sat, satTop, atmoVu, nh3Vu, moulinsVus, feuxVu, aPlat, forme, pollens, pollenSel, saison, moisOn, mois, moisIdx, encres, theme, billes, dechets, usines, usinesPesees, lesAccidents, robinet, eau, rivData, indus]);
 
   const terrVue = mode === "territoire" || calques.includes("territoire");
   const releveTrouve = useMemo(() => {
     if (!releve) return null;
     // une fiche ne vaut que sur la carte qui montre son point
     const nap = RIVER[rivKey].milieu === "nap";
-    const visible = releve.quoi === "ammoniac" ? !!nh3Vu : releve.quoi === "pesticides-air" ? !!moulinsVus : releve.quoi === "nappe" || releve.quoi === "masse" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : releve.quoi === "dechets" ? dechets : terrVue && (terrKey === releve.quoi || (releve.quoi === "metaux" && isMetal(terrKey)));
-    return visible ? trouver(releve, { terr: terrData, eaux: rivData, masses, air: moulinsVus, nh3: nh3Vu }) : null;
-  }, [releve, nh3Vu, moulinsVus, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData, dechets, masses]);
+    const visible = releve.quoi === "ammoniac" ? !!nh3Vu : releve.quoi === "pesticides-air" ? !!moulinsVus : releve.quoi === "nappe" || releve.quoi === "masse" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : releve.quoi === "dechets" ? dechets : releve.quoi === "usine" ? !!usines : terrVue && (terrKey === releve.quoi || (releve.quoi === "metaux" && isMetal(terrKey)));
+    return visible ? trouver(releve, { terr: terrData, eaux: rivData, masses, air: moulinsVus, nh3: nh3Vu, indus }) : null;
+  }, [releve, nh3Vu, moulinsVus, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData, dechets, usines, indus, masses]);
   const feuOuvert = feuxVu && releve?.quoi === "feu" ? (feuxVu.data.feux.find((f) => String(f.id) === releve.cle) ?? null) : null;
   const releveFeu = !!feuOuvert;
   const feuxDate = feux.date;
@@ -2140,7 +2183,15 @@ export default function App() {
       setScale(null);
       setCalques([]);
       setBillesSel(false);
+      setUsinesSel(null);
       setDechetsSel(true);
+    } else if (r.quoi === "usine") {
+      setMode("industrie");
+      setScale(null);
+      setCalques([]);
+      setBillesSel(false);
+      setDechetsSel(false);
+      setUsinesSel((u) => u ?? "poids");
     } else if (r.quoi !== "ammoniac") {
       setMode("territoire");
       setTerrKey(r.quoi);
@@ -2252,6 +2303,7 @@ export default function App() {
       const fiche = releveDepuisParam(q.get("releve"));
       setReleve(fiche);
       if (vue === "industrie" && (q.get("dechets") === "1" || fiche?.quoi === "dechets")) setDechetsSel(true);
+      else if (vue === "industrie") setUsinesSel(usinesDepuisParam(q.get("usines")) ?? (fiche?.quoi === "usine" ? "poids" : null));
       const sq = siteFromQuery(q);
       if (sq) setSite(sq);
     }, 0);
@@ -2267,6 +2319,7 @@ export default function App() {
     if (showParcs) q.set("parcs", "1");
     if (platOk && aPlat) q.set("plat", "1");
     if (dechets) q.set("dechets", "1");
+    if (usines) q.set("usines", usines);
     if (showSat && mode === "air") q.set("sat", "1");
     if (showAtmo && mode === "air") q.set("atmo", "1");
     if (showNh3 && mode === "air") q.set("nh3", "1");
@@ -2300,7 +2353,7 @@ export default function App() {
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.appareil ? undefined : place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showNh3, showMoulins, showFeux, feuxDate, calquesParam, anim, platOk, aPlat, dechets, pollenOn, pollensTous, releve, releveTrouve, releveFeu]);
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showNh3, showMoulins, showFeux, feuxDate, calquesParam, anim, platOk, aPlat, dechets, usines, pollenOn, pollensTous, releve, releveTrouve, releveFeu]);
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -2373,14 +2426,15 @@ export default function App() {
         showAccidents={showAccidents}
         billes={billes}
         dechets={dechets}
+        usines={usines}
         plastique={plastique && "rows" in plastique ? plastique : null}
         showPlast={showPlast}
         showPlastAcc={showPlastAcc}
         plastCats={plastCats}
         showWind={showWind}
         vagues={showWind || showPlumes}
-        showPlumes={showPlumes && !showSpikes && !billes && !dechets}
-        showSpikes={showSpikes && !billes && !dechets}
+        showPlumes={showPlumes && !showSpikes && !billes && !dechets && !usines}
+        showSpikes={showSpikes && !billes && !dechets && !usines}
         scale={scale}
         rubans={rubans}
         reseau={reseau}
@@ -2432,7 +2486,7 @@ export default function App() {
           coupe={coupeOk && !atmoVu && !nh3Vu && !moulinsVus && !feuxVu && forme !== "fleurs" ? { on: !!coupe, onToggle: () => setCoupe((c) => (c ? null : { pts: [], trace: true })) } : null}
         />
       )}
-      {mode === "industrie" && scale === "points" && indus && !anim && !fiche && !site && !coupe && !moisOn && !billes && !dechets && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
+      {mode === "industrie" && scale === "points" && indus && !anim && !fiche && !site && !coupe && !moisOn && !billes && !dechets && !usines && <VignettesIndustrie data={indus} actif={indusKey} onChoix={setIndusKey} />}
       {coupe?.trace && (
         <div
           className="pp-coupe-trace absolute inset-0 z-[2] cursor-crosshair"
@@ -3395,10 +3449,11 @@ export default function App() {
                 {indusAvail.map((k) => (
                   <Pill
                     key={k}
-                    active={!dechets && indusKey === k}
+                    active={!dechets && !usines && indusKey === k}
                     onClick={() => {
                       // choisir un polluant ramène à la carte de tous les sites
                       if (dechetsSel) choisirDechets(false);
+                      if (usinesSel) choisirUsines(null);
                       setIndusKey(k);
                     }}
                   >
@@ -3476,6 +3531,7 @@ export default function App() {
                   <span className="text-white/40">{showPlumes ? "masquer" : "afficher"}</span>
                 </button>
               )}
+              {scale === "points" && <UsinesToggles actif={usines} onChoix={choisirUsines} />}
               {scale === "points" && <DechetsToggle on={dechetsSel} onToggle={() => choisirDechets(!dechetsSel)} />}
               <SevesoToggles
                 seveso={seveso}
@@ -3486,7 +3542,10 @@ export default function App() {
                 onBilles={() => {
                   // les billes sont dessinées à plat : elles ne se drapent pas sur un terrain en 3D
                   if (!billesSel && fond.hab.relief3d) setFond({ ...fond, hab: { ...fond.hab, relief3d: false } });
-                  if (!billesSel) choisirDechets(false);
+                  if (!billesSel) {
+                    choisirDechets(false);
+                    choisirUsines(null);
+                  }
                   setBillesSel((v) => !v);
                 }}
                 onSeveso={() => setShowSeveso((v) => !v)}
@@ -3663,7 +3722,7 @@ export default function App() {
         )}
         {!place && releve && releveTrouve && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <ReleveCard key={releveVersParam(releve)} releve={releve} terrKey={terrKey} trouve={releveTrouve} terr={terrData} eaux={rivData} masses={masses} air={moulinsVus} nh3={nh3Vu} rivKey={rivKey} onClose={fermerReleve} onPick={onPick} onSite={setSite} onReleve={setReleve} />
+            <ReleveCard key={releveVersParam(releve)} releve={releve} terrKey={terrKey} trouve={releveTrouve} terr={terrData} eaux={rivData} indus={indus} masses={masses} air={moulinsVus} nh3={nh3Vu} rivKey={rivKey} onClose={fermerReleve} onPick={onPick} onSite={setSite} onReleve={setReleve} />
           </div>
         )}
         {place && (

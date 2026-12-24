@@ -9,6 +9,7 @@ import { SEUILS_NAVIRES, couleursNavires, type NaviresData } from "./navires.ts"
 import { encresPlages, PLAGES_CLASSES, type PlagesData } from "./plages.ts";
 import { epciParCommune, somme, type GesData } from "./ges.ts";
 import type { DechetsData } from "./dechets.ts";
+import type { RejetsEau } from "./usines.ts";
 
 export type TerrKey = "ges" | "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "plages" | "steu" | "navires" | "medicaments" | "mines" | "niveau" | "algues" | "radio" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
 export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
@@ -691,6 +692,8 @@ export type TerrLayers = Partial<{
   medicaments: MedicData;
   /** vue Industrie : décharges et incinérateurs (dechets.ts) */
   dechets: DechetsData;
+  /** vue Industrie : rejets d'usines directement dans l'eau (usines.ts) */
+  rejets_eau: RejetsEau;
   mines: MinesData;
   niveau_vie: NiveauData;
   algues: AlguesData;
