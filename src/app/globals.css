@@ -613,6 +613,31 @@ main[data-menu="ferme"] .pp-volet {
     padding: 1.25rem;
   }
 }
+/* petit écran d'ordinateur : pas assez de place à côté de la frise, les boutons et l'échelle passent au-dessus */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .pp-app[data-frise] .maplibregl-ctrl-bottom-right {
+    bottom: 126px;
+  }
+}
+@media (min-width: 640px) and (max-width: 1279px) {
+  .pp-app[data-anim] .maplibregl-ctrl-bottom-right {
+    bottom: 130px;
+  }
+}
+/* fiche d'un lieu : les boutons et l'échelle se rangent à sa gauche au lieu de la recouvrir */
+@media (min-width: 1024px) {
+  .pp-app[data-lieu] .maplibregl-ctrl-bottom-right {
+    right: 400px;
+  }
+  .pp-app[data-lieu] .maplibregl-ctrl-attrib {
+    max-width: calc(100vw - var(--pp-gauche) - 420px);
+  }
+}
+@media (min-width: 1280px) {
+  .pp-app[data-frise-lieu] .maplibregl-ctrl-bottom-right {
+    bottom: 126px;
+  }
+}
 .pp-languette {
   height: 64px;
   width: 24px;
@@ -765,6 +790,43 @@ button.pp-marker::after {
 }
 .maplibregl-ctrl-group button:hover {
   background-color: rgba(255, 255, 255, 0.06) !important;
+}
+/* Échelle et niveau de zoom (src/lib/echelle.ts) : largeur fixe, pour ne pas bouger pendant le zoom */
+.pp-echelle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 162px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--pp-line);
+  border-radius: 10px;
+  background: rgba(12, 16, 28, 0.78);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pp-echelle-trait {
+  box-sizing: border-box;
+  padding-bottom: 3px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px;
+  text-align: center;
+}
+.pp-echelle-zoom {
+  font-weight: 600;
+}
+@media (max-width: 639px) {
+  .pp-echelle {
+    width: 144px;
+  }
+}
+.pp-app[data-tuiles] .pp-echelle {
+  display: none;
 }
 .maplibregl-ctrl-attrib {
   background: rgba(12, 16, 28, 0.7) !important;
