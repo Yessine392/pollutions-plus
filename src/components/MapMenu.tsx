@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ThemeToggle from "@/components/theme/ThemeToggle";
+import { usePiege } from "@/lib/usePiege";
 import { SECTIONS } from "@/lib/parcours";
 
 /**
@@ -12,16 +13,15 @@ import { SECTIONS } from "@/lib/parcours";
  */
 export default function MapMenu({ rond = false }: { /** Bouton rond de la barre du haut (téléphone) */ rond?: boolean }) {
   const [open, setOpen] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
 
+  usePiege(sheet, open);
   useEffect(() => {
     if (!open) return;
     sheet.current?.querySelector<HTMLElement>("a")?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
-        btn.current?.focus();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -31,7 +31,6 @@ export default function MapMenu({ rond = false }: { /** Bouton rond de la barre 
   return (
     <>
       <button
-        ref={btn}
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="dialog"
         aria-expanded={open}

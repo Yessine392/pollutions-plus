@@ -1,6 +1,7 @@
 // Établissements Seveso (Géorisques) et accidents industriels liés (base ARIA du BARPI).
 // Fichiers : public/data/seveso.json et public/data/accidents.json (scripts/build_seveso.py).
 
+import { encre } from "./theme.ts";
 import { grandAccident } from "./grandsAccidents.ts";
 
 export type Table = { updated?: string | null; columns: string[]; rows: (string | number | null)[][]; [k: string]: unknown };
@@ -88,13 +89,13 @@ export function sevesoHTML(p: Record<string, string | number | boolean>): string
   const haut = p.haut === true || p.haut === "true";
   const n = Number(p.accidents) || 0;
   return (
-    `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${haut ? SEVESO_HAUT : SEVESO_BAS};font-weight:600">Seveso seuil ${esc(p.seuil)}</div>` +
+    `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${encre(haut ? SEVESO_HAUT : SEVESO_BAS)};font-weight:600">Seveso seuil ${esc(p.seuil)}</div>` +
     `<strong>${esc(p.nom) || "Établissement"}</strong><br/><span style="opacity:.7">${esc(p.commune)}</span>` +
-    (p.etat && !/exploitation/i.test(String(p.etat)) ? `<br/><span style="opacity:.6;font-size:11px">${esc(p.etat)}</span>` : "") +
+    (p.etat && !/exploitation/i.test(String(p.etat)) ? `<br/><span style="opacity:.72;font-size:11px">${esc(p.etat)}</span>` : "") +
     `<div style="margin-top:6px;font-size:11.5px;opacity:.85">${
       n ? `<strong>${n}</strong> accident${n > 1 ? "s" : ""} rattaché${n > 1 ? "s" : ""} dans ARIA, le dernier le ${esc(dateFr(String(p.dernier)))}` : "Aucun accident rattaché dans ARIA"
     }</div>` +
-    `<div style="margin-top:4px;font-size:10.5px;opacity:.55">${haut ? "Plan de prévention des risques et information des riverains obligatoires" : "Risque d'accident majeur, seuil de quantités plus bas"} · Cliquer : vue satellite</div>`
+    `<div style="margin-top:4px;font-size:10.5px;opacity:.72">${haut ? "Plan de prévention des risques et information des riverains obligatoires" : "Risque d'accident majeur, seuil de quantités plus bas"} · Cliquer : vue satellite</div>`
   );
 }
 
@@ -103,12 +104,12 @@ export function accidentHTML(p: Record<string, string | number>): string {
   const lien = ["même commune et même activité qu'un site Seveso", "le résumé cite le statut Seveso", "accident majeur, hors des sites Seveso actuels"][Number(p.cite)] ?? "";
   const grand = grandAccident(p.aria);
   return (
-    `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${ACC_RAMP[g]};font-weight:600">Accident · ${esc(dateFr(String(p.date)))}</div>` +
+    `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${encre(ACC_RAMP[g])};font-weight:600">Accident · ${esc(dateFr(String(p.date)))}</div>` +
     `<strong>${grand ? `${esc(grand.nom)} : ` : ""}${esc(p.titre)}</strong><br/><span style="opacity:.7">${esc(p.commune)}${p.activite ? ` · ${esc(p.activite)}` : ""}</span>` +
-    (p.evenements ? `<br/><span style="opacity:.6;font-size:11px">${esc(p.evenements)}</span>` : "") +
+    (p.evenements ? `<br/><span style="opacity:.72;font-size:11px">${esc(p.evenements)}</span>` : "") +
     (grand ? `<div style="margin-top:6px;font-size:12px"><strong>${esc(grand.bilan)}</strong></div>` : "") +
     `<div style="margin-top:6px;font-size:11.5px;opacity:.85">Gravité : ${esc(GRAVITE[g])}${Number(p.humain) ? ` · humain ${esc(p.humain)}/6` : ""}${Number(p.environnement) ? ` · environnement ${esc(p.environnement)}/6` : ""}</div>` +
-    `<div style="margin-top:4px;font-size:10.5px;opacity:.55">ARIA n° ${esc(p.aria)} · lien : ${lien}${Number(p.surSite) || grand?.position ? "" : " · position approchée (commune)"} · Cliquer : fiche du BARPI</div>`
+    `<div style="margin-top:4px;font-size:10.5px;opacity:.72">ARIA n° ${esc(p.aria)} · lien : ${lien}${Number(p.surSite) || grand?.position ? "" : " · position approchée (commune)"} · Cliquer : fiche du BARPI</div>`
   );
 }
 

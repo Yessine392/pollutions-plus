@@ -40,6 +40,7 @@ test("le score sur 100 reste dans la bande de sa lettre", () => {
 });
 
 test("couverture : la note est dite provisoire s'il manque un domaine", () => {
-  assert.equal(couverture({ complet: true, manquants: [] }), "Eau du robinet et air mesurés");
-  assert.match(couverture({ complet: false, manquants: ["air"] }), /provisoire : air extérieur non mesuré/);
+  assert.equal(couverture({ complet: true, manquants: [], nonAnalyses: [] }), "Eau du robinet et air mesurés");
+  assert.match(couverture({ complet: false, manquants: ["air"], nonAnalyses: [] }), /provisoire : air extérieur non mesuré/);
+  assert.match(couverture({ complet: false, manquants: [], nonAnalyses: ["pfas", "pest"] }), /pas d'analyse de PFAS ni de pesticides/);
 });

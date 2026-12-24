@@ -2,6 +2,7 @@
 
 // Vue Industrie : sites du plastique (par activité), accidents qui citent un plastique, chiffres ADEME.
 import { PLAST_CATS, PLAST_COLOR, PLAST_FEU, PLAST_ACC, PLAST_ADEME, PLAST_LABEL, PLAST_PUCE, resumePlastAccidents, type PlastCat, type PlastiqueData } from "@/lib/plastique";
+import { encre } from "@/lib/theme";
 
 type Props = {
   data: PlastiqueData | { absent: true } | null;
@@ -77,9 +78,9 @@ export default function PlastiqueToggles({ data, show, showAccidents, cats, onSh
           />
           <span className="flex-1 text-white/75">
             <strong className="text-white">{fr(r.n)}</strong> accidents avec du plastique depuis {r.premier}, dont{" "}
-            <strong style={{ color: PLAST_FEU }}>{fr(r.feux)} incendies</strong> ({fr(r.recents)} depuis {r.depuis}).{" "}
+            <strong style={{ color: encre(PLAST_FEU) }}>{fr(r.feux)} incendies</strong> ({fr(r.recents)} depuis {r.depuis}).{" "}
             <span className="text-white/45">
-              Base ARIA du BARPI. <span style={{ color: PLAST_ACC }}>●</span> autres accidents.
+              Base ARIA du BARPI. <span style={{ color: encre(PLAST_ACC) }}>●</span> autres accidents.
             </span>
           </span>
           <span className="text-white/40">{showAccidents ? "masquer" : "afficher"}</span>

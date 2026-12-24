@@ -10,7 +10,7 @@
 // 2026-12-19 depuis un navigateur). Les tuiles raster de CARTO demandent désormais une clé : le fond
 // « Clair » est donc le style vectoriel sombre recoloré, pas Positron.
 
-import { ESRI_TILES, IGN_ACTUELLE, IGN_HISTORIQUES, eoxAnnees, eoxTiles, ignTiles, tileOf, tileUrl, type Epoque } from "./imagerie.ts";
+import { ESRI_ATTR, ESRI_TILES, IGN_ACTUELLE, IGN_HISTORIQUES, eoxAnnees, eoxTiles, ignTiles, tileOf, tileUrl, type Epoque } from "./imagerie.ts";
 
 /** Couleur dominante du fond, pour adapter libellés et contrastes */
 export type Profil = "sombre" | "clair" | "image";
@@ -53,7 +53,7 @@ export type Fond = {
 };
 
 const IGN = '<a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">© IGN</a>';
-const OSM = '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>';
+const OSM = `<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© les contributeurs d'OpenStreetMap</a>`;
 const PLAN_IGN = ignTiles("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "png");
 const OSMFR = ["a", "b", "c"].map((h) => `https://${h}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png`);
 const TOPO = ["a", "b", "c"].map((h) => `https://${h}.tile.opentopomap.org/{z}/{x}/{y}.png`);
@@ -138,7 +138,7 @@ export const FONDS: Fond[] = [
     profil: "clair",
     tiles: TOPO,
     maxzoom: 17,
-    attribution: `${OSM}, SRTM, style © OpenTopoMap (CC BY-SA)`,
+    attribution: `${OSM}, SRTM ; style © <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.fr" target="_blank" rel="noopener">CC BY-SA</a>)`,
     sesLibelles: true,
     vignette: { tiles: TOPO[0], z: 8, ...LYON },
   },
@@ -244,7 +244,7 @@ export function vignetteUrl(f: Fond) {
 
 /** Esri actuel en premier, puis IGN récent, Sentinel-2 par année, et les photos IGN historiques */
 export function epoquesSatellite(): Epoque[] {
-  const esri: Epoque = { ...IGN_ACTUELLE, id: "esri", label: "Esri", kind: "esri", tiles: ESRI_TILES, attribution: "Imagerie © Esri, Vantor, Earthstar Geographics", resolution: "30 à 50 cm", quand: "fond mondial actuel" };
+  const esri: Epoque = { ...IGN_ACTUELLE, id: "esri", label: "Esri", kind: "esri", tiles: ESRI_TILES, attribution: ESRI_ATTR, resolution: "30 à 50 cm", quand: "fond mondial actuel" };
   return [esri, IGN_ACTUELLE, ...eoxAnnees(2018, 2025).reverse(), ...IGN_HISTORIQUES.slice().reverse()];
 }
 export const EPOQUE_DEFAUT = "esri";
