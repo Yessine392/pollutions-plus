@@ -226,6 +226,8 @@ SPECS: dict[str, dict] = {
         "values": {"mediane": (100000, 5000), "max": (200000, 20000)},
         "max_age": MENSUEL,
     },
+    # Gaz à effet de serre (scripts/build_ges.py) : une édition de l'inventaire tous les deux ou trois ans
+    "ges": {"keys": ["source", "updated", "annee", "ballon", "diametre", "dep", "epci"], "max_age": 900},
     # Métaux des sols (scripts/build_metaux.py) : campagne unique 2000-2009, rien n'y est jamais « périmé »
     "metaux": {
         "keys": ["source", "url", "updated", "campagne", "unite", "columns", "rows"],
@@ -244,6 +246,24 @@ SPECS: dict[str, dict] = {
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
     },
+    # Médicaments dans les rivières (scripts/build_medicaments.py) : huit molécules, trois ans et plus
+    "medicaments": {
+        "keys": ["source", "updated", "debut", "fin", "molecules", "norme", "columns", "rows"],
+        "columns": ["code", "nom", "lon", "lat", "n8", "total", "parts", "conc", "mesures", "date", "diclofenac_an"],
+        "min_rows": 3000,
+        # total des huit moyennes, µg/L ; au-delà de 20, une rivière qui n'est presque que de l'eau usée
+        "values": {"n8": (8, None), "total": (1000, 20)},
+        "dates": ["date"],
+        "date_max_age": 1500,
+        "max_age": MENSUEL,
+    },
+    # Décharges et incinérateurs (scripts/build_dechets.py) : rejets déclarés au registre IREP
+    "dechets": {
+        "keys": ["source", "url", "annee", "annees", "periodes", "updated", "seuil_ch4", "ch4_france", "columns", "rows"],
+        "columns": ["id", "sorte", "nom", "commune", "insee", "lon", "lat", "centre_commune", "ch4", "co2", "bio", "reunis"],
+        "min_rows": 320,
+        "max_age": MENSUEL,
+    },
     # Anciennes mines (scripts/build_mines.py) : titres expirés, déchets miniers classés, sites d'uranium
     "mines": {"keys": ["source", "updated", "km2", "part", "substances", "titres", "secteurs", "uranium"], "max_age": MENSUEL},
     # Niveau de vie, air et sites Seveso par commune (scripts/build_niveau_vie.py) : un millésime Insee par an
@@ -254,6 +274,15 @@ SPECS: dict[str, dict] = {
         "values": {"pop": (6e5, None), "niveau": (90000, 65000), "no2": (80, 40), "seveso": (400, 200)},
         "max_age": 130,
     },
+    # Algues vertes (scripts/build_algues.py) : secteurs de la Cour des comptes et grille de 25 m de la DREAL Bretagne
+    "algues": {
+        "keys": ["source", "url", "updated", "periode", "serie", "columns", "rows"],
+        "columns": ["code", "nom", "milieu", "dep", "lat", "lon", "ha", "depuis", "large", "no3_2010", "no3_2015", "no3_2020", "no3_2024"],
+        "min_rows": 19,
+        "values": {"ha": (2000, 600), "no3_2010": (200, 100), "no3_2015": (200, 100), "no3_2020": (200, 100), "no3_2024": (200, 100)},
+        "max_age": MENSUEL,
+    },
+    "algues_grille": {"keys": ["source", "url", "updated", "inventaires", "pas", "total", "traces", "di", "dj", "parts"], "max_age": MENSUEL},
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »

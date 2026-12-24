@@ -76,14 +76,17 @@ export function suites(vue: string, p: string): Lien[] {
     case "industrie":
       return [L("/visualisations/essaim", "L'essaim des sites"), L("/visualisations/mosaique", "La mosaïque des rejets"), L("/visualisations/fleuve", "Vingt ans de rejets")];
     case "territoire":
+      if (p === "ges") return [L("/visualisations/fleuve", "Vingt ans de rejets"), L("/visualisations/mosaique", "La mosaïque des rejets"), L("/tendances", "Tendances")];
       if (p === "casias") return [L("/recits/friches", "Récit : les friches"), L("/visualisations/bulles", "Bulles par département")];
       if (p === "radon") return [L("/comprendre", "Repères santé : le radon")];
       if (p === "nitrates") return [L("/recits/nitrates", "Récit : les nitrates"), L("/tendances", "Tendances")];
       if (p === "baignade") return [L("/classements", "Classements")];
       if (p === "plages") return [L("/tendances", "Tendances")];
       if (p === "steu") return [L("/visualisations/calendrier", "Calendrier des rivières"), L("/tendances", "Tendances")];
+      if (p === "medicaments") return [L("/visualisations/calendrier", "Calendrier des rivières"), L("/recits/pfas", "Récit : les PFAS")];
       if (p === "mines") return [L("/recits/friches", "Récit : les friches"), L("/comprendre", "Repères santé")];
       if (p === "niveau") return [L("/recits/niveau-de-vie", "Récit : qui vit à côté des usines ?"), L("/visualisations/essaim", "L'essaim des sites")];
+      if (p === "algues") return [L("/recits/nitrates", "Récit : les nitrates"), L("/tendances", "Tendances")];
       if (p === "chlordecone") return [L("/comprendre", "Repères santé")];
       return [L("/recits/pesticides", "Récit : les pesticides"), L("/visualisations/nuage", "Achats et rivières"), L("/visualisations/bulles", "Bulles par département")];
   }

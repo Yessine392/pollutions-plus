@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { EauKey } from "@/lib/pollutants";
+import LegendeBallons from "./LegendeBallons";
 import LegendeGouttes from "./LegendeGouttes";
 import LegendeMaisons from "./LegendeMaisons";
 
@@ -34,6 +35,8 @@ export type CartoucheData = {
   /** Carte en maisons : sa légende, avec les bornes des groupes de niveau de vie */
   maisons?: { bornes: number[]; clair: boolean } | null;
   /** Barre de répartition : la part de chaque plus gros émetteur, du plus grand au plus petit (somme ≤ 1) */
+  /** carte en ballons : tonnes que vaut un ballon à l'échelle en cours */
+  ballon?: number;
   parts?: { valeurs: number[]; texte: string } | null;
   aide: string;
 };
@@ -173,6 +176,7 @@ export default function Cartouche({
       )}
       {data.parts && <Parts p={data.parts} />}
       {data.gouttes && <LegendeGouttes cles={data.gouttes} className="mt-3" />}
+      {data.ballon && <LegendeBallons tonnes={data.ballon} className="mt-3" />}
       {data.maisons && <LegendeMaisons {...data.maisons} className="mt-3" />}
       {data.legende?.paliers ? (
         <Paliers l={data.legende} />

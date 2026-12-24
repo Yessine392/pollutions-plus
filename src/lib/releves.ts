@@ -1,11 +1,12 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
-// du littoral, déchets d'une plage, station d'épuration, ancienne mine, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
+// du littoral, déchets d'une plage, station d'épuration, médicaments, ancienne mine, décharge ou incinérateur, algues vertes, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
+import { epciParCommune, fmtTonnes, GES_SECTEURS, partsGes, somme, territoireGes } from "./ges.ts";
 import { contoursMines, type MinesData, type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN, NIVEAU_MOTS, NIVEAU_NO2, ligneNiveau, niveauBornes, niveauClasse } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "mines" | "nappe" | "riviere" | "metaux";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "medicaments" | "dechets" | "mines" | "algues" | "nappe" | "riviere" | "metaux" | "ges";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "mines", "nappe", "riviere", "metaux"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "medicaments", "dechets", "mines", "algues", "nappe", "riviere", "metaux", "ges"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -97,14 +98,19 @@ export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }
     const l = b.rows[ligne];
     return l ? { nom: String(l[n]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
   }
+  if (r.quoi === "ges") {
+    const g = terr.ges && !isAbsent(terr.ges) ? terr.ges : null;
+    const l = g && territoireGes(g, r.cle);
+    return l ? { nom: l[1], lon: l[2], lat: l[3], ligne: 0 } : null;
+  }
   if (r.quoi === "mines") return terr.mines ? trouverMine(terr.mines, r.cle) : null;
-  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : r.quoi === "plages" ? terr.plages : r.quoi === "metaux" ? terr.metaux : d.eaux;
+  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : r.quoi === "plages" ? terr.plages : r.quoi === "medicaments" ? terr.medicaments : r.quoi === "dechets" ? terr.dechets : r.quoi === "metaux" ? terr.metaux : r.quoi === "algues" ? terr.algues : d.eaux;
   if (!t || isAbsent(t)) return null;
   const [x, y] = [t.columns.indexOf("lon"), t.columns.indexOf("lat")];
   const rows = t.rows as unknown as Ligne[];
   const ligne = rows.findIndex((l) => l[0] === r.cle);
   const l = rows[ligne];
-  return l ? { nom: String(l[1]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
+  return l ? { nom: String(l[t.columns.indexOf("nom")] ?? l[1]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
 }
 
 /** Une fiche de mine : secteur classé « s:… », site d'uranium « u:… » ou titre minier « t:… ». */
@@ -174,6 +180,19 @@ export function lectureCommune(key: TerrKey, d: TerrLayers, code: string, lieu: 
         ...(r[4] ? [`Dont ${fmtKg(r[4])} de glyphosate.`] : []),
         `${rang === 1 ? "1er" : `${fmtN(rang)}e`} sur ${fmtN(p.rows.length)} codes postaux, du plus chargé au moins chargé.`,
       ],
+    };
+  }
+  if (key === "ges" && d.ges && !isAbsent(d.ges)) {
+    const r = epciParCommune(d.ges).get(code);
+    if (!r) return null;
+    const [premier, second] = partsGes(r);
+    const part = (p: typeof premier) => `${GES_SECTEURS[p.secteur].mot} (${Math.round(p.part * 100)} %)`;
+    return {
+      sur: "Gaz à effet de serre",
+      titre: "Ce qu'émet l'intercommunalité",
+      valeur: fmtN(somme(r[7]) / 1000),
+      unite: `milliers de tonnes en ${d.ges.annee}`,
+      lignes: [`${r[1]} : ${fmtTonnes(somme(r[7]))} en équivalent CO₂.`, `D'abord : ${part(premier)}, puis ${part(second)}.`, "C'est une estimation, qui ne vaut pas à l'échelle d'une seule commune."],
     };
   }
   if (isArtif(key) && d.artif && !isAbsent(d.artif)) {

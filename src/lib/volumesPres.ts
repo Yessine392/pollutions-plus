@@ -3,15 +3,20 @@
 import * as maplibregl from "maplibre-gl";
 import type { Map as MLMap } from "maplibre-gl";
 import { communeEn } from "./communesTuiles.ts";
+import { INCLINAISON, RAYON_CHEMINEE, couleursDechets, hauteurCheminee, ligneDechets, parPeriode, quantite, rayonButte, terrasses, type DechetsData } from "./dechets.ts";
 import { mercX, mercY } from "./flowLayer.ts";
+import { MEDIC_CLASSES, MEDIC_NC, type MedicData, ligneMedic, medicClass, plaquette } from "./medicaments.ts";
+import { GES_SECTEURS, bouquet, mailleGes, rayonBallon, type GesData, type GesDep, type GesEpci } from "./ges.ts";
 import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, bulleObjet, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLONNES, type NappeKey } from "./papier.ts";
 import { OBJETS, eventail, planche, type PlagesData, type RenduPlages, lignePlage } from "./plages.ts";
 import { type Commune, type Groupe, numero, rassembler, tailleMaison } from "./maison.ts";
 import { encrePapier } from "./pollutants.ts";
+import { regrouperAlgues } from "./algues.ts";
 import { type Repere, kmParUnite, repereEn } from "./repere.ts";
 import { type Releve, cleBaignade, ligneBaignade } from "./releves.ts";
-import { type MinesData, BAIGNADE_Q, CLASSES_MINE, MINERAIS, NIVEAU_KM, NIVEAU_NO2, ROCCH_CLASSES, STEU_ETATS, comCode, ligneSteu, niveauClasse, rocchClass, rocchRatio, type PointsData, type RocchData, type NiveauData, type SteuData, steuEtat } from "./territoire.ts";
+import { ALGUES_FACTEUR, ALGUES_MILIEUX, type AlguesData, type AlguesGrille, ligneAlgues, type MinesData, BAIGNADE_Q, CLASSES_MINE, MINERAIS, NIVEAU_KM, NIVEAU_NO2, ROCCH_CLASSES, STEU_ETATS, comCode, ligneSteu, niveauClasse, rocchClass, rocchRatio, type PointsData, type RocchData, type NiveauData, type SteuData, steuEtat } from "./territoire.ts";
 import { NIVEAUX_SEMIS, PAS_SEMIS, contoursMercator, hasard, semerTitres } from "./mines.ts";
+import { normeUlve } from "./ulve.ts";
 import { type Lot, type VolumeLayer } from "./volumeLayer.ts";
 import { TRAMES, ZOOM_PRES, blocs, caseEn, casesDans, centreCase, croissance, empiler, empriseKm, grouper, hautPesticides, lisse, niveau, pxParKm, rgb, sondes, tassement, teinteRampe, type Trame } from "./volumes.ts";
 
@@ -39,13 +44,15 @@ type VuePoints = {
   parNiveau?: boolean;
   /** écart de zoom entre deux niveaux (1 par défaut) */
   pas?: number;
+  /** niveau à ce zoom, quand les zooms entiers ne conviennent pas */
+  niveau?(zoom: number): number;
   /** dessinée à tous les zooms : aucun rendu calculé d'avance ne la précède */
   toujours?: boolean;
   /** durée de l'apparition des volumes nouveaux à ce niveau, en ms */
   duree?(premier: boolean): number;
   bulle?(cle: unknown): string;
   /** la fiche à ouvrir au clic sur ce volume */
-  releve?(cle: unknown): Releve;
+  releve?(cle: unknown): Releve | null;
   /** la commune à ouvrir au clic sur ce volume */
   commune?(cle: unknown): { code: string; nom: string; lon: number; lat: number };
 };
@@ -144,6 +151,50 @@ export function vueLittoral(d: RocchData, bulle: (i: number) => string): VuePoin
   };
 }
 
+/** Bouquets de ballons : par département de loin, par intercommunalité de près. */
+export function vueGes(d: GesData, bulle: (r: GesDep | GesEpci) => string): VuePoints {
+  const clair = encrePapier();
+  const teintes = GES_SECTEURS.map((s) => rgb(clair ? s.clair : s.sombre));
+  const fil = rgb(clair ? "#4B4652" : "#B9C2D4");
+  const faits = new Map<number, Lot[]>();
+  return {
+    genre: "points",
+    source: d,
+    toujours: true,
+    niveau: (z) => (mailleGes(z) === "epci" ? 1 : 0),
+    duree: () => 900,
+    bulle: (r) => bulle(r as GesDep | GesEpci),
+    releve: (r) => ({ quoi: "ges", cle: (r as GesDep)[0] }),
+    lots(n) {
+      const deja = faits.get(n);
+      if (deja) return deja;
+      const maille = n ? "epci" : "dep";
+      const [fils, ballons]: [number[], number[]] = [[], []];
+      const cles: unknown[] = [];
+      // du nord au sud : un bouquet passe devant ceux qui sont derrière lui
+      for (const r of [...d[maille]].sort((a, b) => b[3] - a[3])) {
+        const [, , lon, lat, ex, ey, nombres] = r;
+        const [x, y] = [mercX(lon), mercY(lat)];
+        for (const b of bouquet(nombres)) {
+          // en rayons ; le ballon penche vers son attache
+          const [dx, dy] = [2 * (ex + b.x), 2 * (ey + b.y)];
+          const angle = Math.atan2(dx, dy) * 0.7;
+          ballons.push(...volume(x, y, 1, 1, teintes[b.secteur], { dx, dy, angle, h0: 0 }));
+          fils.push(...volume(x, y, 1, 1, fil, { dx: dx - 1.35 * Math.sin(angle), dy: dy - 1.35 * Math.cos(angle), h0: 0 }));
+          cles.push(r);
+        }
+      }
+      const echelle = (z: number) => ({ rayon: rayonBallon(d.diametre[maille], z), haut: 1 });
+      const lots: Lot[] = [
+        { forme: "fil", echelle, donnees: new Float64Array(fils) },
+        { forme: "ballon", echelle, donnees: new Float64Array(ballons), cles },
+      ];
+      faits.set(n, lots);
+      return lots;
+    },
+  };
+}
+
 /** Un bassin par station : même rayon que dans le rendu au zoom 7,6 (scripts/rendus/steu.py), sur sa place exacte. */
 export function vueSteu(d: SteuData, bulle: (i: number) => string): VuePoints {
   const teintes = STEU_ETATS.map((e) => rgb(e.color));
@@ -215,6 +266,69 @@ export function vuePlages(d: PlagesData, r: RenduPlages): VuePoints {
         planche: { url: planche(encrePapier()), colonnes: r.familles.length, lignes: 6 },
         donnees: new Float64Array(images.flatMap((p) => p.d)),
         cles: images.map((p) => p.cle),
+      },
+    ],
+  };
+}
+
+/** Une plaquette de huit gélules par point de mesure, sur sa place exacte ; les points non comparables passent derrière. */
+export function vueMedicaments(d: MedicData, bulle: (i: number) => string): VuePoints {
+  const teintes = MEDIC_CLASSES.map((c) => rgb(c.color));
+  const l = d.rows
+    .map((_, i) => {
+      const m = ligneMedic(d, i);
+      const c = medicClass(m.n8);
+      const [a, b, e, f] = plaquette(m);
+      const y = mercY(m.lat);
+      return { i, y, nc: c === MEDIC_NC, d: volume(mercX(m.lon), y, 1, 1, teintes[c], { angle: f, c0: [a, b, e] }) };
+    })
+    .sort((a, b) => Number(b.nc) - Number(a.nc) || a.y - b.y);
+  return {
+    genre: "points",
+    source: d,
+    bulle: (c) => bulle(c as number),
+    releve: (c) => ({ quoi: "medicaments", cle: ligneMedic(d, c as number).code }),
+    lots: () => [
+      {
+        forme: "plaquette",
+        // serrées à l'échelle d'une région, lisibles bulle par bulle à celle d'un département
+        echelle: (z) => {
+          const rayon = 17 + 17 * lisse(ZOOM_PRES[0], 9.4, z) + 34 * lisse(9.4, 13, z);
+          return { rayon, haut: rayon * 0.09 };
+        },
+        donnees: new Float64Array(l.flatMap((p) => p.d)),
+        cles: l.map((p) => p.i),
+      },
+    ],
+  };
+}
+
+/** Buttes et cheminées, aux tailles du rendu (scripts/rendus/dechets.py) à l'échelle du zoom 7,6, sur leur place exacte. */
+export function vueDechets(d: DechetsData, bulle: (i: number) => string): VuePoints {
+  const t = couleursDechets();
+  const [couches, corps] = [t.couches.map(rgb), rgb(t.corps)];
+  const px = pxParKm(ZOOM_PRES[0], kmParUnite(46.5)); // les images ont une seule échelle pour tout le pays
+  const sites = d.rows.map((_, i) => ({ i, s: ligneDechets(d, i), q: quantite(d, ligneDechets(d, i)) }));
+  const cheminees = sites.filter(({ s }) => s.sorte === "i").sort((a, b) => b.s.lat - a.s.lat);
+  const buttes: { i: number; d: number[] }[] = [];
+  // les petites buttes passent devant les grandes ; dans chacune, les couches se posent de bas en haut
+  for (const { i, s } of sites.filter((x) => x.s.sorte === "d").sort((a, b) => b.q - a.q)) {
+    const r = rayonButte(quantite(d, s)) * px;
+    for (const c of terrasses(parPeriode(d, s)))
+      buttes.push({ i, d: volume(mercX(s.lon), mercY(s.lat), r * c.r, Math.max(1, r * c.h * INCLINAISON), couches[c.periode], { dy: r * c.bas * INCLINAISON, angle: (i * 2.399963) % (2 * Math.PI) }) });
+  }
+  return {
+    genre: "points",
+    source: d,
+    bulle: (c) => bulle(c as number),
+    releve: (c) => ({ quoi: "dechets", cle: ligneDechets(d, c as number).id }),
+    lots: () => [
+      { forme: "butte", echelle: taille(1.1), donnees: new Float64Array(buttes.flatMap((b) => b.d)), cles: buttes.map((b) => b.i) },
+      {
+        forme: "cheminee",
+        echelle: (z) => ({ rayon: croissance(z, 1.1), haut: croissance(z, 1.1) * tassement(z, 0.7) }),
+        donnees: new Float64Array(cheminees.flatMap(({ s, q }) => volume(mercX(s.lon), mercY(s.lat), RAYON_CHEMINEE * 1.25 * px, hauteurCheminee(q) * px * INCLINAISON, corps))),
+        cles: cheminees.map((c) => c.i),
       },
     ],
   };
@@ -297,6 +411,74 @@ export function vueMines(d: MinesData, bulle: (cle: string) => string): VueSemis
         ...l.map(({ d: x, cles }, i): Lot => ({ forme: i % 2 ? "cristal" : "prisme", faces: 4, echelle: i < 2 ? (z) => ({ rayon: pousse(z), haut: pousse(z) }) : taille(1.16), donnees: new Float64Array(x), cles })),
         ...dessus,
       ];
+    },
+  };
+}
+
+/** Couleur d'une case d'algues selon sa couverture additionnée sur douze inventaires */
+const VERTS = {
+  papier: { seuils: [0, 1, 3, 6, 10], couleurs: ["#D3E48A", "#A9D23C", "#5FA11E", "#2C6A1E", "#123A1C"] },
+  sombre: { seuils: [0, 1, 3, 6, 10], couleurs: ["#2F6B3A", "#4C9A2A", "#8CD12F", "#D3F04A", "#FFF7A0"] },
+};
+export type CaseAlgues = { part: number; cote: number };
+/** Zoom à partir duquel la grille se lit, et zoom où une case du fichier devient une case de l'écran */
+const GRILLE = { debut: 9, plein: 13 };
+
+/** Algues vertes : la feuille de chaque secteur, puis, en approchant, la vraie grille de 25 m en tapis soulevé. */
+export function vueAlgues(d: AlguesData, g: AlguesGrille | null, bulle: (i: number) => string, bulleCase: (c: CaseAlgues) => string): VuePoints {
+  const pxKm = (lat: number) => pxParKm(8, kmParUnite(lat));
+  const feuilles = d.rows
+    .map((_, i) => {
+      const s = ligneAlgues(d, i);
+      const [x, y] = [mercX(s.lon), mercY(s.lat)];
+      const r = repereEn(s.lon, s.lat);
+      const [a, b] = r.vers(x, y);
+      const [u, v] = r.depuis(a + s.large[0], b + s.large[1]);
+      const rayon = (Math.sqrt((s.ha / 100) * (ALGUES_FACTEUR / Math.PI)) * pxKm(s.lat)) / normeUlve(i + 1);
+      // au zoom 8, exactement la feuille du rendu ; l'écart à l'embouchure reste ensuite le même à l'écran
+      return { i, rayon, d: volume(x, y, rayon, 1, rgb(ALGUES_MILIEUX[s.milieu].crete), { dx: (u - x) * 512 * 256, dy: (y - v) * 512 * 256, angle: i + 1 }) };
+    })
+    .sort((p, q) => q.rayon - p.rayon);
+  const lotFeuilles: Lot = {
+    forme: "ulve",
+    echelle: (z) => ({ rayon: 2 ** (Math.min(z, ZOOM_PRES[1]) - 8) * (1 - 0.3 * lisse(ZOOM_PRES[1], 11, z)), haut: 1 }),
+    donnees: new Float64Array(feuilles.flatMap((f) => f.d)),
+    cles: feuilles.map((f) => f.i),
+  };
+  const verts = VERTS[encrePapier() ? "papier" : "sombre"];
+  const faits = new Map<number, Lot[]>();
+  const grille = (k: number): Lot => {
+    const cote = (g!.pas / 1000) * 2 ** k;
+    const blocs = regrouperAlgues(g!, k).sort((a, b) => b.y - a.y);
+    const l93 = repereEn(-3, 48);
+    return {
+      forme: "prisme",
+      faces: 4,
+      echelle: (z) => ({ rayon: 512 * 2 ** z, haut: 1.3 ** Math.max(0, z - GRILLE.plein) }),
+      donnees: new Float64Array(
+        blocs.flatMap((b) => {
+          const [x, y] = l93.depuis(b.x, b.y);
+          const [x1, y1] = l93.depuis(b.x + cote, b.y);
+          // l'aire du dessus est celle des cases touchées : un carré à moitié vide est deux fois plus petit
+          const r = (Math.hypot(x1 - x, y1 - y) * Math.sqrt(b.n / 4 ** k)) / Math.SQRT2;
+          return volume(x, y, r, 1.2 + 4 * b.part, teinteRampe(verts, b.part), { angle: Math.atan2(y - y1, x1 - x) });
+        }),
+      ),
+      cles: blocs.map((b): CaseAlgues => ({ part: b.part, cote: g!.pas * 2 ** k })),
+    };
+  };
+  return {
+    genre: "points",
+    source: g ?? d,
+    parNiveau: true,
+    bulle: (c) => (typeof c === "number" ? bulle(c) : bulleCase(c as CaseAlgues)),
+    releve: (c) => (typeof c === "number" ? { quoi: "algues", cle: ligneAlgues(d, c).code } : null),
+    lots(n) {
+      if (!g || n < GRILLE.debut) return [lotFeuilles];
+      const k = Math.max(0, GRILLE.plein - n);
+      const l = faits.get(k) ?? [grille(k), lotFeuilles];
+      faits.set(k, l);
+      return l;
     },
   };
 }
@@ -516,7 +698,7 @@ export class VolumesPres {
     if (z < ZOOM_PRES[0] - 0.2 && !this.toujours) return;
     if (vue.genre === "points") {
       const pas = vue.pas ?? 1;
-      const n = vue.parNiveau ? Math.floor(z / pas) * pas : 0;
+      const n = vue.niveau ? vue.niveau(z) : vue.parNiveau ? Math.floor(z / pas) * pas : 0;
       if (n === this.niv) return;
       const premier = this.niv < 0;
       this.niv = n;

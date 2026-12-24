@@ -3,7 +3,7 @@
 Images calculées d'avance (Blender Cycles et Skia), découpées en tuiles WebP dans `public/data/rendus/` :
 le site les affiche de la France entière jusqu'à l'échelle d'une région (zoom 8 environ), puis les mêmes volumes,
 dessinés en direct, prennent le relais et s'adaptent à l'échelle. Côté navigateur : `src/lib/papier.ts` pour les
-images ; de près, `volumesPres.ts` (colonnes, blocs, perles, éprouvettes, bassins, objets flottants, billes), `plateaux.ts` (radon, zones
+images ; de près, `volumesPres.ts` (colonnes, blocs, perles, éprouvettes, bassins, objets flottants, plaquettes, ulves, billes), `plateaux.ts` (radon, zones
 nitrates) et `strateLayer.ts` (nappes). Changer une grille, une hauteur ou une couleur ici demande de la changer
 aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 
@@ -14,9 +14,12 @@ aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 | `radon.py` | `radon/`, `radon-sombre/` | `radon.json` |
 | `baignade.py` | `baignade/`, `baignade-sombre/`, `baignade.json` (site et silhouette de chaque perle) | `baignade.json` |
 | `littoral.py` | `littoral/`, `littoral-sombre/`, `littoral.json` (valeur et silhouette de chaque éprouvette) | `rocch.json` |
+| `dechets.py` | `dechets/`, `dechets-sombre/`, `dechets.json` (site et silhouette de chaque butte et cheminée) | `dechets.json` |
 | `steu.py` | `steu/`, `steu-sombre/`, `steu.json` (station et silhouette de chaque bassin) | `steu.json` |
 | `plages.py` (objets : `laisse.py`) | `plages/`, `plages-sombre/`, `plages.json` (place, famille et tirage de chaque objet) ; avec `objets` : `objets-plages.webp` et `objets-plages-sombre.webp`, les mêmes objets pour le dessin de près | `plages.json` |
+| `medicaments.py` | `medicaments/`, `medicaments-sombre/`, `medicaments.json` (valeurs, points et contour de chaque alvéole) | `medicaments.json` |
 | `mines.py` | `mines/`, `mines-sombre/` (géodes des anciens titres miniers, gerbes des déchets classés) | `mines.json` |
+| `algues.py` | `algues/`, `algues-sombre/`, `algues.json` (secteur et contour de chaque feuille) | `algues.json`, `carte/reseau.json` |
 | `zones.py` | `zones/`, `zones-sombre/` | `nitrates_zv.json` |
 | `rivieres.py` | `rivieres-no3/`, `rivieres-gly/`, `rivieres-ampa/` | `carte/reseau.json`, `carte/rivieres-*.json` |
 | `nappes.py` | `nappes-{no3,ades,pfas}/` et leur version foncée `-sombre/` | `nappes.json` |
@@ -36,7 +39,7 @@ altitudes Terrarium d'AWS) ; `base.py` et `scene.py` sont les outils communs.
     python pesticides.py && python artif.py && python rivieres.py && python papier.py && python nuit.py && python billes.py
     python pesticides.py sombre && python rivieres.py sombre
     python nappes.py no3 && RENDUS_PX_KM=2.6 python nappes.py ades pfas
-    for n in radon baignade littoral steu plages mines zones; do python $n.py && RENDUS_THEME=sombre python $n.py; done
+    for n in radon baignade littoral steu plages medicaments mines dechets algues zones; do python $n.py && RENDUS_THEME=sombre python $n.py; done
     python plages.py objets && RENDUS_THEME=sombre python plages.py objets
 
 Le mode foncé montre les mêmes cartes en noir : ses tuiles vont dans `<nom>-sombre/`, transparentes, et se
@@ -73,6 +76,11 @@ Ce que montrent ces cartes en clair et en foncé :
 - déchets des plages : un objet flottant vaut 20 déchets pour 100 m (médiane des relevés), soit la valeur seuil
   européenne ; les familles suivent la composition des relevés. Chaque radeau est écarté vers le large (12 km en
   médiane, 95 km au plus) et relié à sa plage par un cordage. La couleur de l'eau est un décor, pas une donnée.
+- médicaments : une alvéole couvre 34 × 25 km. Couleur : médiane, sur ses points, du nombre de médicaments trouvés par
+  prélèvement ; volume de la gélule : médiane de leur quantité totale. Une bulle opaque dit que les analyses y sont trop
+  peu sensibles pour comparer, une bulle vide qu'on n'y trouve le plus souvent rien, l'aluminium lisse qu'il n'y a pas de mesure.
+- algues vertes : une feuille d'ulve par secteur breton. Son aire est exactement cent fois la surface échouée moyenne ;
+  sa place en mer, sa forme et ses plis sont des choix de dessin. `ulve.ts` refait le même contour de près.
 - zones vulnérables : un plateau d'une seule hauteur. Les sillons sont un motif, pas une donnée.
 
 `RENDUS_THEME=sombre` écrit la version foncée dans `<nom>-sombre/`, transparente autour du pays (`scene.finir`).
