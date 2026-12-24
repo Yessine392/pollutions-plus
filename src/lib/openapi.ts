@@ -101,7 +101,7 @@ export function openapi() {
       version: API_VERSION,
       description:
         "Données publiques sur la pollution de l'eau, des sols, de l'air et les rejets industriels en France, agrégées par commune et par territoire. Sans clé, ouverte à tous les sites (CORS), mise en cache une heure. Chaque réponse contient un bloc _meta avec les sources, les licences et la mention à reprendre.",
-      license: { name: "Licence Ouverte 2.0 et ODbL selon les sources (voir /api/v1/sources)", url: "https://pollutions-plus.vercel.app/licences" },
+      license: { name: "Licence Ouverte, ODbL et licence Copernicus selon les sources (voir /api/v1/sources)", url: "https://pollutions-plus.vercel.app/licences" },
       contact: { name: "Pollutions+", url: "https://github.com/yessine392/pollutions-plus" },
     },
     servers: [{ url: "https://pollutions-plus.vercel.app" }],
