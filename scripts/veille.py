@@ -104,7 +104,7 @@ def problemes_site():
     except Exception as exc:  # noqa: BLE001
         out.append(f"Cartes de bruit : le serveur de l'Agence européenne pour l'environnement ne répond pas ({exc}). La couche Bruit du site est vide.")
     try:
-        _, raw = get(site + "/api/air", timeout=120)
+        _, raw = get(site + "/api/air", timeout=200)
         d = json.loads(raw)
         if "error" in d or not d.get("times"):
             out.append(f"`/api/air` : pas de prévision ({d.get('error', 'grille vide')})")
@@ -113,7 +113,7 @@ def problemes_site():
     for zone in ZONES_AIR:
         chemin = f"/api/air?zone={zone}"
         try:
-            _, raw = get(site + chemin, timeout=120)
+            _, raw = get(site + chemin, timeout=200)
             manque = trous_air(json.loads(raw))
             if manque:
                 out.append(f"`{chemin}` : {manque}")
