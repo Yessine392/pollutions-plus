@@ -80,5 +80,7 @@ export async function mockExternal(target, root = ".") {
   await target.route(/data\.geopf\.fr\/geocodage\/reverse/, (r) => r.fulfill({ json: { features: [] } }));
   await target.route(/hubeau\.eaufrance\.fr/, (r) => r.fulfill({ json: { data: [], count: 0 } }));
   await target.route(/\/api\/air$/, (r) => r.fulfill({ body: air, headers: { "content-type": "application/json", "content-encoding": "gzip" } }));
+  // grille fine absente : la carte garde la grille large
+  await target.route(/\/api\/air\/fin/, (r) => r.fulfill({ status: 404, json: { error: "grille fine absente" } }));
   await target.route(/\/api\/stations$/, (r) => r.fulfill({ body: st, contentType: "application/json" }));
 }

@@ -1408,3 +1408,18 @@ main[data-atmo]:has([data-profil]) .pp-cartouche::before {
 main[data-atmo] .pp-annot-txt {
   background: color-mix(in srgb, var(--pp-bg) 90%, transparent);
 }
+
+/* Bulle d'une fleur de pollens : lien vers la fiche du lieu */
+.pp-fleur-lieu {
+  margin-top: 8px;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  border: 1px solid currentColor;
+  font-size: 11.5px;
+  opacity: 0.85;
+  cursor: pointer;
+}
+.pp-fleur-lieu:hover,
+.pp-fleur-lieu:focus-visible {
+  opacity: 1;
+}

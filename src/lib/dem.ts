@@ -10,6 +10,10 @@ const ATTR = 'Relief : <a href="https://mapterhorn.com" target="_blank" rel="nor
 let etat: "inconnu" | "lidar" | "secours" = "inconnu";
 const poses = new WeakMap<MLMap, Set<string>>();
 
+/** Adresse des tuiles d'altitude en service (512 px chez Mapterhorn, 256 px au secours), encodage Terrarium. */
+export const tuileDem = (z: number, x: number, y: number) =>
+  (etat === "secours" ? SECOURS : LIDAR).replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
+
 /** Ajoute une source d'altitude ; la première sonde le service et bascule toutes les sources s'il est absent. */
 export function ajouterDem(map: MLMap, id: string) {
   const ids = poses.get(map) ?? new Set<string>();
