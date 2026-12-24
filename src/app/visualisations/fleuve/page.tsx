@@ -13,7 +13,7 @@ export default async function Page() {
     <VizShell
       current="/visualisations/fleuve"
       titre="Le fleuve des rejets"
-      intro={<>Vingt ans de déclarations industrielles coulent de gauche à droite. Quand le fleuve s&apos;amincit, le pays rejette moins ; l&apos;épaisseur de chaque bras est la part d&apos;une région. Trois façons de lire le même empilement.</>}
+      intro={<>Vingt ans de déclarations industrielles coulent de gauche à droite. Quand le fleuve s&apos;amincit, les industriels déclarent moins ; l&apos;épaisseur de chaque bras est la part d&apos;une région. Trois façons de lire le même empilement.</>}
       sources={d ? [d.source] : []}
     >
       {d && d.indics.length ? <Fleuve indics={d.indics} /> : <p className="text-white/50">Données indisponibles pour le moment.</p>}

@@ -27,7 +27,7 @@ export const ENDPOINTS: Endpoint[] = [
     path: "/api/v1/communes/{insee}",
     titre: "Fiche d'une commune",
     description:
-      "Indice Pollutions+ et ses cinq notes, eau du robinet (PFAS, nitrates, pesticides : pire valeur et dernière analyse sur 12 mois), rivière la plus proche, sites industriels à moins de 10 km, sols pollués à moins de 3 km, data centers.",
+      "Indice Pollutions+ (notes de l'eau du robinet et de l'air, contexte), eau du robinet (PFAS, nitrates, pesticides : pire valeur et dernière analyse sur 12 mois), rivière la plus proche, sites industriels à moins de 10 km, sols pollués à moins de 3 km, data centers.",
     exemple: "/api/v1/communes/13039",
     params: [{ nom: "insee", ou: "chemin", desc: "code INSEE de la commune (5 caractères)" }],
   },

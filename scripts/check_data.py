@@ -84,7 +84,7 @@ SPECS: dict[str, dict] = {
         "min_rows": 5000,
         "values": {f"{k}_{s}": RIV[k] for k in RIV for s in ("max", "moy")},
         "dates": [f"{k}_date" for k in RIV],
-        "date_max_age": 800,
+        "date_max_age": 2600,  # outre-mer, les 24 derniers mois publiés peuvent dater (« periodes »)
         "max_age": MENSUEL,
         "recent_within": 365,  # les analyses de rivières arrivent avec plusieurs mois de retard
     },
@@ -175,7 +175,7 @@ SPECS: dict[str, dict] = {
     },
     "accidents": {
         "keys": ["source", "updated", "fiche", "licence", "columns", "rows"],
-        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements"],
+        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements", "fiche"],
         "min_rows": 300,
         "values": {"gravite": (6, None), "humain": (6, None), "environnement": (6, None), "matieres": (6, None)},
         "max_age": MENSUEL,
@@ -197,6 +197,7 @@ SPECS: dict[str, dict] = {
         "dates": ["derniere", "tfa_date"],
         "date_max_age": 450,
         "max_age": MENSUEL,
+        "recent_within": 120,
     },
     # Contaminants des coquillages (scripts/build_rocch.py) : Ifremer, un fichier par année
     "rocch": {
@@ -205,6 +206,15 @@ SPECS: dict[str, dict] = {
         "min_rows": 50,
         "dates": ["date"],
         "date_max_age": 1100,
+        "max_age": MENSUEL,
+    },
+    # Stations d'épuration (scripts/build_steu.py) : avis annuel de l'État, 2 000 équivalents-habitants et plus
+    "steu": {
+        "keys": ["source", "url", "annee", "updated", "petites", "columns", "rows"],
+        "columns": ["code", "nom", "commune", "insee", "lat", "lon", "capacite", "charge", "equip", "perf", "perf_avant", "dbo", "dco", "azote", "phosphore", "collecte", "cause", "milieu", "cours", "rejet"],
+        "min_rows": 3500,
+        # la plus grande, Seine aval à Achères, tourne autour de six millions d'équivalents-habitants
+        "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
     },
     # Séries longues (scripts/build_tendances.py)
@@ -236,6 +246,11 @@ class Bilan:
 
     def warn(self, msg: str):
         self.warnings.append(msg)
+
+    def arret(self, msg: str):
+        """La collecte tourne mais ne ramène plus rien de neuf : simple avertissement ici, signalé par la veille."""
+        self.warn(msg)
+        self.info.setdefault("a_l_arret", []).append(msg)
 
     def as_dict(self):
         return {"ok": not self.errors, "errors": self.errors, "warnings": self.warnings, **self.info}
@@ -385,7 +400,7 @@ def check_table(d: dict, spec: dict, b: Bilan, fix: bool, rel: str) -> bool:
         b.info["derniere_mesure"] = newest.isoformat()
         lag = (today() - newest).days
         if spec.get("recent_within") and lag > spec["recent_within"]:
-            b.warn(f"mesure la plus récente vieille de {lag} jours : la source ne se met peut-être plus à jour")
+            b.arret(f"mesure la plus récente vieille de {lag} jours : la source ne se met peut-être plus à jour")
     return changed
 
 
@@ -403,11 +418,14 @@ def check_no2(d: dict, b: Bilan):
     b.info["rows"] = len(ok)
     if share < 0.2:
         b.err(f"seulement {share:.0%} des mailles renseignées")
+    for zone, z in d.get("outremer", {}).items():
+        if len(z["values"]) != len(z["lats"]) * len(z["lons"]) or any(v < -1 or v > 5000 for v in z["values"]):
+            b.err(f"grille d'outre-mer incohérente : {zone}")
     fin = parse_date(d.get("fin"))
     if fin:
         b.info["derniere_mesure"] = fin.isoformat()
         if (today() - fin).days > 30:
-            b.warn(f"dernière orbite vieille de {(today() - fin).days} jours")
+            b.arret(f"dernière orbite vieille de {(today() - fin).days} jours : la source ne se met peut-être plus à jour")
 
 
 def check_other(name: str, d: dict, b: Bilan):

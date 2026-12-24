@@ -15,7 +15,7 @@ export function GradeBadge({ grade, size = "md", provisoire = false }: { grade: 
   const s = size === "lg" ? "h-20 w-20 text-5xl rounded-3xl" : size === "ml" ? "h-14 w-14 text-3xl rounded-2xl" : size === "md" ? "h-9 w-9 text-lg rounded-xl" : "h-6 w-6 text-xs rounded-md";
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center font-bold text-slate-950 ${s}`}
+      className={`inline-flex shrink-0 items-center justify-center font-bold text-[#0b0f17] ${s}`}
       style={{
         background: grade ? GRADE_COLORS[grade] : "color-mix(in srgb, var(--color-white) 12%, transparent)",
         color: grade ? undefined : "color-mix(in srgb, var(--color-white) 50%, transparent)",

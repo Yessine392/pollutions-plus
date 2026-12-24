@@ -11,6 +11,7 @@ ROOT = os.path.join(os.path.dirname(__file__), "..", "public", "data")
 WATER_LIM = {"pfas": 0.1, "no3": 50, "pest": 0.5}
 RIVER_REF = {"no3": 50, "gly": 0.1, "ampa": 0.1}
 NAPPE_REF = {"nno3": 50, "ades": 0.1, "npfas": 0.1}  # eaux souterraines, rangées avec les rivières
+OUTREMER = ["971", "972", "973", "974", "976"]
 INDUS = ["co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas"]
 
 
@@ -135,7 +136,17 @@ def main():
         cy = sum(p[1] for p in c) / len(c)
         dep_reg[code] = regs.find(cx, cy) or regs.find(*c[0])
         out["dep"][code] = {"nom": nom, "reg": dep_reg[code], "pts": c, **blank()}
-    grid = tile_grid({code: (sum(p[0] for p in dep_pts[code]) / len(dep_pts[code]), sum(p[1] for p in dep_pts[code]) / len(dep_pts[code])) for code in dep_pts})
+    # l'outre-mer étirerait la grille d'un océan à l'autre : il se range en colonne, dans le coin de l'Atlantique
+    grid = tile_grid({code: (sum(p[0] for p in dep_pts[code]) / len(dep_pts[code]), sum(p[1] for p in dep_pts[code]) / len(dep_pts[code])) for code in dep_pts if code not in OUTREMER})
+    # la Corse quitte le bord droit, où les boutons de la carte la couvrent
+    pris = set(grid.values())
+    for code in ("2A", "2B"):
+        col, row = grid[code]
+        if (col - 1, row) not in pris:
+            grid[code] = (col - 1, row)
+    pris = set(grid.values())
+    libres = [(c, r) for c in (0, 1) for r in range(11, 0, -1) if (c, r) not in pris]
+    grid.update(zip(reversed(OUTREMER), libres))
     for code, cell in grid.items():
         out["dep"][code]["grid"] = list(cell)
     for code, nom, _, _ in regs.z:
@@ -151,7 +162,7 @@ def main():
     c = eau["columns"]
     for r in eau["rows"]:
         code = r[0]
-        dep = code[:2]
+        dep = code[:3] if code.startswith("97") else code[:2]
         for t in both(dep):
             for k, lim in WATER_LIM.items():
                 n = r[c.index(f"{k}_n")]
@@ -170,11 +181,15 @@ def main():
         if not os.path.exists(os.path.join(ROOT, fichier)):
             continue
         riv = load(fichier)
+        periodes = riv.get("periodes", {})
         c = riv["columns"]
         ilon, ilat = c.index("lon"), c.index("lat")
         for r in riv["rows"]:
             dep = deps.find(r[ilon], r[ilat])
+            periode = periodes.get(dep if dep and dep.startswith("97") else r[c.index("code")][:2])
             for t in both(dep):
+                if periode:
+                    t["riv_periode"] = periode
                 for k, ref in refs.items():
                     if not r[c.index(f"{k}_n")]:
                         continue
@@ -207,7 +222,7 @@ def main():
     for grp in out.values():
         for t in grp.values():
             for k in INDUS:
-                t["ind"][k] = round(t["ind"][k])
+                t["ind"][k] = round(t["ind"][k]) if t["ind"][k] >= 10 else round(t["ind"][k], 3)
             t["topInd"] = sorted(t["topInd"], key=lambda x: -x[2])[:5]
             t["topEau"] = sorted(t["topEau"], key=lambda x: -x[4])[:6]
     out["updated"] = date.today().isoformat()

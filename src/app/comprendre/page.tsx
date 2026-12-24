@@ -131,7 +131,7 @@ const FICHES: Fiche[] = [
     repere: (
       <>
         L&apos;OMS recommande de ne pas dépasser <b>10 µg/m³</b> en moyenne sur l&apos;année. La limite européenne est de 40 µg/m³ et
-        passera à <b>20 µg/m³</b> en 2030. Le satellite, lui, mesure une quantité sur toute la hauteur de l&apos;atmosphère, en µmol/m² : on
+        passera à <b>20 µg/m³</b> en 2030. Le satellite, lui, mesure une quantité dans toute la basse atmosphère (la troposphère), en µmol/m² : on
         ne peut pas la comparer directement à ces seuils, seulement d&apos;un endroit à l&apos;autre.
       </>
     ),
@@ -319,15 +319,17 @@ const FICHES: Fiche[] = [
     tone: "text-white",
     repere: (
       <>
-        Une note par thème, de A (le moins exposé) à E. Pour l&apos;eau, la note compare la pire valeur à la limite légale. Pour l&apos;air,
-        l&apos;industrie et les sols, elle situe la commune parmi toutes les autres.
+        Deux domaines notés de A (le moins exposé) à E : l&apos;<b>eau du robinet</b>, comparée aux limites de qualité, et l&apos;<b>air</b>,
+        comparé aux recommandations de l&apos;OMS et aux limites européennes. La lettre de la commune est celle du domaine le plus
+        défavorable : un bon résultat ne compense pas un dépassement.
       </>
     ),
     sante: <>Ce n&apos;est pas un indicateur de risque sanitaire : c&apos;est un résumé pour comparer et savoir où regarder de plus près.</>,
     limites: (
       <>
-        Les grandes villes sortent souvent en E, parce qu&apos;elles concentrent industrie, sols anciens et trafic. Un thème sans mesure ne
-        compte pas.
+        Sans station de mesure de l&apos;air assez proche, la note ne repose que sur l&apos;eau : elle est alors provisoire et sa lettre
+        s&apos;affiche en pointillés. L&apos;industrie, les sols, le radon et la rivière la plus proche sont donnés à côté, sans entrer dans la
+        note.
       </>
     ),
     liens: [{ href: "/methode/indice", label: "La méthode de l'indice" }],

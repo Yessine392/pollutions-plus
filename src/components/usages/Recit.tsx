@@ -48,7 +48,7 @@ export function Recit({ blocs, couches, grille, rendus, accent = "bg-teal-300" }
             // sous 1024 px, la carte passe seule entre deux textes : sinon le bloc cacherait le pays entier
             className={`flex min-h-dvh items-end px-5 pb-24 sm:px-10 lg:items-center lg:py-0 ${k ? "pt-[72dvh]" : ""}`}
           >
-            <div className={`max-w-md rounded-3xl bg-[#0b0f17]/85 p-6 ring-1 ring-white/10 backdrop-blur-md transition-opacity duration-500 sm:p-8 ${k === i ? "opacity-100" : "opacity-40"}`}>
+            <div className={`max-w-md rounded-3xl bg-[#0b0f17]/85 p-6 ring-1 ring-white/10 backdrop-blur-md transition-opacity duration-500 sm:p-8 ${k === i ? "opacity-100" : "opacity-[0.88]"}`}>
               {b.contenu}
             </div>
           </section>

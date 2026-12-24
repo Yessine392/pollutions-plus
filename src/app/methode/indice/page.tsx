@@ -47,7 +47,7 @@ function Barre({ counts, total }: { counts: Record<Grade, number>; total: number
     <div className="flex h-7 w-full overflow-hidden rounded-lg ring-1 ring-white/10" role="img" aria-label={GRADES.map((g) => `${g} : ${counts[g]}`).join(", ")}>
       {GRADES.map((g) =>
         counts[g] ? (
-          <div key={g} className="flex items-center justify-center text-[11px] font-bold text-slate-950" style={{ width: `${(counts[g] / total) * 100}%`, background: GRADE_COLORS[g] }}>
+          <div key={g} className="flex items-center justify-center text-[11px] font-bold text-[#0b0f17]" style={{ width: `${(counts[g] / total) * 100}%`, background: GRADE_COLORS[g] }}>
             {counts[g] / total > 0.04 ? g : ""}
           </div>
         ) : null,

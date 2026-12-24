@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
 import { DataAge, LiveStations } from "@/components/DataAge";
+import { derniereMesure } from "@/lib/fraicheur";
 
 export const metadata: Metadata = {
   title: "État des données : sources, fraîcheur et contrôles · Pollutions+",
@@ -36,9 +37,19 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "tendances/france",
+    titre: "Tendances de long terme",
+    quoi: "moyennes annuelles par département : eau du robinet, rivières, nappes, air et rejets industriels",
+    source: "Hub'Eau, LCSQA et IREP (Géorisques)",
+    url: "https://hubeau.eaufrance.fr/",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 8",
+    maxDays: 45,
+  },
+  {
     file: "rivieres",
     titre: "Rivières",
-    quoi: "nitrates, glyphosate et AMPA par station, sur 24 mois",
+    quoi: "nitrates, glyphosate et AMPA par station, sur 24 mois (les derniers mois publiés quand une agence ou un territoire ne publie plus ou presque plus)",
     source: "Hub'Eau, qualité des cours d'eau (agences de l'eau, OFB)",
     url: "https://hubeau.eaufrance.fr/page/api-qualite-cours-deau",
     licence: "Licence Ouverte 2.0",
@@ -160,7 +171,7 @@ const JEUX: Jeu[] = [
     titre: "Eaux de baignade",
     quoi: "dernier classement sanitaire des sites de baignade surveillés, et chaque prélèvement de leurs quatre dernières saisons",
     source: "Ministère de la Santé (ARS), via data.gouv.fr",
-    url: "https://www.data.gouv.fr/datasets/qualite-des-sites-de-baignade-1",
+    url: "https://www.data.gouv.fr/datasets/donnees-de-rapportage-de-la-saison-balneaire-1",
     licence: "Licence Ouverte 2.0",
     rythme: "chaque mois, le 10 (classement annuel)",
     maxDays: 45,
@@ -226,6 +237,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "steu",
+    titre: "Stations d'épuration",
+    quoi: "avis annuel de l'État sur les rejets, l'équipement et la collecte des stations de 2 000 équivalents-habitants et plus, avec la pollution reçue et le point de rejet",
+    source: "Ministère chargé de l'écologie, portail national de l'assainissement collectif",
+    url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
+    licence: "Réutilisation libre, source et date à citer",
+    rythme: "chaque mois, le 16 (un millésime par an)",
+    maxDays: 45,
+  },
+  {
     file: "seveso",
     titre: "Établissements Seveso",
     quoi: "sites à risque d'accident majeur, seuil haut et seuil bas, avec leur position et leur état",
@@ -247,8 +268,8 @@ const JEUX: Jeu[] = [
   },
   {
     file: "accidents",
-    titre: "Accidents liés aux sites Seveso",
-    quoi: "accidents d'installations classées en France rattachés à un site Seveso (cité dans le résumé, ou même commune et même activité)",
+    titre: "Accidents industriels",
+    quoi: "accidents d'installations classées en France rattachés à un site Seveso (cité dans le résumé, ou même commune et même activité), et accidents industriels aux conséquences très graves survenus ailleurs, comme AZF",
     source: "BARPI, base ARIA (export intégral sur data.gouv.fr)",
     url: "https://www.aria.developpement-durable.gouv.fr/",
     licence: "Usage non commercial, citer le BARPI",
@@ -269,14 +290,6 @@ const JEUX: Jeu[] = [
 
 type Etat = Jeu & { updated: string | null; lignes: number | null; ecartes: number; derniere: string | null; periode: string | null };
 
-function derniereDate(d: { columns?: string[]; rows?: unknown[][] }): string | null {
-  if (!d.columns || !d.rows) return null;
-  const idx = d.columns.map((c, i) => (c.endsWith("_date") ? i : -1)).filter((i) => i >= 0);
-  let best = "";
-  for (const r of d.rows) for (const i of idx) if (typeof r[i] === "string" && (r[i] as string) > best) best = r[i] as string;
-  return best || null;
-}
-
 async function etats(): Promise<Etat[]> {
   "use cache";
   cacheLife("days");
@@ -289,13 +302,19 @@ async function etats(): Promise<Etat[]> {
         if (d.period?.from) periode = `${d.period.from} → ${d.period.to}`;
         else if (d.debut && d.fin) periode = `${d.debut} → ${d.fin}`;
         else if (d.debut) periode = `depuis le ${d.debut}`;
-        else if (d.annee) periode = `déclarations ${d.annee}`;
+        else if (d.annee) periode = j.file === "pesticides" ? `achats ${d.annee}` : `déclarations ${d.annee}`;
+        else if (j.file === "radon") periode = "classement publié en 2019";
+        else if (d.publie) periode = `classement publié le ${jour(d.publie)}`;
+        else if (Array.isArray(d.periode)) periode = `${d.periode[0]} → ${d.periode[1] - 1}`;
+        else if (Array.isArray(d.annees)) periode = `${d.annees[0]} → ${d.annees.at(-1)}`;
+        else if (j.file === "tendances/france") periode = `jusqu'en ${d.annee_partielle ?? "–"} (dernière année incomplète)`;
+        else if (Array.isArray(d.jours)) periode = d.jours.map((x: { date: string }) => jour(x.date)).join(", ");
         return {
           ...j,
           updated: typeof d.updated === "string" ? d.updated : null,
           lignes,
           ecartes: d.controle?.hors_territoire ?? 0,
-          derniere: derniereDate(d) ?? (typeof d.fin === "string" ? d.fin : null),
+          derniere: derniereMesure(d) ?? (typeof d.fin === "string" ? d.fin : null),
           periode,
         };
       } catch {
@@ -341,7 +360,7 @@ export default async function Page() {
             </div>
             <p className="mt-1 text-sm text-white/60">{j.quoi}</p>
             <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-white/45">Mis à jour</dt>
+              <dt className="text-white/45">Collecté le</dt>
               <dd className="tabular-nums">{jour(j.updated)}</dd>
               {j.derniere && (
                 <>

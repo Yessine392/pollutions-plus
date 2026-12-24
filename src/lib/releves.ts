@@ -1,11 +1,11 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
-// du littoral, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
+// du littoral, station d'épuration, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
 import { type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "nappe" | "riviere";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "nappe" | "riviere";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "nappe", "riviere"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "nappe", "riviere"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -16,7 +16,7 @@ export function releveDepuisParam(p: string | null): Releve | null {
 }
 
 type Ligne = (string | number | null)[];
-export type Tableau = { columns: string[]; rows: Ligne[]; source?: string; updated?: string | null; debut?: string };
+export type Tableau = { columns: string[]; rows: Ligne[]; source?: string; updated?: string | null; debut?: string; periodes?: Record<string, [string, string]> };
 
 /** Clé d'un site de baignade, la même que scripts/build_territoire.py (cle_site) : aucun code dans le fichier de la carte. */
 export const cleBaignade = (insee: string, nom: string) =>
@@ -97,7 +97,7 @@ export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }
     const l = b.rows[ligne];
     return l ? { nom: String(l[n]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
   }
-  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : d.eaux;
+  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : d.eaux;
   if (!t || isAbsent(t)) return null;
   const [x, y] = [t.columns.indexOf("lon"), t.columns.indexOf("lat")];
   const rows = t.rows as unknown as Ligne[];

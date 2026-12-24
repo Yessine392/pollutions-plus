@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSwipe } from "@/lib/useSwipe";
 import { type AirGrid, expandZeros, sampleGridSmooth } from "@/lib/grid";
+import { type ZoneAir, calerHeures, noteOutremer, periodeEnRetard, stationsIci, zoneAirDe } from "@/lib/outremer";
 import {
   fmt,
   AIR,
@@ -43,6 +44,7 @@ import {
 } from "@/lib/pollutants";
 import Intro, { LogoMark } from "./Intro";
 import PlaceCard from "./PlaceCard";
+import { type CatAutour, RAYON_DEFAUT, autourDe, lireAutour, rayonDepuisParam } from "@/lib/autour";
 import ReleveCard from "./ReleveCard";
 import { type Releve, lectureCommune, releveDepuisParam, releveVersParam, trouver } from "@/lib/releves";
 import { type Site, siteFromQuery, siteToQuery } from "@/lib/vueSite";
@@ -56,7 +58,7 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
-import { BAIGNADE_Q, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -64,6 +66,7 @@ import LegendeGouttes from "./carte/LegendeGouttes";
 import AtmoPanneau from "./carte/AtmoPanneau";
 import { ATMO_NOM, ATMO_PILE, dominante, jourAtmo, joursAMontrer, maillesDuJour, nomClasse, polluantsDuJour, teintesAtmo, type AtmoCarte as AtmoCarteData } from "@/lib/atmoCarte";
 import { ATMO_SOUS } from "@/lib/atmo";
+import { dateAria, dateTerritoire, periodeAnalyses } from "@/lib/fraicheur";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
 import { coursParNom } from "@/lib/cours";
 import CalquesPanel from "./CalquesPanel";
@@ -80,6 +83,7 @@ import SevesoToggles from "./SevesoToggles";
 import PlastiqueToggles from "./PlastiqueToggles";
 import { PLAST_CATS, type PlastCat, type PlastiqueData } from "@/lib/plastique";
 import { type Calque, calqueMode, calquesActifs, calquesFromParam, calquesToParam, cleValide } from "@/lib/calques";
+import { usePiege } from "@/lib/usePiege";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 const SiteView = dynamic(() => import("./site/SiteView"), { ssr: false });
@@ -87,7 +91,7 @@ const Animation = dynamic(() => import("./animation/Animation"), { ssr: false })
 
 const PLAT_KEY = "pp-a-plat";
 
-type Suggestion = { label: string; lat: number; lon: number; citycode: string };
+type Suggestion = { label: string; lat: number; lon: number; citycode: string; adresse: boolean };
 
 function useDebounced<T>(value: T, ms: number) {
   const [v, setV] = useState(value);
@@ -159,17 +163,22 @@ const CITIES: [string, number, number][] = [
   ["Perpignan", 42.689, 2.895], ["Rouen", 49.443, 1.1],
 ];
 
-export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "Votre adresse, votre commune…" }: { onPick: (p: Place) => void; id?: string; autoFocus?: boolean; invite?: string }) {
+export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "Votre adresse, votre commune…", aide = false }: { onPick: (p: Place) => void; id?: string; autoFocus?: boolean; invite?: string; /** arrivée par « Autour de chez moi » : dit quoi faire */ aide?: boolean }) {
   const [locating, setLocating] = useState(false);
+  const [echec, setEchec] = useState<string | null>(null);
   const locate = () => {
-    if (!navigator.geolocation) return;
+    setEchec(null);
+    if (!navigator.geolocation) return setEchec("Cet appareil ne donne pas sa position. Tapez votre adresse.");
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
-        onPick({ label: "Autour de moi", lat: pos.coords.latitude, lon: pos.coords.longitude });
+        onPick({ label: "Autour de moi", lat: pos.coords.latitude, lon: pos.coords.longitude, appareil: { precision: Math.round(pos.coords.accuracy) } });
       },
-      () => setLocating(false),
+      (e) => {
+        setLocating(false);
+        setEchec(e.code === e.PERMISSION_DENIED ? "Position refusée par le navigateur. Tapez votre adresse." : "Position introuvable. Tapez votre adresse.");
+      },
       { enableHighAccuracy: false, timeout: 10000 },
     );
   };
@@ -197,6 +206,7 @@ export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "
           (j.features ?? []).map((f: { properties: Record<string, string>; geometry: { coordinates: number[] } }) => ({
             label: f.properties.label,
             citycode: f.properties.citycode,
+            adresse: f.properties.type !== "municipality",
             lon: f.geometry.coordinates[0],
             lat: f.geometry.coordinates[1],
           })),
@@ -235,6 +245,7 @@ export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
+          setEchec(null);
           setActive(-1);
         }}
         onKeyDown={(e) => {
@@ -273,8 +284,24 @@ export function Search({ onPick, id = "pp-search", autoFocus = false, invite = "
           ))}
         </ul>
       )}
+      {!open && (echec || (aide && !q)) && (
+        <p role="status" className="glass pp-fade absolute! left-0 right-0 top-full z-20 mt-2 rounded-2xl px-4 py-3 text-sm leading-snug text-white/85">
+          {echec ?? "Tapez votre adresse, ou touchez la cible pour partir de votre position. Elle n'est pas enregistrée."}
+        </p>
+      )}
     </div>
   );
+}
+
+/** Onglets au clavier : les flèches, Début et Fin passent d'un onglet à l'autre, Entrée le choisit. */
+function flechesOnglets(e: React.KeyboardEvent<HTMLElement>) {
+  const onglets = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const i = onglets.indexOf(document.activeElement as HTMLElement);
+  const n = onglets.length;
+  const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+  if (i < 0 || j < 0) return;
+  e.preventDefault();
+  onglets[j].focus();
 }
 
 function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -491,6 +518,9 @@ export default function App() {
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<EauKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
+  // outre-mer : la carte et la fiche lisent la grille du territoire, la frise et les classements celle de métropole
+  const [ici, setIci] = useState<string | null>("fx");
+  const [airZones, setAirZones] = useState<Partial<Record<ZoneAir, AirGrid>>>({});
   const [airError, setAirError] = useState(false);
   const eau = byKey[`eau-${waterKey}`] ?? null;
   const [robinet, setRobinet] = useState<RobinetData | null>(null);
@@ -504,6 +534,18 @@ export default function App() {
   const [place, setPlace] = useState<Place | null>(null);
   // point de mesure cliqué sur la carte (eau de baignade, coquillages, nappe…) : sa fiche remplace celle du lieu
   const [releve, setReleve] = useState<Releve | null>(null);
+  // grand accident choisi dans la liste de la vue Industrie (n° ARIA) : la carte y vole, son récit s'ouvre
+  const [grand, setGrand] = useState<number | null>(null);
+  // « Autour de chez moi » : le lieu choisi, un rayon, et tout ce qu'il contient (src/lib/autour.ts)
+  const [autourOn, setAutourOn] = useState(false);
+  const [aideAutour, setAideAutour] = useState(false);
+  const [rayon, setRayon] = useState(RAYON_DEFAUT);
+  const [catsMasquees, setCatsMasquees] = useState<CatAutour[]>([]);
+  const [autourChoisi, setAutourChoisi] = useState<string | null>(null);
+  const [essaiAutour, setEssaiAutour] = useState(0);
+  const [casesAutour, setCasesAutour] = useState<{ place: Place; cases: Awaited<ReturnType<typeof lireAutour>> | null } | null>(null);
+  // des environs, on peut ouvrir la fiche d'un relevé : la refermer ramène aux environs
+  const retourAutour = useRef<Place | null>(null);
   // vue satellite d'un site (usine, sol pollué…) ouverte par-dessus la carte
   const [site, setSite] = useState<Site | null>(null);
   const [about, setAbout] = useState(false);
@@ -573,31 +615,13 @@ export default function App() {
   };
   // Boîte « Sources et méthode » : focus à l'ouverture, Échap pour fermer, retour du focus au bouton
   const aboutRef = useRef<HTMLDivElement>(null);
+  usePiege(aboutRef, about);
   useEffect(() => {
     if (!about) return;
-    const back = document.activeElement as HTMLElement | null;
     aboutRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAbout(false);
-      if (e.key === "Tab" && aboutRef.current) {
-        const f = aboutRef.current.querySelectorAll<HTMLElement>("button, a[href], input");
-        if (!f.length) return;
-        const first = f[0];
-        const last = f[f.length - 1];
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === aboutRef.current)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setAbout(false);
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      back?.focus();
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [about]);
   // Échap désélectionne le cours d'eau choisi (la fiche d'un lieu a son propre Échap)
   const coursChoisi = !!coursSel && !place && !releve && !site;
@@ -775,6 +799,25 @@ export default function App() {
       .then((d) => d && setSat(d as SatData))
       .catch(() => {});
   }, [showSat]);
+  const zoneAir = zoneAirDe(ici);
+  const zoneLieu = zoneAirDe(place?.citycode?.slice(0, 3));
+  useEffect(() => {
+    if (!airGrid) return;
+    for (const z of new Set([zoneAir, zoneLieu])) {
+      if (!z || loaded.current.has(`air-${z}`)) continue;
+      loaded.current.add(`air-${z}`);
+      fetch(`/api/air?zone=${z}`)
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((g: AirGrid) => {
+          const cale = calerHeures(expandZeros(g), airGrid.times);
+          if (cale) setAirZones((a) => ({ ...a, [z]: cale }));
+        })
+        .catch(() => loaded.current.delete(`air-${z}`)); // nouvel essai au prochain passage
+    }
+  }, [airGrid, zoneAir, zoneLieu]);
+  const airCarte = (zoneAir && airZones[zoneAir]) || airGrid;
+  const satLocal = zoneAir ? sat?.outremer?.[zoneAir] : undefined;
+  const satCarte = useMemo(() => (sat && satLocal ? { ...sat, ...satLocal } : sat), [sat, satLocal]);
   useEffect(() => {
     if (!showAtmo || loaded.current.has("atmo")) return;
     loaded.current.add("atmo");
@@ -1397,7 +1440,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1413,7 +1456,10 @@ export default function App() {
         if (enVolume) codage = `Chaque colonne couvre 45 km² ; sa hauteur et sa couleur suivent les kilos de pesticides achetés par km². En approchant, elle se partage en colonnes plus fines, à la valeur de leur commune.${fin}`;
         const rows = [...pest.rows].sort((p, q) => q[1] - p[1]);
         const surface = rows.reduce((s, r) => s + r[5], 0);
-        const kg = pest.total?.[0] ?? rows.reduce((s, r) => s + r[2], 0);
+        // Les groupes à plusieurs codes postaux reprennent des kilos déjà comptés seuls : la part du dixième se
+        // calcule sur la somme des mêmes lignes, pas sur le total national.
+        const lignes = rows.reduce((s, r) => s + r[2], 0);
+        const kg = pest.total?.[0] ?? lignes;
         let [km2, cumul] = [0, 0];
         for (const r of rows) {
           if (km2 > surface / 10) break;
@@ -1423,7 +1469,7 @@ export default function App() {
         chiffre = {
           valeur: `${Math.round(kg / 1e6)} 000 t`,
           unite: "de substances actives achetées",
-          contexte: `dont ${Math.round((cumul / kg) * 100)} % sur le dixième du territoire le plus chargé.`,
+          contexte: `dont ${Math.round((cumul / lignes) * 100)} % sur le dixième du territoire le plus chargé.`,
         };
         if (enVolume)
           legende = {
@@ -1474,7 +1520,7 @@ export default function App() {
         const compte = [0, 0, 0, 0, 0];
         for (const r of terrData.baignade.rows) compte[Number(r[iQ])]++;
         titre = enVolume ? "Un collier de perles" : "Où l'on se baigne";
-        ligne = "Eaux de baignade · dernier classement publié";
+        ligne = `Eaux de baignade · ${terrData.baignade.classement ? `classement ${terrData.baignade.classement}` : "dernier classement publié"}`;
         if (enVolume) {
           codage = `Une perle par lieu de baignade contrôlé ; sa couleur est sa qualité, et les moins bonnes sont plus grosses. Les perles sont écartées pour rester visibles : en approchant, chaque site revient à sa place exacte.${fin}`;
           legende = {
@@ -1511,6 +1557,21 @@ export default function App() {
             unite: over ? "points au-dessus du maximum" : "du maximum, au point le plus chargé",
             contexte: over ? `sur ${points.length} comparables.` : `${haut.nom} ; aucun dépassement sur ${points.length} points comparables.`,
           };
+      } else if (terrKey === "steu" && terrData.steu) {
+        const d = terrData.steu;
+        const etats = d.rows.map((_, i) => steuEtat(ligneSteu(d, i)));
+        const non = etats.filter((e) => e === 1 || e === 2).length;
+        titre = enVolume ? "Que rejettent nos stations d'épuration ?" : "L'eau rendue aux rivières";
+        ligne = `Conformité des rejets · ${d.annee}`;
+        if (enVolume) {
+          codage = `Un bassin par station de 2 000 équivalents-habitants et plus ; son volume suit la pollution reçue, son eau l'avis de l'État. « Non conforme » peut aussi vouloir dire suivi incomplet. Les bassins sont écartés pour rester visibles : en approchant, chacun revient à sa place exacte.${fin}`;
+          legende = { stops: [], gauche: "", droite: "", paliers: STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" })) };
+        }
+        chiffre = {
+          valeur: non.toLocaleString("fr-FR"),
+          unite: `stations non conformes en ${d.annee}`,
+          contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
+        };
       } else if (terrKey === "nitrates" && terrData.nitrates_zv && !isAbsent(terrData.nitrates_zv)) {
         const { km2 } = terrData.nitrates_zv;
         titre = "La terre sous surveillance";
@@ -1555,7 +1616,23 @@ export default function App() {
           };
       }
     }
+    // de quand datent les données, quand la ligne ne le dit pas déjà
+    const date =
+      mode === "eau"
+        ? periodeAnalyses(ensemble ? robinet : eau, waterKey)
+        : mode === "rivieres"
+          ? moisOn && mois
+            ? null
+            : periodeAnalyses(rivData, rivKey)
+          : mode === "industrie"
+            ? billes && lesAccidents
+              ? dateAria(lesAccidents)
+              : indus && `Déclarations ${indus.annee}`
+            : mode === "territoire"
+              ? dateTerritoire(terrKey, terrData)
+              : null;
     return {
+      date,
       surtitre: atmoVu ? "Air · indice officiel" : surtitre,
       titre,
       ligne,
@@ -1566,7 +1643,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents, robinet, eau, rivData, indus]);
 
   const terrVue = mode === "territoire" || calques.includes("territoire");
   const releveTrouve = useMemo(() => {
@@ -1579,21 +1656,80 @@ export default function App() {
   const fiche = !!place || !!releveTrouve;
   // la fiche d'un point suit ses seules coordonnées : des données qui finissent de charger ne relancent pas le vol
   const { lon: lonReleve, lat: latReleve } = releveTrouve ?? {};
-  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve]);
+  const lieuGrand = useMemo(() => {
+    if (grand == null || mode !== "industrie" || !showAccidents || !accidents || !("rows" in accidents)) return null;
+    const [a, lon, lat] = ["aria", "lon", "lat"].map((c) => accidents.columns.indexOf(c));
+    const r = accidents.rows.find((x) => x[a] === grand);
+    return r ? { lon: r[lon] as number, lat: r[lat] as number } : null;
+  }, [grand, mode, showAccidents, accidents]);
+  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? lieuGrand : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve, lieuGrand]);
   const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
-  const fermerReleve = useCallback(() => setReleve(null), [setReleve]);
+  const fermerReleve = useCallback(() => {
+    setReleve(null);
+    if (!retourAutour.current) return;
+    setPlace(retourAutour.current);
+    setAutourOn(true);
+    retourAutour.current = null;
+  }, [setPlace, setReleve, setAutourOn]);
+  const fermerPlace = useCallback(() => {
+    setPlace(null);
+    setAutourOn(false);
+    setAutourChoisi(null);
+  }, [setPlace, setAutourOn, setAutourChoisi]);
+  useEffect(() => {
+    if (!autourOn || !place) return;
+    let vivant = true;
+    lireAutour(place.lat, place.lon)
+      .then((cases) => vivant && setCasesAutour({ place, cases }))
+      .catch(() => vivant && setCasesAutour({ place, cases: null }));
+    return () => {
+      vivant = false;
+    };
+  }, [autourOn, place, essaiAutour]);
+  const environs = useMemo(() => {
+    if (!autourOn || !place) return null;
+    const lu = casesAutour?.place === place ? casesAutour : null;
+    return { etat: !lu ? ("charge" as const) : lu.cases ? ("ok" as const) : ("erreur" as const), ...autourDe(place, rayon, lu?.cases ?? []) };
+  }, [autourOn, place, rayon, casesAutour]);
+  const autourCarte = useMemo(
+    () => (environs && place ? { lat: place.lat, lon: place.lon, rayon, choisi: autourChoisi, points: environs.points.filter((p) => !catsMasquees.includes(p.cat)) } : null),
+    [environs, place, rayon, autourChoisi, catsMasquees],
+  );
+  const ouvrirReleve = (r: Releve, polluant?: RiverKey) => {
+    retourAutour.current = place;
+    // la fiche d'un relevé s'ouvre sur la carte qui montre son point
+    if (r.quoi === "riviere" || r.quoi === "nappe") {
+      setMode("rivieres");
+      setMilieu(r.quoi === "nappe" ? "nap" : "riv");
+      if (polluant) setRivKey(polluant);
+    } else {
+      setMode("territoire");
+      setTerrKey(r.quoi);
+    }
+    setPlace(null);
+    setAutourOn(false);
+    setReleve(r);
+  };
   const onReleve = useCallback((r: Releve) => {
     setPlace(null);
+    setGrand(null);
+    setAutourOn(false);
+    retourAutour.current = null;
     // un second clic sur le même point referme sa fiche
     setReleve((avant) => (avant && releveVersParam(avant) === releveVersParam(r) ? null : r));
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace, setReleve]);
+  }, [setPlace, setReleve, setAutourOn, setGrand]);
   const onPick = useCallback((p: Place) => {
     setReleve(null);
+    setGrand(null);
     setPlace(p);
+    retourAutour.current = null;
+    setAutourChoisi(null);
+    setAideAutour(false);
+    if (p.adresse || p.appareil) setAutourOn(true);
     // sur mobile, on replie le panneau pour laisser la place à la fiche
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace, setReleve]);
+  }, [setPlace, setReleve, setAutourOn, setAutourChoisi, setAideAutour, setGrand]);
 
   // Lien partageable : ?lat=…&lon=…&lieu=…&vue=eau&p=pfas
   useEffect(() => {
@@ -1656,6 +1792,12 @@ export default function App() {
       } catch {}
       if (Number.isFinite(lat) && Number.isFinite(lon))
         setPlace({ label: q.get("lieu") ?? "Lieu partagé", lat, lon, citycode: q.get("insee") ?? undefined });
+      const r = rayonDepuisParam(q.get("r"));
+      if (r) {
+        setRayon(r);
+        setAutourOn(true);
+      }
+      setAideAutour(q.get("autour") === "1");
       setReleve(releveDepuisParam(q.get("releve")));
       const sq = siteFromQuery(q);
       if (sq) setSite(sq);
@@ -1673,7 +1815,9 @@ export default function App() {
     if (volumeOk && aPlat) q.set("plat", "1");
     if (showSat && mode === "air") q.set("sat", "1");
     if (showAtmo && mode === "air") q.set("atmo", "1");
-    if (place) {
+    // la position de l'appareil ne s'écrit nulle part : ni dans l'adresse de la page, ni dans le retour à la carte
+    if (place && !place.appareil) {
+      if (autourOn) q.set("r", String(rayon));
       q.set("lat", place.lat.toFixed(5));
       q.set("lon", place.lon.toFixed(5));
       q.set("lieu", place.label);
@@ -1694,9 +1838,9 @@ export default function App() {
     compterCarte(q.get("vue") ?? "", showAtmo && mode === "air" ? "atmo" : (q.get("p") ?? ""));
     // les autres pages proposent « Retour à la carte » vers cette vue exacte
     try {
-      sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.label }));
+      sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.appareil ? undefined : place?.label }));
     } catch {}
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, site, scale, defaultScale, showParcs, showSat, showAtmo, calquesParam, anim, volumeOk, aPlat, releve, releveTrouve]);
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, calquesParam, anim, volumeOk, aPlat, releve, releveTrouve]);
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -1726,7 +1870,8 @@ export default function App() {
       <PollutionMap
         mode={mode}
         airKey={airKey}
-        airGrid={airGrid}
+        airGrid={airCarte}
+        zoneAir={zoneAir}
         timeIdx={timeIdx}
         waterKey={waterKey}
         eau={eau}
@@ -1736,9 +1881,13 @@ export default function App() {
         place={place}
         onPick={onPick}
         onUnpick={() => {
-          setPlace(null);
+          fermerPlace();
           setReleve(null);
+          setGrand(null);
+          retourAutour.current = null;
         }}
+        autour={autourCarte}
+        onAutour={setAutourChoisi}
         onReleve={onReleve}
         repere={repere}
         menuFerme={menuFerme}
@@ -1773,7 +1922,7 @@ export default function App() {
         onCours={(id) => setCoursSel((s) => (id === null || s?.id === id ? null : { id, bassin: s?.bassin ?? false }))}
         parcs={parcs}
         showParcs={showParcs}
-        sat={sat}
+        sat={satCarte}
         showSat={showSat}
         atmo={atmoCarte}
         onAtmoFail={() => setSansAtmo(true)}
@@ -1788,7 +1937,15 @@ export default function App() {
         annots={annots}
         coupe={coupe && coupe.pts.length ? { pts: coupe.pts, survol: coupeSurvol } : null}
       />
-      <OutreMer hidden={fiche} />
+      <OutreMer
+        hidden={fiche}
+        onIci={setIci}
+        note={
+          ici && !anim && !site
+            ? noteOutremer(ici, { mode, terrKey, airKey, pollen: !!AIR[airKey].pollen, sat: showSat, satMax: satLocal ? Math.max(...satLocal.values) : null, airLocal: !!zoneAir && !!airZones[zoneAir], atmo: !!atmoVu, rubans: scale === "rubans", stations: stationsIci(rivData, ici, rivKey), retard: periodeEnRetard(rivData?.periodes?.[ici]) })
+            : null
+        }
+      />
       {!fiche && !anim && !site && scale !== "tiles" && (
         <Cartouche
           data={cartouche}
@@ -1902,7 +2059,7 @@ export default function App() {
           <LogoMark className="h-7 w-7" />
         </button>
         <div className="pp-barre-champ glass pointer-events-auto min-w-0 flex-1 !rounded-full">
-          <Search id="pp-search-tel" onPick={onPick} invite="Adresse, commune…" />
+          <Search id="pp-search-tel" onPick={onPick} invite="Adresse, commune…" aide={aideAutour} />
         </div>
         <MapMenu rond />
       </div>
@@ -1940,7 +2097,7 @@ export default function App() {
           </div>
 
           <div className="max-sm:hidden">
-            <Search onPick={onPick} />
+            <Search onPick={onPick} aide={aideAutour} />
           </div>
 
           <button
@@ -1966,7 +2123,6 @@ export default function App() {
               type="button"
               {...panelSwipe.handlers}
               onClick={(e) => e.detail === 0 && setPanelOpen((o) => !o)}
-              aria-label={panelOpen ? "Replier les réglages" : "Déplier les réglages"}
               aria-expanded={panelOpen}
               aria-controls="pp-panel-details"
               className="min-w-0 flex-1 touch-none pb-1.5 pt-5 text-left"
@@ -1980,6 +2136,7 @@ export default function App() {
                   </>
                 )}
               </span>
+              <span className="sr-only"> {panelOpen ? "Replier les réglages" : "Déplier les réglages"}</span>
             </button>
             <button
               type="button"
@@ -2016,6 +2173,7 @@ export default function App() {
               )}
             </button>
           </div>
+          <p className="mb-1.5 truncate text-[10px] text-white/60 sm:hidden">{cartouche.date ?? cartouche.ligne}</p>
           {cartouche.legende && (
             <div className="mb-1 flex items-center gap-2 text-[10px] text-white/60 sm:hidden">
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.[0].mot ?? cartouche.legende.gauche}</span>
@@ -2027,7 +2185,7 @@ export default function App() {
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.at(-1)?.mot ?? cartouche.legende.droite}</span>
             </div>
           )}
-          <div className="pp-seg pp-vues grid grid-cols-6 gap-1 p-1" role="tablist" aria-label="Vue">
+          <div className="pp-seg pp-vues grid grid-cols-6 gap-1 p-1" role="tablist" aria-label="Vue" onKeyDown={flechesOnglets}>
             {(["air", "eau", "rivieres", "nappes", "industrie", "territoire"] as const).map((m) => {
               const active = m === "nappes" ? mode === "rivieres" && milieu === "nap" : m === "rivieres" ? mode === m && milieu === "riv" : mode === m;
               return (
@@ -2698,6 +2856,12 @@ export default function App() {
                 }}
                 onSeveso={() => setShowSeveso((v) => !v)}
                 onAccidents={() => setShowAccidents((v) => !v)}
+                grand={grand}
+                onGrand={(aria) => {
+                  fermerPlace();
+                  setReleve(null);
+                  setGrand(aria);
+                }}
               />
               <PlastiqueToggles
                 data={plastique}
@@ -2864,7 +3028,40 @@ export default function App() {
         )}
         {place && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <PlaceCard key={`${place.lat},${place.lon}`} stations={stations} indus={indus} riv={riv} sols={sols} dc={dc} place={place} airGrid={airGrid} nowIdx={nowIdx} onClose={() => setPlace(null)} onSite={setSite} lecture={lecture} />
+            <PlaceCard
+              key={`${place.lat},${place.lon}`}
+              stations={stations}
+              indus={indus}
+              riv={riv}
+              sols={sols}
+              dc={dc}
+              place={place}
+              airGrid={(zoneLieu && airZones[zoneLieu]) || airGrid}
+              nowIdx={nowIdx}
+              onClose={fermerPlace}
+              onSite={setSite}
+              lecture={lecture}
+              autour={{
+                actif: autourOn,
+                etat: environs?.etat ?? "charge",
+                rayon,
+                onRayon: setRayon,
+                points: environs?.points ?? [],
+                auDela: environs?.auDela ?? null,
+                masquees: catsMasquees,
+                onMasquees: setCatsMasquees,
+                choisi: autourChoisi,
+                onChoisi: setAutourChoisi,
+                onActif: setAutourOn,
+                onReleve: ouvrirReleve,
+                onSite: setSite,
+                onReessayer: () => {
+                  setCasesAutour(null);
+                  setEssaiAutour((n) => n + 1);
+                },
+                precision: place.appareil?.precision,
+              }}
+            />
           </div>
         )}
       </div>
@@ -3076,7 +3273,9 @@ export default function App() {
               classement des sites surveillés par les ARS (ministère de la Santé), via data.gouv.fr. Artificialisation : consommation
               d&apos;espaces naturels, agricoles et forestiers mesurée chaque année par le Cerema à partir des fichiers fonciers (Portail
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
-              par commune par Mon Diagnostic Artificialisation.
+              par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
+              2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
+              jamais comptée comme conforme.
             </p>
             <p className="mb-3">
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,
