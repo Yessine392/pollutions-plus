@@ -44,6 +44,8 @@ import { encre } from "@/lib/theme";
 import { AIDE_CLAVIER, clavierCarte } from "@/lib/clavierCarte";
 import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
 import { syncPlateaux } from "@/lib/plateaux";
+import { adapterFinesse } from "@/lib/finesse";
+import { couleurCommune } from "@/lib/tableCommunes";
 import { VolumeLayer } from "@/lib/volumeLayer";
 import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
@@ -79,7 +81,6 @@ const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
 
 // Tuiles communales du site : le code INSEE devient un nombre (2A004 → 200004, 2B004 → 201004),
 // même règle que scripts/build_communes_tiles.py
-const comIdNum = (code: string) => Number(code.replace("2A", "200").replace("2B", "201"));
 function comCode(f: maplibregl.MapGeoJSONFeature): string {
   if (f.properties?.code_insee) return String(f.properties.code_insee);
   const n = Number(f.id);
@@ -1023,6 +1024,7 @@ export default function PollutionMap({
       return [...places, ...[...proche.values()].map((p) => p.l)];
     });
     (window as unknown as { __carte?: MLMap }).__carte = map; // pratique pour le débogage dans la console
+    adapterFinesse(map);
     if (windCanvasRef.current) windRef.current = new WindLayer(map, windCanvasRef.current);
     plumeRef.current = new PlumeLayer(map, encrePapier());
     if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
@@ -2964,19 +2966,9 @@ export default function PollutionMap({
       while (j < bounds.length - 1 && ratio > bounds[j]) j++;
       classes[j].push(r[0] as string);
     }
-    // tuiles du site : identifiant numérique ; tuiles IGN : code INSEE en propriété
-    const byId: unknown[] = ["match", ["id"]];
-    const byCode: unknown[] = ["match", ["get", "code_insee"]];
-    classes.forEach((codes, j) => {
-      if (!codes.length) return;
-      const col = mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2);
-      byId.push(codes.map(comIdNum), col);
-      byCode.push(codes, col);
-    });
-    byId.push("rgba(255,255,255,0.03)");
-    byCode.push("rgba(255,255,255,0.03)");
-    map.setPaintProperty("com-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
-    map.setPaintProperty("com-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
+    const couleurs = bounds.map((_, j) => mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
+    for (const [couche, cle] of [["com-fill-fr", "id"], ["com-fill", "code_insee"]] as const)
+      map.setPaintProperty(couche, "fill-color", couleurCommune(classes, couleurs, "rgba(255,255,255,0.03)", cle));
   }
 
   function syncRubans() {

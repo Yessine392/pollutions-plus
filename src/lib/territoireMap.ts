@@ -580,19 +580,32 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
       }),
     });
   }
-  if (fills) {
-    let byId: unknown = "rgba(255,255,255,0.03)";
-    let byCode: unknown = byId;
-    if (isBiv(st.key)) {
-      const b = bivariate(st.key, st.data);
-      if (b) [byId, byCode] = bivExprs(b);
-    } else {
-      const vals = communeValues(st.key, st.data);
-      if (vals) [byId, byCode] = fillExprs(st.key, st.sol ? (solDesVilles(st.data) ?? classify(st.key, vals)) : classify(st.key, vals));
-    }
-    map.setPaintProperty("tc-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
-    map.setPaintProperty("tc-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
+  if (fills) colorier(map, st);
+}
+
+/** Ce dont dépendent les couleurs de l'aplat : tant que rien n'y change, elles ne sont pas refaites. */
+const sources = ({ key, data: d, sol }: State & { sol?: boolean }): unknown[] => [
+  key,
+  !!sol,
+  encrePapier(),
+  ...(isBiv(key) ? [d.eau, d.casias, d.pesticides] : isArtif(key) ? [d.artif] : isLum(key) ? [d.lumiere] : [d[key as "pesticides"]]),
+];
+const coloriees = new WeakMap<maplibregl.Map, unknown[]>();
+
+function colorier(map: maplibregl.Map, st: State & { sol?: boolean }) {
+  const de = sources(st);
+  if (coloriees.get(map)?.every((x, i) => x === de[i])) return;
+  coloriees.set(map, de);
+  let [byId, byCode]: [unknown, unknown] = ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.03)"];
+  if (isBiv(st.key)) {
+    const b = bivariate(st.key, st.data);
+    if (b) [byId, byCode] = bivExprs(b);
+  } else {
+    const vals = communeValues(st.key, st.data);
+    if (vals) [byId, byCode] = fillExprs(st.key, st.sol ? (solDesVilles(st.data) ?? classify(st.key, vals)) : classify(st.key, vals));
   }
+  map.setPaintProperty("tc-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
+  map.setPaintProperty("tc-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
 }
 
 export { POINT_LAYERS };
