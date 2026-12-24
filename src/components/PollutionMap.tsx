@@ -12,11 +12,14 @@ import { reprendreCadrage } from "@/lib/cadrage";
 import FondsPanel from "./FondsPanel";
 import { IconePleinEcran } from "./carte/PanneauBoutons";
 import { margeGauche, margesTelephone } from "@/lib/panneau";
+import { encreStation, iconeRejet, precisionEau, versStation } from "@/lib/rejets";
 import { Echelle } from "@/lib/echelle";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
+import { libelleDureeGuide } from "@/lib/guideOms";
+import { type Mesure, heureDuLieu, trancheHoraire } from "@/lib/mesures";
 import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
 import { type Releve, cleBaignade, ligneBaignade, mesureEau } from "@/lib/releves";
 import { SpikeLayer } from "@/lib/spikeLayer";
@@ -49,6 +52,9 @@ import { couleurCommune } from "@/lib/tableCommunes";
 import { VolumeLayer } from "@/lib/volumeLayer";
 import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
+import { STYLE_CARTO } from "@/lib/carto";
+import { sourcesCarte } from "@/lib/creditsCarte";
+import { creditsHtml } from "@/lib/sources";
 import {
   AIR,
   AIR_COLORS,
@@ -77,8 +83,6 @@ import {
 
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 
-const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
-
 // Tuiles communales du site : le code INSEE devient un nombre (2A004 → 200004, 2B004 → 201004),
 // même règle que scripts/build_communes_tiles.py
 function comCode(f: maplibregl.MapGeoJSONFeature): string {
@@ -103,7 +107,7 @@ export type Station = {
   zone: string;
   lon: number;
   lat: number;
-  values: Record<string, [number, string]>;
+  values: Record<string, Mesure>;
 };
 
 export type IndusData = {
@@ -194,7 +198,8 @@ const HEX_RELIEF_M = 110000;
 const HEX_FILL_OPACITY: maplibregl.ExpressionSpecification = ["case", ["!=", ["get", "has"], true], 0, ["boolean", ["feature-state", "hover"], false], 1, 0.82];
 // Sites industriels : les gros disques laissent voir ce qu'ils recouvrent, leur bord net les cerne
 const INDUS_OPACITY: maplibregl.ExpressionSpecification = ["interpolate", ["linear"], ["get", "size"], 0, 0.6, 0.12, 0.85, 0.5, 0.55, 1, 0.45];
-const INDUS_STROKE: maplibregl.ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 4, 0.6, 10, 1.4];
+const INDUS_VERS_STATION: maplibregl.ExpressionSpecification = [">", ["get", "station"], ["*", 0.5, ["get", "v"]]];
+const INDUS_STROKE: maplibregl.ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 4, ["case", INDUS_VERS_STATION, 1.8, 0.6], 10, ["case", INDUS_VERS_STATION, 3, 1.4]];
 const TERR_FILL_OPACITY: maplibregl.ExpressionSpecification = ["case", ["boolean", ["feature-state", "hover"], false], 0.92, 0.68];
 
 // Cadrage d'ouverture : la France entière dans l'espace libre, à droite du panneau et du cartouche, au-dessus
@@ -508,12 +513,12 @@ function stationsGeoJSON(st: Station[], key: AirKey): GeoJSON.FeatureCollection 
     features: st
       .filter((s) => s.values[key])
       .map((s) => {
-        const [v, t] = s.values[key];
+        const [v, t, moy] = s.values[key];
         const [r, g, b] = airColor(key, v);
         return {
           type: "Feature",
           geometry: { type: "Point", coordinates: [s.lon, s.lat] },
-          properties: { nom: s.nom, commune: s.commune, zone: s.zone, v, t, color: `rgb(${r},${g},${b})`, ratio: v / AIR[key].who },
+          properties: { nom: s.nom, commune: s.commune, zone: s.zone, v, moy, t: `${trancheHoraire(t)}${heureDuLieu(s.code) ? ", heure locale" : ""}`, color: `rgb(${r},${g},${b})`, ratio: v / AIR[key].who },
         };
       }),
   };
@@ -771,6 +776,7 @@ function indusGeoJSON(d: IndusData, key: IndusKey): GeoJSON.FeatureCollection {
         activite: r[c.indexOf("activite")],
         v,
         size: Math.sqrt(v / max),
+        station: versStation(c, r, key),
         rank: vals.length > 1 ? lo / (vals.length - 1) : 1,
         top: JSON.stringify(r[c.indexOf("top")]),
       },
@@ -867,6 +873,7 @@ export default function PollutionMap({
   const spikeCanvasRef = useRef<HTMLCanvasElement>(null);
   const spikeRef = useRef<SpikeLayer | null>(null);
   const windCanvasRef = useRef<HTMLCanvasElement>(null);
+  const creditsRef = useRef(new maplibregl.AttributionControl({ compact: true }));
   const windRef = useRef<WindLayer | null>(null);
   // Couches WebGL personnalisées : champ continu (robinet, nappes), rivières qui s'écoulent, lignes de courant
   const fieldRef = useRef<FieldLayer | null>(null);
@@ -971,14 +978,14 @@ export default function PollutionMap({
     try {
       map = new maplibregl.Map({
       container: ref.current,
-      style: STYLE,
+      style: STYLE_CARTO,
       ...(reprendreCadrage() ?? cadrage()),
       minZoom: 3.5,
       maxZoom: 13,
       maxPitch: 0,
       dragRotate: false,
       pitchWithRotate: false,
-      attributionControl: { compact: true },
+      attributionControl: false, // posé plus bas : ses crédits changent avec la vue
       // libellés des contrôles en français (lecteurs d'écran, infobulles)
       locale: {
         "Map.Title": `Carte des pollutions. ${AIDE_CLAVIER}`,
@@ -1041,6 +1048,7 @@ export default function PollutionMap({
       const vue = cadrage();
       return ("bounds" in vue ? map.cameraForBounds(vue.bounds, vue.fitBoundsOptions)?.zoom : vue.zoom) ?? 5;
     };
+    map.addControl(creditsRef.current, "bottom-right");
     map.addControl(new Echelle(zoomFrance), "bottom-right");
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl({ onAdd: () => pleinHost, onRemove: () => pleinHost.remove() }, "bottom-right");
@@ -1786,11 +1794,12 @@ export default function PollutionMap({
         const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
         if (!p) return;
         const k = AIR[stateRef.current.airKey];
-        const h = String(p.t).slice(11, 16);
+        // la moyenne, elle, se compare au guide de l'OMS ; une propriété nulle disparaît du GeoJSON
+        const moy = p.moy == null ? "" : `<br/><span style="opacity:.7">${libelleDureeGuide(stateRef.current.airKey)} : ${fmt(+p.moy, 1)} µg/m³, guide OMS ${k.who}</span>`;
         stPopup
           .setLngLat(e.lngLat)
           .setHTML(
-            `<strong>${p.nom}</strong><br/><span style="opacity:.7">Station ${String(p.zone || "").replace("suburban", "périurbaine").replace("urban", "urbaine").replace("rural", "rurale")} · ${p.commune}</span><br/>${k.short} mesuré : <strong>${fmt(+p.v, 1)} µg/m³</strong> à ${h}`,
+            `<strong>${p.nom}</strong><br/><span style="opacity:.7">Station ${String(p.zone || "").replace("suburban", "périurbaine").replace("urban", "urbaine").replace("rural", "rurale")} · ${p.commune}</span><br/>${k.short} mesuré : <strong>${fmt(+p.v, 1)} µg/m³</strong> ${p.t}${moy}`,
           )
           .addTo(map);
       });
@@ -1891,7 +1900,13 @@ export default function PollutionMap({
           "circle-color": indusColor,
           "circle-radius": indusRadius(1),
           "circle-opacity": INDUS_OPACITY,
-          "circle-stroke-color": papier ? "rgba(60,16,92,0.9)" : ["interpolate", ["linear"], ["get", "size"], 0, "rgba(255,214,170,0.12)", 0.1, "rgba(255,226,196,0.55)", 0.5, "rgba(255,240,235,0.9)"],
+          // contour bleu : l'essentiel part à une station d'épuration, pas à la rivière (métaux, PFAS)
+          "circle-stroke-color": [
+            "case",
+            INDUS_VERS_STATION,
+            encreStation(papier),
+            papier ? "rgba(60,16,92,0.9)" : ["interpolate", ["linear"], ["get", "size"], 0, "rgba(255,214,170,0.12)", 0.1, "rgba(255,226,196,0.55)", 0.5, "rgba(255,240,235,0.9)"],
+          ],
           "circle-stroke-width": INDUS_STROKE,
         },
       });
@@ -2186,12 +2201,12 @@ export default function PollutionMap({
         } catch {}
         const list = top
           .slice(0, 4)
-          .map(([m, pol, q]) => `<div style="opacity:.75;font-size:11px">${m === "air" ? "🌫" : m === "eau" ? "💧" : "⛰"} ${pol} : ${fmtMass(q)}</div>`)
+          .map(([m, pol, q]) => `<div style="opacity:.75;font-size:11px">${iconeRejet(m)} ${pol} : ${fmtMass(q)}${precisionEau(m)}</div>`)
           .join("");
         inPopup
           .setLngLat(e.lngLat)
           .setHTML(
-            `<strong>${p.nom}</strong><br/><span style="opacity:.7">${p.commune} · ${p.activite || "activité non précisée"}</span><br/>${k.short} rejeté : <strong>${fmtMass(+p.v)}/an</strong>${list ? `<div style="margin-top:4px">${list}</div>` : ""}<div style="margin-top:5px;font-size:10.5px;opacity:.72">Cliquer : vue satellite, avant / après</div>`,
+            `<strong>${p.nom}</strong><br/><span style="opacity:.7">${p.commune} · ${p.activite || "activité non précisée"}</span><br/>${k.short} rejeté : <strong>${fmtMass(+p.v)}/an</strong>${+p.station > 0 ? `, dont ${fmtMass(+p.station)} vers une station d'épuration` : ""}${list ? `<div style="margin-top:4px">${list}</div>` : ""}<div style="margin-top:5px;font-size:10.5px;opacity:.72">Cliquer : vue satellite, avant / après</div>`,
           )
           .addTo(map);
       });
@@ -3309,6 +3324,31 @@ export default function PollutionMap({
       map.off("resize", placer);
     };
   }, [annots]);
+
+  // Crédits des données affichées, à côté de ceux du fond de carte
+  const creditsDonnees = creditsHtml(
+    sourcesCarte({
+      modes: [mode, ...calques.filter((c) => c !== mode)],
+      sat: showSat,
+      atmo: !!atmo,
+      waterKey,
+      nappes: RIVER[rivKey].milieu === "nap",
+      trace: mode === "rivieres" && scale === "rubans" ? (reseau ? "reseau" : "fleuves") : null,
+      terrKey,
+      sols: showSols,
+      datacenters: showDc,
+      seveso: !!showSeveso || !!billes,
+      accidents: !!showAccidents || !!showPlastAcc || !!billes,
+      plastique: !!showPlast,
+      parcs: showParcs,
+      relief: !fond || fond.fond === "papier" || fond.fond === "sombre" || fond.fond === "clair",
+    }),
+  );
+  useEffect(() => {
+    const c = creditsRef.current;
+    c.options.customAttribution = creditsDonnees;
+    if (c._map) c._updateAttributions();
+  }, [creditsDonnees]);
 
   // Ligne de coupe : un trait lumineux (halo flou + cœur blanc), A et B nommés, et le point survolé
   // dans le profil. Posée au sommet du style, au-dessus du voile de la France détachée.

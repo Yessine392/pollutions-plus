@@ -3,11 +3,12 @@
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
+import { STYLE_CARTO } from "@/lib/carto";
 import { EMPRISE, NUIT } from "@/lib/papier";
 import type { Couche, Etape, Grille, Pt, Rendu, Repere } from "@/lib/recit-types";
+import { creditsHtml, type SourceId } from "@/lib/sources";
 
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
 export type { Etape };
 
@@ -34,15 +35,16 @@ export default function RecitMap({ etape, couches, grille, rendus }: { etape: Et
 
   useEffect(() => {
     if (!ref.current) return;
+    const sources = [...(grille ? (["no2_sat"] as const) : []), ...(rendus ?? []).map((id) => SOURCE_RENDU[id])];
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
         container: ref.current,
-        style: STYLE,
+        style: STYLE_CARTO,
         center: etape.vue.center,
         zoom: etape.vue.zoom - mobileShift(),
         interactive: false,
-        attributionControl: { compact: true },
+        attributionControl: { compact: true, ...(sources.length ? { customAttribution: creditsHtml(sources) } : {}) },
       });
     } catch {
       ref.current.innerHTML =
@@ -156,6 +158,7 @@ function apply(map: maplibregl.Map, e: Etape, couches: Couche[], anim: boolean) 
 // ── Cartes en volume ─────────────────────────────────────────────────────
 
 const RENDUS: Rendu[] = ["nuit", "artif-sombre"];
+const SOURCE_RENDU = { nuit: "lumiere", "artif-sombre": "artif" } as const satisfies Record<Rendu, SourceId>;
 
 /** Un fond uni, de la couleur du bord des rendus, puis les rendus : le fond de carte disparaît dessous, ses noms restent dessus. */
 function poserRendus(map: maplibregl.Map, rendus: Rendu[]) {

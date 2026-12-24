@@ -90,7 +90,14 @@ export function Legende({ items }: { items: [string, string][] }) {
 }
 
 export function Sources({ children }: { children: ReactNode }) {
-  return <p className="mt-5 text-xs leading-relaxed text-white/40">{children}</p>;
+  return (
+    <p className="mt-5 text-xs leading-relaxed text-white/40">
+      {children}{" "}
+      <Link href="/licences" className="underline decoration-white/20 underline-offset-2 hover:text-white">
+        Licences
+      </Link>
+    </p>
+  );
 }
 
 /** Enveloppe de page : navigation au-dessus du récit. */

@@ -71,3 +71,12 @@ test("récit de la nuit : les villes citées sont étiquetées sur la carte", as
   await page.getByRole("heading", { name: "Les grandes villes ne vont pas au même pas" }).scrollIntoViewIfNeeded();
   await expect(page.locator(".maplibregl-marker", { hasText: "%" }).first()).toBeVisible();
 });
+
+test("commune sans analyse d'eau, commune fusionnée, arrondissement : une fiche, jamais « introuvable »", async ({ page }) => {
+  // Illiat n'est pas dans eau.json ; Châtillon-en-Michaille a rejoint Valserhône ; Paris 1er renvoie à Paris
+  for (const [code, titre] of [["01188", "Illiat"], ["01091", "Valserhône"], ["75101", "Paris"]]) {
+    await open(page, `/commune/${code}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Pollution à ${titre}`);
+    await expect(page.getByTestId("commune-verdict")).toBeVisible();
+  }
+});
