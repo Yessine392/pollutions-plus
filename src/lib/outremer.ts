@@ -112,6 +112,7 @@ export function noteOutremer(dep: string, v: VueCarte): string | null {
     if (v.terrKey === "navires") return "Aucune donnée ici : l'inventaire européen des navires s'arrête aux mers d'Europe.";
     if (v.terrKey === "ges" && dep === "976") return "Pas de bouquet ici : Mayotte ne figure pas dans les fichiers publiés de l'inventaire 2021.";
     if (v.terrKey.startsWith("metaux")) return "Aucun prélèvement ici : les mesures publiées de ce réseau ne couvrent que la métropole.";
+    if (v.terrKey.startsWith("evolution")) return "Aucun sequin ici : cette comparaison sur vingt ans ne couvre que la métropole.";
     if (v.terrKey === "littoral") return "Aucun point ici : les fichiers de l'Ifremer que nous utilisons ne contiennent pas de mesure outre-mer sur les trois dernières années.";
     if (v.terrKey === "plages") return "Aucune plage ici : le fichier européen que nous utilisons ne contient pas de relevé outre-mer.";
     if (v.terrKey === "medicaments") {

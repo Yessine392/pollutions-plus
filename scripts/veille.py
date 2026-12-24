@@ -94,6 +94,7 @@ FICHIERS = {
     "data-seveso.yml": ["seveso", "accidents"],
     "data-sise.yml": ["sise"],
     "data-steu.yml": ["steu"],
+    "data-voisins.yml": ["voisins", "voisins-fin"],
     "data-tendances.yml": ["tendances/france"],
     "data-territoire.yml": ["radon", "casias", "sis", "baignade", "pesticides"],
 }

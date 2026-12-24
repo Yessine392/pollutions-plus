@@ -36,6 +36,7 @@ import type { Azote, Lichens } from "@/lib/azote";
 import AzoteFiche from "./carte/AzoteFiche";
 import { type NaviresData, densite, densiteFr, rang, teinteNavires, tonnesFr, total, tropBas } from "@/lib/navires";
 import { MEDIC_CLASSES, type Medic, type MedicData, fmtMedic, ligneMedic, medicClass, medicVoisins } from "@/lib/medicaments";
+import { cssEcart, ecart, type EvolutionData, fmtEcart, ligneEvolution, type LigneEvolution, motEcart, nomPoint } from "@/lib/evolution";
 import { METAUX, bilanMetal, depasse, fmtTeneur, mesureMetal } from "@/lib/metaux";
 import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, type TerrKey, ALGUES_MILIEUX, FOOT_HA, type Algues, ligneAlgues, BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type MinesData, type TerrLayers, CLASSES_MINE, MINERAIS, type Balise, type RadioData, type RadioDirect, RADIO_RAMPE, ligneRadio, radioSol, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
 import { OBJETS, PLAGES_CLASSES, type Plage, type PlagesData, lignePlage, plageClass } from "@/lib/plages";
@@ -659,6 +660,49 @@ function Station({ d, s }: { d: SteuData; s: Steu }) {
         </section>
       )}
     </>
+  );
+}
+
+/** Nitrates d'un point, année par année ; en traits épais, les médianes des cinq premières et des cinq dernières années. */
+function SerieNitrates({ d, r }: { d: EvolutionData; r: LigneEvolution }) {
+  const [L, H, bas] = [300, 130, 16];
+  const serie = r[7];
+  const max = Math.max(...serie.map((v) => v ?? 0));
+  const haut = Math.max(max * 1.15, 10);
+  const x = (i: number) => 22 + (i / (d.annees.length - 1)) * (L - 30);
+  const y = (v: number) => H - bas - (v / haut) * (H - bas - 8);
+  const c = cssEcart(ecart(r), !encrePapier());
+  const pas = [5, 10, 20, 50, 100].find((p) => haut / p < 5) ?? 200;
+  const reperes = Array.from({ length: Math.floor(haut / pas) + 1 }, (_, i) => i * pas);
+  // une année sans mesure coupe la courbe
+  const traces = serie.reduce<string[][]>((l, v, i) => {
+    if (v == null) l.push([]);
+    else l[l.length - 1].push(`${x(i)},${y(v)}`);
+    return l;
+  }, [[]]);
+  return (
+    <svg viewBox={`0 0 ${L} ${H}`} className="mt-1 w-full" role="img" aria-label={`${fmt(r[5], 1)} mg par litre sur ${d.avant.join("-")}, ${fmt(r[6], 1)} sur ${d.apres.join("-")}`}>
+      {reperes.map((v) => (
+        <g key={v}>
+          <line x1={22} x2={L - 4} y1={y(v)} y2={y(v)} stroke="currentColor" strokeOpacity={v === 50 ? 0.55 : v ? 0.1 : 0.25} strokeDasharray={v === 50 ? "4 3" : undefined} />
+          <text x={18} y={y(v) + 3} fontSize={9} textAnchor="end" fill="currentColor" fillOpacity={0.5}>
+            {v}
+          </text>
+        </g>
+      ))}
+      {traces.map((t, i) => t.length > 1 && <polyline key={i} points={t.join(" ")} fill="none" stroke="currentColor" strokeOpacity={0.45} strokeWidth={1.4} strokeLinejoin="round" />)}
+      {serie.map((v, i) => v != null && <circle key={i} cx={x(i)} cy={y(v)} r={1.8} fill="currentColor" fillOpacity={0.6} />)}
+      {([[d.avant, r[5]], [d.apres, r[6]]] as const).map(([[a, b], v]) => (
+        <line key={a} x1={x(d.annees.indexOf(a)) - 3} x2={x(d.annees.indexOf(b)) + 3} y1={y(v)} y2={y(v)} stroke={c} strokeWidth={4} strokeLinecap="round" />
+      ))}
+      {d.annees.map((a, i) =>
+        i === 0 || a % 10 === 0 || i === d.annees.length - 1 ? (
+          <text key={a} x={x(i)} y={H - 3} fontSize={9} textAnchor={i === d.annees.length - 1 ? "end" : "middle"} fill="currentColor" fillOpacity={0.5}>
+            {a}
+          </text>
+        ) : null,
+      )}
+    </svg>
   );
 }
 
@@ -1370,6 +1414,51 @@ export default function ReleveCard({
             EMODnet Chemistry
           </a>
           , relevés du Cedre et de ses partenaires, plage {cle}. Licence CC BY 4.0. Ressource produite dans le cadre d&apos;EMODnet Chemistry, avec le soutien de la DG MARE de la Commission européenne.
+        </p>
+      </Volet>
+    );
+  }
+
+  const evolution = terr["carte/evolution"];
+  if (quoi === "evolution" && evolution && !isAbsent(evolution)) {
+    const d = evolution;
+    const { r, milieu } = ligneEvolution(d, ligne);
+    const nap = milieu === "nappes";
+    const e = ecart(r);
+    return (
+      <Volet
+        surtitre={nap ? "Nitrates dans une nappe" : "Nitrates dans une rivière"}
+        titre={nomPoint(r)}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">Suivi depuis {d.avant[0]}, département {r[2]}</p>
+            <Etat couleur={cssEcart(e, !encrePapier())}>
+              <strong>{fmtEcart(e)} mg par litre</strong> en vingt ans, {motEcart(e)}
+            </Etat>
+          </>
+        }
+      >
+        <section>
+          <Titre n="01" sur={`${d.avant.join("-")}, puis ${d.apres.join("-")}`}>
+            De {fmt(r[5], 1)} à {fmt(r[6], 1)} mg par litre
+          </Titre>
+          <SerieNitrates d={d} r={r} />
+          <p className="mt-1 text-[11px] leading-relaxed text-white/45">
+            Milligrammes de nitrates par litre, moyenne de chaque année. Les deux traits épais sont les médianes comparées. La limite de l&apos;eau potable est de 50 mg par litre.
+          </p>
+        </section>
+        <p className="text-xs leading-relaxed text-white/60">
+          {nap
+            ? "L'eau met souvent des années à atteindre une nappe : la courbe peut suivre avec retard ce qui change en surface."
+            : "Une année très sèche ou très pluvieuse fait varier la mesure : c'est pourquoi la carte compare des périodes de cinq ans, et non deux années."}
+        </p>
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={nap ? "https://hubeau.eaufrance.fr/page/api-qualite-nappes" : "https://hubeau.eaufrance.fr/page/api-qualite-cours-deau"} target="_blank" rel="noreferrer">
+            {nap ? "Hub'Eau, base ADES" : "Hub'Eau, base Naïades"}
+          </a>
+          , point {cle}.
         </p>
       </Volet>
     );

@@ -1,6 +1,7 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
 // du littoral, déchets d'une plage, station d'épuration, maille de mer, médicaments, ancienne mine, décharge ou incinérateur, algues vertes, balise de radioactivité, nappe, rivière, chlordécone) ou un carreau de la carte de l'ammoniac, un lichen de celle de l'azote. Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
+import { ligneEvolution, rangEvolution } from "./evolution.ts";
 import type { Masses } from "./nappesNommees.ts";
 import { type Ammoniac, type Bache, carreauDe, centreCarreau } from "./ammoniac.ts";
 import type { Azote, Lichens } from "./azote.ts";
@@ -9,9 +10,9 @@ import { centreMaille, ligneNavires, nomMaille } from "./navires.ts";
 import { epciParCommune, fmtTonnes, GES_SECTEURS, partsGes, somme, territoireGes } from "./ges.ts";
 import { contoursMines, type MinesData, type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN, NIVEAU_MOTS, NIVEAU_NO2, ligneNiveau, niveauBornes, niveauClasse } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "navires" | "medicaments" | "dechets" | "mines" | "algues" | "radio" | "nappe" | "masse" | "riviere" | "metaux" | "ges" | "feu" | "pesticides-air" | "ammoniac" | "azote";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "navires" | "medicaments" | "dechets" | "mines" | "algues" | "radio" | "nappe" | "masse" | "riviere" | "metaux" | "evolution" | "ges" | "feu" | "pesticides-air" | "ammoniac" | "azote";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "navires", "medicaments", "dechets", "mines", "algues", "radio", "nappe", "masse", "riviere", "metaux", "ges", "feu", "pesticides-air", "ammoniac", "azote"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "navires", "medicaments", "dechets", "mines", "algues", "radio", "nappe", "masse", "riviere", "metaux", "evolution", "ges", "feu", "pesticides-air", "ammoniac", "azote"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -160,6 +161,13 @@ export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; 
     const g = terr.ges && !isAbsent(terr.ges) ? terr.ges : null;
     const l = g && territoireGes(g, r.cle);
     return l ? { nom: l[1], lon: l[2], lat: l[3], ligne: 0 } : null;
+  }
+  if (r.quoi === "evolution") {
+    const e = terr["carte/evolution"];
+    const ligne = e && !isAbsent(e) ? rangEvolution(e, r.cle) : -1;
+    if (!e || isAbsent(e) || ligne < 0) return null;
+    const [, nom, , lon, lat] = ligneEvolution(e, ligne).r;
+    return { nom, lon, lat, ligne };
   }
   if (r.quoi === "mines") return terr.mines ? trouverMine(terr.mines, r.cle) : null;
   const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : r.quoi === "plages" ? terr.plages : r.quoi === "medicaments" ? terr.medicaments : r.quoi === "dechets" ? terr.dechets : r.quoi === "metaux" ? terr.metaux : r.quoi === "algues" ? terr.algues : r.quoi === "radio" ? terr.radio : d.eaux;
