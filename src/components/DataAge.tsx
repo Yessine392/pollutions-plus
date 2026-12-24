@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { trancheHoraire } from "@/lib/mesures";
 
 /** Pastille d'âge d'un fichier de données, calculée dans le navigateur (la page est statique). */
 export function DataAge({ iso, maxDays }: { iso: string | null; maxDays: number }) {
@@ -36,10 +37,9 @@ export function LiveStations() {
   }, []);
   if (!state) return <span className="text-white/40">vérification…</span>;
   if (state.error || !state.updated) return <span className="text-amber-200">flux indisponible pour le moment</span>;
-  const [d, h] = state.updated.split("T");
   return (
     <span>
-      dernière mesure le {new Date(d).toLocaleDateString("fr-FR")} à {h} (heure locale), {state.n} stations
+      dernière mesure le {new Date(state.updated).toLocaleDateString("fr-FR")} {trancheHoraire(state.updated)} (heure de Paris), {state.n} stations
     </span>
   );
 }
