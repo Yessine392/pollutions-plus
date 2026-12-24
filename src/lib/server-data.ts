@@ -1,4 +1,4 @@
-import { periodeAu } from "@/lib/outremer";
+import { periodeStation } from "@/lib/outremer";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
@@ -121,7 +121,7 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
         no3: best.r[rc.indexOf("no3_max")] as number | null,
         gly: best.r[rc.indexOf("gly_max")] as number | null,
         ampa: best.r[rc.indexOf("ampa_max")] as number | null,
-        periode: periodeAu(riv as { periodes?: Record<string, [string, string]> }, best.r[2] as number, best.r[3] as number),
+        periode: periodeStation(riv as { periodes?: Record<string, [string, string]> }, String(best.r[0]), best.r[2] as number, best.r[3] as number),
       };
   }
   const datacenters = dc ? dc.rows.filter((r) => km(here, { lon: r[2] as number, lat: r[3] as number }) < 10).length : 0;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { calerHeures, grilleZone, noteOutremer, periodeAu, stationsIci, territoireEn, zoneAirDe, ZONES_AIR } from "../src/lib/outremer.ts";
+import { calerHeures, grilleZone, noteOutremer, periodeStation, stationsIci, territoireEn, zoneAirDe, ZONES_AIR } from "../src/lib/outremer.ts";
 
 const lire = (f: string) => JSON.parse(readFileSync(new URL(`../public/data/${f}`, import.meta.url), "utf8"));
 const DROM = ["971", "972", "973", "974", "976"];
@@ -59,10 +59,12 @@ test("une mesure jamais faite sur le territoire est signalée", () => {
 });
 
 test("une publication en retard donne sa vraie période", () => {
-  const d = { periodes: { "972": ["2022-12-19", "2024-12-18"] as [string, string] } };
-  assert.equal(periodeAu(d, -61, 14.6), "24 derniers mois publiés (décembre 2022 à décembre 2024)");
-  assert.equal(periodeAu(d, 2, 48), null);
-  assert.equal(periodeAu({}, -61, 14.6), null);
+  const d = { periodes: { "972": ["2022-12-19", "2024-12-18"] as [string, string], "02": ["2022-12-10", "2024-12-09"] as [string, string] } };
+  assert.equal(periodeStation(d, "08205101", -61, 14.6), "24 derniers mois publiés (décembre 2022 à décembre 2024)");
+  assert.equal(periodeStation(d, "03205101", 2, 48), null);
+  assert.equal(periodeStation({}, "08205101", -61, 14.6), null);
+  assert.ok(periodeStation(d, "02070900", 6, 48.7));
+  assert.equal(periodeStation(d, "02070900", 55.5, -21), null);
 });
 
 test("les bilans des cinq départements comptent leur eau du robinet, et la grille de tuiles garde la forme du pays", () => {

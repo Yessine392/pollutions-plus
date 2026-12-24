@@ -1,6 +1,6 @@
 "use client";
 
-import { periodeAu } from "@/lib/outremer";
+import { periodeStation } from "@/lib/outremer";
 import { useEffect, useState } from "react";
 import Volet, { Titre } from "./carte/Volet";
 import type { Lecture } from "@/lib/releves";
@@ -257,7 +257,7 @@ export default function PlaceCard({
       n: (best.r[c.indexOf(`${k}_n`)] as number) || 0,
       nq: (best.r[c.indexOf(`${k}_nq`)] as number) || 0,
     }));
-    return { nom: best.r[1] as string, d: best.d, vals };
+    return { nom: best.r[1] as string, d: best.d, vals, periode: periodeStation(riv, String(best.r[0]), best.r[2] as number, best.r[3] as number) };
   })();
 
   const polluted = (sols?.rows ?? [])
@@ -521,7 +521,7 @@ export default function PlaceCard({
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-white/40">Pire valeur sur {periodeAu(riv, place.lon, place.lat) ?? "24 mois"} (nitrates en mg/L, autres en µg/L). n.q. : non quantifié.</p>
+            <p className="mt-2 text-[11px] text-white/40">Pire valeur sur {river.periode ?? "24 mois"} (nitrates en mg/L, autres en µg/L). n.q. : non quantifié.</p>
           </section>
         )}
 

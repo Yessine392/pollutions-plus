@@ -149,7 +149,7 @@ async function Content({ params }: { params: P["params"] }) {
             );
           })}
         </div>
-        <p className="mt-2 text-xs text-white/40">Stations de surveillance des cours d&apos;eau (Hub&apos;Eau), {periodeEnRetard(t.riv_periode) ?? "24 derniers mois"}.</p>
+        <p className="mt-2 text-xs text-white/40">Stations de surveillance des cours d&apos;eau (Hub&apos;Eau), 24 derniers mois{t.riv_periode ? ` ; là où la publication s'est arrêtée, ${periodeEnRetard(t.riv_periode)}` : ""}.</p>
       </section>
 
       {riverKeys("nap").some((k) => t.riv[k]?.[0]) && (

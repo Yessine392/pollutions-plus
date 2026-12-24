@@ -64,9 +64,10 @@ const mois = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { month:
 export function periodeEnRetard(p: [string, string] | undefined): string | null {
   return p ? `24 derniers mois publiés (${mois(p[0])} à ${mois(p[1])})` : null;
 }
-export function periodeAu(d: { periodes?: Record<string, [string, string]> } | null, lon: number, lat: number): string | null {
-  const dep = Object.keys(d?.periodes ?? {}).find((k) => BOITES[k] && dedans(BOITES[k], lon, lat));
-  return dep ? periodeEnRetard(d!.periodes![dep]) : null;
+/** Période d'une station : `periodes` est rangé par territoire d'outre-mer (« 972 ») ou agence de l'eau (« 02 », début du code). */
+export function periodeStation(d: { periodes?: Record<string, [string, string]> } | null, code: string, lon: number, lat: number): string | null {
+  const dep = Object.keys(BOITES).find((k) => dedans(BOITES[k], lon, lat));
+  return periodeEnRetard(d?.periodes?.[dep ?? code.slice(0, 2)]);
 }
 
 type Boite = { code: string; bbox: Emprise };

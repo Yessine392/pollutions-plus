@@ -38,7 +38,7 @@ const JEUX: Jeu[] = [
   {
     file: "rivieres",
     titre: "Rivières",
-    quoi: "nitrates, glyphosate et AMPA par station, sur 24 mois",
+    quoi: "nitrates, glyphosate et AMPA par station, sur 24 mois (les 24 derniers publiés quand une agence ou un territoire a cessé de publier)",
     source: "Hub'Eau, qualité des cours d'eau (agences de l'eau, OFB)",
     url: "https://hubeau.eaufrance.fr/page/api-qualite-cours-deau",
     licence: "Licence Ouverte 2.0",

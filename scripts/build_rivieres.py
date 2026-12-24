@@ -65,24 +65,57 @@ def fetch(code, dept, start, end):
     return out
 
 
-def periode_outremer(dept, start, end):
-    """Outre-mer, la publication peut s'arrêter plus de deux ans : à défaut d'analyses récentes, les 24 derniers
-    mois publiés (cinq ans en arrière au plus). None si la période courante convient ou si rien n'existe."""
-    params = {"code_parametre": ",".join(PARAMS.values()), "code_departement": dept, "fields": FIELDS, "size": 1, "sort": "desc",
-              "date_debut_prelevement": (end - dt.timedelta(days=5 * 365)).isoformat(), "date_fin_prelevement": end.isoformat()}
-    derniere = next((r["date_prelevement"][:10] for r in (get(params) or {}).get("data", [])), None)
-    if not derniere or dt.date.fromisoformat(derniere) >= start + dt.timedelta(days=90):
-        return None
-    fin = dt.date.fromisoformat(derniere)
-    return fin - dt.timedelta(days=730), fin
+RETARD = dt.timedelta(days=90)  # moins de trois mois d'analyses dans la fenêtre : la publication s'est arrêtée
+DEUX_ANS = dt.timedelta(days=730)
+
+
+def groupe(dept, station):
+    """Qui publie : un territoire d'outre-mer (« 972 ») ou une agence de l'eau (« 02 », début du code station)."""
+    if dept.startswith("97"):
+        return dept
+    return station[:2] if station[:2] in BASSINS else None
+
+
+def periodes_en_retard(dernieres, start):
+    """Publication arrêtée depuis presque deux ans : on garde les 24 derniers mois publiés plutôt qu'une carte vide."""
+    out = {}
+    for g, derniere in dernieres.items():
+        fin = dt.date.fromisoformat(derniere)
+        if fin < start + RETARD:
+            out[g] = (fin - DEUX_ANS, fin)
+    return dict(sorted(out.items()))
+
+
+def collecter(start, end):
+    """Analyses par paramètre et département, et périodes des publications en retard. Un an de plus que la fenêtre
+    est lu partout, cinq ans outre-mer, pour voir qui a cessé de publier."""
+    lues, dernieres = {}, {}
+    debuts = {d: end - dt.timedelta(days=5 * 365) if d.startswith("97") else start - dt.timedelta(days=365) for d in DEPTS}
+    for key, code in PARAMS.items():
+        for d in DEPTS:
+            lues[key, d] = fetch(code, d, debuts[d], end)
+            for r in lues[key, d]:
+                g, jour = groupe(d, r.get("code_station") or ""), (r.get("date_prelevement") or "")[:10]
+                if g and jour > dernieres.get(g, ""):
+                    dernieres[g] = jour
+    periodes = periodes_en_retard(dernieres, start)
+    # agences en retard : la première des deux années manque encore
+    for (key, d), rows in lues.items():
+        manque = [periodes[g][0] for g in {groupe(d, r.get("code_station") or "") for r in rows} if g in periodes]
+        if manque and min(manque) < debuts[d]:
+            rows += fetch(PARAMS[key], d, min(manque), debuts[d] - dt.timedelta(days=1))
+    def garde(d, r):
+        a, b = periodes.get(groupe(d, r.get("code_station") or ""), (start, end))
+        return a.isoformat() <= (r.get("date_prelevement") or "")[:10] <= b.isoformat()
+    return {k: [r for r in rows if garde(k[1], r)] for k, rows in lues.items()}, periodes
 
 
 def main():
     end = dt.date.today()
-    start = end - dt.timedelta(days=730)
-    periodes = {d: p for d in DEPTS if d.startswith("97") and (p := periode_outremer(d, start, end))}
-    for d, (a, b) in periodes.items():
-        print(f"{d} : dernières analyses publiées du {a} au {b}")
+    start = end - DEUX_ANS
+    analyses, periodes = collecter(start, end)
+    for g, (a, b) in periodes.items():
+        print(f"{g} : publication en retard, analyses du {a} au {b}")
     stations = {}
     # séries mensuelles : zone -> paramètre -> mois -> [analyses, dépassements du repère, somme]
     mois = {"fr": {}, "dep": {}, "bassin": {}}
@@ -96,7 +129,7 @@ def main():
     for key, code in PARAMS.items():
         total = 0
         for d in DEPTS:
-            rows = fetch(code, d, *periodes.get(d, (start, end)))
+            rows = analyses[key, d]
             total += len(rows)
             for r in rows:
                 sc = r.get("code_station")
@@ -142,8 +175,8 @@ def main():
         "source": "Hub'Eau, qualité des cours d'eau (agences de l'eau, OFB)",
         "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "debut": start.isoformat(),
-        # départements dont la publication est en retard : période réellement lue
-        "periodes": {d: [a.isoformat(), b.isoformat()] for d, (a, b) in periodes.items()},
+        # publications en retard, par territoire d'outre-mer (« 972 ») ou agence de l'eau (« 02 ») : période lue
+        "periodes": {g: [a.isoformat(), b.isoformat()] for g, (a, b) in periodes.items()},
         "columns": cols,
         "rows": rows,
     }, ensure_ascii=False, separators=(",", ":")))
