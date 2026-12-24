@@ -1,4 +1,4 @@
-// Un accident, une bille : les accidents des sites Seveso voisins, empilés par année et colorés par gravité.
+// Un accident, une bille : les accidents industriels voisins, empilés par année et colorés par gravité.
 import { GRAVITE } from "@/lib/seveso";
 import type { AnneeBilles } from "@/lib/portrait";
 
@@ -35,7 +35,7 @@ export function Billes({ a, className = "", h = 150 }: { a: AnneeBilles[]; class
               </g>
             ))}
             {(an.annee % tous === 0 || n === 1) && (
-              <text x={x} y={H + 20} fontSize={17} textAnchor="middle" fill="var(--color-white)" fillOpacity={0.65}>
+              <text x={Math.max(21, Math.min(W - 21, x))} y={H + 20} fontSize={17} textAnchor="middle" fill="var(--color-white)" fillOpacity={0.65}>
                 {an.annee}
               </text>
             )}

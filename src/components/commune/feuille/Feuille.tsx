@@ -113,7 +113,7 @@ export function Feuille({ s, ctx, x, extra, artif, dix, places, billes, sise, de
             </p>
           </div>
           {x && (
-            <div className="flex w-[47mm] shrink-0 flex-col items-end text-right">
+            <div className="flex w-[56mm] shrink-0 flex-col items-end text-right">
               <div className="flex items-center gap-[3mm]">
                 <p className={f.titre} style={{ fontSize: "20pt" }}>
                   {x.score}
@@ -133,7 +133,7 @@ export function Feuille({ s, ctx, x, extra, artif, dix, places, billes, sise, de
           )}
         </header>
 
-        <div className="mt-[5mm] grid grid-cols-[118mm_1fr] items-center gap-[5mm]">
+        <div className="mt-[5mm] grid grid-cols-[114mm_1fr] items-center gap-[5mm]">
           <CarteDixKm c={dix} insee={s.code} nom={s.nom} className="w-full" />
           <div className="min-w-0">
             <h2 className={f.h2}>Dix kilomètres autour</h2>
