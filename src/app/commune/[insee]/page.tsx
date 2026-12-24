@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { ACC_RAMP, ARIA_FICHE, GRAVITE, SEVESO_BAS, SEVESO_HAUT } from "@/lib/seveso";
+import { ACC_RAMP, GRAVITE, SEVESO_BAS, SEVESO_HAUT, ficheAria } from "@/lib/seveso";
+import { grandAccident } from "@/lib/grandsAccidents";
 import { PLAST_CATS, PLAST_COLOR, PLAST_COURT, PLAST_FEU, PLAST_LABEL, type PlastCat } from "@/lib/plastique";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -325,22 +326,28 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
           {s.accidents.length > 0 && (
             <>
               <h3 className="mb-2 mt-5 text-sm font-medium text-white/80">
-                {s.accidentsN} accident{s.accidentsN > 1 ? "s" : ""} lié{s.accidentsN > 1 ? "s" : ""} à ces sites, les plus récents
+                {s.accidentsN} accident{s.accidentsN > 1 ? "s" : ""} industriel{s.accidentsN > 1 ? "s" : ""} à moins de 10 km, les plus marquants puis les plus récents
               </h3>
               <ul className="space-y-2">
                 {s.accidents.map((a) => (
                   <li key={a.aria} className="rounded-2xl bg-white/5 px-4 py-2.5 ring-1 ring-white/10">
-                    <a href={ARIA_FICHE.replace("{}", String(a.aria))} target="_blank" rel="noreferrer" className="block hover:text-white">
+                    <a href={ficheAria(a.aria, a.fiche)} target="_blank" rel="noreferrer" className="block hover:text-white">
                       <span className="flex items-baseline justify-between gap-3">
-                        <span className="text-sm text-white/85">{a.titre}</span>
+                        <span className="text-sm text-white/85">{grandAccident(a.aria) ? `${grandAccident(a.aria)!.nom} : ` : ""}{a.titre}</span>
                         <span className="shrink-0 text-xs text-white/45">
                           {new Date(`${a.date}T12:00:00`).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}
                         </span>
                       </span>
-                      <span className="text-xs" style={{ color: encre(ACC_RAMP[Math.min(4, a.gravite)]) }}>
+                      <span className="text-xs text-white/65">
+                        <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: ACC_RAMP[Math.min(4, a.gravite)] }} />
                         {GRAVITE[Math.min(4, a.gravite)]}
                       </span>
                       <span className="text-xs text-white/40"> · {a.commune} · fiche ARIA n° {a.aria}</span>
+                      {grandAccident(a.aria) && (
+                        <span className="mt-1.5 block text-xs leading-relaxed text-white/65">
+                          <strong className="font-medium text-white/85">{grandAccident(a.aria)!.bilan}.</strong> {grandAccident(a.aria)!.recit} {grandAccident(a.aria)!.suites}
+                        </span>
+                      )}
                     </a>
                   </li>
                 ))}
@@ -389,7 +396,7 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
               <ul className="space-y-2">
                 {s.plastAcc.map((a) => (
                   <li key={a.aria} className="rounded-2xl bg-white/5 px-4 py-2.5 ring-1 ring-white/10">
-                    <a href={ARIA_FICHE.replace("{}", String(a.aria))} target="_blank" rel="noreferrer" className="block hover:text-white">
+                    <a href={ficheAria(a.aria, a.fiche)} target="_blank" rel="noreferrer" className="block hover:text-white">
                       <span className="flex items-baseline justify-between gap-3">
                         <span className="text-sm text-white/85">{a.titre}</span>
                         <span className="shrink-0 text-xs text-white/45">

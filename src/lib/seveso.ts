@@ -2,6 +2,7 @@
 // Fichiers : public/data/seveso.json et public/data/accidents.json (scripts/build_seveso.py).
 
 import { encre } from "./theme.ts";
+import { grandAccident } from "./grandsAccidents.ts";
 
 export type Table = { updated?: string | null; columns: string[]; rows: (string | number | null)[][]; [k: string]: unknown };
 
@@ -9,7 +10,11 @@ export const SEVESO_HAUT = "#ff3b47";
 export const SEVESO_BAS = "#fbbf24";
 /** Gravité 0 → 4+ (indice le plus haut de l'échelle européenne : humain, environnement, économie) */
 export const ACC_RAMP = ["#fde68a", "#fb923c", "#f43f5e", "#c026d3", "#7e22ce"];
-export const ARIA_FICHE = "https://www.aria.developpement-durable.gouv.fr/accident/{}/";
+/**
+ * Fiche officielle d'un accident. `fiche` est le chemin publié par ARIA quand l'adresse ordinaire ne convient pas :
+ * accident/1/ n'ouvre pas Feyzin mais un autre accident, dont le numéro commence pareil.
+ */
+export const ficheAria = (aria: unknown, fiche?: unknown) => `https://www.aria.developpement-durable.gouv.fr/${fiche || `accident/${aria}/`}`;
 
 export const GRAVITE = ["sans conséquence notable", "conséquences limitées", "conséquences sérieuses", "conséquences graves", "conséquences très graves"];
 
@@ -71,6 +76,8 @@ export function accidentsGeoJSON(d: Table, now = Date.now()): GeoJSON.FeatureCol
         activite: r[i.activite],
         evenements: r[i.evenements],
         surSite: r[i.aiot] ? 1 : 0,
+        fiche: r[i.fiche] ?? "",
+        grand: grandAccident(r[i.aria])?.nom ?? "",
       },
     });
   }
@@ -93,13 +100,15 @@ export function sevesoHTML(p: Record<string, string | number | boolean>): string
 
 export function accidentHTML(p: Record<string, string | number>): string {
   const g = Math.min(4, Number(p.gravite) || 0);
-  const lien = Number(p.cite) ? "le résumé cite le statut Seveso" : "même commune et même activité qu'un site Seveso";
+  const lien = ["même commune et même activité qu'un site Seveso", "le résumé cite le statut Seveso", "accident majeur, hors des sites Seveso actuels"][Number(p.cite)] ?? "";
+  const grand = grandAccident(p.aria);
   return (
     `<div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:${encre(ACC_RAMP[g])};font-weight:600">Accident · ${esc(dateFr(String(p.date)))}</div>` +
-    `<strong>${esc(p.titre)}</strong><br/><span style="opacity:.7">${esc(p.commune)}${p.activite ? ` · ${esc(p.activite)}` : ""}</span>` +
+    `<strong>${grand ? `${esc(grand.nom)} : ` : ""}${esc(p.titre)}</strong><br/><span style="opacity:.7">${esc(p.commune)}${p.activite ? ` · ${esc(p.activite)}` : ""}</span>` +
     (p.evenements ? `<br/><span style="opacity:.72;font-size:11px">${esc(p.evenements)}</span>` : "") +
+    (grand ? `<div style="margin-top:6px;font-size:12px"><strong>${esc(grand.bilan)}</strong></div>` : "") +
     `<div style="margin-top:6px;font-size:11.5px;opacity:.85">Gravité : ${esc(GRAVITE[g])}${Number(p.humain) ? ` · humain ${esc(p.humain)}/6` : ""}${Number(p.environnement) ? ` · environnement ${esc(p.environnement)}/6` : ""}</div>` +
-    `<div style="margin-top:4px;font-size:10.5px;opacity:.72">ARIA n° ${esc(p.aria)} · lien : ${lien}${Number(p.surSite) ? "" : " · position approchée (commune)"} · Cliquer : fiche du BARPI</div>`
+    `<div style="margin-top:4px;font-size:10.5px;opacity:.72">ARIA n° ${esc(p.aria)} · lien : ${lien}${Number(p.surSite) || grand?.position ? "" : " · position approchée (commune)"} · Cliquer : fiche du BARPI</div>`
   );
 }
 
@@ -111,11 +120,13 @@ export function resumeAccidents(d: Table) {
   let premier = "9999";
   let graves = 0;
   let cites = 0;
+  let majeurs = 0;
   for (const r of d.rows) {
     const y = String(r[iDate] ?? "").slice(0, 4);
     if (y && y < premier) premier = y;
     if ((Number(r[iG]) || 0) >= 3) graves++;
-    if (Number(r[iC])) cites++;
+    if (Number(r[iC]) === 1) cites++;
+    if (Number(r[iC]) === 2) majeurs++;
   }
-  return { n: d.rows.length, premier: premier === "9999" ? "" : premier, graves, cites };
+  return { n: d.rows.length, premier: premier === "9999" ? "" : premier, graves, cites, majeurs };
 }
