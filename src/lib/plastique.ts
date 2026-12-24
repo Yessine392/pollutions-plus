@@ -93,6 +93,7 @@ export function plastiqueGeoJSON(d: Table, cats: readonly PlastCat[] = PLAST_CAT
           regime: r[i.regime],
           seveso: r[i.seveso] ?? 0,
           ied: r[i.ied] ?? 0,
+          precis: r[i.precis] ?? 1,
           accidents: r[i.accidents] ?? 0,
           // ordre d'affichage : production au-dessus, stockage dessous
           rang: 4 - PLAST_CATS.indexOf(r[i.cat] as PlastCat),

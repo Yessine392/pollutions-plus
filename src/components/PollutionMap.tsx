@@ -28,6 +28,7 @@ import { type Mesure, heureDuLieu, trancheHoraire } from "@/lib/mesures";
 import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
 import { type Releve, cleBaignade, ligneBaignade, mesureEau } from "@/lib/releves";
 import { SpikeLayer } from "@/lib/spikeLayer";
+import { cernerApprox, mentionPosition, positionHTML } from "@/lib/positions";
 import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
 import { FlowLayer, RIVER_STYLE, byZoom, mercX, mercY, type FlowPath } from "@/lib/flowLayer";
@@ -789,6 +790,7 @@ function indusGeoJSON(d: IndusData, key: IndusKey): GeoJSON.FeatureCollection {
         station: versStation(c, r, key),
         rank: vals.length > 1 ? lo / (vals.length - 1) : 1,
         top: JSON.stringify(r[c.indexOf("top")]),
+        precis: (r[c.indexOf("precis")] as number | undefined) ?? 1,
       },
     });
   }
@@ -1961,7 +1963,7 @@ export default function PollutionMap({
         try {
           pols = JSON.parse(p.polluants);
         } catch {}
-        const ex = extraits ? (extraits[p.code] ?? "") : "…";
+        const ex = (extraits ? (extraits[p.code] ?? "") : "…") + positionHTML(p.precis);
         solPopup
           .setLngLat(at)
           .setHTML(
@@ -2150,7 +2152,7 @@ export default function PollutionMap({
         map.getCanvas().style.cursor = "pointer";
         const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
         if (!p) return;
-        plPopup.setLngLat(e.lngLat).setHTML(plastiqueHTML(p)).addTo(map);
+        plPopup.setLngLat(e.lngLat).setHTML(plastiqueHTML(p) + positionHTML(p.precis)).addTo(map);
       });
       map.on("mouseleave", "plastique", () => {
         map.getCanvas().style.cursor = "";
@@ -2196,13 +2198,14 @@ export default function PollutionMap({
           "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 5.8, 0, 8, 1.2, 12, 2],
         },
       });
+      cernerApprox(map, ["sols", "industrie", "plastique", "seveso"], papier ? "#1b2430" : "#f6f8fc");
       const sevPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12, maxWidth: "320px" });
       map.on("mousemove", "seveso", (e) => {
         if (presRef.current?.sous(e.point)) return void sevPopup.remove(); // une bille d'accident passe devant
         map.getCanvas().style.cursor = "pointer";
         const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
         if (!p) return;
-        sevPopup.setLngLat(e.lngLat).setHTML(sevesoHTML(p)).addTo(map);
+        sevPopup.setLngLat(e.lngLat).setHTML(sevesoHTML(p) + positionHTML(p.precis)).addTo(map);
       });
       map.on("mouseleave", "seveso", () => {
         map.getCanvas().style.cursor = "";
@@ -2227,7 +2230,7 @@ export default function PollutionMap({
         const list = top
           .slice(0, 4)
           .map(([m, pol, q]) => `<div style="opacity:.75;font-size:11px">${iconeRejet(m)} ${pol} : ${fmtMass(q)}${precisionEau(m)}</div>`)
-          .join("");
+          .join("") + positionHTML(p.precis);
         inPopup
           .setLngLat(e.lngLat)
           .setHTML(
@@ -2391,7 +2394,7 @@ export default function PollutionMap({
           const p = s.properties as Record<string, string | number>;
           const [lon, lat] = (s.geometry as GeoJSON.Point).coordinates;
           const kind = s.layer.id === "industrie" ? "industrie" : s.layer.id === "seveso" ? "seveso" : s.layer.id === "plastique" ? "plastique" : s.layer.id === "sols" ? "sol" : s.layer.id === "sis" ? "sis" : "datacenter";
-          const details = [p.commune, kind === "seveso" ? `Seveso seuil ${p.seuil}` : kind === "plastique" ? PLAST_LABEL[String(p.cat) as PlastCat] : kind === "industrie" ? p.activite : kind === "sol" ? `instruction ${String(p.statut ?? "").toLowerCase()}` : kind === "datacenter" ? p.operateur : null]
+          const details = [p.commune, kind === "seveso" ? `Seveso seuil ${p.seuil}` : kind === "plastique" ? PLAST_LABEL[String(p.cat) as PlastCat] : kind === "industrie" ? p.activite : kind === "sol" ? `instruction ${String(p.statut ?? "").toLowerCase()}` : kind === "datacenter" ? p.operateur : null, mentionPosition(p.precis)]
             .filter((x) => x != null && x !== "" && x !== p.nom)
             .map(String);
           onSiteRef.current!({ nom: String(p.nom || (kind === "datacenter" ? "Centre de données" : "Site")), lat, lon, kind, details });
@@ -2595,7 +2598,7 @@ export default function PollutionMap({
             },
           ]
         : rendu === "baignade"
-          ? [d.baignade, () => vueBaignade(d.baignade!, (i) => baignadeHtml(d.baignade!, i))]
+          ? [d.baignade, () => vueBaignade(d.baignade!, (i) => baignadeHtml(d.baignade!, i) + positionHTML(d.baignade!.rows[i][d.baignade!.columns.indexOf("precis")]))]
           : rendu === "littoral"
             ? [rocch, () => vueLittoral(rocch!, (i) => rocchHtml(rocch!, rocch!.rows[i]))]
             : rendu === "steu"
@@ -2882,7 +2885,7 @@ export default function PollutionMap({
       features: d.rows.map((r) => ({
         type: "Feature",
         geometry: { type: "Point", coordinates: [r[4] as number, r[5] as number] },
-        properties: { code: r[0], nom: r[1], commune: r[2], statut: r[3], polluants: JSON.stringify(r[6]) },
+        properties: { code: r[0], nom: r[1], commune: r[2], statut: r[3], polluants: JSON.stringify(r[6]), precis: (r[d.columns.indexOf("precis")] as number | undefined) ?? 1 },
       })),
     });
   }
