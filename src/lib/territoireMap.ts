@@ -4,8 +4,10 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
+import { cernerApprox, positionHTML } from "./positions.ts";
 import { espece, ligneBaignade, titresEn, trouverMine } from "./releves.ts";
-import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { encre } from "./theme.ts";
+import { BRUIT_KEYS, BRUIT_TUILES, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "mines-points"];
@@ -101,6 +103,8 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
 
+  cernerApprox(map, ["baignade", "sis"], encrePapier() ? "#1b2430" : "#f6f8fc");
+
   // Zones vulnérables aux nitrates : voile couleur de blé et liseré, sous les libellés
   map.addSource("nitrates_zv", { type: "geojson", data: empty, tolerance: 0.6 });
   map.addLayer(
@@ -159,24 +163,27 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
 
-  // Bruit : images de l'Agence européenne pour l'environnement, une source par type de bruit. Une couche
-  // masquée ne demande aucune tuile : rien ne part vers le serveur tant que la couche n'est pas choisie.
+  // Bruit : tuiles vectorielles du site, une source par carte. Une couche masquée ne demande aucune tuile.
   for (const k of BRUIT_KEYS) {
+    const classes = bruitClasses(k);
+    const couleur = ["match", ["get", "n"], ...classes.flatMap((c) => [c.cle, c.color]), "rgba(0,0,0,0)"] as unknown as maplibregl.ExpressionSpecification;
     map.addSource(`bruit-${k}`, {
-      type: "raster",
-      tiles: [bruitTiles(k)],
-      tileSize: 256,
+      type: "vector",
+      tiles: [`${window.location.origin}/data/bruit/${BRUIT_TUILES[k]}/{z}/{x}/{y}.pbf`],
       minzoom: 5,
-      maxzoom: 16,
-      attribution: "© Agence européenne pour l'environnement, cartes de bruit stratégiques",
+      maxzoom: 10,
+      attribution: "Cerema, cartes de bruit stratégiques 2022",
     });
     map.addLayer(
       {
         id: `bruit-${k}`,
-        type: "raster",
+        type: "fill",
         source: `bruit-${k}`,
-        layout: { visibility: "none" },
-        paint: { "raster-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.9, 13, 0.7], "raster-resampling": "nearest" },
+        "source-layer": "bruit",
+        minzoom: 5,
+        layout: { visibility: "none", "fill-sort-key": ["match", ["get", "n"], ...classes.flatMap((c, i) => [c.cle, i]), 0] as unknown as maplibregl.ExpressionSpecification },
+        // de près, le plan ou la photo doit rester lisible sous la couleur
+        paint: { "fill-color": couleur, "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.92, 12, 0.72, 15, 0.55] },
       },
       beforeId,
     );
@@ -328,6 +335,19 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
   };
   const line = (s: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${s}</div>`;
+  for (const k of BRUIT_KEYS) {
+    map.on("mousemove", `bruit-${k}`, (e) => {
+      if (!get().active) return;
+      // là où deux bandes se touchent, la plus forte
+      const classes = bruitClasses(k);
+      const i = Math.max(...(e.features ?? []).map((f) => classes.findIndex((c) => c.cle === f.properties.n)));
+      if (i >= 0) show(e, bruitHtml(k, i));
+    });
+    map.on("mouseleave", `bruit-${k}`, () => {
+      map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
+  }
   map.on("mousemove", ["tc-fill-fr", "tc-fill"], (e) => {
     const st = get();
     if (!st.active) return;
@@ -365,7 +385,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
       const hi = (k: string) => (st.key === k ? "font-weight:600;opacity:1" : "opacity:.8");
       show(
         e,
-        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${ARTIF_RAMP[3]}">Artificialisation des sols</div>` +
+        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(ARTIF_RAMP[3])}">Artificialisation des sols</div>` +
           nom +
           `<div style="font-size:12px;margin-top:4px;${hi("artif")}">${ha == null ? "Consommation non mesurée" : `<b>${fmtN(ha, ha < 10 ? 1 : 0)} ha</b> consommés de ${a.periode[0]} à ${a.periode[1]}${ha >= 1 ? ` (${fmtN(ha / FOOT_HA)} terrains de foot)` : ""} · ${pc(pct, 2)} de la commune`}</div>` +
           `<div style="font-size:12px;margin-top:4px;${hi("artif-ocs")}">Sol artificialisé : <b>${pc(ocs)}</b></div>` +
@@ -384,7 +404,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
       const hi = (k: string) => (st.key === k ? "font-weight:600;opacity:1" : "opacity:.8");
       show(
         e,
-        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${LUM_RAMP[5]}">Pollution lumineuse</div>` +
+        `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(LUM_RAMP[5])}">Pollution lumineuse</div>` +
           nom +
           `<div style="font-size:12px;margin-top:4px;${hi("lumiere")}">${rad == null ? "Lumière non mesurée" : `Lumière vers le ciel en ${a1} : <b>${fmtN(rad, rad < 10 ? 2 : 1)}</b> nW/cm²/sr`}</div>` +
           `<div style="font-size:12px;margin-top:4px;${hi("lumiere-evol")}">${ev == null ? "Évolution non calculable (ciel trop sombre)" : `Depuis ${l.annees[0]} : <b style="color:${ev <= -10 ? EVOL_RAMP[1] : ev >= 10 ? EVOL_RAMP[4] : "inherit"}">${ev > 0 ? "+" : ""}${fmtN(ev, 0)} %</b>`}</div>` +
@@ -433,12 +453,12 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const i = Number(e.features?.[0]?.properties?.i);
     // un volume répond lui-même, sur toute sa hauteur
     if (pied(e.point)) return void popup.remove();
-    if (d?.rows[i]) show(e, baignadeHtml(d, i));
+    if (d?.rows[i]) show(e, baignadeHtml(d, i) + positionHTML(d.rows[i][d.columns.indexOf("precis")]));
   });
   map.on("mousemove", "sis", (e) => {
     const p = e.features?.[0]?.properties;
     if (!p) return;
-    show(e, `<div style="font-weight:600">${esc(String(p.nom))}</div>` + line(`${esc(String(p.commune))} · secteur d'information sur les sols : étude de sol obligatoire avant de construire`));
+    show(e, `<div style="font-weight:600">${esc(String(p.nom))}</div>` + line(`${esc(String(p.commune))} · secteur d'information sur les sols : étude de sol obligatoire avant de construire`) + positionHTML(p.precis));
   });
   map.on("mousemove", "chlord", (e) => {
     const p = e.features?.[0]?.properties;
@@ -450,15 +470,15 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const c = CHLORD_CLASSES[chlordClass(max, nq)];
     show(
       e,
-      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${c.color}">${milieu === "nap" ? "Eau souterraine" : "Rivière"} · chlordécone</div>` +
+      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(c.color)}">${milieu === "nap" ? "Eau souterraine" : "Rivière"} · chlordécone</div>` +
         `<div style="font-weight:600">${esc(nom)}</div>` +
         (nq
-          ? line(`Maximum <b style="color:${c.color}">${fmtUg(max)}</b>${max > d.limite ? `, soit ${fmtN(max / d.limite, max / d.limite < 10 ? 1 : 0)} fois la limite au robinet` : ""}`) +
+          ? line(`Maximum <b style="color:${encre(c.color)}">${fmtUg(max)}</b>${max > d.limite ? `, soit ${fmtN(max / d.limite, max / d.limite < 10 ? 1 : 0)} fois la limite au robinet` : ""}`) +
             line(`Moyenne ${fmtUg(moy)} · quantifiée dans ${fmtN(nq)} analyse${nq > 1 ? "s" : ""} sur ${fmtN(n)}${over ? ` · ${fmtN(over)} au-dessus de 0,1 µg/L` : ""}`)
           : line(`Jamais quantifiée en ${fmtN(n)} analyse${n > 1 ? "s" : ""}`)) +
         line(`Dernière analyse : ${date.split("-").reverse().join("/")}${dernier != null && nq ? ` (${dernier > 0 ? fmtUg(dernier) : "non quantifiée"})` : ""}`) +
         yearBars(d.annees, annuel, d.limite) +
-        `<div style="opacity:.5;font-size:10px">maximum par année · pointillés : 0,1 µg/L</div>` +
+        `<div style="opacity:.72;font-size:10px">maximum par année · pointillés : 0,1 µg/L</div>` +
         LIGNE_FICHE,
     );
   });
@@ -467,7 +487,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     if (!p || !get().active || get().key !== "nitrates") return;
     show(
       e,
-      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${ZV_COLOR}">Zone vulnérable aux nitrates</div>` +
+      `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(ZV_COLOR)}">Zone vulnérable aux nitrates</div>` +
         `<div style="font-weight:600">Bassin ${esc(String(p.bassin))}</div>` +
         line("Programme d'action obligatoire pour limiter les fuites d'azote agricole") +
         (p.maj ? line(`Délimitation mise à jour le ${String(p.maj).split("-").reverse().join("/")}`) : ""),
@@ -500,14 +520,14 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     });
 }
 
-export const LIGNE_FICHE = `<div style="opacity:.55;font-size:10.5px;margin-top:5px">Cliquer : la fiche des relevés</div>`;
+export const LIGNE_FICHE = `<div style="opacity:.72;font-size:10.5px;margin-top:5px">Cliquer : la fiche des relevés</div>`;
 
 /** Bulle d'une eau de baignade. */
 export function baignadeHtml(d: PointsData, i: number) {
   const { nom, commune, eau, qualite } = ligneBaignade(d, i);
   const q = BAIGNADE_Q[qualite] ?? BAIGNADE_Q[0];
   const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
-  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité${d.classement ? ` ${d.classement}` : ""} : <b style="color:${q.color}">${q.label}</b>`)}${LIGNE_FICHE}`;
+  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité${d.classement ? ` ${d.classement}` : ""} : <b style="color:${encre(q.color)}">${q.label}</b>`)}${LIGNE_FICHE}`;
 }
 
 /** Bulle d'une station d'épuration. */
@@ -569,19 +589,30 @@ export function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
       const [v, u, lt] = mes[k];
       const frais = lt ? null : teneurHumide(mes, k);
       const pct = frais == null ? null : Math.round((frais / s.max) * 100);
-      return `<div style="font-size:12px;margin-top:3px">${s.libelle} : <b>${lt ? "< " : ""}${nf(v)}</b> ${esc(u)}${pct != null ? ` · <span style="color:${pct > 100 ? "#f43f5e" : "inherit"}">${pct} % du maximum</span>` : ""}</div>`;
+      return `<div style="font-size:12px;margin-top:3px">${s.libelle} : <b>${lt ? "< " : ""}${nf(v)}</b> ${esc(u)}${pct != null ? ` · <span style="color:${pct > 100 ? encre("#f43f5e") : "inherit"}">${pct} % du maximum</span>` : ""}</div>`;
     })
     .join("");
   const autres = Object.keys(mes).filter((k) => !(k in d.seuils));
   const pfas = autres.filter((k) => /^(PF|FOSA|GENX|ADONA|HFPO)/i.test(k));
   const espTxt = especeLatine ? `${esc(espece(especeLatine))} · ` : "";
   return (
-    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${col}">Coquillages · ROCCH</div>` +
+    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${encre(col)}">Coquillages · ROCCH</div>` +
     `<div style="font-weight:600">${esc(nom)}</div>` +
     `<div style="opacity:.75;font-size:12px">${espTxt}prélevés le ${date.split("-").reverse().join("/")}</div>` +
     metaux +
-    (autres.length ? `<div style="opacity:.65;font-size:11px;margin-top:5px">Aussi mesurés : ${autres.length} autres contaminants${pfas.length ? `, dont ${pfas.length} PFAS` : ""}.</div>` : "") +
+    (autres.length ? `<div style="opacity:.72;font-size:11px;margin-top:5px">Aussi mesurés : ${autres.length} autres contaminants${pfas.length ? `, dont ${pfas.length} PFAS` : ""}.</div>` : "") +
     LIGNE_FICHE
+  );
+}
+
+/** Bulle d'une carte de bruit : le niveau à cet endroit, comparé au repère de l'OMS. */
+function bruitHtml(k: BruitKey, i: number) {
+  const c = bruitClasses(k)[i];
+  const quoi = `${k.startsWith("bruit-rail") ? "Trains" : "Routes"} · ${isBruitNuit(k) ? "la nuit, de 22 h à 6 h" : "moyenne sur 24 heures"}`;
+  return (
+    `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.75">${quoi}</div>` +
+    `<div style="font-weight:600"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:${c.color}"></span>${c.label}</div>` +
+    `<div style="opacity:.8;font-size:12px;margin-top:2px">Repère de l'OMS : ${BRUIT_OMS[k]} dB</div>`
   );
 }
 
@@ -627,14 +658,14 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
     seen.add(b);
     const c = b.columns;
     (map.getSource("baignade") as GeoJSONSource | undefined)?.setData(
-      pointsGeoJSON(b, (r, i) => ({ i, q: r[c.indexOf("qualite")] })),
+      pointsGeoJSON(b, (r, i) => ({ i, q: r[c.indexOf("qualite")], precis: r[c.indexOf("precis")] ?? 1 })),
     );
   }
   const s = st.data.sis;
   if (s && !seen.has(s)) {
     seen.add(s);
     const c = s.columns;
-    (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")] })));
+    (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")], precis: r[c.indexOf("precis")] ?? 1 })));
   }
   const zv = st.data.nitrates_zv;
   if (zv && !isAbsent(zv) && !seen.has(zv)) {

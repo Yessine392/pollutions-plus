@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { HIST_LABEL, dayAdd, joursAuDessus, rolling, tail, type HistPol, type Serie } from "@/lib/historique-shared";
+import { encre } from "@/lib/theme";
 
 type Props = {
   series: Partial<Record<HistPol, Serie>>;
@@ -153,7 +154,7 @@ export function JourParJour({ series, jours = 366, compare, refLabel = "médiane
         </div>
         <div>
           <p className="text-xs text-white/50">Jours au-dessus du repère OMS ({L.oms})</p>
-          <p className="pp-num text-2xl font-semibold" style={{ color: au.n ? couleur(1.7) : undefined }}>
+          <p className="pp-num text-2xl font-semibold" style={{ color: au.n ? encre(couleur(1.7)) : undefined }}>
             {au.n}
             <span className="ml-1 text-xs font-normal text-white/45">sur {au.mesures}</span>
           </p>
@@ -244,7 +245,7 @@ export function JourParJour({ series, jours = 366, compare, refLabel = "médiane
             style={{ left: `${Math.min(Math.max(((x(h) + bw / 2) / W) * 100, 12), 78)}%`, transform: "translateX(-50%)" }}
           >
             <p className="text-white/60">{dateLongue(dayAdd(s.debut, h))}</p>
-            <p className="pp-num text-base font-semibold" style={{ color: s.v[h] == null ? undefined : couleur(s.v[h]! / L.oms) }}>
+            <p className="pp-num text-base font-semibold" style={{ color: s.v[h] == null ? undefined : encre(couleur(s.v[h]! / L.oms)) }}>
               {s.v[h] == null ? "pas de mesure" : `${nf.format(s.v[h]!)} µg/m³`}
             </p>
             {moy[h] != null && <p className="text-white/60">moyenne 30 j : {nf.format(moy[h]!)}</p>}
@@ -270,7 +271,7 @@ export function JourParJour({ series, jours = 366, compare, refLabel = "médiane
       </div>
 
       {/* calendrier façon contributions : une case par jour */}
-      <div className="mt-5 overflow-x-auto">
+      <div className="mt-5 overflow-x-auto" tabIndex={0} role="region" aria-label="Calendrier jour par jour">
         <svg width={semaines * (cell + 2) + 26} height={7 * (cell + 2) + 2} aria-hidden="true">
           {["L", "", "M", "", "V", "", "D"].map((t, i) => (
             <text key={i} x={0} y={i * (cell + 2) + cell - 1} fontSize="9" fill="color-mix(in srgb, var(--color-white) 35%, transparent)">
