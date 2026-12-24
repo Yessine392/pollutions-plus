@@ -78,7 +78,7 @@ export default async function Page() {
 
         <section id="communes" className="mt-14 scroll-mt-6">
           <h2 className="pp-display mb-1 text-[1.75rem]">Les communes à l&apos;indice le plus bas</h2>
-          <p className="mb-4 text-sm text-white/55">Sur {c.total.toLocaleString("fr-FR")} communes notées. Un indice bas cumule plusieurs expositions.</p>
+          <p className="mb-4 text-sm text-white/55">Sur {c.total.toLocaleString("fr-FR")} communes notées. L&apos;indice suit le domaine le plus défavorable, eau du robinet ou air.</p>
           <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {c.pires.map((x, i) => (
               <li key={x.code}>

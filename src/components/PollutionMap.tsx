@@ -2156,7 +2156,7 @@ export default function PollutionMap({
         popup
           .setLngLat(e.lngLat)
           .setHTML(
-            `<strong>${p.nom}</strong><br/>${w.short} : pire valeur ${fmt(+p.max, 3)} ${w.unit}<br/><span style="opacity:.7">limite ${fmt(w.limit, 3)} ${w.unit} · ${p.n} analyses sur 12 mois</span>`,
+            `<strong>${p.nom}</strong><br/>${w.short} : pire valeur ${fmt(+p.max, 3)} ${w.unit}<br/><span style="opacity:.7">limite ${fmt(w.limit, 3)} ${w.unit} · ${p.n} analyse${+p.n > 1 ? "s" : ""} sur 12 mois</span>`,
           )
           .addTo(map);
       });

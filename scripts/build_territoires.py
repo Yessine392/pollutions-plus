@@ -221,7 +221,7 @@ def main():
     for grp in out.values():
         for t in grp.values():
             for k in INDUS:
-                t["ind"][k] = round(t["ind"][k])
+                t["ind"][k] = round(t["ind"][k]) if t["ind"][k] >= 10 else round(t["ind"][k], 3)
             t["topInd"] = sorted(t["topInd"], key=lambda x: -x[2])[:5]
             t["topEau"] = sorted(t["topEau"], key=lambda x: -x[4])[:6]
     out["updated"] = date.today().isoformat()

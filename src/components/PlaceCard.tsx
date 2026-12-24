@@ -462,7 +462,7 @@ export default function PlaceCard({
                     </div>
                     <Bar ratio={ratio} color={waterColor(ratio)} />
                     <p className="mt-1 text-[11px] text-white/40">
-                      Dernière analyse le {new Date(s.lastDate).toLocaleDateString("fr-FR")} : {s.last > 0 ? `${fmt(s.last, 3)} ${w.unit}` : "non détecté"} · {s.n} analyses
+                      Dernière analyse le {new Date(s.lastDate).toLocaleDateString("fr-FR")} : {s.last > 0 ? `${fmt(s.last, 3)} ${w.unit}` : "non détecté"} · {s.n} analyse{s.n > 1 ? "s" : ""}
                       {w.repere && <> · trait fin : repère néerlandais de {fmt(w.limit, 1)} {w.unit}, pas de limite légale</>}
                     </p>
                   </li>
@@ -475,12 +475,12 @@ export default function PlaceCard({
               <p>
                 {sise.ncBact + sise.ncPc === 0 ? (
                   <>
-                    <span className="pp-num text-emerald-300">100 %</span> des {sise.n.toLocaleString("fr-FR")} prélèvements de l&apos;année jugés
+                    <span className="pp-num text-emerald-300">100 %</span> des {sise.n.toLocaleString("fr-FR")} prélèvements des 12 derniers mois jugés
                     conformes aux limites de qualité par l&apos;ARS.
                   </>
                 ) : (
                   <>
-                    <span className="pp-num text-amber-200">{sise.n.toLocaleString("fr-FR")}</span> prélèvements jugés par l&apos;ARS cette année,
+                    <span className="pp-num text-amber-200">{sise.n.toLocaleString("fr-FR")}</span> prélèvements jugés par l&apos;ARS sur 12 mois,
                     certains hors des limites de qualité.
                   </>
                 )}

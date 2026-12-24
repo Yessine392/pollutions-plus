@@ -147,9 +147,9 @@ export const EAU: Record<EauKey, WaterDef> = {
     code: "8858",
     unit: "µg/L",
     limit: 2.2,
-    repere: "Repère indicatif néerlandais (RIVM) : 2,2 µg/L. Aucune limite légale en France, surveillance obligatoire en 2027.",
+    repere: "Repère indicatif néerlandais (RIVM) : 2,2 µg/L. La France n'a pas de limite légale : elle s'appuie sur la valeur sanitaire allemande de 60 µg/L et vise moins de 10 µg/L. Recherche obligatoire à partir de janvier 2027.",
     blurb:
-      "Acide trifluoroacétique, produit de dégradation de pesticides fluorés et de gaz réfrigérants. Hors de la somme des 20 PFAS, il est pourtant le plus répandu. Classé toxique pour la reproduction par l'Agence européenne des produits chimiques en 2026.",
+      "Acide trifluoroacétique, produit de dégradation de pesticides fluorés et de gaz réfrigérants. Hors de la somme des 20 PFAS, il est pourtant le plus répandu. En juin 2026, le comité des risques de l'Agence européenne des produits chimiques a recommandé de le classer toxique pour la reproduction.",
   },
 };
 export const waterLimitLabel = (k: EauKey) => (EAU[k].repere ? "repère" : "limite");
