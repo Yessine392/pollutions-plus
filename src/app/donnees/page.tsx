@@ -39,7 +39,7 @@ const JEUX: Jeu[] = [
   {
     file: "tendances/france",
     titre: "Tendances de long terme",
-    quoi: "moyennes annuelles par département : eau du robinet, rivières, nappes, air et rejets industriels",
+    quoi: "moyennes annuelles par département : eau du robinet, rivières, nappes, air et rejets industriels ; les séries de chaque point servent aussi à la carte des nitrates depuis 2000",
     source: "Hub'Eau, LCSQA et IREP (Géorisques)",
     url: "https://hubeau.eaufrance.fr/",
     licence: "Licence Ouverte 2.0",

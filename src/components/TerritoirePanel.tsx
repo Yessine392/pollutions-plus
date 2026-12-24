@@ -13,8 +13,9 @@ import { OBJETS, PLAGES_CLASSES, bilanPlages, plageClass, plages } from "@/lib/p
 import { teinteRampe } from "@/lib/volumes";
 import { GES_SECTEURS, partsGes, somme, totauxGes } from "@/lib/ges";
 import LegendeBallons from "./carte/LegendeBallons";
+import { bilanEvolution, cssEcart, ecart, fmtEcart, inclinaison, milieuEvolution, nomPoint } from "@/lib/evolution";
 import { METAUX, bilanMetal, deMetal, fmtTeneur, pxParKm, rayonKm } from "@/lib/metaux";
-import { METAUX_KEYS, isMetal, type MetalKey, type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ALGUES_MILIEUX, BRETAGNE, ligneAlgues, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, RADIO_RAMPE, ligneRadio, radioSol, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, type NiveauData, niveauBornes, partsNiveau } from "@/lib/territoire";
+import { EVOLUTION_KEYS, isEvolution, METAUX_KEYS, isMetal, type MetalKey, type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ALGUES_MILIEUX, BRETAGNE, ligneAlgues, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, RADIO_RAMPE, ligneRadio, radioSol, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, type NiveauData, niveauBornes, partsNiveau } from "@/lib/territoire";
 import { MEDIC_CLASSES, fmtMedic, ligneMedic, medicClass } from "@/lib/medicaments";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
@@ -230,6 +231,18 @@ export default function TerritoirePanel({
         top: b.tete.map((r) => ({ key: String(d.rows[r.ligne][0]), label: `Secteur de ${r.nom}`, value: `${fmtTeneur(r.surf)} mg/kg`, releve: { quoi: "metaux", cle: String(d.rows[r.ligne][0]) } as Releve })),
       };
     }
+    const evolution = data["carte/evolution"];
+    if (isEvolution(terrKey) && evolution && !isAbsent(evolution)) {
+      const l = evolution[milieuEvolution(terrKey)];
+      const b = bilanEvolution(l);
+      const tri = [...l].sort((a, b) => ecart(a) - ecart(b));
+      return {
+        big: fmt(b.n),
+        text: `points suivis depuis ${evolution.avant[0]} : ${fmt(b.baisse)} en baisse, ${fmt(b.hausse)} en hausse, ${fmt(b.n - b.baisse - b.hausse)} à peu près stables. En moyenne, on est passé de ${b.avant.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} à ${b.apres.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} mg par litre.`,
+        topTitle: "Les plus fortes baisses, puis hausses",
+        top: [...tri.slice(0, 4), ...tri.slice(-4).reverse()].map((r) => ({ key: r[0], label: nomPoint(r).endsWith(`(${r[2]})`) ? nomPoint(r) : `${nomPoint(r)} (${r[2]})`, value: `${fmtEcart(ecart(r), 0)} mg/L`, color: cssEcart(ecart(r), !encrePapier()), releve: { quoi: "evolution", cle: r[0] } as Releve })),
+      };
+    }
     if (terrKey === "littoral" && data.rocch && !isAbsent(data.rocch)) {
       const d = data.rocch;
       const scored = d.rows.map((r) => ({ r, ratio: rocchRatio(d, r[6]) }));
@@ -400,13 +413,13 @@ export default function TerritoirePanel({
     <div className="pp-stagger space-y-3">
       <div className="flex flex-wrap gap-1.5">
         {terrKeys
-          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere") && (!isBruit(k) || k === "bruit") && (!isMetal(k) || k === "metaux"))
+          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere") && (!isBruit(k) || k === "bruit") && (!isMetal(k) || k === "metaux") && (!isEvolution(k) || k === "evolution"))
           .map((k) => {
-            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : isBruit(k) ? isBruit : isMetal(k) ? isMetal : null;
+            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : isBruit(k) ? isBruit : isMetal(k) ? isMetal : isEvolution(k) ? isEvolution : null;
             const on = grp ? grp(terrKey) : terrKey === k;
             return (
               <button key={k} onClick={() => !(grp && on) && setTerrKey(k)} data-active={on} aria-pressed={on} className="pp-chip">
-                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : isBruit(k) ? "Bruit" : isMetal(k) ? "Métaux des sols" : TERR[k].short}
+                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : isBruit(k) ? "Bruit" : isMetal(k) ? "Métaux des sols" : isEvolution(k) ? "Nitrates depuis 2000" : TERR[k].short}
               </button>
             );
           })}
@@ -477,6 +490,15 @@ export default function TerritoirePanel({
           ))}
         </div>
       )}
+      {isEvolution(terrKey) && (
+        <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Milieu">
+          {EVOLUTION_KEYS.map((k) => (
+            <button key={k} onClick={() => setTerrKey(k)} data-active={terrKey === k} aria-pressed={terrKey === k} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
+              {TERR[k].short}
+            </button>
+          ))}
+        </div>
+      )}
       {volume && (
         <div className="flex items-center gap-2 text-[11px]">
           <span className="pp-eyebrow">Carte</span>
@@ -491,6 +513,7 @@ export default function TerritoirePanel({
       )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
       {isMetal(terrKey) && <MetauxLegende k={terrKey} />}
+      {isEvolution(terrKey) && <SequinsLegende volume={!!volume?.on} />}
       {absent ? (
         <p className="text-xs leading-relaxed text-white/50">
           Nouvelle couche : les données arrivent avec la prochaine collecte automatique (le 12 du mois, ou dès la mise en ligne).
@@ -655,6 +678,13 @@ export default function TerritoirePanel({
           </p>
         </div>
       )}
+      {isEvolution(terrKey) && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur un sequin pour la courbe année par année. Un point compte s&apos;il est mesuré au moins quatre années sur cinq au début, autant à la
+          fin, et 80 % des années en tout{terrKey === "evolution" ? ", avec six analyses par an au moins" : ""}. L&apos;écart sépare les médianes de ces deux périodes. De loin, un sequin fait la moyenne
+          des points à moins de 25 km : il ne dit rien d&apos;une rivière ou d&apos;un puits en particulier.
+        </p>
+      )}
       {isMetal(terrKey) && (
         <p className="text-[11px] leading-relaxed text-white/40">
           Cliquez sur une coulée pour tous les métaux du prélèvement. Chaque valeur vient d&apos;une seule parcelle de 400 m², placée au centre de sa
@@ -809,6 +839,33 @@ function MetauxLegende({ k }: { k: MetalKey }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** Le même sequin, de la plus forte baisse à la plus forte hausse : couché vers le bas, debout, couché vers le haut. */
+function SequinsLegende({ volume }: { volume: boolean }) {
+  const pas = [-10, -5, -2, 0, 2, 5, 10];
+  const R = 11;
+  const sombre = !encrePapier();
+  return (
+    <div className="text-[11px] text-white/65">
+      <svg viewBox="0 0 280 58" className="w-full" role="img" aria-label="Bleu-vert : les nitrates ont baissé ; doré : stables ; rouge : ils ont monté">
+        {pas.map((v, i) => {
+          const a = volume ? inclinaison(v) : Math.PI / 2;
+          const ry = Math.max(1.6, Math.abs(Math.sin(a)) * R);
+          return (
+            <g key={v} transform={`translate(${20 + i * 40} 24)`}>
+              {volume && <circle r={1.2} fill="currentColor" fillOpacity={0.5} />}
+              <ellipse cy={volume ? -Math.sin(a) * R * 0.86 : 0} rx={R} ry={ry} fill={cssEcart(v, sombre)} stroke="currentColor" strokeOpacity={0.25} strokeWidth={0.6} />
+              <text y={32} fontSize={10} textAnchor="middle" fill="currentColor">
+                {fmtEcart(v)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <p className="mt-1 text-white/45">Écart en milligrammes de nitrates par litre d&apos;eau ; un sequin est à plat dès 10. La limite de l&apos;eau potable est de 50 mg par litre.</p>
     </div>
   );
 }
