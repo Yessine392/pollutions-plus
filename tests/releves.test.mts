@@ -89,6 +89,20 @@ test("à plat, la légende du cartouche suit les classes de la carte", () => {
   assert.equal(paliersAPlat("pesticides", {}), null);
 });
 
+test("la carte des baignades montre le dernier classement officiel", () => {
+  const b: PointsData = lire("baignade");
+  const [n, i, q] = ["nom", "insee", "qualite"].map((c) => b.columns.indexOf(c));
+  const officiel = new Map<string, number>();
+  for (const f of new Set(b.rows.map((r) => fichierBaignade(cleBaignade(String(r[i]), String(r[n])))))) {
+    if (!existsSync(new URL(`../public${f}`, import.meta.url))) continue;
+    const d: FichierBaignade = lire(f.slice(6, -5));
+    assert.equal(d.saisons.at(-1), b.classement);
+    for (const [cle, s] of Object.entries(d.sites)) if (s.q[b.classement!] != null) officiel.set(cle, s.q[b.classement!]);
+  }
+  const faux = b.rows.filter((r) => (officiel.get(cleBaignade(String(r[i]), String(r[n]))) ?? r[q]) !== r[q]);
+  assert.deepEqual(faux, []);
+});
+
 test("station d'épuration : le code de la carte ouvre sa fiche", () => {
   const steu = lire("steu");
   const r = steu.rows[7];

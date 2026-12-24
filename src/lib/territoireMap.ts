@@ -482,7 +482,7 @@ export function baignadeHtml(d: PointsData, i: number) {
   const { nom, commune, eau, qualite } = ligneBaignade(d, i);
   const q = BAIGNADE_Q[qualite] ?? BAIGNADE_Q[0];
   const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
-  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité : <b style="color:${q.color}">${q.label}</b>`)}${LIGNE_FICHE}`;
+  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité${d.classement ? ` ${d.classement}` : ""} : <b style="color:${q.color}">${q.label}</b>`)}${LIGNE_FICHE}`;
 }
 
 /** Bulle d'une station d'épuration. */
@@ -636,19 +636,32 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
       }),
     });
   }
-  if (fills) {
-    let byId: unknown = "rgba(255,255,255,0.03)";
-    let byCode: unknown = byId;
-    if (isBiv(st.key)) {
-      const b = bivariate(st.key, st.data);
-      if (b) [byId, byCode] = bivExprs(b);
-    } else {
-      const vals = communeValues(st.key, st.data);
-      if (vals) [byId, byCode] = fillExprs(st.key, st.sol ? (solDesVilles(st.data) ?? classify(st.key, vals)) : classify(st.key, vals));
-    }
-    map.setPaintProperty("tc-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
-    map.setPaintProperty("tc-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
+  if (fills) colorier(map, st);
+}
+
+/** Ce dont dépendent les couleurs de l'aplat : tant que rien n'y change, elles ne sont pas refaites. */
+const sources = ({ key, data: d, sol }: State & { sol?: boolean }): unknown[] => [
+  key,
+  !!sol,
+  encrePapier(),
+  ...(isBiv(key) ? [d.eau, d.casias, d.pesticides] : isArtif(key) ? [d.artif] : isLum(key) ? [d.lumiere] : [d[key as "pesticides"]]),
+];
+const coloriees = new WeakMap<maplibregl.Map, unknown[]>();
+
+function colorier(map: maplibregl.Map, st: State & { sol?: boolean }) {
+  const de = sources(st);
+  if (coloriees.get(map)?.every((x, i) => x === de[i])) return;
+  coloriees.set(map, de);
+  let [byId, byCode]: [unknown, unknown] = ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.03)"];
+  if (isBiv(st.key)) {
+    const b = bivariate(st.key, st.data);
+    if (b) [byId, byCode] = bivExprs(b);
+  } else {
+    const vals = communeValues(st.key, st.data);
+    if (vals) [byId, byCode] = fillExprs(st.key, st.sol ? (solDesVilles(st.data) ?? classify(st.key, vals)) : classify(st.key, vals));
   }
+  map.setPaintProperty("tc-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
+  map.setPaintProperty("tc-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
 }
 
 export { POINT_LAYERS };
