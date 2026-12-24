@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
+import { grandAccident } from "@/lib/grandsAccidents";
 
 type Table = { columns: string[]; rows: (string | number | null | unknown[])[][]; [k: string]: unknown };
 
@@ -38,12 +39,12 @@ export type CommuneSummary = {
   datacenters: number;
   /** établissements Seveso à moins de 10 km (Géorisques) et accidents liés (ARIA) */
   seveso: { nom: string; seuil: string; commune: string; d: number; accidents: number }[];
-  accidents: { aria: number; date: string; titre: string; gravite: number; commune: string; d: number }[];
+  accidents: { aria: number; date: string; titre: string; gravite: number; commune: string; d: number; fiche: string }[];
   accidentsN: number;
   /** sites du plastique à moins de 5 km (Géorisques) et accidents qui citent un plastique à moins de 10 km (ARIA) */
   plastique: { nom: string; cat: string; commune: string; d: number; q: number }[];
   plastiqueN: Record<string, number>;
-  plastAcc: { aria: number; date: string; titre: string; incendie: number; commune: string; d: number }[];
+  plastAcc: { aria: number; date: string; titre: string; incendie: number; commune: string; d: number; fiche: string }[];
   plastAccN: number;
 };
 
@@ -140,9 +141,10 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
     for (const r of acc.rows) {
       const d = km(here, { lon: r[c("lon")] as number, lat: r[c("lat")] as number });
       if (d < 10)
-        accidents.push({ aria: r[c("aria")] as number, date: r[c("date")] as string, titre: r[c("titre")] as string, gravite: (r[c("gravite")] as number) || 0, commune: r[c("commune")] as string, d });
+        accidents.push({ aria: r[c("aria")] as number, date: r[c("date")] as string, titre: r[c("titre")] as string, gravite: (r[c("gravite")] as number) || 0, commune: r[c("commune")] as string, d, fiche: (r[c("fiche")] as string) || "" });
     }
-    accidents.sort((a, b) => b.date.localeCompare(a.date));
+    // les grands accidents d'abord, puis les plus récents
+    accidents.sort((a, b) => Number(!!grandAccident(b.aria)) - Number(!!grandAccident(a.aria)) || b.date.localeCompare(a.date));
   }
 
   const plastique: CommuneSummary["plastique"] = [];
@@ -166,7 +168,7 @@ export async function communeSummary(insee: string): Promise<CommuneSummary | nu
       for (const r of pa.rows) {
         const d = km(here, { lon: r[k("lon")] as number, lat: r[k("lat")] as number });
         if (d < 10)
-          plastAcc.push({ aria: r[k("aria")] as number, date: r[k("date")] as string, titre: r[k("titre")] as string, incendie: (r[k("incendie")] as number) || 0, commune: r[k("commune")] as string, d });
+          plastAcc.push({ aria: r[k("aria")] as number, date: r[k("date")] as string, titre: r[k("titre")] as string, incendie: (r[k("incendie")] as number) || 0, commune: r[k("commune")] as string, d, fiche: (r[k("fiche")] as string) || "" });
       }
       plastAcc.sort((a, b) => b.date.localeCompare(a.date));
     }

@@ -504,6 +504,8 @@ export default function App() {
   const [place, setPlace] = useState<Place | null>(null);
   // point de mesure cliqué sur la carte (eau de baignade, coquillages, nappe…) : sa fiche remplace celle du lieu
   const [releve, setReleve] = useState<Releve | null>(null);
+  // grand accident choisi dans la liste de la vue Industrie (n° ARIA) : la carte y vole, son récit s'ouvre
+  const [grand, setGrand] = useState<number | null>(null);
   // vue satellite d'un site (usine, sol pollué…) ouverte par-dessus la carte
   const [site, setSite] = useState<Site | null>(null);
   const [about, setAbout] = useState(false);
@@ -1579,21 +1581,29 @@ export default function App() {
   const fiche = !!place || !!releveTrouve;
   // la fiche d'un point suit ses seules coordonnées : des données qui finissent de charger ne relancent pas le vol
   const { lon: lonReleve, lat: latReleve } = releveTrouve ?? {};
-  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve]);
+  const lieuGrand = useMemo(() => {
+    if (grand == null || mode !== "industrie" || !showAccidents || !accidents || !("rows" in accidents)) return null;
+    const [a, lon, lat] = ["aria", "lon", "lat"].map((c) => accidents.columns.indexOf(c));
+    const r = accidents.rows.find((x) => x[a] === grand);
+    return r ? { lon: r[lon] as number, lat: r[lat] as number } : null;
+  }, [grand, mode, showAccidents, accidents]);
+  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? lieuGrand : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve, lieuGrand]);
   const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
   const fermerReleve = useCallback(() => setReleve(null), [setReleve]);
   const onReleve = useCallback((r: Releve) => {
     setPlace(null);
+    setGrand(null);
     // un second clic sur le même point referme sa fiche
     setReleve((avant) => (avant && releveVersParam(avant) === releveVersParam(r) ? null : r));
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace, setReleve]);
+  }, [setPlace, setReleve, setGrand]);
   const onPick = useCallback((p: Place) => {
     setReleve(null);
+    setGrand(null);
     setPlace(p);
     // sur mobile, on replie le panneau pour laisser la place à la fiche
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace, setReleve]);
+  }, [setPlace, setReleve, setGrand]);
 
   // Lien partageable : ?lat=…&lon=…&lieu=…&vue=eau&p=pfas
   useEffect(() => {
@@ -1738,6 +1748,7 @@ export default function App() {
         onUnpick={() => {
           setPlace(null);
           setReleve(null);
+          setGrand(null);
         }}
         onReleve={onReleve}
         repere={repere}
@@ -2698,6 +2709,11 @@ export default function App() {
                 }}
                 onSeveso={() => setShowSeveso((v) => !v)}
                 onAccidents={() => setShowAccidents((v) => !v)}
+                grand={grand}
+                onGrand={(aria) => {
+                  setPlace(null);
+                  setGrand(aria);
+                }}
               />
               <PlastiqueToggles
                 data={plastique}
