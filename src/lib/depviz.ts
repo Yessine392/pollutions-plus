@@ -71,7 +71,7 @@ export async function depShapes(): Promise<DepShape[]> {
 export type DepMetricKey = "pest" | "casias" | "co2" | "nox" | "pfas" | "no3";
 export const DEP_METRICS: Record<DepMetricKey, { label: string; short: string; unit: string; how: string; color: string }> = {
   pest: { label: "Pesticides achetés", short: "Pesticides", unit: "t", how: "tonnes de substances actives achetées (BNV-D)", color: "#f472b6" },
-  casias: { label: "Anciens sites industriels", short: "Friches", unit: "sites", how: "anciens sites industriels et activités de service recensés (CASIAS)", color: "#fbbf24" },
+  casias: { label: "Anciens sites industriels", short: "Anciens sites", unit: "sites", how: "anciens sites industriels et activités de service recensés (CASIAS)", color: "#fbbf24" },
   co2: { label: "CO₂ rejeté par l'industrie", short: "CO₂", unit: "kt", how: "milliers de tonnes de CO₂ déclarées par les sites industriels (IREP)", color: "#fb923c" },
   nox: { label: "Oxydes d'azote industriels", short: "NOx", unit: "t", how: "tonnes d'oxydes d'azote déclarées par les sites industriels (IREP)", color: "#f87171" },
   pfas: { label: "Communes au-dessus de la limite PFAS", short: "PFAS", unit: "communes", how: "communes dont l'eau du robinet a dépassé 0,1 µg/L de PFAS en un an", color: "#a78bfa" },
