@@ -58,12 +58,13 @@ export function dateAria(d: Fichier | null | undefined): string | null {
   return m ? `Base ARIA au ${jourCourt(`${m[3]}-${m[2]}-${m[1]}`)}` : null;
 }
 
-/** Vue Territoire. null : la date est déjà dans la ligne du cartouche, ou inconnue (bruit). */
+/** Vue Territoire. null : la date est déjà dans la ligne du cartouche. */
 export function dateTerritoire(k: TerrKey, donnees: Partial<Record<TerrFile, unknown>>): string | null {
   const f = (n: TerrFile) => {
     const d = donnees[n] as Fichier | undefined;
     return d && !d.absent ? d : null;
   };
+  if (k.startsWith("bruit")) return f("bruit") && "Cartes de 2022";
   if (k === "casias") return f("casias") && releve("Inventaire", f("casias")!);
   if (k === "radon") return f("radon") && "Classement publié en 2019";
   if (k === "baignade") return f("baignade")?.publie ? `Publié le ${jourCourt(f("baignade")!.publie!)}` : null;
