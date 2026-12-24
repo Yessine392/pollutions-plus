@@ -850,7 +850,7 @@ export default function App() {
         .catch(() => loaded.current.delete(`air-${z}`)); // nouvel essai au prochain passage
     }
   }, [airGrid, zoneAir, zoneLieu]);
-  // Grille fine (20 km) du polluant affiché ; à défaut, la grille large
+  // Grille fine (10 km) du polluant affiché ; à défaut, la grille large
   const airOnFin = airOn && aGrilleFine(airKey);
   useEffect(() => {
     if (!airOnFin || !airGrid || loaded.current.has(`fin-${airKey}`)) return;
@@ -3813,8 +3813,8 @@ export default function App() {
             </fieldset>
             <p className="mb-3">
               <strong className="text-white">Air.</strong> Prévisions horaires du service européen Copernicus (CAMS Europe), récupérées via l&apos;API ouverte Open-Meteo.
-              Les fiches et les grandes villes lisent leur maille d&apos;environ 10 km ; la carte relie des points espacés de 50 à 80 km, et
-              atténue donc les villes et les vallées. Les couleurs vont du quart à huit fois la valeur guide de l&apos;OMS (2021), qui porte sur 24 h
+              Pour l&apos;ozone, les particules et le NO₂, la carte, les grandes villes et les fiches lisent la même grille, un point tous les
+              10 km environ ; pour les pollens, la carte relie des points espacés de 50 à 80 km. Les couleurs vont du quart à huit fois la valeur guide de l&apos;OMS (2021), qui porte sur 24 h
               (8 h pour l&apos;ozone). C&apos;est un modèle : il lisse les pics locaux (rues, abords d&apos;usines). Les stations donnent des
               mesures officielles non encore validées ; une station muette depuis plus de 6 heures n&apos;est pas affichée.
             </p>
