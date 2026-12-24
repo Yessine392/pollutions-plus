@@ -5,7 +5,8 @@ import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 
 export type Forme = "prisme" | "boule" | "tube" | "bassin" | "ballon" | "fil";
-const RANG: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, ballon: 4, fil: 5 };
+// numéros réservés forme par forme (d'autres cartes en volume prennent 4 à 13)
+const RANG: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, ballon: 14, fil: 15 };
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après */
 export const FLOTTANTS = 14;
 export type Lot = {
@@ -39,13 +40,13 @@ void main() {
   float h = mix(a_forme.z, a_forme.w, u_ech.z) * u_ech.y;
   vec2 ecart = a_place.zw * u_ech.x;
   // ballons et ficelles : la hauteur dit le gonflement (0 à 1), ils montent depuis leur attache en se gonflant
-  if (u_forme >= 4) { r *= h; ecart *= h; }
+  if (u_forme == 14 || u_forme == 15) { r *= h; ecart *= h; }
   v_teinte = mix(a_c0, a_c1, u_ech.z);
   v_f = vec4(r, a_forme.y, h, gl_InstanceID == u_vise ? 1.0 : 0.0);
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  if ((r < 0.3 && u_forme != 5) || (u_forme == 5 && u_ombre > 0.5) || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+  if ((r < 0.3 && u_forme != 15) || (u_forme == 15 && u_ombre > 0.5) || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   gl_Position = u_matrix * vec4(a_place.xy, 0.0, 1.0);
-  if (u_forme == 5) {
+  if (u_forme == 15) {
     // ficelle : un trait fin de l'attache au nœud du ballon
     float l = max(length(ecart), 1e-3);
     vec2 u = ecart / l;
@@ -55,7 +56,7 @@ void main() {
     return;
   }
   vec2 bas = vec2(-r - 2.0), haut = vec2(r + 2.0);
-  if (u_forme == 4) {
+  if (u_forme == 14) {
     bas = vec2(-r * 1.65 - 2.0); haut = -bas;
     // l'ombre tombe au sol, au sud-est de l'attache
     if (u_ombre > 0.5) ecart = vec2(ecart.x * 0.9 + ecart.y * 0.5, ecart.y * 0.12 + ecart.x * 0.12);
