@@ -48,8 +48,8 @@ const JEUX: Jeu[] = [
   {
     file: "nappes",
     titre: "Nappes phréatiques",
-    quoi: "nitrates, atrazine déséthyl et PFAS des eaux souterraines, sur 24 mois",
-    source: "Hub'Eau, qualité des nappes (ADES : BRGM, agences de l'eau, ARS)",
+    quoi: "nitrates, atrazine déséthyl et PFAS des eaux souterraines, sur 24 mois ; contours officiels des nappes (Sandre, 2022)",
+    source: "Hub'Eau, qualité des nappes (ADES : BRGM, agences de l'eau, ARS) ; Sandre, masses d'eau souterraine",
     url: "https://hubeau.eaufrance.fr/page/api-qualite-nappes",
     licence: "Licence Ouverte 2.0",
     rythme: "chaque mois, le 9",

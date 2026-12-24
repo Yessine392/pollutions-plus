@@ -7,6 +7,8 @@
 //   baignade     une perle par site ; littoral : une éprouvette par point de suivi des coquillages ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
 //   nappes-*     la France creusée en terrasses, transparente hors du bloc, en clair et en foncé (-sombre) ;
+//   puits-*      un puits par maille de 17,5 km, rempli jusqu'à la valeur mesurée, plein au repère ;
+//   masses-*     une étendue d'eau par nappe, dans ses contours officiels ;
 //   billes       une bille par accident industriel, sur son propre sol, opaque en clair comme en foncé ;
 //   rivieres-*   faisceaux de fils, transparents, un jeu par polluant ;
 //   *-sombre     les mêmes, transparents et aux couleurs de la nuit, posés sur le socle foncé (socle.ts).
@@ -19,9 +21,12 @@ import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
-type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
+/** Les trois visages des nappes : la France creusée, les puits, les nappes par leur nom */
+export type GenreNappe = "nappes" | "puits" | "masses";
+type NappeId = `${GenreNappe}-${"no3" | "ades" | "pfas"}`;
+const NAPPES: NappeId[] = (["nappes", "puits", "masses"] as const).flatMap((g) => (["no3", "ades", "pfas"] as const).map((p): NappeId => `${g}-${p}`));
 export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "zones" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
-const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
+const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", ...NAPPES];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 
@@ -93,7 +98,15 @@ export const NAPPES_CREUX = {
   seuils: { nno3: [4, 8, 12, 16, 20, 25, 30, 40, 50], ades: [0.002, 0.005, 0.01, 0.015, 0.02, 0.03, 0.045, 0.07, 0.1], npfas: [0.002, 0.005, 0.01, 0.015, 0.02, 0.03, 0.045, 0.07, 0.1] },
 };
 export type NappeKey = keyof typeof NAPPES_CREUX.seuils;
-export const renduNappe = (k: NappeKey): RenduId => (k === "nno3" ? "nappes-no3" : k === "npfas" ? "nappes-pfas" : "nappes-ades");
+/** Puits et nappes nommées : l'eau, du plus pâle au plus chargé, mêmes paliers (scripts/rendus/puits.py) */
+export const NAPPES_EAU = {
+  papier: ["#CFEAE6", "#DDEFC4", "#E9EA84", "#E6D43E", "#E5AE2C", "#DE8128", "#C75127", "#A62B33", "#7A1740", "#45103A"],
+  sombre: ["#5E6F6C", "#87946F", "#B9BE62", "#DDC93C", "#EDAF34", "#F28A2E", "#F2632E", "#EE3F44", "#D92E6E", "#FF6FB5"],
+};
+/** Sol nu d'une nappe qui a moins de trois points de mesure (scripts/rendus/masses.py) */
+export const NAPPES_SOL = { papier: "#F4F0E6", sombre: "#3B4966" };
+export const renduNappe = (k: NappeKey, genre: GenreNappe = "nappes"): RenduId => `${genre}-${k === "nno3" ? "no3" : k === "npfas" ? "pfas" : "ades"}`;
+export const genreNappe = (id: RenduId | null) => (NAPPES.includes(id as NappeId) ? (id!.split("-")[0] as GenreNappe) : null);
 
 const zoom = (...p: number[]) => ["interpolate", ["linear"], ["zoom"], ...p] as unknown as ExpressionSpecification;
 /** Au-delà, les rendus ont laissé la place aux couches vectorielles */
@@ -127,8 +140,8 @@ export function poserRendus(map: MLMap, before: string | undefined) {
   for (const id of RENDUS) {
     // tuiles des nappes : 512 px affichés en 256, pour des terrasses nettes sur écran dense (elles sont légères) ;
     // atrazine et PFAS, aux formes larges, s'arrêtent au zoom 7
-    const nappe = id.startsWith("nappes");
-    map.addSource(`rendu-${id}`, source(jeu(id), nappe && id !== "nappes-no3" ? 7 : 8, nappe ? 256 : 512));
+    const nappe = genreNappe(id) !== null;
+    map.addSource(`rendu-${id}`, source(jeu(id), nappe && !id.endsWith("no3") ? 7 : 8, nappe ? 256 : 512));
     map.addLayer(
       {
         id: `rendu-${id}`,
@@ -252,6 +265,30 @@ export function poserBilles(map: MLMap) {
     layout: { visibility: "none", "circle-sort-key": ["get", "ordre"] },
     paint: { "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 3, px(3), 9, px(9)] as unknown as ExpressionSpecification, "circle-color": "#000", "circle-opacity": 0 },
   });
+}
+
+/** Place de chaque puits à l'écran (scripts/rendus/puits.py) : invisible, elle sert à l'infobulle et au clic. */
+export function poserPuits(map: MLMap) {
+  map.addSource("puits", { type: "geojson", data: VIDE });
+  const px = (z: number) => ["*", ["get", "rayon"], ["/", (512 * 2 ** z) / 40075, ["get", "cos"]]];
+  map.addLayer({
+    id: "puits",
+    type: "circle",
+    source: "puits",
+    maxzoom: ZOOM_COLONNES, // au-delà, les puits dessinés en direct répondent eux-mêmes au survol
+    layout: { visibility: "none" },
+    paint: { "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 3, px(3), 9, px(9)] as unknown as ExpressionSpecification, "circle-color": "#000", "circle-opacity": 0 },
+  });
+}
+export type PuitsLoin = Tableau & { rayon_km: number };
+export function puitsGeoJSON(d: PuitsLoin): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: d.rows.map((r) => {
+      const p = Object.fromEntries(d.columns.map((c, i) => [c, r[i]])) as { lon: number; lat: number };
+      return { type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { ...p, rayon: d.rayon_km, cos: Math.cos((p.lat * Math.PI) / 180) } };
+    }),
+  };
 }
 
 type Tableau = { columns: string[]; rows: (string | number | null)[][] };

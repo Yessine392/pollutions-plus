@@ -4,7 +4,7 @@ import { tuneBasemap } from "@/lib/basemap";
 import { appliquerFond, relief3d, snapshotBase } from "@/lib/fondMap";
 import { poserMasque, syncMasque } from "@/lib/masque";
 import { FOND_DEFAUT, FOND_PAR_ID, type FondState } from "@/lib/fonds";
-import { NAPPES_CREUX, RIVIERE_PAPIER, RIVIERE_SOMBRE, SAT_NIVEAUX, ZOOM_RENDU, billesGeoJSON, cernerColonne, colonneEn, couleursSat, poserBilles, poserPapier, poserRendus, renduNappe, syncRendu, type NappeKey, type RenduId } from "@/lib/papier";
+import { NAPPES_CREUX, RIVIERE_PAPIER, RIVIERE_SOMBRE, SAT_NIVEAUX, ZOOM_RENDU, billesGeoJSON, cernerColonne, colonneEn, couleursSat, poserBilles, genreNappe, poserPapier, poserPuits, poserRendus, puitsGeoJSON, renduNappe, syncRendu, type NappeKey, type PuitsLoin, type GenreNappe, type RenduId } from "@/lib/papier";
 import { StrateLayer, champDepuisGrille, champCreux, champSatellite, type Champ, type Strates } from "@/lib/strateLayer";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -18,7 +18,7 @@ import type { GeoJSONSource, ImageSource, Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type AirGrid, sampleGridSmooth } from "@/lib/grid";
 import { type Emitter, PlumeLayer } from "@/lib/plumeLayer";
-import { type Releve, cleBaignade, ligneBaignade, mesureEau } from "@/lib/releves";
+import { type Releve, cleBaignade, cleMasse, ligneBaignade, mesureEau } from "@/lib/releves";
 import { SpikeLayer } from "@/lib/spikeLayer";
 import { type HexPoint, hexBin, hexRadius } from "@/lib/hex";
 import { WindLayer } from "@/lib/windLayer";
@@ -41,7 +41,8 @@ import { ACC_RAMP, ARIA_FICHE, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsG
 import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
 import { syncPlateaux } from "@/lib/plateaux";
 import { VolumeLayer } from "@/lib/volumeLayer";
-import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueNappes, vuePesticides, type VuePres } from "@/lib/volumesPres";
+import { cernerMasse, syncMasses, type Masses } from "@/lib/nappesNommees";
+import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueMasses, vueNappes, vuePesticides, vuePuits, type Puits, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
 import {
   AIR,
@@ -151,7 +152,7 @@ const vueOn = (st: { mode: Mode; calques: Mode[] }, m: Mode) => st.mode === m ||
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-export type Scale = "gouttes" | "creux" | "champ" | "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins" | "communes";
+export type Scale = "gouttes" | "masses" | "puits" | "creux" | "champ" | "points" | "hex" | "dep" | "reg" | "tiles" | "rubans" | "bassins" | "communes";
 export type Parc = {
   nom: string;
   type: "pn" | "pnr";
@@ -226,7 +227,10 @@ type Props = {
   /** clic sur un point de mesure : sa fiche s'ouvre à la place de celle du lieu */
   onReleve?: (r: Releve) => void;
   /** endroit marqué sur la carte : le lieu choisi, ou le point de mesure dont la fiche est ouverte */
-  repere?: { lat: number; lon: number } | null;
+  /** `zoom` : zoom minimal du vol (9,5 par défaut) */
+  repere?: { lat: number; lon: number; zoom?: number } | null;
+  /** bilan des nappes nommées, chargé avec leur carte */
+  masses?: Masses | null;
   onSite?: (s: Site) => void;
   stations: Station[];
   indus: IndusData | null;
@@ -293,10 +297,13 @@ function stratesAir(k: AirKey): Strates {
   for (let i = 0; i < bands.length - 1; i++) for (const t of [1 / 3, 2 / 3, 1]) niveaux.push(bands[i] + (bands[i + 1] - bands[i]) * t);
   return { niveaux, couleurs: [0, ...niveaux].map((v, i, l) => airColor(k, (v + (l[i + 1] ?? v)) / 2)), guide: who };
 }
+/** Échelles de la vue Nappes portées par un rendu */
+const GENRES: Partial<Record<Scale, GenreNappe>> = { creux: "nappes", puits: "puits", masses: "masses" };
 /** Rendu calculé d'avance à montrer pour la vue en cours (sur les deux fonds du site, le clair et le foncé). */
 function renduVoulu(st: { mode: Mode; calques: Mode[]; scale: Scale; terrKey: TerrKey; rivKey: RiverKey; coursSel: unknown; billes: boolean; aPlat: boolean }, f: FondState): RenduId | null {
   // le bloc des nappes est détouré : il se pose sur tous les fonds
-  if (st.mode === "rivieres" && st.scale === "creux" && RIVER[st.rivKey].milieu === "nap") return renduNappe(st.rivKey as NappeKey);
+  const genre = GENRES[st.scale];
+  if (st.mode === "rivieres" && genre && RIVER[st.rivKey].milieu === "nap") return renduNappe(st.rivKey as NappeKey, genre);
   // les billes ont leur propre sol : elles s'affichent quel que soit le fond
   if (st.mode === "industrie" && st.billes && st.scale === "points" && !st.calques.length) return f.hab.relief3d ? null : "billes";
   if (f.fond !== "papier" && f.fond !== "sombre") return null;
@@ -502,6 +509,21 @@ function eauHtml(d: EauData, r: EauData["rows"][number], key: RiverKey): string 
   const m = mesureEau(d, r, key);
   if (!m) return "";
   return `<strong>${esc(String(r[1]))}</strong><br/>${k.short} : pire valeur <strong>${m.max > 0 ? `${fmt(m.max, 3)} ${k.unit}` : "non quantifié"}</strong><br/><span style="opacity:.7">moyenne ${fmt(m.moy ?? 0, 3)} ${k.unit} · quantifié dans ${m.nq} analyses sur ${m.n} (24 mois)</span>${LIGNE_FICHE}`;
+}
+
+/** Un puits : sa médiane, et ce qu'il réunit de loin. */
+function puitsHtml(p: Puits, key: RiverKey): string {
+  const k = RIVER[key];
+  const seul = p.n === 1;
+  return `<strong>${esc(p.nom)}</strong>${seul ? "" : ` <span style="opacity:.7">et environs</span>`}<br/>${k.short} : ${seul ? "moyenne" : "médiane"} <strong>${p.mediane ? `${fmt(p.mediane, k.ref < 1 ? 3 : 1)} ${k.unit}` : "non quantifié"}</strong><br/><span style="opacity:.7">${seul ? "un point de mesure" : `${p.n} points de mesure`}${p.au_dessus ? `, ${seul ? "déjà passé" : `dont ${p.au_dessus} déjà ${p.au_dessus > 1 ? "passés" : "passé"}`} au-dessus du repère` : ""} · puits plein : ${fmt(k.ref, 2)} ${k.unit}</span><br/><span style="opacity:.6">Cliquer : ${seul ? "la fiche du point" : "la fiche de son point médian"}</span>`;
+}
+function masseHtml(d: Masses, code: string, key: RiverKey): string {
+  const m = d.v[code];
+  if (!m) return "";
+  const k = RIVER[key];
+  const [mediane, n, haut] = m[4][key] ?? [null, 0, 0];
+  const pts = `${n} point${n > 1 ? "s" : ""} de mesure`;
+  return `<strong>${esc(m[0])}</strong><br/>${k.short} : ${mediane == null ? "pas assez de mesures" : `médiane <strong>${mediane ? `${fmt(mediane, k.ref < 1 ? 3 : 1)} ${k.unit}` : "non quantifié"}</strong>`}<br/><span style="opacity:.7">${n ? pts : "aucun point de mesure"}${haut ? `, dont ${haut} au-dessus du repère en moyenne` : ""}</span><br/><span style="opacity:.6">Cliquer : la fiche de la nappe</span>`;
 }
 
 function rivGeoJSON(d: EauData, key: RiverKey): GeoJSON.FeatureCollection {
@@ -771,6 +793,7 @@ export default function PollutionMap({
   onUnpick,
   onReleve,
   repere = null,
+  masses = null,
   menuFerme,
   pleinEcran,
   onPleinEcran,
@@ -890,18 +913,20 @@ export default function PollutionMap({
   // clé stable : la liste est recréée à chaque rendu de la page
   const calquesKey = calques.join();
   const plastCatsKey = plastCats.join();
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, terrKey, terrData, aPlat, calques, relief });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, terrKey, terrData, aPlat, calques, relief };
+  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, terrKey, terrData, aPlat, calques, relief, masses });
+  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, terrKey, terrData, aPlat, calques, relief, masses };
 
   const goutteSous = (ll: maplibregl.LngLat) => gouttesRef.current?.toucher(mercX(ll.lng), mercY(ll.lat)) ?? null;
 
   // Point de mesure sous le clic : un volume (sur toute sa hauteur), un point à quelques pixels près, ou de loin la
   // perle ou l'éprouvette du rendu
+  const masseSous = (map: MLMap, p: maplibregl.Point): string | null =>
+    map.getLayer("masses-eau") && map.getLayoutProperty("masses-eau", "visibility") !== "none" ? ((map.queryRenderedFeatures(p, { layers: ["masses-eau"] })[0]?.properties?.code as string | undefined) ?? null) : null;
   function releveSous(map: MLMap, e: maplibregl.MapMouseEvent, pres: { cle?: unknown } | null | undefined): Releve | null {
     const volume = presRef.current?.releve(pres ?? null);
     if (volume) return volume;
     const { terrData: d, rivKey: k } = stateRef.current;
-    const couches = ["baignade", "rocch", "chlord", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
+    const couches = ["baignade", "rocch", "chlord", "riv-dots", "puits"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
     const { x, y } = e.point;
     const autour = couches.length ? map.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], { layers: couches }) : [];
     const distance = (f: maplibregl.MapGeoJSONFeature) => map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]).dist(e.point);
@@ -910,6 +935,7 @@ export default function PollutionMap({
       const p = f.properties as Record<string, string | number>;
       const i = Number(p.i);
       if (f.layer.id === "riv-dots") return { quoi: RIVER[k].milieu === "nap" ? "nappe" : "riviere", cle: String(p.code) };
+      if (f.layer.id === "puits") return { quoi: "nappe", cle: String(p.code) };
       if (f.layer.id === "baignade" && d.baignade) {
         const l = ligneBaignade(d.baignade, i);
         return { quoi: "baignade", cle: cleBaignade(l.insee, l.nom) };
@@ -917,6 +943,8 @@ export default function PollutionMap({
       if (f.layer.id === "rocch" && d.rocch && !isAbsent(d.rocch)) return { quoi: "littoral", cle: d.rocch.rows[i][0] };
       if (f.layer.id === "chlord" && d.chlordecone && !isAbsent(d.chlordecone)) return { quoi: "chlordecone", cle: d.chlordecone.rows[i][0] };
     }
+    const masse = masseSous(map, e.point);
+    if (masse) return { quoi: "masse", cle: cleMasse(masse, e.lngLat.lat, e.lngLat.lng) };
     const point = colonneEn(map, e.lngLat.lng, e.lngLat.lat)?.point;
     if (point?.quoi === "baignade") return { quoi: "baignade", cle: cleBaignade(point.insee, point.nom) };
     if (point && d.rocch && !isAbsent(d.rocch)) {
@@ -1794,6 +1822,34 @@ export default function PollutionMap({
         rivPopup.remove();
       });
 
+      // Puits de loin et nappes nommées : l'infobulle suit le curseur, un volume dessiné de près passe avant
+      poserPuits(map);
+      const sousPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 12, maxWidth: "320px" });
+      map.on("mousemove", "puits", (e) => {
+        const p = e.features?.[0]?.properties;
+        if (!p) return;
+        map.getCanvas().style.cursor = "pointer";
+        sousPopup.setLngLat(e.lngLat).setHTML(puitsHtml(p as Puits, stateRef.current.rivKey)).addTo(map);
+      });
+      let masseVue: string | null = null;
+      const quitterMasse = () => {
+        if (masseVue) cernerMasse(map, null);
+        masseVue = null;
+        map.getCanvas().style.cursor = "";
+        sousPopup.remove();
+      };
+      map.on("mouseleave", "puits", quitterMasse);
+      map.on("mousemove", (e) => {
+        const { masses: d, rivKey: k } = stateRef.current;
+        const code = d && !map.isMoving() && !presRef.current?.sous(e.point) ? masseSous(map, e.point) : null;
+        if (!code) return void (masseVue && quitterMasse());
+        if (code !== masseVue) cernerMasse(map, code);
+        masseVue = code;
+        map.getCanvas().style.cursor = "pointer";
+        sousPopup.setLngLat(e.lngLat).setHTML(masseHtml(d!, code, k)).addTo(map);
+      });
+      map.on("mouseout", () => masseVue && quitterMasse());
+
       // Sites industriels : halo + disque, surface proportionnelle aux rejets
       map.addSource("industrie", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       // couleur ET taille selon la quantité : braise sombre pour les milliers de petits sites, incandescent pour
@@ -2385,7 +2441,8 @@ export default function PollutionMap({
     const f = fondRef.current;
     const rendu = renduVoulu(st, f);
     const { terrData: d } = st;
-    const nappe = rendu?.startsWith("nappes") ? (st.rivKey as NappeKey) : null;
+    const genre = genreNappe(rendu);
+    const nappe = genre ? (st.rivKey as NappeKey) : null;
     const rocch = d.rocch && !isAbsent(d.rocch) ? d.rocch : null;
     // [donnée dont dépend la vue, fabrique] : la vue n'est refaite que si la donnée change
     const [donnee, faire]: [unknown, () => VuePres | null] =
@@ -2404,7 +2461,7 @@ export default function PollutionMap({
             : rendu === "billes"
               ? [st.accidents?.rows ? st.accidents : null, () => vueBilles(accidentsGeoJSON(st.accidents!), accidentHTML)]
               : nappe
-                ? [st.riv?.columns.includes(`${nappe}_max`) ? st.riv : null, () => vueNappes(st.riv!, nappe, RIVER[nappe].ref, (r) => eauHtml(st.riv!, r, nappe))]
+                ? [st.riv?.columns.includes(`${nappe}_max`) ? st.riv : null, () => (genre === "puits" ? vuePuits(st.riv!, nappe, RIVER[nappe].ref, (p) => puitsHtml(p, nappe)) : (genre === "masses" ? vueMasses : vueNappes)(st.riv!, nappe, RIVER[nappe].ref, (r) => eauHtml(st.riv!, r, nappe)))]
                 : [null, () => null];
     const cle = `${rendu}|${nappe}`;
     const avant = vueRef.current;
@@ -2422,8 +2479,25 @@ export default function PollutionMap({
     for (const id of ["rocch", "rocch-glow"]) cacher(id, rendu === "littoral");
     // sur une image (satellite, cartes anciennes), le bloc s'efface toujours de près : on a choisi ce fond pour le voir
     const site = f.fond === "papier" || f.fond === "sombre";
-    creuxRef.current?.setRendu(nappe && site && !f.hab.relief3d ? 1 : 0, true);
-    if (nappe) chargerCreux(nappe);
+    creuxRef.current?.setRendu(genre === "nappes" && site && !f.hab.relief3d ? 1 : 0, true);
+    if (nappe && genre === "nappes") chargerCreux(nappe);
+    if (map.getLayer("puits")) map.setLayoutProperty("puits", "visibility", genre === "puits" ? "visible" : "none");
+    if (nappe && genre === "puits") chargerPuits(nappe);
+    if (beforeRef.current) syncMasses(map, genre === "masses" ? st.masses : null, nappe, beforeRef.current, nappe ? RIVER[nappe].unit : "");
+  }
+  const puitsLusRef = useRef<{ cle: NappeKey | null; lus: Map<NappeKey, Promise<PuitsLoin | null>> }>({ cle: null, lus: new Map() });
+  function chargerPuits(k: NappeKey) {
+    const c = puitsLusRef.current;
+    if (c.cle === k) return;
+    c.cle = k;
+    const p = c.lus.get(k) ?? fetch(`/data/rendus/${renduNappe(k, "puits")}.json`).then((r) => (r.ok ? (r.json() as Promise<PuitsLoin>) : null)).catch(() => null);
+    c.lus.set(k, p);
+    void p.then((d) => {
+      if (!d) {
+        c.lus.delete(k);
+        if (c.cle === k) c.cle = null;
+      } else if (c.cle === k) (mapRef.current?.getSource("puits") as GeoJSONSource | undefined)?.setData(puitsGeoJSON(d));
+    });
   }
   const creuxLusRef = useRef<{ cle: NappeKey | null; lus: Map<NappeKey, Promise<Champ | null>> }>({ cle: null, lus: new Map() });
   function chargerCreux(k: NappeKey) {
@@ -2463,7 +2537,9 @@ export default function PollutionMap({
     const champ = sc === "champ" && !fieldFailedRef.current;
     // nappes creusées : une image calculée d'avance, relayée par les points de mesure en zoomant
     const creux = sc === "creux";
-    const m = sc === "points" || sc === "champ" || creux ? stateRef.current.mode : ("territoires" as const);
+    // puits et nappes nommées : rien d'autre que leur rendu et ses volumes
+    const neuf = sc === "puits" || sc === "masses";
+    const m = sc === "points" || sc === "champ" || creux || neuf ? stateRef.current.mode : ("territoires" as const);
     for (const id of ["dep", "reg"] as const) {
       for (const l of ["fill", "line", "relief"]) {
         const on = sc === id && (l === "relief" ? stateRef.current.relief : true);
@@ -2563,6 +2639,7 @@ export default function PollutionMap({
     }
     // les perles du rendu disent déjà les dépassements
     if (creux && m === "rivieres") for (const id of ["riv-heat", "riv-glow", "riv-core"]) map.setLayoutProperty(id, "visibility", "none");
+    if (neuf && m === "rivieres") for (const id of ["riv-heat", "riv-glow", "riv-core", "riv-dots"]) map.setLayoutProperty(id, "visibility", "none");
     // nappes creusées : les perles en volume les remplacent, eux ne gardent que l'infobulle
     const dotFade = (near: number): maplibregl.ExpressionSpecification | number =>
       creux ? 0 : fieldMode ? ["interpolate", ["linear"], ["zoom"], 8.2, 0, 10, near] : ["case", ["<=", ["get", "ratio"], 0], near === 0.95 ? 0.55 : 0.6, 0.95];
@@ -2995,7 +3072,7 @@ export default function PollutionMap({
     syncTerritoire(map, { active: mode === "territoire" || calquesKey.split(",").includes("territoire"), key: terrKey, data: terrData, sol: renduVoulu(stateRef.current, fondRef.current) === "artif" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- l'état se lit dans stateRef
   }, [mode, terrKey, terrData, calquesKey, fond, aPlat]);
-  useEffect(syncPres, [mode, rivKey, riv, scale, terrKey, terrData, calquesKey, coursSel, billes, accidents, fond, aPlat]);
+  useEffect(syncPres, [mode, rivKey, riv, scale, terrKey, terrData, calquesKey, coursSel, billes, accidents, fond, aPlat, masses]);
   useEffect(syncRubans, [rubans, rivKey]);
   useEffect(syncGouttes, [scale, robinet, ensemble, waterKey]);
   useEffect(syncField, [scale, mode, eau, waterKey, riv, rivKey]);
@@ -3325,7 +3402,7 @@ export default function PollutionMap({
     markerRef.current.setLngLat([repere.lon, repere.lat]).addTo(map);
     // téléphone : la fiche couvre la moitié basse, le lieu se pose au milieu de ce qui reste visible
     const offset: [number, number] = [0, window.innerWidth < 640 ? -window.innerHeight * 0.2 : 0];
-    map.flyTo({ center: [repere.lon, repere.lat], zoom: Math.max(map.getZoom(), 9.5), offset, speed: 1.4, curve: 1.6 });
+    map.flyTo({ center: [repere.lon, repere.lat], zoom: Math.max(map.getZoom(), repere.zoom ?? 9.5), offset, speed: 1.4, curve: 1.6 });
   }, [repere]);
 
   // Panneau masqué ou plein écran : la France entière se recadre dans la place libre ; de près, ou

@@ -1,11 +1,12 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
 // du littoral, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
+import type { Masses } from "./nappesNommees.ts";
 import { type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "nappe" | "riviere";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "nappe" | "masse" | "riviere";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "nappe", "riviere"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "nappe", "masse", "riviere"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -13,6 +14,31 @@ export function releveDepuisParam(p: string | null): Releve | null {
   const i = p?.indexOf(":") ?? -1;
   const quoi = QUOI.find((q) => q === p?.slice(0, i));
   return quoi && p!.length > i + 1 ? { quoi, cle: p!.slice(i + 1) } : null;
+}
+
+/** Une nappe entière : son code, et l'endroit cliqué, pour dire aussi ce qui se trouve dessous. */
+export const cleMasse = (code: string, lat: number, lon: number) => `${code}@${lat.toFixed(3)},${lon.toFixed(3)}`;
+export function lireCleMasse(cle: string): { code: string; lat: number | null; lon: number | null } {
+  const [code, lieu] = cle.split("@");
+  const [lat, lon] = (lieu ?? "").split(",").map(Number);
+  return lieu && Number.isFinite(lat) && Number.isFinite(lon) ? { code, lat, lon } : { code, lat: null, lon: null };
+}
+/** Nappes que celle du dessus recouvre à cet endroit, de la moins à la plus profonde. */
+export function nappesDessous(d: GeoJSON.FeatureCollection, lon: number, lat: number): { code: string; nom: string; horizon: number }[] {
+  return d.features
+    .filter((f) => dansZone(f.geometry, lon, lat))
+    .map((f) => f.properties as { code: string; nom: string; horizon: number })
+    .sort((a, b) => a.horizon - b.horizon);
+}
+export type PointMasse = { cle: string; nom: string; moy: number };
+/** Points de mesure d'une nappe pour un polluant, du plus au moins chargé en moyenne. */
+export function pointsMasse(d: Tableau, code: string, k: string): PointMasse[] {
+  const [iM, iMoy] = [d.columns.indexOf("masses"), d.columns.indexOf(`${k}_moy`)];
+  if (iM < 0) return [];
+  return d.rows
+    .filter((r) => r[iMoy] != null && String(r[iM] ?? "").split(" ").includes(code))
+    .map((r) => ({ cle: String(r[0]), nom: String(r[1]).split(" · ")[0], moy: Number(r[iMoy]) }))
+    .sort((a, b) => b.moy - a.moy);
 }
 
 type Ligne = (string | number | null)[];
@@ -87,8 +113,13 @@ export function memeEndroit(d: Tableau, i: number, k: string): { cle: string; no
 
 export type Trouve = { nom: string; lon: number; lat: number; ligne: number };
 /** Le point de la carte que désigne une fiche, ou null s'il n'est pas (encore) dans les données chargées. */
-export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }): Trouve | null {
+export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; masses?: Masses | null }): Trouve | null {
   const { terr } = d;
+  if (r.quoi === "masse") {
+    const { code, lat, lon } = lireCleMasse(r.cle);
+    const m = d.masses?.v[code];
+    return m ? { nom: m[0], lon: lon ?? m[1], lat: lat ?? m[2], ligne: -1 } : null;
+  }
   if (r.quoi === "baignade") {
     const b = terr.baignade;
     if (!b) return null;

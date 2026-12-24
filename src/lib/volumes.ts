@@ -147,6 +147,19 @@ export function empiler(gravites: number[]): Bille[] {
   return pose.sort((a, b) => a.z * 0.89 - a.dy * 0.45 - (b.z * 0.89 - b.dy * 0.45));
 }
 
+/** Places d'objets posés au même endroit, en anneaux serrés autour du centre ; `pas` : écart entre deux voisins. */
+export function anneaux(n: number, pas: number): [number, number][] {
+  const out: [number, number][] = n > 0 ? [[0, 0]] : [];
+  for (let k = 1; out.length < n; k++) {
+    const m = Math.min(6 * k, n - out.length);
+    for (let i = 0; i < m; i++) {
+      const a = (i / m) * 2 * Math.PI + (k % 2) * 0.5;
+      out.push([k * pas * Math.cos(a), k * pas * Math.sin(a)]);
+    }
+  }
+  return out;
+}
+
 /** Réunit les lieux trop proches pour ce zoom (distance en unités Mercator) ; ils se séparent en approchant. */
 export function grouper<T extends { x: number; y: number }>(lieux: T[], distance: number): { x: number; y: number; membres: T[] }[] {
   const casier = new Map<string, { x: number; y: number; membres: T[] }[]>();

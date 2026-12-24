@@ -4,13 +4,13 @@ import * as maplibregl from "maplibre-gl";
 import type { Map as MLMap } from "maplibre-gl";
 import { communeEn } from "./communesTuiles.ts";
 import { mercX, mercY } from "./flowLayer.ts";
-import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLONNES, type NappeKey } from "./papier.ts";
+import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, NAPPES_EAU, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLONNES, type NappeKey } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
 import { type Repere, kmParUnite, repereEn } from "./repere.ts";
 import { type Releve, cleBaignade, ligneBaignade } from "./releves.ts";
 import { BAIGNADE_Q, ROCCH_CLASSES, comCode, rocchClass, rocchRatio, type PointsData, type RocchData } from "./territoire.ts";
 import { type Lot, type VolumeLayer } from "./volumeLayer.ts";
-import { TRAMES, ZOOM_PRES, blocs, caseEn, casesDans, centreCase, croissance, empiler, empriseKm, grouper, hautPesticides, lisse, niveau, pxParKm, rgb, sondes, tassement, teinteRampe, type Trame } from "./volumes.ts";
+import { TRAMES, ZOOM_PRES, anneaux, blocs, caseEn, casesDans, centreCase, croissance, empiler, empriseKm, grouper, hautPesticides, lisse, niveau, pxParKm, rgb, sondes, tassement, teinteRampe, type Trame } from "./volumes.ts";
 
 type Rgb = [number, number, number];
 type Valeur = { terre: boolean; v: number | null };
@@ -153,6 +153,81 @@ export function vueNappes(d: Tableau, k: NappeKey, repere: number, bulle: (ligne
         const donnees = points(lot); // trie le lot du nord au sud : les clés suivent
         return { forme: "boule" as const, echelle: taille(1.14), donnees, cles: lot.map((p) => p.r) };
       }),
+  };
+}
+
+/** Un puits de près ; un groupe de points se montre par sa médiane, et sa fiche est celle de son point médian. */
+export type Puits = { nom: string; mediane: number; n: number; au_dessus: number; code: string };
+type PointNappe = { x: number; y: number; r: Tableau["rows"][number]; moy: number };
+const pointsMoyens = (d: Tableau, k: NappeKey): PointNappe[] => {
+  const [iLon, iLat, iMoy, iN] = ["lon", "lat", `${k}_moy`, `${k}_n`].map((x) => d.columns.indexOf(x));
+  return d.rows.flatMap((r) => (r[iN] && r[iMoy] != null ? [{ x: mercX(r[iLon] as number), y: mercY(r[iLat] as number), r, moy: r[iMoy] as number }] : []));
+};
+const teinteMoyenne = (k: NappeKey) => {
+  const [teintes, seuils] = [NAPPES_EAU[encrePapier() ? "papier" : "sombre"].map(rgb), NAPPES_CREUX.seuils[k]];
+  return (v: number) => teintes[seuils.filter((s) => v >= s).length];
+};
+/** À partir de ce zoom, chaque point de mesure a son propre puits, même quand plusieurs partagent la même place. */
+export const ZOOM_CHACUN = 11;
+
+export function vuePuits(d: Tableau, k: NappeKey, repere: number, bulle: (p: Puits) => string): VuePoints {
+  const l = pointsMoyens(d, k);
+  const iMax = d.columns.indexOf(`${k}_max`);
+  const teinte = teinteMoyenne(k);
+  const faits = new Map<number, Lot[]>();
+  return {
+    genre: "points",
+    source: l,
+    parNiveau: true,
+    bulle: (p) => bulle(p as Puits),
+    releve: (p) => ({ quoi: "nappe", cle: (p as Puits).code }),
+    lots(n) {
+      const deja = faits.get(n);
+      if (deja) return deja;
+      const donnees: number[] = [];
+      const cles: Puits[] = [];
+      const poser = (x: number, y: number, m: PointNappe[], [dx, dy] = [0, 0]) => {
+        const tri = [...m].sort((a, b) => a.moy - b.moy);
+        const [bas, haut] = [tri[(tri.length - 1) >> 1], tri[tri.length >> 1]];
+        const mediane = (bas.moy + haut.moy) / 2;
+        // la part remplie passe par l'angle ; la hauteur, la même partout, est la profondeur d'un puits vide
+        donnees.push(...volume(x, y, 1, 1, teinte(mediane), { dx, dy, angle: mediane / repere }));
+        cles.push({ nom: String(bas.r[1]).split(" · ")[0], mediane, n: m.length, au_dessus: m.filter((p) => Number(p.r[iMax] ?? 0) > repere).length, code: String(bas.r[0]) });
+      };
+      // au passage de relais, l'écart entre deux puits est celui du rendu
+      for (const g of grouper(l, (n < 8 ? 42 : 58) / (512 * 2 ** n))) {
+        if (n < ZOOM_CHACUN) poser(g.x, g.y, g.membres);
+        else {
+          const places = anneaux(g.membres.length, 2.6).sort((a, b) => b[1] - a[1]);
+          g.membres.forEach((m, i) => poser(g.x, g.y, [m], places[i]));
+        }
+      }
+      const lots: Lot[] = [{ forme: "puits", echelle: (z) => ({ rayon: 20.5 * croissance(z, 1.07), haut: 20.5 * croissance(z, 1.07) * 1.14 }), donnees: new Float64Array(donnees), cles }];
+      faits.set(n, lots);
+      return lots;
+    },
+  };
+}
+
+/** Points de mesure posés sur les nappes nommées : ils ont la couleur qu'aurait l'eau s'ils étaient seuls. */
+export function vueMasses(d: Tableau, k: NappeKey, repere: number, bulle: (ligne: Tableau["rows"][number]) => string): VuePoints {
+  const teinte = teinteMoyenne(k);
+  const l = pointsMoyens(d, k).map((p) => ({ ...p, d: volume(p.x, p.y, p.moy > repere ? 8 : 5.4, p.moy > repere ? 7.2 : 4.9, teinte(p.moy)) }));
+  // absents au passage de relais, comme sur l'image, puis ils sortent de l'eau
+  const echelle = (z: number) => {
+    const t = lisse(8, 9, z);
+    const e = t < 0.3 ? 0 : t * croissance(z, 1.12); // plus petites, elles ne seraient que des grains
+    return { rayon: e, haut: e };
+  };
+  return {
+    genre: "points",
+    source: l,
+    bulle: (r) => bulle(r as Tableau["rows"][number]),
+    releve: (r) => ({ quoi: "nappe", cle: String((r as Tableau["rows"][number])[0]) }),
+    lots: () => {
+      const donnees = points(l); // trie du nord au sud : les clés suivent
+      return [{ forme: "boule", echelle, donnees, cles: l.map((p) => p.r) }];
+    },
   };
 }
 

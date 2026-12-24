@@ -8,7 +8,7 @@ const VUES = [
   { onglet: "Robinet", fichier: "/data/carte/robinet.json", couches: [] },
   // par défaut, les rivières s'écoulent : les rubans (invisibles) portent les infobulles
   { onglet: "Rivières", fichier: "/data/carte/reseau.json", couches: ["reseau-hit"] },
-  { onglet: "Nappes", fichier: "/data/carte/nappes-nno3.json", couches: ["riv-dots"] },
+  { onglet: "Nappes", fichier: "/data/carte/nappes-nno3.json", couches: ["masses-eau"] },
   { onglet: "Industrie", fichier: "/data/industrie.json", couches: ["industrie"] },
   { onglet: "Territoire", fichier: "/data/pesticides.json", rendu: "pesticides" },
 ] as const;
@@ -134,7 +134,7 @@ test("Territoire : la pollution lumineuse et ses trois mesures", async ({ page, 
 });
 
 test("le lien partagé rouvre la bonne vue et le bon polluant", async ({ page }) => {
-  await open(page, "/?vue=nappes&p=npfas");
+  await open(page, "/?vue=nappes&p=npfas&echelle=points");
   await expect(page.getByRole("tab", { name: "Nappes", exact: true })).toHaveAttribute("aria-selected", "true");
   await expectDrawn(page, ["riv-dots"]);
   // le fichier du polluant demandé est parti avec le HTML (préchargement), sans le champ d'air

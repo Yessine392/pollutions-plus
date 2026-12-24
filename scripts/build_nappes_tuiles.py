@@ -41,7 +41,7 @@ def main():
         l = shapely.maximum_inscribed_circle(shapely.transform(grand, lambda c: c * [k, 1]), 0.01)
         x, y = l.coords[0]
         noms[code] = [nettoyer(a["properties"]["nom"]), round(x / k, 3), round(y, 3), round(l.length * 111)]
-    decouper(contours, str(GEO / "nappes"), 4, 9, "nappe")
+    decouper(contours, str(GEO / "nappes"), 4, 9, "nappe", marge=0.07)  # les berges sont des traits larges, ombre comprise : leur coupe doit rester hors de la tuile
     (GEO / "nappes-noms.json").write_text(json.dumps({"source": f["source"], "columns": ["nom", "lon", "lat", "rayon_km"], "v": noms}, ensure_ascii=False, separators=(",", ":")))
 
 

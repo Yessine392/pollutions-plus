@@ -100,7 +100,7 @@ export const SOURCES: Record<SourceId, Source> = {
   },
   nappes: {
     titre: "Qualité des nappes",
-    producteur: "ADES (BRGM, agences de l'eau, ARS), via Hub'Eau",
+    producteur: "ADES (BRGM, agences de l'eau, ARS), via Hub'Eau ; contours des nappes : Sandre",
     url: "https://hubeau.eaufrance.fr/page/api-qualite-nappes",
     licence: "lo2",
     mention: "Hub'Eau, qualité des nappes (ADES)",

@@ -56,8 +56,8 @@ def tile_range(z, minx, miny, maxx, maxy):
     return range(tx0, tx1 + 1), range(ty0, ty1 + 1)
 
 
-def decouper(feats, out, zmin, zmax, couche):
-    """Tuiles d'une couche. `feats` : [(identifiant numérique ou None, propriétés, géométrie en longitude et latitude)]."""
+def decouper(feats, out, zmin, zmax, couche, marge=BUFFER):
+    """Tuiles d'une couche, débordant de `marge` (part de tuile). `feats` : [(identifiant numérique ou None, propriétés, géométrie en longitude et latitude)]."""
     feats = [(i, p, make_valid(transform(lambda x, y, z=None: merc(x, y), g))) for i, p, g in feats]
     feats = [f for f in feats if not f[2].is_empty]
     print(f"{len(feats)} contours")
@@ -80,7 +80,7 @@ def decouper(feats, out, zmin, zmax, couche):
         zbytes = 0
         for (tx, ty), items in tiles.items():
             minx, miny, maxx, maxy = tile_bounds(z, tx, ty)
-            pad = size * BUFFER
+            pad = size * marge
             clip = box(minx - pad, miny - pad, maxx + pad, maxy + pad)
             features = []
             for i, p, g in items:

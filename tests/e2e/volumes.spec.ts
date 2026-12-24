@@ -14,7 +14,8 @@ const VUES: { nom: string; url: string; centre: [number, number] }[] = [
   { nom: "sols consommés", url: "/?vue=territoire&p=artif", centre: [1.44, 43.6] },
   { nom: "baignade", url: "/?vue=territoire&p=baignade", centre: [-1.2, 44.5] },
   { nom: "littoral", url: "/?vue=territoire&p=littoral", centre: [-1.2, 46] },
-  { nom: "nappes", url: "/?vue=nappes", centre: [2.6, 49.2] },
+  { nom: "nappes creusées", url: "/?vue=nappes&echelle=creux", centre: [2.6, 49.2] },
+  { nom: "puits", url: "/?vue=nappes&echelle=puits", centre: [2.6, 49.2] },
 ];
 for (const { nom, url, centre } of VUES)
   test(`${nom} : les volumes restent de la région à la commune`, async ({ page }) => {
@@ -25,6 +26,15 @@ for (const { nom, url, centre } of VUES)
     }
     expect(errors).toEqual([]);
   });
+
+test("nappes nommées : de près, l'eau garde ses berges et les points de mesure en sortent", async ({ page }) => {
+  const errors = await open(page, "/?vue=nappes");
+  await aller(page, [3.6, 49.1], 9.5);
+  await expect.poll(() => dessines(page)).toBeGreaterThan(0);
+  for (const l of ["masses-eau", "masses-berge"])
+    await expect.poll(() => page.evaluate((id) => (window.__carte!.getLayer(id) ? window.__carte!.queryRenderedFeatures({ layers: [id] }).length : 0), l)).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
 
 for (const [p, toit] of [["radon", "plateau-radon3-toit-fr"], ["nitrates", "plateau-zones-toit"]])
   test(`${p} : le plateau garde sa falaise de près`, async ({ page }) => {

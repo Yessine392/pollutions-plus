@@ -4,7 +4,7 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 
-export type Forme = "prisme" | "boule" | "tube";
+export type Forme = "prisme" | "boule" | "tube" | "puits";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après */
 export const FLOTTANTS = 14;
 export type Lot = {
@@ -27,7 +27,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : puits
 uniform float u_ombre;
 uniform int u_vise;
 out vec2 v_p;
@@ -46,6 +46,10 @@ void main() {
     // boule : h est l'altitude de son centre
     if (u_ombre > 0.5) { bas = vec2(-r * 1.6); haut = vec2(r * 1.6 + h * 0.4); bas.y -= h * 0.4; }
     else { bas.y += h * 0.51; haut.y += h * 0.51; }
+  } else if (u_forme == 3) {
+    // puits : le volume descend sous le sol, seule la margelle déborde (et l'eau, quand il est plein)
+    bas = vec2(-r * 1.35 - 2.0, -r * 1.5 - 2.0); haut = vec2(r * 1.35 + 2.0, r * 1.5 + 2.0);
+    if (u_ombre > 0.5) { bas.y -= r * 0.4; haut.x += r * 0.5; }
   } else if (u_ombre > 0.5) { haut.x += h * 0.6; bas.y -= h * 0.36; }
   else haut.y += h;
   v_p = mix(bas, haut, q);
@@ -190,7 +194,73 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE };
+/** Bord extérieur de la margelle, en rayons du puits (scripts/rendus/puits.py) */
+export const MARGELLE = 1.22;
+// Puits : un cylindre creusé, vu de biais. La hauteur est sa profondeur à l'écran ; l'eau (part portée par l'angle)
+// monte du fond, 0, jusqu'au bord, 1 : le repère. Au-delà, elle déborde en dôme.
+const FS_PUITS = `${COMMUN}
+const float M = ${MARGELLE};
+const vec2 LUM = vec2(-0.72, 0.69);
+void main() {
+  float r = v_f.x, prof = v_f.z, part = v_f.y;
+  float R = r * M;
+  float plein = step(1.0, part);
+  if (u_ombre > 0.5) {
+    vec2 q = v_p - vec2(0.30, -0.26) * r * (1.0 + 0.5 * plein);
+    ombre((1.0 - smoothstep(R * 0.82, R * 1.22, length(q))) * mix(0.34, 0.62, u_sombre));
+    return;
+  }
+  vec3 pierre = mix(vec3(0.985, 0.970, 0.935), vec3(0.545, 0.615, 0.735), u_sombre);
+  float l = length(v_p);
+  vec3 c; float a;
+  if (plein > 0.5) {
+    // l'eau couvre la margelle et bombe
+    vec2 q = (v_p - vec2(0.0, 0.10 * R)) / (R * vec2(1.05, 1.12));
+    float d = length(q);
+    a = clamp((1.0 - d) * R + 0.5, 0.0, 1.0);
+    if (a <= 0.0) discard;
+    vec3 n = normalize(vec3(q * 1.25, sqrt(max(0.05, 1.0 - d * d))));
+    vec3 lum = normalize(vec3(LUM * 0.8, 0.75));
+    c = v_teinte * (0.62 + 0.52 * max(0.0, dot(n, lum)) + 0.12 * u_sombre);
+    c += 0.10 * smoothstep(0.75, 1.0, d) * max(0.0, dot(q, LUM));
+    c = mix(c, vec3(1.0), 0.75 * smoothstep(0.17, 0.05, length((q - vec2(-0.30, 0.38)) * vec2(1.0, 1.5))));
+  } else {
+    // margelle : le tour extérieur, plus bas, puis le dessus
+    float bas = length(v_p + vec2(0.0, 0.16 * r));
+    a = clamp(R - min(l, bas) + 0.5, 0.0, 1.0);
+    if (a <= 0.0) discard;
+    c = pierre * mix(0.70, 0.52, u_sombre);
+    float dessus = clamp(R - l + 0.5, 0.0, 1.0);
+    float bord = (l - r) / (R - r);
+    vec2 n = v_p / max(l, 1e-3);
+    float biseau = smoothstep(0.62, 1.0, bord) - smoothstep(0.38, 0.0, bord);
+    c = mix(c, clamp(pierre * (0.97 + 0.13 * biseau * dot(n, LUM)), 0.0, 1.0), dessus);
+    float trou = clamp(r - l + 0.5, 0.0, 1.0);
+    if (trou > 0.0) {
+      // la paroi du nord, de plus en plus sombre, avec ses assises de pierre
+      float vide = prof * (1.0 - part);
+      float haut = sqrt(max(0.0, r * r - v_p.x * v_p.x));
+      float d = clamp((haut - v_p.y) / max(prof, 1.0), 0.0, 1.0);
+      vec3 mur = pierre * mix(0.78, 0.30, sqrt(d)) * (0.92 + 0.16 * dot(vec2(v_p.x / r, 0.0), -LUM));
+      float assise = abs(fract(d * 6.0) - 0.5);
+      mur *= 1.0 - 0.16 * smoothstep(0.38, 0.5, assise) * smoothstep(13.0, 26.0, r);
+      // l'eau, au fond ; l'ombre de la margelle y tombe du nord-ouest
+      vec2 e = v_p + vec2(0.0, vide);
+      float surf = clamp(r - length(e) + 0.5, 0.0, 1.0);
+      float ombree = smoothstep(r * 0.92, r * 1.08, length(v_p - vec2(0.34, -0.20) * (vide + 0.25 * r)));
+      vec3 eau = v_teinte * mix(1.04, 0.74, ombree) * mix(1.0, 0.86, 1.0 - part);
+      eau += 0.12 * smoothstep(r * 0.80, r * 0.97, length(e)) * (1.0 - v_teinte);
+      vec2 k = (e - vec2(0.20, -0.42) * r) / (r * vec2(0.34, 0.10));
+      eau = mix(eau, vec3(1.0), 0.42 * smoothstep(1.0, 0.3, length(k)));
+      c = mix(c, mix(mur, eau, surf), trou);
+    }
+  }
+  c = mix(c, vec3(1.0), 0.20 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
+
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, puits: FS_PUITS };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
@@ -272,9 +342,9 @@ export class VolumeLayer implements CustomLayerInterface {
         const x = w / 2 + (d[o] - cx) * taille + d[o + 2] * e.rayon;
         const y = h / 2 + (d[o + 1] - cy) * taille - d[o + 3] * e.rayon;
         const dx = px - x;
-        if (Math.abs(dx) > r) continue;
+        if (Math.abs(dx) > r * MARGELLE) continue;
         const dy = y - py; // vers le haut
-        const pris = lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
+        const pris = lot.forme === "puits" ? Math.hypot(dx, dy) <= r * MARGELLE : lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
         if (pris) return { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
       }
     }
@@ -357,7 +427,7 @@ export class VolumeLayer implements CustomLayerInterface {
       gl.uniformMatrix4fv(loc.u_matrix, false, mat);
       gl.uniform2f(loc.u_ecran, w, h);
       gl.uniform3f(loc.u_ech, e.rayon, e.haut, t);
-      gl.uniform1i(loc.u_forme, l.forme === "prisme" ? 0 : l.forme === "boule" ? 1 : 2);
+      gl.uniform1i(loc.u_forme, l.forme === "prisme" ? 0 : l.forme === "boule" ? 1 : l.forme === "tube" ? 2 : 3);
       gl.uniform1i(loc.u_vise, this.vise[0] === k ? this.vise[1] : -1);
       gl.uniform1f(loc.u_sombre, this.sombre ? 1 : 0);
       gl.uniform1f(loc.u_opacite, opacite);

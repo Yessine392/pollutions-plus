@@ -70,7 +70,8 @@ import CalquesPanel from "./CalquesPanel";
 import Frise from "./carte/Frise";
 import VignettesIndustrie from "@/components/carte/VignettesIndustrie";
 import { moitie } from "@/lib/moitie";
-import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, RADON_SOCLE, RIVIERE_SOMBRE, SAT_NIVEAUX, couleursSat, type NappeKey } from "@/lib/papier";
+import { MINI_POINTS, type Masses } from "@/lib/nappesNommees";
+import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, NAPPES_EAU, NAPPES_SOL, PEST_PAPIER, PEST_SOMBRE, RADON_SOCLE, RIVIERE_SOMBRE, SAT_NIVEAUX, couleursSat, type NappeKey } from "@/lib/papier";
 import Cartouche, { type CartoucheData } from "./carte/Cartouche";
 import { type Annot, type Candidat, court, extremes } from "@/lib/annotations";
 import { type LngLat, type Profil, dansLeCouloir, distKm, echantillons } from "@/lib/coupe";
@@ -358,6 +359,9 @@ const VUE_ICONE = {
   territoire: "M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5L9 4ZM9 4v13.5M15 6.5V20",
 } as const;
 
+/** Nappes : la carte est un bloc entier, qui cacherait une couche posée sur tout le pays */
+const surBloc = (s: Scale | null) => s === "masses" || s === "puits" || s === "creux";
+
 export default function App() {
   const [mode, setMode] = useState<Mode>("air");
   // Téléphone : la carte d'abord, les réglages tiennent dans un volet du bas replié. Sans effet sur ordinateur.
@@ -473,7 +477,7 @@ export default function App() {
   const creuxOk = mode === "rivieres" && milieu === "nap" && !calques.some((c) => c === "air" || c === "territoire");
   const [sansGouttes, setSansGouttes] = useState(false); // la carte graphique ne sait pas les dessiner
   const gouttesOk = mode === "eau" && !sansGouttes;
-  const defaultScale: Scale = gouttesOk ? "gouttes" : creuxOk ? "creux" : champOk ? "champ" : mode === "rivieres" ? "rubans" : "points";
+  const defaultScale: Scale = gouttesOk ? "gouttes" : creuxOk ? "masses" : champOk ? "champ" : mode === "rivieres" ? "rubans" : "points";
   const wanted = scaleSel ?? defaultScale;
   const scale: Scale =
     mode === "territoire"
@@ -483,9 +487,9 @@ export default function App() {
       : (mode === "air" && wanted === "hex") ||
           ((mode !== "rivieres" || milieu === "nap") && (wanted === "rubans" || wanted === "bassins")) ||
           (mode !== "eau" && wanted === "communes") ||
-          (!champOk && (wanted === "champ" || wanted === "creux"))
+          (!champOk && (wanted === "champ" || surBloc(wanted)))
         ? "points"
-        : wanted === "creux" && !creuxOk
+        : surBloc(wanted) && !creuxOk
           ? "champ"
           : wanted;
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
@@ -493,6 +497,7 @@ export default function App() {
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
   const [airError, setAirError] = useState(false);
   const eau = byKey[`eau-${waterKey}`] ?? null;
+  const [masses, setMasses] = useState<Masses | null>(null);
   const [robinet, setRobinet] = useState<RobinetData | null>(null);
   // en gouttes, nitrates, pesticides et PFAS se lisent ensemble, sauf si l'on en choisit un
   const [trois, setTrois] = useState(true);
@@ -685,6 +690,7 @@ export default function App() {
     const light = (f: string) => need.push([`carte/${f}`, ((d: EauData) => setByKey((prev) => ({ ...prev, [f]: d }))) as (d: never) => void]);
     if (eauOn && !ensemble) light(`eau-${waterKey}`);
     if (scale === "gouttes") need.push(["carte/robinet", setRobinet as (d: never) => void]);
+    if (scale === "masses") need.push(["carte/masses", setMasses as (d: never) => void]);
     if (place) need.push(["rivieres", setRiv as (d: never) => void]);
     else if (rivMilieu === "riv" && !riv && !RIVER[rivKey].milieu) light(`rivieres-${rivKey}`);
     if (rivMilieu === "nap" && RIVER[rivKey].milieu === "nap") light(`nappes-${rivKey}`);
@@ -737,7 +743,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (scale === "points" || scale === "champ" || scale === "creux" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || scale === "gouttes" || loaded.current.has("territoires")) return;
+    if (scale === "points" || scale === "champ" || surBloc(scale) || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || scale === "gouttes" || loaded.current.has("territoires")) return;
     loaded.current.add("territoires");
     fetch("/data/territoires.json")
       .then((r) => (r.ok ? r.json() : null))
@@ -931,7 +937,7 @@ export default function App() {
   const moisOn = mode === "rivieres" && milieu === "riv" && moisIdx != null && !!mois && (scale === "dep" || scale === "tiles");
   // Valeur de chaque département ou région pour la vue en cours
   const terrList = useMemo(() => {
-    if (scale === "points" || scale === "gouttes" || scale === "champ" || scale === "creux" || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || !terr) return null;
+    if (scale === "points" || scale === "gouttes" || scale === "champ" || surBloc(scale) || scale === "hex" || scale === "rubans" || scale === "bassins" || scale === "communes" || !terr) return null;
     const zones = Object.entries(terr[scale === "reg" ? "reg" : "dep"]);
     const indMax = Math.max(1, ...zones.map(([, z]) => z.ind[indusKey] || 0));
     return zones.map(([code, z]) => {
@@ -1061,7 +1067,7 @@ export default function App() {
   // nommées à leur place. Seulement sur les rendus à l'échelle du point (pas les aplats).
   const annots = useMemo<Annot[] | null>(() => {
     if (place || releve || anim || site || coupe || billes) return null;
-    const ponctuel = scale === "points" || scale === "gouttes" || scale === "champ" || scale === "creux" || scale === "rubans";
+    const ponctuel = scale === "points" || scale === "gouttes" || scale === "champ" || scale === "puits" || scale === "creux" || scale === "rubans"; // les nappes nommées portent déjà leurs noms
     if (!ponctuel) return null;
     const cands: Candidat[] = [];
     if (mode === "industrie" && indus) {
@@ -1168,6 +1174,8 @@ export default function App() {
     const nap = mode === "rivieres" && milieu === "nap";
     const VUE: Record<string, string> = { air: "Air", eau: "Eau du robinet", rivieres: "Rivières", nappes: "Nappes", industrie: "Industrie", territoire: "Territoire" };
     const ECH: Record<Scale, string> = {
+      masses: "nappe par nappe",
+      puits: "en puits",
       creux: "relief creusé",
       gouttes: "en gouttes",
       champ: "champ continu",
@@ -1309,6 +1317,10 @@ export default function App() {
             ? `Plus le sol est creusé et sombre, plus la moyenne sur 24 mois est haute ; chaque perle est un point dont le maximum dépasse le repère.${fin}`
           : scale === "champ"
             ? `La couleur est le niveau maximal mesuré, diffusé autour de chaque captage.${fin}`
+          : scale === "masses"
+            ? `Chaque étendue d'eau est une nappe, dans ses contours officiels ; sa couleur est la médiane de ses points de mesure.${fin}`
+          : scale === "puits"
+            ? `Chaque puits se remplit à la hauteur mesurée dans la nappe ; plein, il atteint le repère, et au-delà il déborde.${fin}`
             : `Chaque point est une station, colorée par le niveau maximal mesuré sur 24 mois.${fin}`;
       if (rivStats)
         chiffre = {
@@ -1327,6 +1339,21 @@ export default function App() {
           { couleur: WATER_STEPS[3].color, mot: "au-dessus", seuil: "repère" },
         ],
       };
+      if (scale === "masses" || scale === "puits") {
+        const c = NAPPES_EAU[theme];
+        const s = NAPPES_CREUX.seuils[rivKey as NappeKey];
+        legende = {
+          stops: [...c],
+          gauche: "faible",
+          droite: "au-dessus du repère",
+          paliers: [
+            { couleur: c[1], mot: "faible", seuil: "" },
+            { couleur: c[4], mot: "modéré", seuil: fmt(s[3], 3) },
+            { couleur: c[7], mot: "élevé", seuil: fmt(s[6], 3) },
+            { couleur: c[9], mot: "au-dessus", seuil: fmt(s[8], 3) },
+          ],
+        };
+      }
       if (scale === "creux") {
         const c = NAPPES_CREUX[theme];
         const s = NAPPES_CREUX.seuils[rivKey as NappeKey];
@@ -1573,13 +1600,14 @@ export default function App() {
     if (!releve) return null;
     // une fiche ne vaut que sur la carte qui montre son point
     const nap = RIVER[rivKey].milieu === "nap";
-    const visible = releve.quoi === "nappe" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : terrVue && terrKey === releve.quoi;
-    return visible ? trouver(releve, { terr: terrData, eaux: rivData }) : null;
-  }, [releve, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData]);
+    const visible = releve.quoi === "nappe" || releve.quoi === "masse" ? rivMilieu === "nap" && nap : releve.quoi === "riviere" ? rivMilieu === "riv" && !nap : terrVue && terrKey === releve.quoi;
+    return visible ? trouver(releve, { terr: terrData, eaux: rivData, masses }) : null;
+  }, [releve, terrVue, terrKey, terrData, rivMilieu, rivKey, rivData, masses]);
   const fiche = !!place || !!releveTrouve;
   // la fiche d'un point suit ses seules coordonnées : des données qui finissent de charger ne relancent pas le vol
   const { lon: lonReleve, lat: latReleve } = releveTrouve ?? {};
-  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve]);
+  const nappeEntiere = releve?.quoi === "masse"; // une nappe s'étend loin : le vol ne plonge pas sur le point cliqué
+  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve, ...(nappeEntiere ? { zoom: 7.2 } : {}) }), [place, lonReleve, latReleve, nappeEntiere]);
   const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
   const fermerReleve = useCallback(() => setReleve(null), [setReleve]);
   const onReleve = useCallback((r: Releve) => {
@@ -1619,7 +1647,7 @@ export default function App() {
       else if (q.get("sat") === "1") setShowSat(true);
       if (q.get("anim") === "1") setAnim(true);
       const ech = q.get("echelle");
-      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes" || ech === "champ" || ech === "creux" || ech === "gouttes" || ech === "points") setScale(ech);
+      if (ech === "dep" || ech === "reg" || ech === "hex" || ech === "tiles" || ech === "rubans" || ech === "bassins" || ech === "communes" || ech === "champ" || ech === "creux" || ech === "puits" || ech === "masses" || ech === "gouttes" || ech === "points") setScale(ech);
       if (p && p in RIVER && vue === "rivieres" && !RIVER[p as RiverKey].milieu) setRivKey(p as RiverKey);
       if (p && p in INDUS && vue === "industrie") setIndusKey(p as IndusKey);
       if (p && p in AIR) setAirKey(p as AirKey);
@@ -1713,7 +1741,7 @@ export default function App() {
       // avant la lecture du choix, <html> porte déjà le bon thème (script de l'en-tête)
       data-theme={encres ? themeVu : undefined}
       data-nuit={nuit || undefined}
-      data-creux={scale === "creux" || undefined}
+      data-creux={surBloc(scale) || undefined}
       data-menu={menuFerme ? "ferme" : undefined}
       data-atmo={atmoVu ? "" : undefined}
       data-anim={anim ? "" : undefined}
@@ -1741,6 +1769,7 @@ export default function App() {
         }}
         onReleve={onReleve}
         repere={repere}
+        masses={masses}
         menuFerme={menuFerme}
         pleinEcran={pleinEcran}
         onPleinEcran={basculerPlein}
@@ -2038,7 +2067,7 @@ export default function App() {
                   onClick={() => {
                     // un rendu choisi (gouttes, champ, détail, rubans) vaut pour une vue ; les découpages
                     // (communes, départements, régions…) suivent d'une vue à l'autre
-                    if (scaleSel === "points" || scaleSel === "gouttes" || scaleSel === "champ" || scaleSel === "creux" || scaleSel === "rubans") setScale(null);
+                    if (scaleSel === "points" || scaleSel === "gouttes" || scaleSel === "champ" || surBloc(scaleSel) || scaleSel === "rubans") setScale(null);
                     if (m === "nappes" || m === "rivieres") {
                       const mi: Milieu = m === "nappes" ? "nap" : "riv";
                       setMode("rivieres");
@@ -2102,6 +2131,8 @@ export default function App() {
             <div className="pp-seg flex flex-1 flex-wrap gap-1 rounded-xl p-0.5">
               {(
                 [
+                  ["masses", "Nappes"],
+                  ["puits", "Puits"],
                   ["creux", "Creusée"],
                   ["gouttes", "Gouttes"],
                   ["champ", "Champ"],
@@ -2115,7 +2146,7 @@ export default function App() {
                   ["tiles", "Tuiles"],
                 ] as const
               )
-                .filter(([k]) => (k !== "creux" || creuxOk) && (k !== "gouttes" || gouttesOk) && (k !== "champ" || champOk) && (k !== "hex" || mode !== "air") && ((k !== "rubans" && k !== "bassins") || (mode === "rivieres" && milieu === "riv")) && (k !== "communes" || mode === "eau"))
+                .filter(([k]) => (!surBloc(k) || creuxOk) && (k !== "gouttes" || gouttesOk) && (k !== "champ" || champOk) && (k !== "hex" || mode !== "air") && ((k !== "rubans" && k !== "bassins") || (mode === "rivieres" && milieu === "riv")) && (k !== "communes" || mode === "eau"))
                 .map(([k, label]) => (
                 <button
                   key={k}
@@ -2149,6 +2180,29 @@ export default function App() {
                     <span>au-delà</span>
                   </div>
                 </div>
+              )}
+            </div>
+          )}
+          {(scale === "masses" || scale === "puits") && (
+            <div className="pp-card pp-fade p-3">
+              <p className="text-xs leading-relaxed text-white/65">
+                {scale === "masses"
+                  ? `Une étendue d'eau par nappe, dans ses contours officiels : la première que l'on rencontre sous le sol. Sa couleur est la médiane de ses points de mesure (${RIVER[rivKey].short}, moyenne sur 24 mois). Sol nu : moins de ${MINI_POINTS} points. Cliquez une nappe pour sa fiche et celles qu'elle recouvre.`
+                  : `Chaque puits se remplit à la hauteur de ce qu'on mesure dans la nappe (${RIVER[rivKey].short}, moyenne sur 24 mois). Plein à ras bord, il est au repère, ${fmt(RIVER[rivKey].ref, 2)} ${RIVER[rivKey].unit} ; au-delà, il déborde. De loin, un puits réunit les points de mesure sur 17 km et montre leur médiane. Approchez : chaque point finit par avoir le sien.`}
+              </p>
+              <div className="mt-2 flex" role="img" aria-label={`Paliers en ${RIVER[rivKey].unit} : ${NAPPES_CREUX.seuils[rivKey as NappeKey].map((s) => fmt(s, 3)).join(", ")}`}>
+                {NAPPES_EAU[theme].map((c, i) => (
+                  <div key={c} className="min-w-0 flex-1">
+                    <div className="h-3" style={{ background: c }} />
+                    <div className="mt-1 text-center text-[9px] tabular-nums text-white/50">{i ? fmt(NAPPES_CREUX.seuils[rivKey as NappeKey][i - 1], 3).replace(/^0,/, ",") : "0"}</div>
+                  </div>
+                ))}
+              </div>
+              {scale === "masses" && (
+                <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-white/55">
+                  <span className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-white/20" style={{ background: NAPPES_SOL[theme] }} />
+                  <span>Pas assez de mesures. En zoomant, chaque point de mesure sort de l&apos;eau en petite boule, à sa propre couleur.</span>
+                </p>
               )}
             </div>
           )}
@@ -2859,7 +2913,7 @@ export default function App() {
 
         {!place && releve && releveTrouve && (
           <div className="pointer-events-none flex max-h-[60dvh] sm:max-h-full sm:items-start">
-            <ReleveCard key={releveVersParam(releve)} releve={releve} trouve={releveTrouve} terr={terrData} eaux={rivData} rivKey={rivKey} onClose={fermerReleve} onPick={onPick} onSite={setSite} onReleve={setReleve} />
+            <ReleveCard key={releveVersParam(releve)} releve={releve} trouve={releveTrouve} terr={terrData} eaux={rivData} masses={masses} rivKey={rivKey} onClose={fermerReleve} onPick={onPick} onSite={setSite} onReleve={setReleve} />
           </div>
         )}
         {place && (
@@ -3058,7 +3112,7 @@ export default function App() {
             <p className="mb-3">
               <strong className="text-white">Nappes phréatiques.</strong> Analyses des eaux souterraines de la banque ADES (BRGM,
               agences de l&apos;eau, ARS) via l&apos;API Hub&apos;Eau « Qualité des nappes », sur 24 mois : nitrates, atrazine déséthyl et somme
-              de 20 PFAS. Un point de mesure est un forage, une source ou un captage ; ce n&apos;est pas l&apos;eau distribuée au robinet.
+              de 20 PFAS. Contours des nappes : masses d&apos;eau souterraine du rapportage 2022 (Sandre, Licence Ouverte). Un point de mesure est un forage, une source ou un captage ; ce n&apos;est pas l&apos;eau distribuée au robinet.
             </p>
             <p className="mb-3">
               <strong className="text-white">Industrie.</strong> Registre français des émissions polluantes (IREP, Géorisques) : quantités
