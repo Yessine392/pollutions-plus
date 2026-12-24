@@ -28,7 +28,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : ulve
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 10 : ulve
 uniform float u_ombre;
 uniform int u_vise;
 uniform vec2 u_tour;   // angle d'une face à la suivante : cosinus, sinus
@@ -58,7 +58,7 @@ void main() {
     }
   }
   vec2 bas = vec2(-r - 2.0), haut = vec2(r + 2.0);
-  if (u_forme == 4) {
+  if (u_forme == 10) {
     // la feuille déborde de son rayon moyen, et son attache la relie à sa place
     bas = min(vec2(-r * 1.6), -v_d - 5.0 - abs(v_d.yx) * 0.13);
     haut = max(vec2(r * 1.6), -v_d + 5.0 + abs(v_d.yx) * 0.13);
@@ -68,7 +68,7 @@ void main() {
     else { bas.y += h * 0.51; haut.y += h * 0.51; }
   } else haut.y += h;
   v_p = mix(bas, haut, q);
-  if (u_ombre > 0.5 && u_forme != 1 && u_forme != 4) {
+  if (u_ombre > 0.5 && u_forme != 1 && u_forme != 10) {
     // l'ombre est une bande couchée vers le sud-est : un rectangle dans son sens, sans coins vides à peindre
     const vec2 SENS = vec2(0.857493, -0.514496);
     float l = max(r * 1.15 + 1.0, r + 2.0);
@@ -256,7 +256,7 @@ void main() {
 }`;
 
 const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, ulve: COMMUN + FS_ULVE };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, ulve: 4 };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, ulve: 10 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };

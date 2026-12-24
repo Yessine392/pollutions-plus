@@ -56,4 +56,6 @@ Le plan gratuit de Vercel limite le nombre de déploiements par jour, et un dép
 
 ## Licences des données
 
-Hub'Eau, LCSQA, Géorisques : Licence Ouverte 2.0. Copernicus CAMS et Open-Meteo : CC BY 4.0 (Open-Meteo est gratuit pour un usage non commercial). Sentinel-5P (NO₂ satellite) : données Copernicus, libres et gratuites, via le registre AWS Open Data (MEEO). Fond de carte © CARTO, © OpenStreetMap. Contours : IGN Admin Express (communes), france-geojson (départements, régions), © contributeurs OpenStreetMap, ODbL (parcs), Natural Earth, domaine public (cours d'eau).
+La liste de référence est `src/lib/sources.ts` : la page [/licences](https://pollutions-plus.vercel.app/licences), l'API, les cartes intégrées et les crédits de la carte la lisent. Toute nouvelle donnée s'y ajoute, et dans `src/lib/creditsCarte.ts` si la carte l'affiche.
+
+Trois conditions à connaître : la base ARIA (BARPI) et les mosaïques EOxCloudless sont réservées aux usages non commerciaux ; l'API gratuite d'Open-Meteo aussi ; le fond CARTO demande une clé gratuite, `NEXT_PUBLIC_CARTO_KEY`.

@@ -8,7 +8,7 @@ import { classements } from "@/lib/usages";
 export const metadata: Metadata = {
   title: "Ma commune en un coup d'œil : eau, air, industrie, sols · Pollutions+",
   description:
-    "Tapez votre adresse : l'indice Pollutions+ résume l'eau du robinet, la rivière la plus proche, le NO₂ vu du satellite, l'industrie et les sols pollués autour de chez vous.",
+    "Tapez votre adresse : l'indice Pollutions+ résume l'eau du robinet, l'air mesuré par la station la plus proche, la rivière voisine, l'industrie et les sols pollués autour de chez vous.",
   alternates: { canonical: "/ma-commune" },
 };
 
@@ -59,7 +59,7 @@ export default async function Page() {
             {GRADES.map((g, i) => (
               <div
                 key={g}
-                className="flex items-center justify-center text-sm font-bold text-slate-950"
+                className="flex items-center justify-center text-sm font-bold text-[#0b0f17]"
                 style={{ width: `${(repartition[i] / total) * 100}%`, background: GRADE_COLORS[g] }}
                 title={`${g} : ${repartition[i]} communes`}
               >

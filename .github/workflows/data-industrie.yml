@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["scripts/build_industrie.py", "scripts/build_sols.py", "scripts/build_datacenters.py", ".github/workflows/data-industrie.yml"]
+    paths: ["scripts/build_industrie.py", "scripts/build_sols.py", "scripts/positions.py", "scripts/build_datacenters.py", ".github/workflows/data-industrie.yml"]
 
 permissions:
   contents: write
@@ -25,6 +25,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python scripts/build_industrie.py
+      # positions recoupées avec le registre des installations classées : en cas d'échec, rien n'est publié
+      - run: python scripts/positions.py industrie
       - run: python scripts/build_sols.py
       - run: python scripts/build_datacenters.py
       - run: python scripts/build_territoires.py

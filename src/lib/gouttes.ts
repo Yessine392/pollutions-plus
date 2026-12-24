@@ -270,7 +270,7 @@ export function goutteHTML(g: Goutte, r: RobinetData["rows"][number], cles: read
     const pastille = `<span style="display:inline-block;width:9px;height:9px;border-radius:9px;margin-right:7px;background:${x === null ? "transparent;box-shadow:inset 0 0 0 1px currentColor;opacity:.4" : `rgb(${teinte(k, x, encre).join(",")})`}"></span>`;
     const texte =
       x === null
-        ? `<span style="opacity:.6">${w.short} : non mesuré</span>`
+        ? `<span style="opacity:.72">${w.short} : non mesuré</span>`
         : `${w.short} : ${v === 0 ? "non détecté" : `${fmt(v!, k === "no3" ? 1 : 3)} ${w.unit}`}${x > 1 ? ` <strong>${fmt(x, 1)} × ${waterLa(k)}</strong>` : ""}`;
     return `<div style="font-size:12px;margin-top:3px">${pastille}${texte}</div>`;
   });
@@ -279,5 +279,5 @@ export function goutteHTML(g: Goutte, r: RobinetData["rows"][number], cles: read
     g.sorte === "maille" && g.n > 1
       ? `Commune médiane de ${g.n} communes voisines, hors dépassements. Approchez pour les voir une à une.`
       : "Pire analyse des 12 derniers mois";
-  return `<div>${titre}</div>${lignes.join("")}<div style="opacity:.6;font-size:11px;margin-top:5px;max-width:230px">${note}</div>`;
+  return `<div>${titre}</div>${lignes.join("")}<div style="opacity:.72;font-size:11px;margin-top:5px;max-width:230px">${note}</div>`;
 }
