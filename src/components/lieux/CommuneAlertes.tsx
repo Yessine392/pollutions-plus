@@ -31,7 +31,7 @@ export function CommuneAlertes({ code, nom }: { code: string; nom: string }) {
           </a>
         </div>
       </div>
-      {x === null && <div className="h-32 animate-pulse rounded-3xl bg-white/[0.04]" aria-label="Chargement des alertes" />}
+      {x === null && <div role="status" className="h-32 animate-pulse rounded-3xl bg-white/[0.04]" aria-label="Chargement des alertes" />}
       {x === "err" && <p className="text-sm text-white/45">Alertes indisponibles pour le moment.</p>}
       {x && x !== "err" && (
         <div className="space-y-4">

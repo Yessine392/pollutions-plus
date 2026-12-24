@@ -5,6 +5,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { INDUS, type IndusKey, RIVER, riverKeys, WATER, type WaterKey, fmt, fmtMass } from "@/lib/pollutants";
+import { SourcesDonnees } from "@/components/site/SourcesDonnees";
+import { TERRITOIRE_SOURCES } from "@/lib/sources";
 import { allTerritoires, communesOfDep, territoire } from "@/lib/server-data";
 import { Breadcrumbs, JsonLd, SITE } from "@/components/Seo";
 import { ZoneTendances } from "@/components/tendances/ZoneTendances";
@@ -252,7 +254,8 @@ async function Content({ params }: { params: P["params"] }) {
           </h2>
           <p className="mb-4 text-sm text-white/60">
             La fiche de chaque commune : eau du robinet, rivière la plus proche, industriels et sols pollués autour.{" "}
-            <span className="text-rose-300">●</span> une limite dépassée dans l&apos;eau du robinet sur 12 mois.
+            <span className="text-rose-300">●</span> une limite dépassée dans l&apos;eau du robinet sur 12 mois.{" "}
+            <span className="text-white/60">○</span> aucune analyse publiée pour cette commune.
           </p>
           <details className="group rounded-2xl bg-white/5 ring-1 ring-white/10" open={communes.length <= 60}>
             <summary className="cursor-pointer list-none px-4 py-3 text-sm text-white/80 hover:text-white">
@@ -265,6 +268,14 @@ async function Content({ params }: { params: P["params"] }) {
                   <Link href={`/commune/${c.code}`} className="text-white/75 hover:text-white hover:underline">
                     {c.nom}
                   </Link>
+                  {c.sans && (
+                    <>
+                      <span className="ml-1 text-white/60" aria-hidden="true">
+                        ○
+                      </span>
+                      <span className="sr-only"> (aucune analyse publiée)</span>
+                    </>
+                  )}
                   {c.over && (
                     <>
                       <span className="ml-1 text-rose-300" aria-hidden="true">
@@ -279,6 +290,7 @@ async function Content({ params }: { params: P["params"] }) {
           </details>
         </section>
       )}
+      <SourcesDonnees ids={TERRITOIRE_SOURCES} />
     </>
   );
 }
