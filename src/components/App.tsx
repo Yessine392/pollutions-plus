@@ -2121,6 +2121,7 @@ export default function App() {
               )}
             </button>
           </div>
+          <p className="mb-1.5 truncate text-[10px] text-white/60 sm:hidden">{cartouche.date ?? cartouche.ligne}</p>
           {cartouche.legende && (
             <div className="mb-1 flex items-center gap-2 text-[10px] text-white/60 sm:hidden">
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.[0].mot ?? cartouche.legende.gauche}</span>
@@ -2132,7 +2133,6 @@ export default function App() {
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.at(-1)?.mot ?? cartouche.legende.droite}</span>
             </div>
           )}
-          <p className="mb-1.5 truncate text-[10px] text-white/60 sm:hidden">{cartouche.date ?? cartouche.ligne}</p>
           <div className="pp-seg pp-vues grid grid-cols-6 gap-1 p-1" role="tablist" aria-label="Vue">
             {(["air", "eau", "rivieres", "nappes", "industrie", "territoire"] as const).map((m) => {
               const active = m === "nappes" ? mode === "rivieres" && milieu === "nap" : m === "rivieres" ? mode === m && milieu === "riv" : mode === m;
