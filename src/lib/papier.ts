@@ -7,6 +7,7 @@
 //   baignade     une perle par site ; littoral : une éprouvette par point de suivi des coquillages ;
 //   plages       les déchets de chaque plage suivie, flottant au large : un objet vaut 20 déchets pour 100 m ;
 //   steu         un bassin rond par station d'épuration, son volume suit la pollution reçue ;
+//   mines        la roche ouverte en géode sous les anciens titres miniers, un cristal par minerai ;
 //   pesticides   colonnes hexagonales ; nuit : lumière restante (or) et éteinte (bleu) ;
 //   nappes-*     la France creusée en terrasses, transparente hors du bloc, en clair et en foncé (-sombre) ;
 //   billes       une bille par accident industriel, sur son propre sol, opaque en clair comme en foncé ;
@@ -23,8 +24,8 @@ import { AIR_COLORS, encrePapier } from "./pollutants.ts";
 export const PAPIER = "#ece8df"; // même valeur que dans scripts/rendus/base.py
 export const NUIT = "#080c18";
 type NappeId = "nappes-no3" | "nappes-ades" | "nappes-pfas";
-export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "plages" | "steu" | "zones" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
-const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "plages", "steu", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
+export type RenduId = "pesticides" | "artif" | "radon" | "baignade" | "littoral" | "plages" | "steu" | "mines" | "zones" | "nuit" | "billes" | "rivieres-no3" | "rivieres-gly" | "rivieres-ampa" | NappeId;
+const RENDUS: RenduId[] = ["pesticides", "artif", "radon", "baignade", "littoral", "plages", "steu", "mines", "zones", "nuit", "billes", "rivieres-no3", "rivieres-gly", "rivieres-ampa", "nappes-no3", "nappes-ades", "nappes-pfas"];
 /** Emprise des tuiles (ouest, sud, est, nord), imprimée par `tuiler` */
 const EMPRISE: [number, number, number, number] = [-7.99, 40.38, 12.56, 52.23];
 

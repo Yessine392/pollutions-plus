@@ -1,7 +1,7 @@
 // Thème clair (papier) ou foncé (sombre), choisi par le visiteur et gardé d'une visite à l'autre.
 //
 // Le choix vaut pour tout le site. Quelques pages restent foncées quoi qu'il arrive : leurs cartes plein
-// écran (récits, visite guidée) et les cartes intégrées sur d'autres sites sont dessinées pour le noir.
+// écran (récits, sauf celui des maisons, visite guidée) et les cartes intégrées sur d'autres sites sont dessinées pour le noir.
 
 import { FOND_DEFAUT, ecrireFond, lireFond, themeDuFond, type FondId, type FondState } from "./fonds.ts";
 
@@ -11,7 +11,7 @@ export const THEME_DEFAUT: Theme = "papier";
 /** Couleur de la barre du navigateur, accordée à --pp-bg */
 export const THEME_BARRE: Record<Theme, string> = { papier: "#ece8df", sombre: "#070a12" };
 
-const TOUJOURS_SOMBRES = "^/(recits/.+|visualisations/visite|integrer/(carte|commune)(/.*)?)$";
+const TOUJOURS_SOMBRES = "^/(recits/(?!niveau-de-vie$).+|visualisations/visite|integrer/(carte|commune)(/.*)?)$";
 
 export const themeDePage = (chemin: string, choix: Theme): Theme => (new RegExp(TOUJOURS_SOMBRES).test(chemin) ? "sombre" : choix);
 

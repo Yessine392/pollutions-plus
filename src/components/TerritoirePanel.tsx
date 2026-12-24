@@ -4,10 +4,13 @@ import { type Releve, cleBaignade } from "@/lib/releves";
 import { margesTelephone } from "@/lib/panneau";
 import { useEffect, useMemo } from "react";
 import type { Map as MLMap } from "maplibre-gl";
+import Link from "next/link";
+import LegendeMaisons from "./carte/LegendeMaisons";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
 import { OBJETS, PLAGES_CLASSES, bilanPlages, plageClass, plages } from "@/lib/plages";
-import { type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
+import { METAUX, bilanMetal, deMetal, fmtTeneur, pxParKm, rayonKm } from "@/lib/metaux";
+import { METAUX_KEYS, isMetal, type MetalKey, type BruitKey, BRUIT_OMS, isBruit, isBruitNuit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, type NiveauData, niveauBornes, partsNiveau } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
 
@@ -54,7 +57,7 @@ export default function TerritoirePanel({
   const biv = useMemo(() => (isBiv(terrKey) ? bivariate(terrKey, data) : null), [terrKey, data]);
   const classes = useMemo(() => {
     const v = communeValues(terrKey, data);
-    return v ? classify(terrKey, v) : null;
+    return v ? classify(terrKey, v, data) : null;
   }, [terrKey, data]);
 
   // Chiffre clé et palmarès de la couche en cours
@@ -187,6 +190,17 @@ export default function TerritoirePanel({
           })),
       };
     }
+    if (isMetal(terrKey) && data.metaux && !isAbsent(data.metaux)) {
+      const d = data.metaux;
+      const m = METAUX[terrKey];
+      const b = bilanMetal(d, m.id);
+      return {
+        big: fmt(b.forts),
+        text: `prélèvements contiennent plus ${deMetal(m)} que d'ordinaire dans leur région, sur ${fmt(b.compares)} comparés. La moitié des sols du pays en contiennent moins de ${fmtTeneur(b.mediane)} mg/kg.`,
+        topTitle: "Les teneurs les plus fortes",
+        top: b.tete.map((r) => ({ key: String(d.rows[r.ligne][0]), label: `Secteur de ${r.nom}`, value: `${fmtTeneur(r.surf)} mg/kg`, releve: { quoi: "metaux", cle: String(d.rows[r.ligne][0]) } as Releve })),
+      };
+    }
     if (terrKey === "littoral" && data.rocch && !isAbsent(data.rocch)) {
       const d = data.rocch;
       const scored = d.rows.map((r) => ({ r, ratio: rocchRatio(d, r[6]) }));
@@ -222,6 +236,17 @@ export default function TerritoirePanel({
           .map((p) => ({ key: p.code, label: `${p.nom}, ${p.commune}`, value: fmt(Math.round(p.mediane)), color: PLAGES_CLASSES[plageClass(p.mediane)].color, releve: { quoi: "plages", cle: p.code } as Releve })),
       };
     }
+    if (terrKey === "niveau" && data.niveau_vie) {
+      const d = data.niveau_vie;
+      const [p, ville, campagne] = [partsNiveau(d), partsNiveau(d, (l) => !!l.ville), partsNiveau(d, (l) => !l.ville)];
+      const pc = (v: number) => `${Math.round(v * 100)} %`;
+      return {
+        big: `${pc(p[0].usine)} contre ${pc(p[4].usine)}`,
+        text: `des habitants vivent dans une commune dont la mairie est à moins de ${NIVEAU_KM} km d'un site Seveso : d'abord le groupe le plus modeste, puis le plus aisé. En ville, l'écart est de ${pc(ville[0].usine)} contre ${pc(ville[4].usine)} ; à la campagne, il s'inverse (${pc(campagne[0].usine)} contre ${pc(campagne[4].usine)}).`,
+        topTitle: "",
+        top: [],
+      };
+    }
     if (terrKey === "steu" && data.steu) {
       const d = data.steu;
       const l = d.rows.map((_, i) => ligneSteu(d, i)).map((s) => ({ s, e: steuEtat(s) }));
@@ -235,6 +260,19 @@ export default function TerritoirePanel({
           .sort((a, b) => (b.s.charge ?? 0) - (a.s.charge ?? 0))
           .slice(0, 6)
           .map(({ s }) => ({ key: s.code, label: s.commune, value: `${fmt(s.charge ?? 0)} EH`, color: STEU_ETATS[2].color, releve: { quoi: "steu", cle: s.code } as Releve })),
+      };
+    }
+    if (terrKey === "mines" && data.mines) {
+      const { titres, secteurs, uranium, part } = data.mines;
+      const graves = secteurs.rows.filter((s) => CLASSES_MINE[s[9]].rang >= 2);
+      return {
+        big: fmt(graves.length),
+        text: `secteurs de déchets miniers au risque potentiel élevé ou très élevé, sur ${secteurs.rows.length} publiés. Dans ${graves.filter((s) => s[11]).length} d'entre eux, l'état des milieux a été étudié sur place. S'y ajoutent ${fmt(uranium.rows.length)} anciens sites d'uranium et ${fmt(titres.rows.length)} titres miniers expirés, sur ${part.toLocaleString("fr-FR")} % du pays.`,
+        topTitle: "Risque potentiel très élevé (classe E)",
+        top: secteurs.rows
+          .filter((s) => s[9] === "E")
+          .sort((a, b) => a[1].localeCompare(b[1], "fr"))
+          .map((s) => ({ key: s[0], label: s[1], value: `${s[7].toLowerCase()} · ${s[6]}`, color: MINERAIS[s[8]].color, releve: { quoi: "mines", cle: `s:${s[0]}` } as Releve })),
       };
     }
     if (terrKey === "baignade" && data.baignade) {
@@ -274,13 +312,13 @@ export default function TerritoirePanel({
     <div className="pp-stagger space-y-3">
       <div className="flex flex-wrap gap-1.5">
         {terrKeys
-          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere") && (!isBruit(k) || k === "bruit"))
+          .filter((k) => !isBiv(k) && (!isArtif(k) || k === "artif") && (!isLum(k) || k === "lumiere") && (!isBruit(k) || k === "bruit") && (!isMetal(k) || k === "metaux"))
           .map((k) => {
-            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : isBruit(k) ? isBruit : null;
+            const grp = isArtif(k) ? isArtif : isLum(k) ? isLum : isBruit(k) ? isBruit : isMetal(k) ? isMetal : null;
             const on = grp ? grp(terrKey) : terrKey === k;
             return (
               <button key={k} onClick={() => !(grp && on) && setTerrKey(k)} data-active={on} aria-pressed={on} className="pp-chip">
-                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : isBruit(k) ? "Bruit" : TERR[k].short}
+                {isArtif(k) ? "Artificialisation" : isLum(k) ? "Lumière la nuit" : isBruit(k) ? "Bruit" : isMetal(k) ? "Métaux des sols" : TERR[k].short}
               </button>
             );
           })}
@@ -342,6 +380,15 @@ export default function TerritoirePanel({
           </div>
         </div>
       )}
+      {isMetal(terrKey) && (
+        <div className="pp-seg grid grid-cols-4 gap-1 rounded-xl p-0.5" role="group" aria-label="Métal">
+          {METAUX_KEYS.map((k) => (
+            <button key={k} onClick={() => setTerrKey(k)} data-active={terrKey === k} aria-pressed={terrKey === k} className="pp-seg-btn rounded-lg px-1.5 py-1.5 text-[11px]">
+              {TERR[k].short}
+            </button>
+          ))}
+        </div>
+      )}
       {volume && (
         <div className="flex items-center gap-2 text-[11px]">
           <span className="pp-eyebrow">Carte</span>
@@ -355,6 +402,7 @@ export default function TerritoirePanel({
         </div>
       )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
+      {isMetal(terrKey) && <MetauxLegende k={terrKey} />}
       {absent ? (
         <p className="text-xs leading-relaxed text-white/50">
           Nouvelle couche : les données arrivent avec la prochaine collecte automatique (le 12 du mois, ou dès la mise en ligne).
@@ -371,6 +419,8 @@ export default function TerritoirePanel({
           {"lumYears" in stat && stat.lumYears && <LumYears {...stat.lumYears} />}
         </div>
       )}
+      {terrKey === "niveau" && volume?.on && data.niveau_vie && <LegendeMaisons clair={encrePapier()} />}
+      {terrKey === "niveau" && data.niveau_vie && <NiveauBarres d={data.niveau_vie} />}
       {isBruit(terrKey) && !absent && <BruitNote k={terrKey} />}
       {leg.length > 0 && (
         <ul className="space-y-1">
@@ -490,6 +540,13 @@ export default function TerritoirePanel({
           </p>
         </div>
       )}
+      {isMetal(terrKey) && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur une coulée pour tous les métaux du prélèvement. Chaque valeur vient d&apos;une seule parcelle de 400 m², placée au centre de sa
+          maille de 16 km sans dire où elle se trouve : elle ne dit rien d&apos;une adresse ou d&apos;un jardin. L&apos;ordinaire de la région est calculé par
+          INRAE sur les prélèvements situés à moins de 50 km. Une forte teneur peut venir de la roche seule.
+        </p>
+      )}
       {terrKey === "steu" && data.steu && (
         <p className="text-[11px] leading-relaxed text-white/40">
           Cliquez sur une station pour le détail de l&apos;avis et l&apos;endroit de son rejet. Un équivalent-habitant (EH) est la pollution
@@ -499,6 +556,35 @@ export default function TerritoirePanel({
             portail national de l&apos;assainissement collectif
           </a>
           .
+        </p>
+      )}
+      {terrKey === "mines" && data.mines && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur un cristal pour sa fiche. L&apos;État publie son classement sans coordonnées : chaque secteur est posé sur le titre minier
+          ou la commune du même nom, à quelques kilomètres près. Les bassins de charbon n&apos;ont pas reçu de classe. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://camino.beta.gouv.fr" target="_blank" rel="noreferrer">
+            Camino
+          </a>
+          ,{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://www.ecologie.gouv.fr/gestion-lapres-mine" target="_blank" rel="noreferrer">
+            ministère chargé de l&apos;écologie
+          </a>{" "}
+          (état {data.mines.secteurs.etat}) et{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://mimausabdd.asnr.fr" target="_blank" rel="noreferrer">
+            ASNR, MIMAUSA
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "niveau" && data.niveau_vie && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Le niveau de vie est la médiane de toute la commune : ses quartiers peuvent être très différents. Chaque groupe compte un
+          cinquième des habitants de métropole ; {fmt(Math.round(data.niveau_vie.sans_niveau / 1000))} 000 personnes vivent dans une commune
+          trop petite pour être publiée. Pour l&apos;air, les plus modestes et les plus aisés sont les plus exposés, parce qu&apos;ils
+          vivent plus souvent en ville.{" "}
+          <Link className="underline decoration-white/20 hover:text-white/70" href="/recits/niveau-de-vie">
+            Lire le récit
+          </Link>
         </p>
       )}
       {terrKey === "chlordecone" && (
@@ -511,6 +597,66 @@ export default function TerritoirePanel({
           Sources : {sources.join(" · ")}.
         </p>
       )}
+    </div>
+  );
+}
+
+/** Part des habitants de chaque groupe près d'un site Seveso, et dans un air au-dessus du repère de l'OMS. */
+function NiveauBarres({ d }: { d: NiveauData }) {
+  const p = partsNiveau(d);
+  return (
+    <div className="space-y-2">
+      {(["usine", "air"] as const).map((k) => (
+        <div key={k}>
+          <p className="mb-1 text-[11px] text-white/65">{k === "usine" ? `À moins de ${NIVEAU_KM} km d'un site Seveso` : "NO₂ au-dessus du repère de l'OMS"}</p>
+          <div className="grid grid-cols-5 gap-1">
+            {p.map((g, i) => (
+              <div key={i} title={`Groupe ${NIVEAU_MOTS[i]} : ${niveauBornes(d, i)}`}>
+                <div className="flex h-9 items-end">
+                  <div className="w-full rounded-t-[3px]" style={{ height: `${g[k] * 100}%`, background: NIVEAU_COULEURS[i] }} />
+                </div>
+                <p className="pp-num mt-0.5 text-center text-[11px] text-white/75">{Math.round(g[k] * 100)} %</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Taille des coulées pour quelques teneurs repères, et sens des deux teintes. */
+function MetauxLegende({ k }: { k: MetalKey }) {
+  const m = METAUX[k];
+  // tailles de la carte au zoom 6,4 : le pays en grand sur un ordinateur
+  const r = m.reperes.map((v) => rayonKm(v, m) * pxParKm(6.4));
+  const haut = Math.max(...r) * 2;
+  return (
+    <div className="text-[11px] text-white/65">
+      <ul className="flex items-end justify-between gap-1" aria-label={`Taille selon la teneur en ${m.nom.toLowerCase()}, en milligrammes par kilo de terre`}>
+        {m.reperes.map((v, i) => (
+          <li key={v} className="flex flex-1 flex-col items-center gap-1">
+            <span className="flex items-center" style={{ height: haut }}>
+              <span className="rounded-full ring-1 ring-black/15" style={{ width: r[i] * 2, height: r[i] * 2, background: `radial-gradient(circle at 35% 30%, ${m.vif}, ${m.terne} 75%)` }} />
+            </span>
+            <span className="pp-num">{v.toLocaleString("fr-FR")}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-white/45">Milligrammes par kilo de terre. L&apos;échelle change d&apos;un métal à l&apos;autre.</p>
+      <ul className="mt-2 space-y-1">
+        {(
+          [
+            [m.vif, "plus que l'ordinaire de la région"],
+            [m.terne, "dans l'ordinaire, ou sans repère publié"],
+          ] as const
+        ).map(([c, t]) => (
+          <li key={t} className="flex items-center gap-2">
+            <span className="h-2.5 w-5 shrink-0 rounded-sm ring-1 ring-white/20" style={{ background: c }} />
+            {t}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
