@@ -246,11 +246,11 @@ export const SOURCES: Record<SourceId, Source> = {
     mention: "Ministère de la Santé, SISE-Eaux",
   },
   bruit: {
-    titre: "Cartes de bruit stratégiques 2022 (routes et voies ferrées) et plans d'exposition au bruit des aérodromes",
-    producteur: "Cerema et Université Gustave Eiffel (directive 2002/49/CE) ; DGAC, par la Géoplateforme de l'IGN",
+    titre: "Cartes de bruit stratégiques 2022 (routes et voies ferrées)",
+    producteur: "Cerema et Université Gustave Eiffel (directive 2002/49/CE)",
     url: "https://www.data.gouv.fr/datasets/cartes-de-bruit-strategiques-des-reseaux-routiers-et-ferroviaires-non-concedes-directive-europeenne-2002-49-ce",
     licence: "lo2",
-    mention: "Cerema, cartes de bruit 2022 ; DGAC, plans d'exposition au bruit",
+    mention: "Cerema, cartes de bruit 2022",
   },
   rocch: {
     titre: "Contaminants chimiques dans les coquillages (réseau ROCCH)",

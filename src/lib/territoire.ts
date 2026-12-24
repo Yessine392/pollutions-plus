@@ -3,7 +3,7 @@
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
 export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | ArtifKey | LumKey | BruitKey | BivKey;
-export type BruitKey = "bruit" | "bruit-nuit" | "bruit-rail" | "bruit-rail-nuit" | "bruit-air";
+export type BruitKey = "bruit" | "bruit-nuit" | "bruit-rail" | "bruit-rail-nuit";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
 export type BivKey = "x-pest" | "x-no3" | "x-pfas";
@@ -85,13 +85,6 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
       "Niveau de bruit moyen entre 22 h et 6 h (Ln) le long des voies ferrées les plus fréquentées, où les trains de fret roulent souvent la nuit. L'OMS recommande de rester sous 44 dB la nuit pour le rail.",
     files: ["bruit"],
   },
-  "bruit-air": {
-    label: "Bruit des avions",
-    short: "Avions",
-    blurb:
-      "Zones de bruit autour des aérodromes (plans d'exposition au bruit). Elles servent à limiter les constructions, de la zone A, la plus exposée, à la zone D, et tiennent compte du trafic attendu à long terme : ce ne sont pas des mesures. L'OMS recommande de rester sous 45 dB pour les avions.",
-    files: ["bruit"],
-  },
   artif: {
     label: "Sols consommés depuis 2011",
     short: "Consommés",
@@ -166,7 +159,7 @@ export const ARTIF_KEYS: ArtifKey[] = ["artif", "artif-ocs", "artif-imp"];
 export const isArtif = (k: TerrKey): k is ArtifKey => k.startsWith("artif");
 export const LUM_KEYS: LumKey[] = ["lumiere", "lumiere-evol", "lumiere-ext"];
 export const isLum = (k: TerrKey): k is LumKey => k.startsWith("lumiere");
-export const BRUIT_KEYS: BruitKey[] = ["bruit", "bruit-nuit", "bruit-rail", "bruit-rail-nuit", "bruit-air"];
+export const BRUIT_KEYS: BruitKey[] = ["bruit", "bruit-nuit", "bruit-rail", "bruit-rail-nuit"];
 export const isBruit = (k: TerrKey): k is BruitKey => k.startsWith("bruit");
 export const isBruitNuit = (k: TerrKey) => isBruit(k) && k.endsWith("-nuit");
 /** Tuiles vectorielles du site (scripts/build_bruit.py), un dossier par source et par période. */
@@ -175,7 +168,6 @@ export const BRUIT_TUILES: Record<BruitKey, string> = {
   "bruit-nuit": "route-nuit",
   "bruit-rail": "rail-jour",
   "bruit-rail-nuit": "rail-nuit",
-  "bruit-air": "avion",
 };
 export type BruitData = {
   source: string;
@@ -185,26 +177,18 @@ export type BruitData = {
   departements: Record<string, string[]>;
   /** km² exposés à AU MOINS ce niveau, par couche puis par niveau en dB */
   km2: Record<string, Record<string, number>>;
-  aerodromes: Record<string, number>;
 };
 export const BRUIT_COULEURS = ["#F2B63C", "#EE7F33", "#D9413F", "#A3246B", "#5B2A8C"];
-const BRUIT_ZONES = [
-  { cle: "D", mot: "zone D", label: "zone D · bruit faible, isolation des logements neufs exigée" },
-  { cle: "C", mot: "zone C", label: "zone C · bruit modéré, constructions limitées" },
-  { cle: "B", mot: "zone B", label: "zone B · bruit fort" },
-  { cle: "A", mot: "zone A", label: "zone A · bruit très fort" },
-];
 /** Classes d'une carte de bruit, de la plus faible à la plus forte : clé lue dans la tuile, libellé et couleur. */
-export function bruitClasses(k: BruitKey): { cle: number | string; mot: string; label: string; color: string }[] {
-  if (k === "bruit-air") return BRUIT_ZONES.map((z, i) => ({ ...z, color: BRUIT_COULEURS[i] }));
+export function bruitClasses(k: BruitKey): { cle: number; label: string; color: string }[] {
   const bas = isBruitNuit(k) ? 50 : 55;
   return BRUIT_COULEURS.map((color, i) => {
     const n = bas + 5 * i;
-    return { cle: n, mot: String(n), label: i === 4 ? `plus de ${n} dB` : `${n} à ${n + 5} dB`, color };
+    return { cle: n, label: i === 4 ? `plus de ${n} dB` : `${n} à ${n + 5} dB`, color };
   });
 }
 /** Repères de l'OMS (lignes directrices 2018) : Lden le jour, Lnight la nuit. */
-export const BRUIT_OMS: Record<BruitKey, number> = { bruit: 53, "bruit-nuit": 45, "bruit-rail": 54, "bruit-rail-nuit": 44, "bruit-air": 45 };
+export const BRUIT_OMS: Record<BruitKey, number> = { bruit: 53, "bruit-nuit": 45, "bruit-rail": 54, "bruit-rail-nuit": 44 };
 
 /** Contaminants des coquillages (scripts/build_rocch.py) : par point, la dernière mesure de chaque
  * paramètre [valeur, unité, sous la limite de quantification (1), date, libellé]. */

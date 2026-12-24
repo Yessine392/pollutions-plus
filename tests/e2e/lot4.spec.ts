@@ -15,7 +15,7 @@ test("Robinet : la couche TFA, avec son repère plutôt qu'une limite", async ({
   expect(errors).toEqual([]);
 });
 
-test("Territoire : le bruit des routes, des trains et des avions, de jour et de nuit", async ({ page }) => {
+test("Territoire : le bruit des routes et des trains, de jour et de nuit", async ({ page }) => {
   const errors = await open(page, "/?vue=territoire&p=bruit");
   await expect(page.getByRole("button", { name: "Bruit", exact: true })).toHaveAttribute("aria-pressed", "true");
   const source = page.getByRole("group", { name: "Source de bruit" });
@@ -25,13 +25,10 @@ test("Territoire : le bruit des routes, des trains et des avions, de jour et de 
   await periode.getByRole("button", { name: "La nuit" }).click();
   await expectDrawn(page, ["bruit-bruit-nuit"]);
   await expect(page.getByText("50 à 55 dB")).toBeVisible();
-  // la nuit reste choisie en passant aux trains ; les avions n'ont pas de carte de nuit
+  // la nuit reste choisie en passant aux trains
   await source.getByRole("button", { name: "Trains", exact: true }).click();
   await expectDrawn(page, ["bruit-bruit-rail-nuit"]);
   await expect(page).toHaveURL(/p=bruit-rail-nuit/);
-  await source.getByRole("button", { name: "Avions", exact: true }).click();
-  await expectDrawn(page, ["bruit-bruit-air"]);
-  await expect(periode).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

@@ -1,4 +1,4 @@
-name: "Données (cartes de bruit : routes, voies ferrées, aérodromes)"
+name: "Données (cartes de bruit : routes et voies ferrées)"
 
 on:
   schedule:

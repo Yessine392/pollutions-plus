@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""Cartes de bruit : routes et voies ferrées, jour (Lden) et nuit (Ln), et zones de bruit des aérodromes.
+"""Cartes de bruit des routes et des voies ferrées, jour (Lden) et nuit (Ln).
 
-Sources (Licence Ouverte 2.0) :
-- Cerema, cartes de bruit stratégiques 2022 (4e échéance) des réseaux routiers et ferroviaires non
-  concédés : un zip de Shapefile par département sur data.gouv.fr. Seules les cartes de type A (zones
-  exposées) servent ; les cartes de type C (dépassement des valeurs limites) sont écartées.
-- DGAC, plans d'exposition au bruit (PEB), WFS de la Géoplateforme.
+Source : Cerema, cartes de bruit stratégiques 2022 (4e échéance) des réseaux routiers et ferroviaires non
+concédés, un zip de Shapefile par département sur data.gouv.fr (Licence Ouverte 2.0). Seules les cartes
+de type A (zones exposées) servent ; celles de type C (dépassement des valeurs limites) sont écartées.
 
-Non couverts par ces sources : autoroutes concédées, Métropole du Grand Paris, bruit industriel.
+Non couverts : autoroutes concédées, Métropole du Grand Paris, avions et industries. La couche PEB de la
+Géoplateforme (dgac_peb_arrete_wfs) ne donne que les arrêtés, pas les zones de bruit.
 
 Chaque isophone est cumulée (« au moins 55 dB », « au moins 60 dB »…), simplifiée, puis redécoupée en bandes
 qui ne se recouvrent pas : ni trou entre deux bandes, ni couleur doublée là où deux routes se croisent.
 
 Dépendances : pip install geopandas pyogrio shapely mapbox-vector-tile
-Sorties : public/data/bruit/{route,rail}-{jour,nuit}/{z}/{x}/{y}.pbf et public/data/bruit/avion/… (gzip,
-couche « bruit », propriété « n » = borne basse en dB, ou « zone » pour les avions), public/data/bruit.json"""
+Sorties : public/data/bruit/{route,rail}-{jour,nuit}/{z}/{x}/{y}.pbf (gzip,
+couche « bruit », propriété « n » = borne basse en dB), public/data/bruit.json"""
 import collections
 import concurrent.futures as cf
 import datetime as dt
@@ -28,14 +27,11 @@ import shutil
 import sys
 import tempfile
 import time
-import urllib.parse
 import urllib.request
-import xml.etree.ElementTree as ET
 import zipfile
 
 import geopandas as gpd
 import mapbox_vector_tile
-import numpy as np
 import pyogrio
 import shapely
 
@@ -43,8 +39,7 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", 
 OUT = os.path.join(DATA, "bruit")
 JEU = "cartes-de-bruit-strategiques-des-reseaux-routiers-et-ferroviaires-non-concedes-directive-europeenne-2002-49-ce"
 API = f"https://www.data.gouv.fr/api/1/datasets/{JEU}/"
-WFS = "https://data.geopf.fr/wfs/ows"
-VERSION = 1  # à augmenter quand le traitement change : force une nouvelle collecte
+VERSION = 2  # à augmenter quand le traitement change : force une nouvelle collecte
 NIVEAUX = {"jour": [55, 60, 65, 70, 75], "nuit": [50, 55, 60, 65, 70]}
 COUCHES = ["route-jour", "route-nuit", "rail-jour", "rail-nuit"]
 MIN_DEPS = 85
@@ -181,13 +176,37 @@ def generaliser(g, z):
     return shapely.multipolygons(parts[shapely.area(parts) > pixel * pixel]) if len(parts) else shapely.MultiPolygon()
 
 
+def morceler(p):
+    """Coupe en deux un polygone très troué : MapLibre ignore les trous au-delà de 500 et remplirait la forme."""
+    if len(p.interiors) <= 400:
+        return [p]
+    x0, y0, x1, y1 = p.bounds
+    if x1 - x0 > y1 - y0:
+        m = (x0 + x1) // 2
+        moities = [(x0, y0, m, y1), (m, y0, x1, y1)]
+    else:
+        m = (y0 + y1) // 2
+        moities = [(x0, y0, x1, m), (x0, m, x1, y1)]
+    return [r for b in moities for q in shapely.get_parts(polygones(shapely.intersection(p, shapely.box(*b)))) for r in morceler(q)]
+
+
+def au_pixel(g, x0, y0, t, grille):
+    """Géométrie en unités entières de la tuile. set_precision garde des anneaux valides : un simple arrondi
+    des sommets croisait un quart des contours, et la carte dessinait des aplats qui n'existent pas."""
+    g = shapely.transform(g, lambda c: (c - [x0, y0]) * grille / t)
+    g = polygones(shapely.set_precision(g, 1))
+    parts = [r for p in shapely.get_parts(g) for r in morceler(p)]
+    # les coupes peuvent tomber entre deux unités : second passage, sans effet sur les autres formes
+    parts = [r for p in parts for r in shapely.get_parts(polygones(shapely.set_precision(p, 1))) if not r.is_empty]
+    return shapely.multipolygons(parts) if parts else shapely.MultiPolygon()
+
+
 def ecrire_tuile(dossier, z, x, y, objets):
     t = MONDE / 2**z
     x0, y1 = -MONDE / 2 + x * t, MONDE / 2 - y * t
-    data = mapbox_vector_tile.encode(
-        [{"name": "bruit", "features": objets}],
-        default_options={"quantize_bounds": (x0, y1 - t, x0 + t, y1), "extents": EXTENT if z >= 9 else 2048},
-    )
+    grille = EXTENT if z >= 9 else 2048
+    entiers = [{**o, "geometry": au_pixel(o["geometry"], x0, y1 - t, t, grille)} for o in objets]
+    data = mapbox_vector_tile.encode([{"name": "bruit", "features": [o for o in entiers if not o["geometry"].is_empty]}], default_options={"extents": grille})
     data = gzip.compress(data, compresslevel=9, mtime=0)
     os.makedirs(os.path.join(dossier, str(z), str(x)), exist_ok=True)
     with open(os.path.join(dossier, str(z), str(x), f"{y}.pbf"), "wb") as f:
@@ -195,9 +214,22 @@ def ecrire_tuile(dossier, z, x, y, objets):
     return len(data)
 
 
+def invalides(fichiers):
+    """Part des polygones qui se croisent dans les tuiles écrites, relues comme le ferait la carte."""
+    n = faux = 0
+    for f in fichiers:
+        with open(f, "rb") as h:
+            d = mapbox_vector_tile.decode(gzip.decompress(h.read()))
+        for o in d.get("bruit", {}).get("features", []):
+            v = shapely.is_valid(shapely.get_parts(shapely.from_geojson(json.dumps(o["geometry"]))))
+            n += len(v)
+            faux += int((~v).sum())
+    return n, faux
+
+
 def tuiler(arg):
     """Une couche à un zoom. formes : {clé: [géométries]} de la bande la plus forte à la plus faible."""
-    nom, z, formes, prop = arg
+    nom, z, formes = arg
     dossier = os.path.join(OUT, nom)
     par_tuile = collections.defaultdict(lambda: collections.defaultdict(list))
     for cle, geoms in formes:
@@ -224,56 +256,13 @@ def tuiler(arg):
             bande = polygones(shapely.difference(tout, deja))
             deja = polygones(shapely.union_all([deja, tout]))
             if not bande.is_empty:
-                objets.append({"geometry": bande, "properties": {prop: cle}})
+                objets.append({"geometry": bande, "properties": {"n": cle}})
         if objets:
             octets += ecrire_tuile(dossier, z, x, y, objets)
             n += 1
     # Tuiles vides sous chaque tuile pleine : sans elles, la carte garderait à l'écran la tuile du zoom
     # précédent, aux bandes élargies, là où il n'y a rien à dessiner.
     return nom, z, n, octets, sorted(par_tuile)
-
-
-def aerodromes():
-    """Zones A à D des plans d'exposition au bruit (WFS de la Géoplateforme) : {zone: [géométries]}."""
-    caps = ET.fromstring(lire(f"{WFS}?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetCapabilities"))
-    noms = [e.text for e in caps.iter() if e.tag.endswith("}Name") and e.text and re.search(r"\bpeb|peb_|exposition_au_bruit", e.text, re.I)]
-    print("Couches PEB :", noms, flush=True)
-    for service, url in {
-        "WFS": f"{WFS}?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetCapabilities",
-        "WMTS": "https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetCapabilities",
-        "WMS": "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities",
-    }.items():
-        try:
-            t = lire(url).decode("utf-8", "replace")
-            print(f"  {service}, noms DGAC ou bruit :", sorted(set(re.findall(r">([^<>]*(?:dgac|peb|bruit)[^<>]*)<", t, re.I)))[:40], flush=True)
-        except Exception as exc:  # noqa: BLE001
-            print(f"  {service} : {exc}", flush=True)
-    zones, n = collections.defaultdict(list), 0
-    for nom in noms:
-        debut = 0
-        while True:
-            q = urllib.parse.urlencode(
-                {"SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature", "TYPENAMES": nom, "OUTPUTFORMAT": "application/json", "SRSNAME": "EPSG:4326", "COUNT": 500, "STARTINDEX": debut}
-            )
-            fs = json.loads(lire(f"{WFS}?{q}")).get("features", [])
-            if debut == 0 and fs:
-                print(f"  {nom} : propriétés {fs[0]['properties']}", flush=True)
-            for f in fs:
-                p = {k.lower(): v for k, v in f["properties"].items()}
-                zone = str(p.get("zone") or p.get("zone_peb") or "").strip().upper()[-1:]
-                if zone not in "ABCD" or not zone or not f.get("geometry"):
-                    continue
-                zones[zone].append(shapely.from_geojson(json.dumps(f["geometry"])))
-                n += 1
-            if len(fs) < 500:
-                break
-            debut += 500
-    out = {}
-    for z, gs in zones.items():
-        s = gpd.GeoSeries(gs, crs=4326).to_crs(3857).values
-        out[z] = [polygones(shapely.make_valid(g)) for g in s]
-    print(f"Aérodromes : {n} zones", {z: len(g) for z, g in out.items()}, flush=True)
-    return out
 
 
 def main():
@@ -289,15 +278,6 @@ def main():
             ancien["updated"] = aujourdhui
             json.dump(ancien, open(chemin, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
             return
-    # Les avions ne bloquent pas les routes et les trains : sans zones lisibles, le site n'affiche pas ce bouton
-    try:
-        peb = aerodromes()
-    except Exception as exc:  # noqa: BLE001
-        print(f"✗ aérodromes : {exc}", flush=True)
-        peb = {}
-    if len(peb.get("C", [])) < 100:
-        print("Plans d'exposition au bruit absents ou incomplets : couche avions non publiée.", flush=True)
-        peb = {}
     print(f"{len(res)} fichiers ; licence {jeu.get('license')}", flush=True)
 
     formes = {c: collections.defaultdict(list) for c in COUCHES}
@@ -332,9 +312,7 @@ def main():
     travaux = []
     for z in range(ZMAX, ZMIN - 1, -1):
         for c in COUCHES:
-            travaux.append((c, z, [(n, formes[c][n]) for n in sorted(formes[c], reverse=True)], "n"))
-        if peb:
-            travaux.append(("avion", z, [(k, peb[k]) for k in "ABCD" if k in peb], "zone"))
+            travaux.append((c, z, [(n, formes[c][n]) for n in sorted(formes[c], reverse=True)]))
     total, enfants = 0, []
     with cf.ProcessPoolExecutor() as pool:
         for nom, z, n, octets, pleines in pool.map(tuiler, travaux):
@@ -348,11 +326,17 @@ def main():
             ecrire_tuile(os.path.join(OUT, nom), z, x, y, [])
             vides += 1
     print(f"{vides} tuiles vides")
+    # contrôle d'un tirage régulier des tuiles avant de publier
+    tout = sorted(os.path.join(r, f) for r, _, fs in os.walk(OUT) for f in fs)
+    n, faux = invalides(tout[::7])
+    print(f"Relecture : {n} polygones, {faux} invalides")
+    if not n or faux / n > 0.001:
+        sys.exit("Tuiles aux contours croisés : rien n'est publié.")
     print(f"Total {total / 1e6:.1f} Mo")
 
     json.dump(
         {
-            "source": "Cerema, cartes de bruit stratégiques 2022" + (" ; DGAC, plans d'exposition au bruit" if peb else ""),
+            "source": "Cerema, cartes de bruit stratégiques 2022",
             "updated": aujourdhui,
             "empreinte": empreinte,
             "zmin": ZMIN,
@@ -360,7 +344,6 @@ def main():
             "departements": {c: sorted(set(v)) for c, v in deps.items()},
             # surface exposée à AU MOINS ce niveau, en km²
             "km2": {c: {str(n): round(surfaces[c][n], 1) for n in sorted(surfaces[c])} for c in COUCHES},
-            "aerodromes": {k: len(v) for k, v in sorted(peb.items())},
         },
         open(chemin, "w", encoding="utf-8"),
         ensure_ascii=False,

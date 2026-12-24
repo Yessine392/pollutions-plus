@@ -231,8 +231,7 @@ export default function TerritoirePanel({
   }, [terrKey, data]);
 
   const leg = legend(terrKey, classes);
-  const bruit = data.bruit;
-  const avions = !!bruit && !isAbsent(bruit) && Object.keys(bruit.aerodromes).length > 0;
+
   const sources = t.files
     .flatMap((f) => {
       const d = data[f];
@@ -289,10 +288,10 @@ export default function TerritoirePanel({
       {isBruit(terrKey) && (
         <div className="space-y-1.5">
           <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Source de bruit">
-            {(["bruit", "bruit-rail", "bruit-air"] as const).filter((k) => k !== "bruit-air" || avions).map((k) => {
+            {(["bruit", "bruit-rail"] as const).map((k) => {
               const on = terrKey.replace("-nuit", "") === k;
               // la période choisie reste en passant des routes aux trains
-              const cible = isBruitNuit(terrKey) && k !== "bruit-air" ? (`${k}-nuit` as BruitKey) : k;
+              const cible = isBruitNuit(terrKey) ? (`${k}-nuit` as BruitKey) : k;
               return (
                 <button key={k} onClick={() => !on && setTerrKey(cible)} data-active={on} aria-pressed={on} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
                   {TERR[k].short}
@@ -300,19 +299,17 @@ export default function TerritoirePanel({
               );
             })}
           </div>
-          {terrKey !== "bruit-air" && (
-            <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Période">
-              {[false, true].map((nuit) => {
-                const on = isBruitNuit(terrKey) === nuit;
-                const base = terrKey.replace("-nuit", "") as "bruit" | "bruit-rail";
-                return (
-                  <button key={String(nuit)} onClick={() => setTerrKey(nuit ? `${base}-nuit` : base)} data-active={on} aria-pressed={on} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
-                    {nuit ? "La nuit" : "Sur 24 heures"}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Période">
+            {[false, true].map((nuit) => {
+              const on = isBruitNuit(terrKey) === nuit;
+              const base = terrKey.replace("-nuit", "") as "bruit" | "bruit-rail";
+              return (
+                <button key={String(nuit)} onClick={() => setTerrKey(nuit ? `${base}-nuit` : base)} data-active={on} aria-pressed={on} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5 text-[11px]">
+                  {nuit ? "La nuit" : "Sur 24 heures"}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
       {volume && (
@@ -577,15 +574,9 @@ function BivLegend({ biv }: { biv: NonNullable<ReturnType<typeof bivariate>> }) 
 function BruitNote({ k }: { k: BruitKey }) {
   return (
     <p className="text-[11px] leading-relaxed text-white/45" data-testid="bruit-note">
-      {k === "bruit-air" ? (
-        <>Seuls les aérodromes dotés d&apos;un plan d&apos;exposition au bruit apparaissent. Zoomez pour voir les limites exactes.</>
-      ) : (
-        <>
-          Repère de l&apos;OMS : {BRUIT_OMS[k]} dB. La carte ne commence qu&apos;à {isBruitNuit(k) ? 50 : 55} dB et ne couvre que les grands axes. Il manque les
-          autoroutes à péage, la métropole du Grand Paris et le bruit des industries : sans couleur ne veut pas dire silencieux. De loin, les
-          bandes sont élargies pour rester visibles ; leur vraie largeur apparaît en zoomant.
-        </>
-      )}
+      Repère de l&apos;OMS : {BRUIT_OMS[k]} dB. La carte ne commence qu&apos;à {isBruitNuit(k) ? 50 : 55} dB et ne couvre que les grands axes. Il manque
+      Paris et sa petite couronne, les autoroutes à péage, les avions et les industries : sans couleur ne veut pas dire silencieux. De loin, les
+      bandes sont élargies pour rester visibles ; leur vraie largeur apparaît en zoomant.
     </p>
   );
 }

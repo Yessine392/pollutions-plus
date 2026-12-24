@@ -1397,7 +1397,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = isBruit(terrKey) ? (terrKey === "bruit-air" ? "Autour des aérodromes" : isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1535,17 +1535,16 @@ export default function App() {
       } else if (isBruit(terrKey) && terrData.bruit && !isAbsent(terrData.bruit)) {
         const c = bruitClasses(terrKey);
         const km2 = terrData.bruit.km2[BRUIT_TUILES[terrKey]];
-        if (km2)
-          chiffre = {
-            valeur: Math.round(km2[c[0].cle]).toLocaleString("fr-FR"),
-            unite: "km² exposés",
-            contexte: `à ${c[0].cle} dB ou plus ${isBruitNuit(terrKey) ? "la nuit" : "en moyenne sur 24 heures"}, dont ${Math.round(km2[c[2].cle]).toLocaleString("fr-FR")} km² à ${c[2].cle} dB ou plus.`,
-          };
+        chiffre = {
+          valeur: Math.round(km2[c[0].cle]).toLocaleString("fr-FR"),
+          unite: "km² exposés",
+          contexte: `à ${c[0].cle} dB ou plus ${isBruitNuit(terrKey) ? "la nuit" : "en moyenne sur 24 heures"}, dont ${Math.round(km2[c[2].cle]).toLocaleString("fr-FR")} km² à ${c[2].cle} dB ou plus.`,
+        };
         legende = {
           stops: [],
           gauche: "",
           droite: "",
-          paliers: c.map((x) => ({ couleur: x.color, mot: terrKey === "bruit-air" ? x.mot : "", seuil: terrKey === "bruit-air" ? "" : `${x.cle} dB` })),
+          paliers: c.map((x, i) => ({ couleur: x.color, mot: "", seuil: i ? `${x.cle} dB` : "" })),
         };
       } else if (terrKey === "lumiere" && lum && !isAbsent(lum)) {
         const { pratiques } = lum.france;
@@ -1620,8 +1619,8 @@ export default function App() {
     const t = setTimeout(() => {
       urlReady.current = true;
       if (vue === "eau" || vue === "air" || vue === "industrie" || vue === "rivieres" || vue === "territoire") setMode(vue);
-      // anciens liens : le bruit des industries n'a plus de carte ouverte
-      if (p === "bruit-ind" && vue === "territoire") setTerrKey("bruit");
+      // anciens liens : ni les avions ni les industries n'ont de données ouvertes pour tout le pays
+      if ((p === "bruit-ind" || p === "bruit-air") && vue === "territoire") setTerrKey("bruit");
       if (p && p in TERR && vue === "territoire") setTerrKey(p as TerrKey);
       if (vue === "nappes") {
         setMode("rivieres");
