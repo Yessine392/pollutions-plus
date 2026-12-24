@@ -87,6 +87,29 @@ test("suivi des visites : fermé sans mot de passe réglé, et hors des moteurs 
   expect(errors).toEqual([]);
 });
 
+// Récits à carte en volume : le rendu se charge, et chaque étape amène le sien
+for (const [path, titre, rendu] of [
+  ["/recits/nuit", "La nuit revient", "nuit"],
+  ["/recits/sols", "Quand les champs deviennent villes", "artif-sombre"],
+] as const) {
+  test(`récit ${path} : texte, chiffres et carte en volume`, async ({ page }) => {
+    const tuile = page.waitForResponse((r) => r.url().includes(`/data/rendus/${rendu}/`) && r.ok());
+    const errors = await open(page, path);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(titre);
+    await tuile;
+    await expect(page.locator("section[data-i]")).toHaveCount(8);
+    // aucun chiffre manquant dans le texte
+    expect(await page.locator("main").innerText()).not.toMatch(/NaN|undefined|null|Infinity/);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("récit de la nuit : les villes citées sont étiquetées sur la carte", async ({ page }) => {
+  await open(page, "/recits/nuit");
+  await page.getByRole("heading", { name: "Les grandes villes ne vont pas au même pas" }).scrollIntoViewIfNeeded();
+  await expect(page.locator(".maplibregl-marker", { hasText: "%" }).first()).toBeVisible();
+});
+
 test("commune sans analyse d'eau, commune fusionnée, arrondissement : une fiche, jamais « introuvable »", async ({ page }) => {
   // Illiat n'est pas dans eau.json ; Châtillon-en-Michaille a rejoint Valserhône ; Paris 1er renvoie à Paris
   for (const [code, titre] of [["01188", "Illiat"], ["01091", "Valserhône"], ["75101", "Paris"]]) {
