@@ -337,7 +337,8 @@ async function Content({ params }: { params: PageProps<"/commune/[insee]">["para
                           {new Date(`${a.date}T12:00:00`).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}
                         </span>
                       </span>
-                      <span className="text-xs" style={{ color: ACC_RAMP[Math.min(4, a.gravite)] }}>
+                      <span className="text-xs text-white/65">
+                        <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: ACC_RAMP[Math.min(4, a.gravite)] }} />
                         {GRAVITE[Math.min(4, a.gravite)]}
                       </span>
                       <span className="text-xs text-white/40"> · {a.commune} · fiche ARIA n° {a.aria}</span>
