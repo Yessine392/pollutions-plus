@@ -198,16 +198,24 @@ export async function robinetData(): Promise<RobData | null> {
     }
     zones[k] = [...acc.values()].map(({ vals, z }) => {
       vals.sort((a, b) => a - b);
-      return { ...z, mediane: vals.length ? vals[Math.floor(vals.length / 2)] : null };
+      return { ...z, mediane: vals.length ? (vals[(vals.length - 1) >> 1] + vals[vals.length >> 1]) / 2 : null };
     });
   }
-  return { zones, source: eau.source, periode: eau.period ?? null };
+  // la collecte va jusqu'au jour du relevé, mais les dernières analyses publiées sont plus anciennes d'environ deux mois
+  const iDates = (Object.keys(ROB) as RobKey[]).map((k) => c.indexOf(`${k}_date`));
+  const derniere = eau.rows.reduce<string>((m, r) => iDates.reduce((d, i) => (typeof r[i] === "string" && r[i] > d ? (r[i] as string) : d), m), "");
+  return { zones, source: eau.source, periode: eau.period ? { from: eau.period.from, to: derniere || eau.period.to } : null };
 }
 
 // ── Sites industriels (essaim et mosaïque) ───────────────────────────────────
 
 export const SECTEURS = ["Énergie et chaleur", "Déchets et eaux usées", "Acier et métaux", "Raffinage et chimie", "Ciment, verre, minéraux", "Élevage et alimentation", "Papier et bois", "Autres activités"];
 const REGLES: [number, RegExp][] = [
+  // libellés réglementaires trompeurs, à trancher avant les mots généraux (« non-métaux » n'est pas un métal)
+  [3, /non-métaux|organométalliques|extraction de pétrole|extraction d'hydrocarbures|pneumatiques/],
+  [4, /minéraux non métalliques/],
+  [1, /eaux industrielles usées/],
+  [5, /cacao|chocolat|plats préparés|\bpain\b|pâtisserie|\bmalt\b|\bvins?\b|condiments|(conservation|transformation) de (fruits|légumes)/],
   [5, /porcs|volaille|truies|lait|fromage|abattoir|matières premières (végétales|animales)|carcasses|aliment|boisson|sucre|brasser|viande|poisson|amidon|huiles et graisses/],
   [1, /déchet|décharge|eaux (urbaines )?résiduaires|incinération|eaux usées|assainissement|dépollution/],
   [0, /combustion|électricité|vapeur|combustibles gazeux|gazéification|cokerie|chauffage/],
@@ -281,7 +289,15 @@ async function regSeries(keys: string[], debut: Record<string, number> = {}): Pr
 export async function fleuveData() {
   "use cache";
   cacheLife("days");
-  return regSeries(["ind_co2", "ind_nox", "ind_so2", "ind_cov"], { ind_co2: 2004, ind_nox: 2004, ind_so2: 2004, ind_cov: 2004 });
+  const d = await regSeries(["ind_co2", "ind_nox", "ind_so2", "ind_cov"], { ind_co2: 2004, ind_nox: 2004, ind_so2: 2004, ind_cov: 2004 });
+  if (!d) return null;
+  // une année sans aucune valeur (SO₂ en 2019) est retirée : dessinée à zéro, elle ferait croire à un arrêt des rejets
+  const indics = d.indics.map((x) => {
+    const ok = x.fr.map((v) => v != null);
+    const garde = <T,>(xs: T[]) => xs.filter((_, j) => ok[j]);
+    return { ...x, annees: garde(x.annees), fr: garde(x.fr), regions: x.regions.map((r) => ({ ...r, serie: garde(r.serie) })) };
+  });
+  return { ...d, indics };
 }
 
 export async function bumpData() {

@@ -1,3 +1,4 @@
+import { periodeEnRetard } from "@/lib/outremer";
 import { SiteNav } from "@/components/usages/SiteNav";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -148,7 +149,7 @@ async function Content({ params }: { params: P["params"] }) {
             );
           })}
         </div>
-        <p className="mt-2 text-xs text-white/40">Stations de surveillance des cours d&apos;eau (Hub&apos;Eau), 24 derniers mois.</p>
+        <p className="mt-2 text-xs text-white/40">Stations de surveillance des cours d&apos;eau (Hub&apos;Eau), 24 derniers mois{t.riv_periode ? ` ; là où la publication s'est arrêtée ou presque, ${periodeEnRetard(t.riv_periode)}` : ""}.</p>
       </section>
 
       {riverKeys("nap").some((k) => t.riv[k]?.[0]) && (

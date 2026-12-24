@@ -7,6 +7,7 @@ import { type AirGrid, expandZeros, sampleGridSmooth, serieVille } from "@/lib/g
 import { dureeGuide, expositionGuide, libelleDureeGuide } from "@/lib/guideOms";
 import { trancheHoraire } from "@/lib/mesures";
 import { VILLES } from "@/lib/villes";
+import { type ZoneAir, calerHeures, noteOutremer, periodeEnRetard, stationsIci, zoneAirDe } from "@/lib/outremer";
 import {
   fmt,
   AIR,
@@ -60,7 +61,7 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
-import { BAIGNADE_Q, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -497,6 +498,9 @@ export default function App() {
   const [airKey, setAirKey] = useState<AirKey>("nitrogen_dioxide");
   const [waterKey, setWaterKey] = useState<EauKey>("pfas");
   const [airGrid, setAirGrid] = useState<AirGrid | null>(null);
+  // outre-mer : la carte et la fiche lisent la grille du territoire, la frise et les classements celle de métropole
+  const [ici, setIci] = useState<string | null>("fx");
+  const [airZones, setAirZones] = useState<Partial<Record<ZoneAir, AirGrid>>>({});
   const [airError, setAirError] = useState(false);
   const eau = byKey[`eau-${waterKey}`] ?? null;
   const [robinet, setRobinet] = useState<RobinetData | null>(null);
@@ -510,6 +514,8 @@ export default function App() {
   const [place, setPlace] = useState<Place | null>(null);
   // point de mesure cliqué sur la carte (eau de baignade, coquillages, nappe…) : sa fiche remplace celle du lieu
   const [releve, setReleve] = useState<Releve | null>(null);
+  // grand accident choisi dans la liste de la vue Industrie (n° ARIA) : la carte y vole, son récit s'ouvre
+  const [grand, setGrand] = useState<number | null>(null);
   // « Autour de chez moi » : le lieu choisi, un rayon, et tout ce qu'il contient (src/lib/autour.ts)
   const [autourOn, setAutourOn] = useState(false);
   const [aideAutour, setAideAutour] = useState(false);
@@ -791,6 +797,25 @@ export default function App() {
       .then((d) => d && setSat(d as SatData))
       .catch(() => {});
   }, [showSat]);
+  const zoneAir = zoneAirDe(ici);
+  const zoneLieu = zoneAirDe(place?.citycode?.slice(0, 3));
+  useEffect(() => {
+    if (!airGrid) return;
+    for (const z of new Set([zoneAir, zoneLieu])) {
+      if (!z || loaded.current.has(`air-${z}`)) continue;
+      loaded.current.add(`air-${z}`);
+      fetch(`/api/air?zone=${z}`)
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((g: AirGrid) => {
+          const cale = calerHeures(expandZeros(g), airGrid.times);
+          if (cale) setAirZones((a) => ({ ...a, [z]: cale }));
+        })
+        .catch(() => loaded.current.delete(`air-${z}`)); // nouvel essai au prochain passage
+    }
+  }, [airGrid, zoneAir, zoneLieu]);
+  const airCarte = (zoneAir && airZones[zoneAir]) || airGrid;
+  const satLocal = zoneAir ? sat?.outremer?.[zoneAir] : undefined;
+  const satCarte = useMemo(() => (sat && satLocal ? { ...sat, ...satLocal } : sat), [sat, satLocal]);
   useEffect(() => {
     if (!showAtmo || loaded.current.has("atmo")) return;
     loaded.current.add("atmo");
@@ -1421,7 +1446,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1501,7 +1526,7 @@ export default function App() {
         const compte = [0, 0, 0, 0, 0];
         for (const r of terrData.baignade.rows) compte[Number(r[iQ])]++;
         titre = enVolume ? "Un collier de perles" : "Où l'on se baigne";
-        ligne = "Eaux de baignade · dernier classement publié";
+        ligne = `Eaux de baignade · ${terrData.baignade.classement ? `classement ${terrData.baignade.classement}` : "dernier classement publié"}`;
         if (enVolume) {
           codage = `Une perle par lieu de baignade contrôlé ; sa couleur est sa qualité, et les moins bonnes sont plus grosses. Les perles sont écartées pour rester visibles : en approchant, chaque site revient à sa place exacte.${fin}`;
           legende = {
@@ -1538,6 +1563,21 @@ export default function App() {
             unite: over ? "points au-dessus du maximum" : "du maximum, au point le plus chargé",
             contexte: over ? `sur ${points.length} comparables.` : `${haut.nom} ; aucun dépassement sur ${points.length} points comparables.`,
           };
+      } else if (terrKey === "steu" && terrData.steu) {
+        const d = terrData.steu;
+        const etats = d.rows.map((_, i) => steuEtat(ligneSteu(d, i)));
+        const non = etats.filter((e) => e === 1 || e === 2).length;
+        titre = enVolume ? "Que rejettent nos stations d'épuration ?" : "L'eau rendue aux rivières";
+        ligne = `Conformité des rejets · ${d.annee}`;
+        if (enVolume) {
+          codage = `Un bassin par station de 2 000 équivalents-habitants et plus ; son volume suit la pollution reçue, son eau l'avis de l'État. « Non conforme » peut aussi vouloir dire suivi incomplet. Les bassins sont écartés pour rester visibles : en approchant, chacun revient à sa place exacte.${fin}`;
+          legende = { stops: [], gauche: "", droite: "", paliers: STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" })) };
+        }
+        chiffre = {
+          valeur: non.toLocaleString("fr-FR"),
+          unite: `stations non conformes en ${d.annee}`,
+          contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
+        };
       } else if (terrKey === "nitrates" && terrData.nitrates_zv && !isAbsent(terrData.nitrates_zv)) {
         const { km2 } = terrData.nitrates_zv;
         titre = "La terre sous surveillance";
@@ -1606,7 +1646,13 @@ export default function App() {
   const fiche = !!place || !!releveTrouve;
   // la fiche d'un point suit ses seules coordonnées : des données qui finissent de charger ne relancent pas le vol
   const { lon: lonReleve, lat: latReleve } = releveTrouve ?? {};
-  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve]);
+  const lieuGrand = useMemo(() => {
+    if (grand == null || mode !== "industrie" || !showAccidents || !accidents || !("rows" in accidents)) return null;
+    const [a, lon, lat] = ["aria", "lon", "lat"].map((c) => accidents.columns.indexOf(c));
+    const r = accidents.rows.find((x) => x[a] === grand);
+    return r ? { lon: r[lon] as number, lat: r[lat] as number } : null;
+  }, [grand, mode, showAccidents, accidents]);
+  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? lieuGrand : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve, lieuGrand]);
   const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
   const fermerReleve = useCallback(() => {
     setReleve(null);
@@ -1656,14 +1702,16 @@ export default function App() {
   };
   const onReleve = useCallback((r: Releve) => {
     setPlace(null);
+    setGrand(null);
     setAutourOn(false);
     retourAutour.current = null;
     // un second clic sur le même point referme sa fiche
     setReleve((avant) => (avant && releveVersParam(avant) === releveVersParam(r) ? null : r));
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace, setReleve, setAutourOn]);
+  }, [setPlace, setReleve, setAutourOn, setGrand]);
   const onPick = useCallback((p: Place) => {
     setReleve(null);
+    setGrand(null);
     setPlace(p);
     retourAutour.current = null;
     setAutourChoisi(null);
@@ -1671,7 +1719,7 @@ export default function App() {
     if (p.adresse || p.appareil) setAutourOn(true);
     // sur mobile, on replie le panneau pour laisser la place à la fiche
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace, setReleve, setAutourOn, setAutourChoisi, setAideAutour]);
+  }, [setPlace, setReleve, setAutourOn, setAutourChoisi, setAideAutour, setGrand]);
 
   // Lien partageable : ?lat=…&lon=…&lieu=…&vue=eau&p=pfas
   useEffect(() => {
@@ -1812,7 +1860,8 @@ export default function App() {
       <PollutionMap
         mode={mode}
         airKey={airKey}
-        airGrid={airGrid}
+        airGrid={airCarte}
+        zoneAir={zoneAir}
         timeIdx={timeIdx}
         waterKey={waterKey}
         eau={eau}
@@ -1824,6 +1873,7 @@ export default function App() {
         onUnpick={() => {
           fermerPlace();
           setReleve(null);
+          setGrand(null);
           retourAutour.current = null;
         }}
         autour={autourCarte}
@@ -1862,7 +1912,7 @@ export default function App() {
         onCours={(id) => setCoursSel((s) => (id === null || s?.id === id ? null : { id, bassin: s?.bassin ?? false }))}
         parcs={parcs}
         showParcs={showParcs}
-        sat={sat}
+        sat={satCarte}
         showSat={showSat}
         atmo={atmoCarte}
         onAtmoFail={() => setSansAtmo(true)}
@@ -1877,7 +1927,15 @@ export default function App() {
         annots={annots}
         coupe={coupe && coupe.pts.length ? { pts: coupe.pts, survol: coupeSurvol } : null}
       />
-      <OutreMer hidden={fiche} />
+      <OutreMer
+        hidden={fiche}
+        onIci={setIci}
+        note={
+          ici && !anim && !site
+            ? noteOutremer(ici, { mode, terrKey, airKey, pollen: !!AIR[airKey].pollen, sat: showSat, satMax: satLocal ? Math.max(...satLocal.values) : null, airLocal: !!zoneAir && !!airZones[zoneAir], atmo: !!atmoVu, rubans: scale === "rubans", stations: stationsIci(rivData, ici, rivKey), retard: periodeEnRetard(rivData?.periodes?.[ici]) })
+            : null
+        }
+      />
       {!fiche && !anim && !site && scale !== "tiles" && (
         <Cartouche
           data={cartouche}
@@ -2791,6 +2849,12 @@ export default function App() {
                 }}
                 onSeveso={() => setShowSeveso((v) => !v)}
                 onAccidents={() => setShowAccidents((v) => !v)}
+                grand={grand}
+                onGrand={(aria) => {
+                  fermerPlace();
+                  setReleve(null);
+                  setGrand(aria);
+                }}
               />
               <PlastiqueToggles
                 data={plastique}
@@ -2965,7 +3029,7 @@ export default function App() {
               sols={sols}
               dc={dc}
               place={place}
-              airGrid={airGrid}
+              airGrid={(zoneLieu && airZones[zoneLieu]) || airGrid}
               nowIdx={nowIdx}
               onClose={fermerPlace}
               onSite={setSite}
@@ -3203,7 +3267,9 @@ export default function App() {
               classement des sites surveillés par les ARS (ministère de la Santé), via data.gouv.fr. Artificialisation : consommation
               d&apos;espaces naturels, agricoles et forestiers mesurée chaque année par le Cerema à partir des fichiers fonciers (Portail
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
-              par commune par Mon Diagnostic Artificialisation.
+              par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
+              2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
+              jamais comptée comme conforme.
             </p>
             <p className="mb-3">
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,

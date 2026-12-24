@@ -1,5 +1,6 @@
 "use client";
 
+import { periodeStation } from "@/lib/outremer";
 import { useEffect, useState } from "react";
 import Volet, { Titre } from "./carte/Volet";
 import type { Lecture } from "@/lib/releves";
@@ -281,7 +282,7 @@ export default function PlaceCard({
       n: (best.r[c.indexOf(`${k}_n`)] as number) || 0,
       nq: (best.r[c.indexOf(`${k}_nq`)] as number) || 0,
     }));
-    return { nom: best.r[1] as string, d: best.d, vals };
+    return { nom: best.r[1] as string, d: best.d, vals, periode: periodeStation(riv, String(best.r[0]), best.r[2] as number, best.r[3] as number) };
   })();
 
   const polluted = (sols?.rows ?? [])
@@ -435,7 +436,7 @@ export default function PlaceCard({
               );
             })}
           </ul>
-          <p className="mt-2 text-[11px] text-white/40">Courbe horaire d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Ce repère porte sur une moyenne de 24 h (8 h pour l&apos;ozone) : un pic d&apos;une heure au-dessus ne suffit pas à le dépasser, c&apos;est la moyenne des 24 prochaines heures qui compte. {airLieu ? "Modèle CAMS Europe, maille du lieu (environ 10 km)." : "Modèle CAMS Europe, valeur approchée entre des points espacés de 50 à 80 km."}</p>
+          <p className="mt-2 text-[11px] text-white/40">Courbe horaire d&apos;hier à J+3, trait vertical : maintenant, pointillés : valeur guide OMS. Ce repère porte sur une moyenne de 24 h (8 h pour l&apos;ozone) : un pic d&apos;une heure au-dessus ne suffit pas à le dépasser, c&apos;est la moyenne des 24 prochaines heures qui compte. {airLieu ? "Modèle CAMS Europe, maille du lieu (environ 10 km)." : airGrid?.source.includes("mondial") ? "Modèle mondial CAMS, points espacés de 45 km." : "Modèle CAMS Europe, valeur approchée entre des points espacés de 50 à 80 km."}</p>
           {nearest && (
             <div className="mt-3 pp-card p-3 text-xs">
               <p className="text-white/80">
@@ -554,7 +555,7 @@ export default function PlaceCard({
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-white/40">Pire valeur sur 24 mois (nitrates en mg/L, autres en µg/L). n.q. : non quantifié.</p>
+            <p className="mt-2 text-[11px] text-white/40">Pire valeur sur {river.periode ?? "24 mois"} (nitrates en mg/L, autres en µg/L). n.q. : non quantifié.</p>
           </section>
         )}
 

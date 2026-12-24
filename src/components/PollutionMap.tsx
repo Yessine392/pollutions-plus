@@ -31,20 +31,23 @@ import { GROSSIT, GouttesLayer, ZOOM_PLEIN } from "@/lib/gouttesLayer";
 import { AtmoLayer } from "@/lib/atmoLayer";
 import { type Maille, couleurClasse, lireMaille, teintesAtmo } from "@/lib/atmoCarte";
 import { type MasqueFrance, masqueFrance } from "@/lib/franceMask";
+import { type ZoneAir, ZONES_AIR } from "@/lib/outremer";
 import { poserOmbrage, poserSocle, surSocle } from "@/lib/socle";
 import { placerAnnots } from "@/lib/placerAnnots";
 import { type ReseauCarte, decodeTrace, reseauPaths, rubansPaths, widthFromDischarge } from "@/lib/rivers";
 import { coursDuReseau, coursSelection, emprise, nomCours } from "@/lib/cours";
-import { type EN_VOLUME, isVolume, communeValues, isAbsent, isLum, type TerrLayers, type TerrKey } from "@/lib/territoire";
+import { type EN_VOLUME, isVolume, communeValues, isAbsent, isLum, ligneSteu, type TerrLayers, type TerrKey } from "@/lib/territoire";
 import { type AutourCarte, cadrerAutour, dansLeCercle, dessinerAutour, infobulleAutour, pointSous } from "@/lib/autourMap";
 import type { Site } from "@/lib/vueSite";
 import type { Annot } from "@/lib/annotations";
 import { PLAST_ACC, PLAST_CATS, PLAST_COLOR, PLAST_FEU, PLAST_LABEL, plastAccidentHTML, plastAccidentsGeoJSON, plastiqueGeoJSON, plastiqueHTML, type PlastCat, type PlastiqueData } from "@/lib/plastique";
-import { ACC_RAMP, ARIA_FICHE, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsGeoJSON, sevesoGeoJSON, sevesoHTML } from "@/lib/seveso";
-import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
+import { ACC_RAMP, SEVESO_BAS, SEVESO_HAUT, accidentHTML, accidentsGeoJSON, ficheAria, sevesoGeoJSON, sevesoHTML } from "@/lib/seveso";
+import { addTerritoireLayers, bindTerritoirePopups, communeSous, rocchHtml, baignadeHtml, steuHtml, LIGNE_FICHE, syncTerritoire } from "@/lib/territoireMap";
 import { syncPlateaux } from "@/lib/plateaux";
+import { adapterFinesse } from "@/lib/finesse";
+import { couleurCommune } from "@/lib/tableCommunes";
 import { VolumeLayer } from "@/lib/volumeLayer";
-import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueNappes, vuePesticides, type VuePres } from "@/lib/volumesPres";
+import { VolumesPres, piedSurCarte, vueArtif, vueBaignade, vueBilles, vueLittoral, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
 import {
   AIR,
@@ -78,7 +81,6 @@ const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
 
 // Tuiles communales du site : le code INSEE devient un nombre (2A004 → 200004, 2B004 → 201004),
 // même règle que scripts/build_communes_tiles.py
-const comIdNum = (code: string) => Number(code.replace("2A", "200").replace("2B", "201"));
 function comCode(f: maplibregl.MapGeoJSONFeature): string {
   if (f.properties?.code_insee) return String(f.properties.code_insee);
   const n = Number(f.id);
@@ -87,6 +89,8 @@ function comCode(f: maplibregl.MapGeoJSONFeature): string {
 }
 
 export type EauData = {
+  /** rivières outre-mer : période lue quand la publication est en retard */
+  periodes?: Record<string, [string, string]>;
   updated: string | null;
   columns: string[];
   rows: (string | number | null)[][];
@@ -138,7 +142,9 @@ function monterVilles(map: MLMap, sur: string): () => void {
   };
 }
 /** Couches de la vue Industrie, de la plus basse à la plus haute. */
-const SITES = ["sols", "industrie-glow", "industrie", "datacenters-glow", "datacenters", "accidents", "billes", "plast-acc", "plastique", "seveso-halo", "seveso"];
+const SITES = ["sols", "industrie-glow", "industrie", "datacenters-glow", "datacenters", "accidents", "accidents-grands", "accidents-noms", "billes", "plast-acc", "plastique", "seveso-halo", "seveso"];
+/** Accidents ARIA : tous en points, les plus connus avec un anneau et leur nom */
+const ACCIDENTS = ["accidents", "accidents-grands"];
 /** De près, les billes se dressent devant les sites, qui restent à leur pied ; sans elles, les sites reviennent au-dessus de tout. */
 function rangerSites(map: MLMap, enBilles: boolean) {
   const ordre = map.getLayersOrder();
@@ -218,6 +224,8 @@ type Props = {
   mode: Mode;
   airKey: AirKey;
   airGrid: AirGrid | null;
+  /** territoire d'outre-mer survolé : le champ d'air s'y découpe sur son propre contour */
+  zoneAir?: ZoneAir | null;
   timeIdx: number;
   waterKey: EauKey;
   eau: EauData | null;
@@ -299,7 +307,7 @@ type Props = {
 };
 
 /** Couches du territoire dessinées en volume, sur fond clair comme sur fond foncé */
-const TERR_RENDU: Record<(typeof EN_VOLUME)[number], RenduId> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones" };
+const TERR_RENDU: Record<(typeof EN_VOLUME)[number], RenduId> = { pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu" };
 
 // Strates de l'air : trois feuilles par palier de la légende ; la couleur est celle du milieu de la feuille
 function stratesAir(k: AirKey): Strates {
@@ -775,6 +783,7 @@ export default function PollutionMap({
   mode,
   airKey,
   airGrid,
+  zoneAir = null,
   timeIdx,
   waterKey,
   eau,
@@ -877,6 +886,7 @@ export default function PollutionMap({
   const onAtmoFailRef = useRef(onAtmoFail);
   onAtmoFailRef.current = onAtmoFail;
   const masqueRef = useRef<MasqueFrance | null>(null);
+  const horsSocleRef = useRef(false);
   const probeRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -914,8 +924,8 @@ export default function PollutionMap({
   // clé stable : la liste est recréée à chaque rendu de la page
   const calquesKey = calques.join();
   const plastCatsKey = plastCats.join();
-  const stateRef = useRef({ mode, airKey, airGrid, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, terrKey, terrData, aPlat, calques, relief });
-  stateRef.current = { mode, airKey, airGrid, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, terrKey, terrData, aPlat, calques, relief };
+  const stateRef = useRef({ mode, airKey, airGrid, zoneAir, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, terrKey, terrData, aPlat, calques, relief });
+  stateRef.current = { mode, airKey, airGrid, zoneAir, timeIdx, waterKey, eau, robinet, ensemble, stations, indus, indusKey, riv, rivKey, sols, showSols, dc, showDc, seveso, showSeveso, accidents, showAccidents, billes, plastique, showPlast, showPlastAcc, plastCats, scale, terrVals, rubans, reseau, coursSel, parcs, showParcs, sat, showSat, atmo, terrKey, terrData, aPlat, calques, relief };
 
   const goutteSous = (ll: maplibregl.LngLat) => gouttesRef.current?.toucher(mercX(ll.lng), mercY(ll.lat)) ?? null;
 
@@ -925,7 +935,7 @@ export default function PollutionMap({
     const volume = presRef.current?.releve(pres ?? null);
     if (volume) return volume;
     const { terrData: d, rivKey: k } = stateRef.current;
-    const couches = ["baignade", "rocch", "chlord", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
+    const couches = ["baignade", "rocch", "chlord", "steu", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
     const { x, y } = e.point;
     const autour = couches.length ? map.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], { layers: couches }) : [];
     const distance = (f: maplibregl.MapGeoJSONFeature) => map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]).dist(e.point);
@@ -940,9 +950,11 @@ export default function PollutionMap({
       }
       if (f.layer.id === "rocch" && d.rocch && !isAbsent(d.rocch)) return { quoi: "littoral", cle: d.rocch.rows[i][0] };
       if (f.layer.id === "chlord" && d.chlordecone && !isAbsent(d.chlordecone)) return { quoi: "chlordecone", cle: d.chlordecone.rows[i][0] };
+      if (f.layer.id === "steu" && d.steu) return { quoi: "steu", cle: ligneSteu(d.steu, i).code };
     }
     const point = colonneEn(map, e.lngLat.lng, e.lngLat.lat)?.point;
     if (point?.quoi === "baignade") return { quoi: "baignade", cle: cleBaignade(point.insee, point.nom) };
+    if (point?.quoi === "steu") return { quoi: "steu", cle: point.code };
     if (point && d.rocch && !isAbsent(d.rocch)) {
       // deux points portent le même nom : la position les départage
       const [lon, lat] = point.lonlat;
@@ -989,6 +1001,7 @@ export default function PollutionMap({
     }
     mapRef.current = map;
     (window as unknown as { __carte?: MLMap }).__carte = map; // pratique pour le débogage dans la console
+    adapterFinesse(map);
     if (windCanvasRef.current) windRef.current = new WindLayer(map, windCanvasRef.current);
     plumeRef.current = new PlumeLayer(map, encrePapier());
     if (spikeCanvasRef.current) spikeRef.current = new SpikeLayer(map, spikeCanvasRef.current);
@@ -1397,7 +1410,7 @@ export default function PollutionMap({
         comPopup.remove();
       });
       map.on("click", comLayers, (e) => {
-        if (onSiteRef.current && map.queryRenderedFeatures(e.point, { layers: ["industrie", "seveso", "accidents", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l)) }).length) return;
+        if (onSiteRef.current && map.queryRenderedFeatures(e.point, { layers: ["industrie", "seveso", ...ACCIDENTS, "sols", "datacenters", "sis"].filter((l) => map.getLayer(l)) }).length) return;
         const f = e.features?.[0];
         if (!f) return;
         const code = comCode(f);
@@ -1960,6 +1973,7 @@ export default function PollutionMap({
       });
 
       // Accidents liés à un site Seveso (ARIA) : éclats sous les sites, couleur et taille selon la gravité
+      const policeAcc = firstSymbol ? (map.getLayoutProperty(firstSymbol.id, "text-font") as string[] | undefined) : undefined;
       map.addSource("accidents", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({
         id: "accidents",
@@ -1974,8 +1988,43 @@ export default function PollutionMap({
           "circle-blur": 0.15,
         },
       });
+      // Les grands accidents (AZF, Feyzin…) gardent leur nom et un anneau, que leur âge pâlirait trop vus de loin
+      const nommes: maplibregl.FilterSpecification = ["!=", ["get", "grand"], ""];
+      map.addLayer({
+        id: "accidents-grands",
+        type: "circle",
+        source: "accidents",
+        filter: nommes,
+        paint: {
+          "circle-color": ["interpolate", ["linear"], ["get", "gravite"], 0, ACC_RAMP[0], 1, ACC_RAMP[1], 2, ACC_RAMP[2], 3, ACC_RAMP[3], 4, ACC_RAMP[4]],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3.5, 9, 7, 13, 11],
+          "circle-stroke-color": papier ? "#2a1a28" : "#ffffff",
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 2],
+        },
+      });
+      map.addLayer({
+        id: "accidents-noms",
+        type: "symbol",
+        source: "accidents",
+        filter: nommes,
+        minzoom: 5.4,
+        layout: {
+          "text-field": ["get", "grand"],
+          "text-font": Array.isArray(policeAcc) ? policeAcc : ["Open Sans Regular"],
+          "text-size": 11.5,
+          "text-variable-anchor": ["top", "bottom", "left", "right"],
+          "text-radial-offset": 1.3,
+          "text-max-width": 9,
+          "symbol-sort-key": ["-", 0, ["get", "humain"]],
+        },
+        paint: {
+          "text-color": papier ? "#2a1a28" : "#ffffff",
+          "text-halo-color": papier ? "rgba(250,246,240,0.9)" : "rgba(8,12,20,0.85)",
+          "text-halo-width": 1.4,
+        },
+      });
       const accPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "pp-popup", offset: 10, maxWidth: "320px" });
-      map.on("mousemove", "accidents", (e) => {
+      map.on("mousemove", ACCIDENTS, (e) => {
         if (map.queryRenderedFeatures(e.point, { layers: ["seveso"] }).length) return;
         map.getCanvas().style.cursor = "pointer";
         const p = e.features?.[0]?.properties as Record<string, string | number> | undefined;
@@ -1992,7 +2041,7 @@ export default function PollutionMap({
         map.getCanvas().style.cursor = "";
         accPopup.remove();
       });
-      map.on("mouseleave", "accidents", () => {
+      map.on("mouseleave", ACCIDENTS, () => {
         map.getCanvas().style.cursor = "";
         accPopup.remove();
       });
@@ -2149,7 +2198,7 @@ export default function PollutionMap({
             : st.airGrid && ((st.mode === "air" && st.scale === "points") || st.calques.includes("air"))
               ? sampleGridSmooth(st.airGrid, st.airKey, st.timeIdx, e.lngLat.lat, e.lngLat.lng)
               : null;
-        const sous = st.calques.length ? ["stations", "eau-dots", "riv-dots", "industrie", "sols", "baignade", "sis", "chlord"].filter((l) => map.getLayer(l)) : ["stations"];
+        const sous = st.calques.length ? ["stations", "eau-dots", "riv-dots", "industrie", "sols", "baignade", "sis", "chlord", "steu"].filter((l) => map.getLayer(l)) : ["stations"];
         if (v == null || map.queryRenderedFeatures(e.point, { layers: sous }).length) {
           el.style.opacity = "0";
           return;
@@ -2231,25 +2280,25 @@ export default function PollutionMap({
         // accident ARIA : sa fiche officielle s'ouvre dans un nouvel onglet
         const bille = map.getLayer("billes") && map.getLayoutProperty("billes", "visibility") !== "none" ? map.queryRenderedFeatures(e.point, { layers: ["billes"] })[0] : undefined;
         if (bille) {
-          window.open(ARIA_FICHE.replace("{}", String(bille.properties?.aria)), "_blank", "noopener");
+          window.open(ficheAria(bille.properties?.aria, bille.properties?.fiche), "_blank", "noopener");
           return;
         }
         const pres = presRef.current?.sous(e.point);
-        const aria = (pres?.cle as Record<string, unknown> | undefined)?.aria;
-        if (aria) {
-          window.open(ARIA_FICHE.replace("{}", String(aria)), "_blank", "noopener");
+        const tas = pres?.cle as Record<string, unknown> | undefined;
+        if (tas?.aria) {
+          window.open(ficheAria(tas.aria, tas.fiche), "_blank", "noopener");
           return;
         }
         const accLayer = map.getLayer("accidents") && map.getLayoutProperty("accidents", "visibility") !== "none";
-        const acc = accLayer ? map.queryRenderedFeatures(e.point, { layers: ["accidents"] })[0] : undefined;
+        const acc = accLayer ? map.queryRenderedFeatures(e.point, { layers: ACCIDENTS })[0] : undefined;
         if (acc && !map.queryRenderedFeatures(e.point, { layers: ["seveso"] }).length) {
-          window.open(ARIA_FICHE.replace("{}", String(acc.properties?.aria)), "_blank", "noopener");
+          window.open(ficheAria(acc.properties?.aria, acc.properties?.fiche), "_blank", "noopener");
           return;
         }
         const plAccOn = map.getLayer("plast-acc") && map.getLayoutProperty("plast-acc", "visibility") !== "none";
         const plAcc = plAccOn ? map.queryRenderedFeatures(e.point, { layers: ["plast-acc"] })[0] : undefined;
         if (plAcc && !map.queryRenderedFeatures(e.point, { layers: ["seveso", "plastique"].filter((l) => map.getLayer(l)) }).length) {
-          window.open(ARIA_FICHE.replace("{}", String(plAcc.properties?.aria)), "_blank", "noopener");
+          window.open(ficheAria(plAcc.properties?.aria, plAcc.properties?.fiche), "_blank", "noopener");
           return;
         }
         const siteLayers = ["seveso", "industrie", "plastique", "sols", "datacenters", "sis"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
@@ -2315,20 +2364,16 @@ export default function PollutionMap({
       map.addLayer(volumes, firstSymbol?.id);
       presRef.current = new VolumesPres(map, volumes);
       windRef.current?.setPapier(papier);
-      void masqueFrance().then((m) => {
-        if (!m || mapRef.current !== map) return;
-        masqueRef.current = m;
-        windRef.current?.setPays(m.doux);
-        syncMasqueGl();
-        syncAirValues();
-      });
+      void chargerMasque();
       // outre-mer, le socle n'existe pas : l'eau du fond vectoriel y revient
       let surMetropole = true;
       map.on("moveend", () => {
         const c = map.getCenter();
         if (surSocle(c.lng, c.lat) === surMetropole) return;
         surMetropole = !surMetropole;
+        horsSocleRef.current = !surMetropole;
         syncFond();
+        syncMode();
       });
 
       readyRef.current = true;
@@ -2393,6 +2438,16 @@ export default function PollutionMap({
     syncMasqueGl();
   }
   // Les champs calculés sur la carte graphique s'arrêtent au contour du pays quand la France est détachée
+  /** Contour de la métropole, ou du territoire d'outre-mer où se trouve la carte. */
+  async function chargerMasque() {
+    const zone = stateRef.current.zoneAir;
+    const m = await masqueFrance(zone ? ZONES_AIR[zone] : undefined);
+    if (!m || !mapRef.current || stateRef.current.zoneAir !== zone) return;
+    masqueRef.current = m;
+    windRef.current?.setPays(m.doux);
+    syncMasqueGl();
+    syncAirValues();
+  }
   function syncMasqueGl() {
     const m = masqueRef.current;
     airRef.current?.setMasque(m);
@@ -2444,6 +2499,8 @@ export default function PollutionMap({
           ? [d.baignade, () => vueBaignade(d.baignade!, (i) => baignadeHtml(d.baignade!, i))]
           : rendu === "littoral"
             ? [rocch, () => vueLittoral(rocch!, (i) => rocchHtml(rocch!, rocch!.rows[i]))]
+            : rendu === "steu"
+              ? [d.steu, () => vueSteu(d.steu!, (i) => steuHtml(d.steu!, i))]
             : rendu === "billes"
               ? [st.accidents?.rows ? st.accidents : null, () => vueBilles(accidentsGeoJSON(st.accidents!), accidentHTML)]
               : nappe
@@ -2463,6 +2520,7 @@ export default function PollutionMap({
     };
     for (const id of ["baignade", "baignade-glow"]) cacher(id, rendu === "baignade");
     for (const id of ["rocch", "rocch-glow"]) cacher(id, rendu === "littoral");
+    cacher("steu", rendu === "steu");
     // sur une image (satellite, cartes anciennes), le bloc s'efface toujours de près : on a choisi ce fond pour le voir
     const site = f.fond === "papier" || f.fond === "sombre";
     creuxRef.current?.setRendu(nappe && site && !f.hab.relief3d ? 1 : 0, true);
@@ -2592,7 +2650,9 @@ export default function PollutionMap({
     // en couche : les points et leur cœur lumineux, sans la nappe de chaleur qui masquerait le reste
     for (const id of ["eau-dots", "eau-core"]) map.setLayoutProperty(id, "visibility", on("eau") ? "visible" : "none");
     for (const id of ["eau-glow", "eau-heat"]) map.setLayoutProperty(id, "visibility", m === "eau" ? "visible" : "none");
-    for (const id of ["riv-dots", "riv-core"]) map.setLayoutProperty(id, "visibility", on("rivieres") ? "visible" : "none");
+    // hors métropole, aucun tracé de cours d'eau : les stations prennent la place des rubans
+    const rivPoints = on("rivieres") || (sc === "rubans" && horsSocleRef.current);
+    for (const id of ["riv-dots", "riv-core"]) map.setLayoutProperty(id, "visibility", rivPoints ? "visible" : "none");
     for (const id of ["riv-glow", "riv-heat"]) map.setLayoutProperty(id, "visibility", m === "rivieres" ? "visible" : "none");
     for (const id of ["industrie", "industrie-glow"])
       map.setLayoutProperty(id, "visibility", on("industrie") ? "visible" : "none");
@@ -2658,7 +2718,8 @@ export default function PollutionMap({
       map.setLayoutProperty(id, "visibility", on("industrie") && stateRef.current.showDc ? "visible" : "none");
     for (const id of ["seveso", "seveso-halo"])
       map.setLayoutProperty(id, "visibility", on("industrie") && stateRef.current.showSeveso ? "visible" : "none");
-    map.setLayoutProperty("accidents", "visibility", on("industrie") && stateRef.current.showAccidents ? "visible" : "none");
+    for (const id of [...ACCIDENTS, "accidents-noms"])
+      map.setLayoutProperty(id, "visibility", on("industrie") && stateRef.current.showAccidents ? "visible" : "none");
     map.setLayoutProperty("plastique", "visibility", on("industrie") && stateRef.current.showPlast ? "visible" : "none");
     map.setLayoutProperty("plast-acc", "visibility", on("industrie") && stateRef.current.showPlastAcc ? "visible" : "none");
     // les billes portent la carte à tous les zooms ; les sites reviennent de près, à leur pied
@@ -2667,7 +2728,7 @@ export default function PollutionMap({
     for (const l of ["industrie", "industrie-glow", "sols", "datacenters", "datacenters-glow", "seveso", "seveso-halo", "accidents", "plastique", "plast-acc"])
       if (map.getLayer(l)) map.setLayerZoomRange(l, enBilles ? ZOOM_RENDU - 0.4 : 0, 24);
     // les accidents et les rejets, eux, laissent toute la place aux tas de billes, à tous les zooms
-    if (enBilles) for (const l of ["industrie", "industrie-glow", "accidents"]) map.setLayoutProperty(l, "visibility", "none");
+    if (enBilles) for (const l of ["industrie", "industrie-glow", ...ACCIDENTS, "accidents-noms"]) map.setLayoutProperty(l, "visibility", "none");
     rangerSites(map, enBilles);
     if (enBilles) chargerBilles();
   }
@@ -2882,19 +2943,9 @@ export default function PollutionMap({
       while (j < bounds.length - 1 && ratio > bounds[j]) j++;
       classes[j].push(r[0] as string);
     }
-    // tuiles du site : identifiant numérique ; tuiles IGN : code INSEE en propriété
-    const byId: unknown[] = ["match", ["id"]];
-    const byCode: unknown[] = ["match", ["get", "code_insee"]];
-    classes.forEach((codes, j) => {
-      if (!codes.length) return;
-      const col = mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2);
-      byId.push(codes.map(comIdNum), col);
-      byCode.push(codes, col);
-    });
-    byId.push("rgba(255,255,255,0.03)");
-    byCode.push("rgba(255,255,255,0.03)");
-    map.setPaintProperty("com-fill-fr", "fill-color", byId as maplibregl.ExpressionSpecification);
-    map.setPaintProperty("com-fill", "fill-color", byCode as maplibregl.ExpressionSpecification);
+    const couleurs = bounds.map((_, j) => mix(waterRamp(), j === 0 ? 0 : (bounds[j - 1] + bounds[j]) / 2));
+    for (const [couche, cle] of [["com-fill-fr", "id"], ["com-fill", "code_insee"]] as const)
+      map.setPaintProperty(couche, "fill-color", couleurCommune(classes, couleurs, "rgba(255,255,255,0.03)", cle));
   }
 
   function syncRubans() {
@@ -3337,6 +3388,9 @@ export default function PollutionMap({
   useEffect(syncAccidents, [accidents]);
   useEffect(syncPlastique, [plastique, plastCatsKey]);
   useEffect(syncStations, [stations, airKey]);
+  useEffect(() => {
+    if (readyRef.current) void chargerMasque();
+  }, [zoneAir]);
   useEffect(syncAir, [airGrid, airKey, timeIdx, mode, calquesKey]);
   useEffect(syncAirValues, [airGrid, airKey, timeIdx, mode, scale, showSat, atmo]);
   useEffect(syncAtmo, [atmo]);
