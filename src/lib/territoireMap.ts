@@ -5,11 +5,12 @@ import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
 import { espece, ligneBaignade } from "./releves.ts";
-import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
+import { teinteRampe } from "./volumes.ts";
+import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, RADIO_RAMPE, ligneRadio, radioSol, type RadioData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
-const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", ...BRUIT_KEYS]; // couches sans aplat communal
+const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "radio"];
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "radio", ...BRUIT_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -212,6 +213,30 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
   ajouterSteu(map, pointsBefore);
+  ajouterRadio(map, pointsBefore);
+}
+
+/** Balises de radioactivité : un disque par balise, sous les gerbes en volume. */
+function ajouterRadio(map: maplibregl.Map, avant: string | undefined) {
+  map.addSource("radio", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const couleur = ["interpolate", ["linear"], ["get", "s"], ...RADIO_RAMPE.seuils.flatMap((s, i) => [s, RADIO_RAMPE.couleurs[i]])];
+  map.addLayer(
+    {
+      id: "radio",
+      type: "circle",
+      source: "radio",
+      // les valeurs fortes passent devant ; s vaut -1 pour une balise non comparable
+      layout: { visibility: "none", "circle-sort-key": ["get", "s"] },
+      paint: {
+        "circle-color": ["case", ["<", ["get", "s"], 0], RADIO_RAMPE.nc, couleur] as unknown as maplibregl.ExpressionSpecification,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["case", ["<", ["get", "s"], 0], 2, 3.4], 10, ["case", ["<", ["get", "s"], 0], 6, 10]] as unknown as maplibregl.ExpressionSpecification,
+        "circle-opacity": 0.92,
+        "circle-stroke-color": encrePapier() ? "rgba(255,253,248,0.9)" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.5, 10, 1.2],
+      },
+    },
+    avant,
+  );
 }
 
 /** Stations d'épuration : un disque par station, d'aire et de couleur parlantes, sous les bassins en volume. */
@@ -438,7 +463,13 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const i = Number(e.features?.[0]?.properties?.i);
     if (d?.rows[i]) show(e, steuHtml(d, i));
   });
-  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch", "steu"])
+  map.on("mousemove", "radio", (e) => {
+    if (pied(e.point)) return void popup.remove();
+    const d = get().data.radio;
+    const i = Number(e.features?.[0]?.properties?.i);
+    if (d?.rows[i]) show(e, radioHtml(d, i));
+  });
+  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch", "steu", "radio"])
     map.on("mouseleave", l, () => {
       map.getCanvas().style.cursor = "";
       popup.remove();
@@ -467,6 +498,22 @@ export function steuHtml(d: SteuData, i: number) {
     LIGNE_FICHE
   );
 }
+
+/** Bulle d'une balise de radioactivité. */
+export function radioHtml(d: RadioData, i: number) {
+  const b = ligneRadio(d, i);
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  const sol = radioSol(b);
+  return (
+    `<div style="font-weight:600">${esc(b.nom)}</div>${b.commune ? ligne(esc(b.commune)) : ""}` +
+    (b.med == null
+      ? ligne("Pas assez de mesures valides cette semaine")
+      : `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${sol == null ? RADIO_RAMPE.nc : teinteRadio(sol)}"></span> Niveau habituel : <b>${fmtN(Math.round(b.med))} nSv/h</b></div>` +
+        ligne(sol == null ? "Balise non comparable aux autres" : `Environ ${fmtN(Math.round(b.ciel!))} du ciel, ${fmtN(Math.round(sol))} surtout du sol`)) +
+    LIGNE_FICHE
+  );
+}
+const teinteRadio = (sol: number) => `rgb(${teinteRampe(RADIO_RAMPE, sol).map((v) => Math.round(v * 255)).join()})`;
 
 /** Bulle d'un point ROCCH : métaux réglementés face au maximum autorisé, puis les autres familles mesurées. */
 export function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
@@ -530,6 +577,7 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
   for (const l of ["rocch", "rocch-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "littoral" ? "visible" : "none");
   map.setLayoutProperty("steu", "visibility", st.active && st.key === "steu" ? "visible" : "none");
   for (const k of BRUIT_KEYS) if (map.getLayer(`bruit-${k}`)) map.setLayoutProperty(`bruit-${k}`, "visibility", st.active && st.key === k ? "visible" : "none");
+  map.setLayoutProperty("radio", "visibility", st.active && st.key === "radio" ? "visible" : "none");
   if (!st.active) return;
   const seen = done.get(map) ?? new Set<object>();
   done.set(map, seen);
@@ -576,6 +624,17 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
       features: ep.rows.map((_, i) => {
         const s = ligneSteu(ep, i);
         return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { i, e: steuEtat(s), t: Math.cbrt(s.charge ?? s.capacite) } };
+      }),
+    });
+  }
+  const ra = st.data.radio;
+  if (ra && !seen.has(ra)) {
+    seen.add(ra);
+    (map.getSource("radio") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: ra.rows.map((_, i) => {
+        const b = ligneRadio(ra, i);
+        return { type: "Feature", geometry: { type: "Point", coordinates: [b.lon, b.lat] }, properties: { i, s: radioSol(b) ?? -1 } };
       }),
     });
   }

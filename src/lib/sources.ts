@@ -81,6 +81,7 @@ export type SourceId =
   | "bruit"
   | "rocch"
   | "steu"
+  | "radio"
   | "atmo"
   | "contours"
   | "reseau"
@@ -271,6 +272,13 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://assainissement.developpement-durable.gouv.fr/pages/data/basededonneesteu.php",
     licence: "assainissement",
     mention: "Ministère chargé de l'écologie, assainissement collectif",
+  },
+  radio: {
+    titre: "Radioactivité gamma ambiante mesurée par les balises Téléray",
+    producteur: "Autorité de sûreté nucléaire et de radioprotection (ASNR)",
+    url: "https://www.data.gouv.fr/datasets/6a68a0403419b8952afd95bc",
+    licence: "lo2",
+    mention: "ASNR, Téléray",
   },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",

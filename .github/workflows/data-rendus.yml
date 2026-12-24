@@ -1,4 +1,4 @@
-name: "Rendus de la carte (pesticides, sols, rivières, nuit, billes, nappes, radon, baignade, littoral, stations d'épuration, nitrates)"
+name: "Rendus de la carte (pesticides, sols, rivières, nuit, billes, nappes, radon, baignade, littoral, stations d'épuration, radioactivité, nitrates)"
 
 # Refait les images de scripts/rendus à partir des données à jour. Trimestriel : les données de fond
 # changent peu et chaque passage pèse environ 100 Mo dans l'historique du dépôt.
@@ -40,7 +40,7 @@ jobs:
           python nappes.py no3
           RENDUS_PX_KM=2.6 python nappes.py ades pfas
           python billes.py
-          for n in radon baignade littoral steu zones; do
+          for n in radon baignade littoral steu radio zones; do
             python $n.py
             RENDUS_THEME=sombre python $n.py
           done

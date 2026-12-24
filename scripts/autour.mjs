@@ -98,6 +98,7 @@ export function casesAutour(d) {
     riviere: stationsEau(d.rivieres, ["no3", "gly", "ampa"]),
     nappe: stationsEau(d.nappes, ["nno3", "ades", "npfas"]),
     epuration: rangees(d.steu).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("code"), g("perf"), g("perf_avant"), g("charge"), g("capacite"), d.steu.annee]),
+    radio: rangees(d.radio).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("code"), g("med"), g("ciel")]),
     baignade: rangees(d.baignade).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("insee"), g("eau"), g("qualite")]),
     air: rangees(d.stations).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("code"), g("influence")]),
   };

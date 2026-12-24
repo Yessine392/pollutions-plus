@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { deplier, indexer } from "../src/lib/colonnes.ts";
-import { STEU_ETATS, encresTerritoire, legend, ligneSteu, rocchClass, rocchRatio, steuEtat, type SteuData, type RocchData, type RocchMesure } from "../src/lib/territoire.ts";
+import { RADIO_RAMPE, ligneRadio, radioSol, type RadioData, STEU_ETATS, encresTerritoire, legend, ligneSteu, rocchClass, rocchRatio, steuEtat, type SteuData, type RocchData, type RocchMesure } from "../src/lib/territoire.ts";
 
 const lire = (f: string) => JSON.parse(readFileSync(new URL(`../public/data/${f}`, import.meta.url), "utf8"));
 const seuils = { CD: { libelle: "Cadmium", max: 1, unite: "" }, HG: { libelle: "Mercure", max: 0.5, unite: "" } };
@@ -34,7 +34,7 @@ test("littoral : les éprouvettes dessinées portent les valeurs calculées par 
 });
 
 test("survol : chaque perle, chaque éprouvette et chaque bassin se trouve au centre de sa silhouette visible", () => {
-  for (const f of ["baignade", "littoral", "steu"]) {
+  for (const f of ["baignade", "littoral", "steu", "radio"]) {
     const contours = (lire(`rendus/${f}.json`).rows as unknown[][]).map((r) => deplier(r.at(-1) as number[]));
     const col = indexer(contours);
     let trouves = 0;
@@ -44,7 +44,7 @@ test("survol : chaque perle, chaque éprouvette et chaque bassin se trouve au ce
       if (col.trouver(x, y) === i) trouves++;
     });
     // les tubes d'une même baie se cachent en partie ; les perles, écartées, jamais
-    assert.ok(trouves / contours.length > (f === "littoral" ? 0.4 : 0.98), `${f} : ${trouves}/${contours.length}`);
+    assert.ok(trouves / contours.length > (f === "littoral" ? 0.4 : f === "radio" ? 0.9 : 0.98), `${f} : ${trouves}/${contours.length}`);
   }
 });
 
@@ -84,5 +84,28 @@ test("stations d'épuration : légende et dessin gardent les mêmes couleurs", (
     encresTerritoire(papier);
     assert.deepEqual(STEU_ETATS.map((e) => e.color), paires.map((p) => p[k]));
     assert.deepEqual(legend("steu", null).map((l) => l.color), paires.map((p) => p[k]));
+  }
+});
+
+test("radioactivité : une balise non comparable n'a ni part du sol, ni couleur de la rampe", () => {
+  assert.equal(radioSol({ med: 60, ciel: null }), null);
+  assert.equal(radioSol({ med: null, ciel: null }), null);
+  assert.equal(radioSol({ med: 90, ciel: 35 }), 55);
+  const d = lire("radio.json") as RadioData;
+  for (let i = 0; i < d.rows.length; i++) {
+    const b = ligneRadio(d, i);
+    if (Number(b.code) >= 6000 || b.med == null || b.med < 30) assert.equal(b.ciel, null, b.nom);
+    if (b.med != null) assert.ok(b.min! <= b.med && b.med <= b.max!, b.nom);
+    assert.equal(b.serie.length, 168 / d.pas_h);
+  }
+});
+
+test("radioactivité : légende et dessin gardent les mêmes couleurs", () => {
+  const py = readFileSync(new URL("../scripts/rendus/radio.py", import.meta.url), "utf8");
+  const liste = (nom: string) => JSON.parse(py.match(new RegExp(`^${nom} = (\\[.*\\])$`, "m"))![1]);
+  const [ciel, gris] = [...py.match(/^CIEL, GRIS = .*$/m)![0].matchAll(/teinte\("(#\w+)", "(#\w+)"\)/g)];
+  for (const [papier, nom, k] of [[true, "CLAIR", 1], [false, "SOMBRE", 2]] as const) {
+    encresTerritoire(papier);
+    assert.deepEqual(RADIO_RAMPE, { seuils: liste("SEUILS"), couleurs: liste(nom), ciel: ciel[k], nc: gris[k] });
   }
 });

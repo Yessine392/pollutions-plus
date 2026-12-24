@@ -58,7 +58,7 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
-import { BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
+import { BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, RADIO_RAMPE, ligneRadio, radioSol, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -1443,7 +1443,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "radio" ? "Le rayonnement de chaque lieu" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1575,6 +1575,22 @@ export default function App() {
           unite: `stations non conformes en ${d.annee}`,
           contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
         };
+      } else if (terrKey === "radio" && terrData.radio) {
+        const d = terrData.radio;
+        const l = d.rows.map((_, i) => ligneRadio(d, i));
+        const comparables = l.filter((b) => radioSol(b) != null).sort((a, b) => a.med! - b.med!);
+        titre = "La radioactivité de tous les jours";
+        ligne = `Balises Téléray · semaine du ${new Date(`${d.debut}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`;
+        codage = enVolume
+          ? `Une gerbe par balise, une trace par nanosievert par heure : bleue si elle tombe du ciel (part estimée), chaude si elle vient surtout du sol. C'est le niveau habituel, presque partout naturel, pas une pollution. Les perles grises ne se comparent pas aux autres. Les gerbes sont écartées : en approchant, chacune revient à sa place.${fin}`
+          : `Un disque par balise ; sa couleur dit ce qui vient surtout du sol, une fois retirée la part estimée du ciel. C'est le niveau habituel, presque partout naturel, pas une pollution. Les disques gris ne se comparent pas aux autres.${fin}`;
+        if (enVolume) legende = { stops: [], gauche: "", droite: "", paliers: [{ couleur: RADIO_RAMPE.ciel, mot: "ciel", seuil: "" }, ...paliersAPlat("radio", terrData)!] };
+        if (comparables.length)
+          chiffre = {
+            valeur: String(Math.round(comparables[Math.floor(comparables.length / 2)].med!)),
+            unite: "nSv/h, la balise du milieu",
+            contexte: `de ${Math.round(comparables[0].med!)} à ${Math.round(comparables[comparables.length - 1].med!)} selon les lieux, sur ${comparables.length} balises comparables, outre-mer compris.`,
+          };
       } else if (terrKey === "nitrates" && terrData.nitrates_zv && !isAbsent(terrData.nitrates_zv)) {
         const { km2 } = terrData.nitrates_zv;
         titre = "La terre sous surveillance";
@@ -2155,8 +2171,8 @@ export default function App() {
             <div className="mb-1 flex items-center gap-2 text-[10px] text-white/60 sm:hidden">
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.[0].mot ?? cartouche.legende.gauche}</span>
               <span className="flex h-1.5 flex-1 gap-px overflow-hidden rounded-full" style={cartouche.legende.paliers ? undefined : { background: `linear-gradient(90deg, ${cartouche.legende.stops.join(",")})` }}>
-                {cartouche.legende.paliers?.map((p) => (
-                  <span key={p.mot} className="flex-1" style={{ background: p.couleur }} />
+                {cartouche.legende.paliers?.map((p, i) => (
+                  <span key={i} className="flex-1" style={{ background: p.couleur }} />
                 ))}
               </span>
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.at(-1)?.mot ?? cartouche.legende.droite}</span>

@@ -15,6 +15,7 @@ const VUES: { nom: string; url: string; centre: [number, number] }[] = [
   { nom: "baignade", url: "/?vue=territoire&p=baignade", centre: [-1.2, 44.5] },
   { nom: "littoral", url: "/?vue=territoire&p=littoral", centre: [-1.2, 46] },
   { nom: "stations d'épuration", url: "/?vue=territoire&p=steu", centre: [2.35, 48.8] },
+  { nom: "radioactivité", url: "/?vue=territoire&p=radio", centre: [-4.256, 48.455] },
   { nom: "nappes", url: "/?vue=nappes", centre: [2.6, 49.2] },
 ];
 for (const { nom, url, centre } of VUES)

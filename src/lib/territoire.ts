@@ -2,7 +2,7 @@
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | ArtifKey | LumKey | BruitKey | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "radio" | ArtifKey | LumKey | BruitKey | BivKey;
 export type BruitKey = "bruit" | "bruit-rail" | "bruit-air" | "bruit-ind";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
@@ -64,6 +64,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Ce que l'État pense des eaux rendues aux rivières et à la mer par les stations de 2 000 équivalents-habitants et plus. « Non conforme » peut signaler un rejet trop chargé, mais aussi un suivi incomplet.",
     files: ["steu"],
+  },
+  radio: {
+    label: "Radioactivité mesurée",
+    short: "Radioactivité",
+    blurb:
+      "Le rayonnement gamma de l'air ambiant, relevé toutes les dix minutes par les balises du réseau d'alerte Téléray de l'ASNR. Il est presque partout naturel : il vient des roches et du ciel. La carte montre le niveau habituel de chaque lieu, pas une pollution.",
+    files: ["radio"],
   },
   bruit: {
     label: "Bruit des routes",
@@ -157,7 +164,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "radio"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -271,7 +278,46 @@ export const STEU_ETATS: { label: string; mot: string; color: string }[] = [
 ];
 export const steuEtat = (s: Pick<Steu, "perf" | "perf_avant">) => (s.perf == null ? 3 : s.perf ? 0 : s.perf_avant === 0 ? 2 : 1);
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu";
+/** Balises Téléray (scripts/build_radio.py), en nSv/h : médiane, plus bas et plus haut de la dernière semaine publiée. */
+export type RadioData = {
+  source: string;
+  url: string;
+  updated: string;
+  debut: string;
+  fin: string;
+  /** durée d'une tranche de `serie`, en heures */
+  pas_h: number;
+  columns: string[];
+  rows: (string | number | null | (number | null)[])[][];
+};
+export type Balise = {
+  code: string;
+  nom: string;
+  commune: string;
+  insee: string;
+  lat: number;
+  lon: number;
+  alt: number | null;
+  /** null : trop peu de mesures valides cette semaine-là */
+  med: number | null;
+  min: number | null;
+  max: number | null;
+  n: number;
+  valides: number;
+  /** part estimée des rayons cosmiques ; null : la balise ne se compare pas aux autres */
+  ciel: number | null;
+  serie: (number | null)[];
+};
+/** Dernières 24 heures d'une balise (/api/radioactivite/[code]), de la plus récente à la plus ancienne : date, nSv/h, validée ou non. */
+export type RadioDirect = { mesures: [string, number, boolean][] };
+export const ligneRadio = (d: RadioData, i: number) => Object.fromEntries(d.columns.map((c, k) => [c, d.rows[i][k]])) as Balise;
+/** Couleur d'une gerbe : ce qui vient du sol, en nSv/h ; bleu : la part du ciel ; gris : balise non comparable.
+ * Mêmes valeurs que scripts/rendus/radio.py. */
+export const RADIO_RAMPE = { seuils: [0, 20, 40, 60, 80, 110], couleurs: ["#FFDF8A", "#FFC24F", "#FF8E3C", "#FF5A45", "#FF3B78", "#F23BC0"], ciel: "#6FC3FF", nc: "#7F8A9C" };
+/** Part venue du sol surtout, ou null si la balise ne se compare pas aux autres. */
+export const radioSol = (b: Pick<Balise, "med" | "ciel">) => (b.med == null || b.ciel == null ? null : Math.max(0, b.med - b.ciel));
+
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "radio";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
 export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch"];
@@ -354,6 +400,7 @@ export type TerrLayers = Partial<{
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
   steu: SteuData;
+  radio: RadioData;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -382,6 +429,12 @@ export function encresTerritoire(papier: boolean) {
   const qualites = papier ? ["#8d8778", "#c81e3c", "#e0a01c", "#2f9fab", "#1e66b4"] : ["#f4f1ea", "#ff3f62", "#f0b030", "#54dccb", "#3e9bf0"];
   qualites.forEach((c, q) => (BAIGNADE_Q[q].color = c));
   (papier ? ["#2391A8", "#D9962B", "#5E2713", "#CFC8B8"] : ["#2E94B4", "#F5B23F", "#F0503A", "#7F8A9C"]).forEach((c, i) => (STEU_ETATS[i].color = c));
+  Object.assign(
+    RADIO_RAMPE,
+    papier
+      ? { couleurs: ["#E9B94A", "#E99A36", "#DE6A2C", "#C73A32", "#971D45", "#560F46"], ciel: "#2C79A8", nc: "#8D8778" }
+      : { couleurs: ["#FFDF8A", "#FFC24F", "#FF8E3C", "#FF5A45", "#FF3B78", "#F23BC0"], ciel: "#6FC3FF", nc: "#7F8A9C" },
+  );
 }
 // Palette commune aux aplats : nuit → prune → orange → rose → magenta (style sombre et lumineux du site)
 const RAMP = ["#1e2a3d", "#4c2a5e", "#8b3a8f", "#d9556b", "#f59e42", "#fde047"];
@@ -599,6 +652,7 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "baignade") return [0, 1, 2, 3, 4].map((q) => ({ couleur: BAIGNADE_Q[q].color, mot: ["à classer", "insuf\u00adfisante", "suffisante", "bonne", "excellente"][q], seuil: "" }));
   if (key === "littoral") return ROCCH_CLASSES.slice(0, 5).map((k, i) => ({ couleur: k.color, mot: "", seuil: i ? `${Math.round(ROCCH_CLASSES[i - 1].max * 100)} %` : "" }));
   if (key === "steu") return STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" }));
+  if (key === "radio") return RADIO_RAMPE.couleurs.map((couleur, i) => ({ couleur, mot: ["sol", "", "", "", "", "fort"][i], seuil: i ? String(RADIO_RAMPE.seuils[i]) : "" }));
   if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
   const v = communeValues(key, d);
   const c = v && classify(key, v);
@@ -610,6 +664,10 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "nitrates") return [{ color: ZV_COLOR, label: "zone vulnérable (délimitation en vigueur)" }];
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
   if (key === "steu") return STEU_ETATS.map((e) => ({ color: e.color, label: e.label }));
+  if (key === "radio") {
+    const du = RADIO_RAMPE.seuils.map((s, i) => ({ color: RADIO_RAMPE.couleurs[i], label: i ? `${s} nSv/h venus du sol` : "presque rien venu du sol" }));
+    return [...du.reverse(), { color: RADIO_RAMPE.ciel, label: "part du ciel, estimée (en volume)" }, { color: RADIO_RAMPE.nc, label: "balise non comparable aux autres" }];
+  }
   if (isBruit(key)) return [];
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));

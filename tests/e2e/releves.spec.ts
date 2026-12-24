@@ -105,3 +105,19 @@ for (const plat of [false, true])
     await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(/aurillac/i, { timeout: 30_000 });
     expect(errors).toEqual([]);
   });
+
+for (const plat of [false, true])
+  test(`radioactivité : un clic ouvre la balise et sa mesure en direct${plat ? ", à plat aussi" : ""}`, async ({ page }) => {
+    await page.route("**/api/radioactivite/1103", (r) => r.fulfill({ json: { mesures: [["2026-12-24T09:50:23+00:00", 96, true], ["2026-12-24T09:40:23+00:00", 104, true]] } }));
+    const errors = await open(page, `/?vue=territoire&p=radio${plat ? "&plat=1" : ""}`);
+    const lieu: [number, number] = [-4.256, 48.455];
+    await aller(page, lieu, 10);
+    const fiche = await cliquer(page, lieu, plat ? 0 : 3);
+    await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(/landerneau/i);
+    await expect(fiche).toContainText("Niveau habituel");
+    await expect(fiche).toContainText("Relevée jeudi");
+    await expect(fiche).toContainText("de 96 à 104 nSv/h");
+    await expect(fiche).toContainText("Rayons cosmiques");
+    await expect(page).toHaveURL(/releve=radio/);
+    expect(errors).toEqual([]);
+  });
