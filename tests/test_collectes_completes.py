@@ -97,5 +97,13 @@ class Industrie(unittest.TestCase):
         self.assertEqual([t[1] for t in rows[0][10]], ["Sulfates"])
 
 
+class Masses(unittest.TestCase):
+    def test_un_rejet_de_quelques_grammes_ne_devient_pas_zero(self):
+        self.assertEqual(ind.masse(0.2), 0.2)
+        self.assertEqual(ind.masse(0.0184), 0.018)
+        self.assertEqual(ind.masse(1234.6), 1235)
+        self.assertEqual(ind.masse(0), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

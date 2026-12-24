@@ -133,7 +133,7 @@ export function Generateur({ initialType = "fiche", initialCode }: { initialType
             <div className="space-y-1.5 text-sm text-white/75">
               {(
                 [
-                  ["indice", "L'indice Pollutions+ et ses cinq notes"],
+                  ["indice", "L'indice Pollutions+ et ses notes d'eau et d'air"],
                   ["eau", "L'eau du robinet (PFAS, nitrates, pesticides)"],
                   ["autour", "Les industriels et les sols pollués autour"],
                 ] as const
