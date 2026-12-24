@@ -107,6 +107,16 @@ const JEUX: Jeu[] = [
     maxDays: 2,
   },
   {
+    file: "pesticides-air",
+    titre: "Pesticides mesurés dans l'air",
+    quoi: "72 substances cherchées presque partout, moyenne par mois et par semaine, lieu par lieu",
+    source: "Atmo France et associations agréées de surveillance de la qualité de l'air (PhytAtmo)",
+    url: "https://www.data.gouv.fr/datasets/base-de-donnee-de-surveillance-de-pesticides-dans-l-air-par-les-aasqa-a-partir-de-2002",
+    licence: "ODbL",
+    rythme: "chaque mois, le 18 (la base évolue une fois par an)",
+    maxDays: 45,
+  },
+  {
     file: "feux",
     titre: "Feux de forêt et leur fumée",
     quoi: "feux de plus de 100 hectares sur douze mois, fumée calculée et particules PM10 mesurées, jour par jour",

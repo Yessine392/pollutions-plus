@@ -124,6 +124,8 @@ SPECS: dict[str, dict] = {
     "no2_sat": {"keys": ["source", "updated", "debut", "fin", "unite", "lats", "lons", "values"], "max_age": HEBDO},
     # trois passages par jour, mais une journée n'est publiée qu'une fois presque toutes les régions présentes
     "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
+    # PhytAtmo, base annuelle relue chaque mois (le fichier est redaté à chaque lecture)
+    "pesticides-air": {"keys": ["source", "updated", "annees", "substances", "prelevements", "tete", "lindane", "lieux"], "max_age": MENSUEL},
     "feux": {"keys": ["source", "updated", "seuil_ha", "limite", "grille", "stations", "jours", "feux"], "max_age": 4},
     # rien de nouveau hors saison (d'octobre à février) : la fraîcheur est vérifiée semaine par semaine plus bas
     "pollens": {"keys": ["source", "updated", "annee", "debut", "semaines", "especes", "seuils", "points", "niveaux", "jours"], "max_age": 400},
@@ -666,6 +668,22 @@ def check_other(name: str, d: dict, b: Bilan):
                 b.err(f"{j.get('date')} : {len(m)} classes pour {n} mailles, ou classe inconnue")
             if j.get("communes", 0) < 25000 or sum(j.get("classes", [])) != j.get("communes"):
                 b.err(f"{j.get('date')} : {j.get('communes')} communes, ou comptes incohérents")
+    elif name == "pesticides-air":
+        lieux = d["lieux"]
+        b.info["rows"] = len(lieux)
+        if len(lieux) < 40:
+            b.err(f"{len(lieux)} lieux seulement")
+        if len({l["cle"] for l in lieux}) != len(lieux):
+            b.err("deux lieux portent la même clé")
+        for l in lieux:
+            if not en_france(l["lon"], l["lat"]):
+                b.err(f"{l['nom']} : position hors de France")
+            if len(l["mois"]) != 12 or len(l["sem"]) != 52 or sum(m is not None for m in l["mois"]) < 9:
+                b.err(f"{l['nom']} : mois ou semaines manquants")
+            v = [x for m in l["mois"] + l["sem"] if m for x in m]
+            # le plus fort prélèvement connu approche 300 ng/m³
+            if any(not 0 <= x <= 3000 for x in v):
+                b.err(f"{l['nom']} : concentration impossible ({max(v)} ng/m³)")
     elif name == "feux":
         check_feux(d, b)
     elif name == "pollens":
