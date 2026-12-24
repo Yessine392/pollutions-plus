@@ -69,6 +69,7 @@ import LegendeGouttes from "./carte/LegendeGouttes";
 import AtmoPanneau from "./carte/AtmoPanneau";
 import { ATMO_NOM, ATMO_PILE, dominante, jourAtmo, joursAMontrer, maillesDuJour, nomClasse, polluantsDuJour, teintesAtmo, type AtmoCarte as AtmoCarteData } from "@/lib/atmoCarte";
 import { ATMO_SOUS } from "@/lib/atmo";
+import { dateAria, dateTerritoire, periodeAnalyses } from "@/lib/fraicheur";
 import CoursPanel, { type CoursSel } from "./CoursPanel";
 import { coursParNom } from "@/lib/cours";
 import CalquesPanel from "./CalquesPanel";
@@ -528,6 +529,8 @@ export default function App() {
   const [place, setPlace] = useState<Place | null>(null);
   // point de mesure cliqué sur la carte (eau de baignade, coquillages, nappe…) : sa fiche remplace celle du lieu
   const [releve, setReleve] = useState<Releve | null>(null);
+  // grand accident choisi dans la liste de la vue Industrie (n° ARIA) : la carte y vole, son récit s'ouvre
+  const [grand, setGrand] = useState<number | null>(null);
   // « Autour de chez moi » : le lieu choisi, un rayon, et tout ce qu'il contient (src/lib/autour.ts)
   const [autourOn, setAutourOn] = useState(false);
   const [aideAutour, setAideAutour] = useState(false);
@@ -1701,7 +1704,23 @@ export default function App() {
           };
       }
     }
+    // de quand datent les données, quand la ligne ne le dit pas déjà
+    const date =
+      mode === "eau"
+        ? periodeAnalyses(ensemble ? robinet : eau, waterKey)
+        : mode === "rivieres"
+          ? moisOn && mois
+            ? null
+            : periodeAnalyses(rivData, rivKey)
+          : mode === "industrie"
+            ? billes && lesAccidents
+              ? dateAria(lesAccidents)
+              : indus && `Déclarations ${indus.annee}`
+            : mode === "territoire"
+              ? dateTerritoire(terrKey, terrData)
+              : null;
     return {
+      date,
       surtitre: atmoVu ? "Air · indice officiel" : surtitre,
       titre,
       ligne,
@@ -1712,7 +1731,7 @@ export default function App() {
       parts,
       aide: aplat ? "glisser : déplacer · clic droit : incliner · clic : la fiche" : "glisser : déplacer · molette : zoomer · clic : la fiche du lieu",
     };
-  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, forme, pollens, pollenSel, saison, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents]);
+  }, [mode, milieu, scale, relief, ensemble, ensembleStats, waterKey, airGrid, timeIdx, airKey, airTop, waterStats, rivKey, rivStats, indusKey, indusStats, terrKey, terrData, surFondDuSite, enVolume, showSat, sat, satTop, atmoVu, forme, pollens, pollenSel, saison, moisOn, mois, moisIdx, encres, theme, billes, lesAccidents, robinet, eau, rivData, indus]);
 
   const terrVue = mode === "territoire" || calques.includes("territoire");
   const releveTrouve = useMemo(() => {
@@ -1725,7 +1744,13 @@ export default function App() {
   const fiche = !!place || !!releveTrouve;
   // la fiche d'un point suit ses seules coordonnées : des données qui finissent de charger ne relancent pas le vol
   const { lon: lonReleve, lat: latReleve } = releveTrouve ?? {};
-  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? null : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve]);
+  const lieuGrand = useMemo(() => {
+    if (grand == null || mode !== "industrie" || !showAccidents || !accidents || !("rows" in accidents)) return null;
+    const [a, lon, lat] = ["aria", "lon", "lat"].map((c) => accidents.columns.indexOf(c));
+    const r = accidents.rows.find((x) => x[a] === grand);
+    return r ? { lon: r[lon] as number, lat: r[lat] as number } : null;
+  }, [grand, mode, showAccidents, accidents]);
+  const repere = useMemo(() => place ?? (lonReleve == null || latReleve == null ? lieuGrand : { lon: lonReleve, lat: latReleve }), [place, lonReleve, latReleve, lieuGrand]);
   const lecture = useCallback((insee: string, lieu: { lon: number; lat: number }) => (terrVue ? lectureCommune(terrKey, terrData, insee, lieu) : null), [terrVue, terrKey, terrData]);
   const fermerReleve = useCallback(() => {
     setReleve(null);
@@ -1775,14 +1800,16 @@ export default function App() {
   };
   const onReleve = useCallback((r: Releve) => {
     setPlace(null);
+    setGrand(null);
     setAutourOn(false);
     retourAutour.current = null;
     // un second clic sur le même point referme sa fiche
     setReleve((avant) => (avant && releveVersParam(avant) === releveVersParam(r) ? null : r));
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace, setReleve, setAutourOn]);
+  }, [setPlace, setReleve, setAutourOn, setGrand]);
   const onPick = useCallback((p: Place) => {
     setReleve(null);
+    setGrand(null);
     setPlace(p);
     retourAutour.current = null;
     setAutourChoisi(null);
@@ -1790,7 +1817,7 @@ export default function App() {
     if (p.adresse || p.appareil) setAutourOn(true);
     // sur mobile, on replie le panneau pour laisser la place à la fiche
     if (window.innerWidth < 640) setPanelOpen(false);
-  }, [setPlace, setReleve, setAutourOn, setAutourChoisi, setAideAutour]);
+  }, [setPlace, setReleve, setAutourOn, setAutourChoisi, setAideAutour, setGrand]);
 
   // Lien partageable : ?lat=…&lon=…&lieu=…&vue=eau&p=pfas
   useEffect(() => {
@@ -1948,6 +1975,7 @@ export default function App() {
         onUnpick={() => {
           fermerPlace();
           setReleve(null);
+          setGrand(null);
           retourAutour.current = null;
         }}
         autour={autourCarte}
@@ -2240,6 +2268,7 @@ export default function App() {
               )}
             </button>
           </div>
+          <p className="mb-1.5 truncate text-[10px] text-white/60 sm:hidden">{cartouche.date ?? cartouche.ligne}</p>
           {cartouche.legende && (
             <div className="mb-1 flex items-center gap-2 text-[10px] text-white/60 sm:hidden">
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.[0].mot ?? cartouche.legende.gauche}</span>
@@ -2964,6 +2993,12 @@ export default function App() {
                 }}
                 onSeveso={() => setShowSeveso((v) => !v)}
                 onAccidents={() => setShowAccidents((v) => !v)}
+                grand={grand}
+                onGrand={(aria) => {
+                  fermerPlace();
+                  setReleve(null);
+                  setGrand(aria);
+                }}
               />
               <PlastiqueToggles
                 data={plastique}

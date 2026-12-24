@@ -178,7 +178,7 @@ SPECS: dict[str, dict] = {
     },
     "accidents": {
         "keys": ["source", "updated", "fiche", "licence", "columns", "rows"],
-        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements"],
+        "columns": ["aria", "date", "lon", "lat", "insee", "commune", "aiot", "cite", "gravite", "humain", "environnement", "matieres", "titre", "activite", "evenements", "fiche"],
         "min_rows": 300,
         "values": {"gravite": (6, None), "humain": (6, None), "environnement": (6, None), "matieres": (6, None)},
         "max_age": MENSUEL,
@@ -200,6 +200,7 @@ SPECS: dict[str, dict] = {
         "dates": ["derniere", "tfa_date"],
         "date_max_age": 450,
         "max_age": MENSUEL,
+        "recent_within": 120,
     },
     # Contaminants des coquillages (scripts/build_rocch.py) : Ifremer, un fichier par année
     "rocch": {
@@ -248,6 +249,11 @@ class Bilan:
 
     def warn(self, msg: str):
         self.warnings.append(msg)
+
+    def arret(self, msg: str):
+        """La collecte tourne mais ne ramène plus rien de neuf : simple avertissement ici, signalé par la veille."""
+        self.warn(msg)
+        self.info.setdefault("a_l_arret", []).append(msg)
 
     def as_dict(self):
         return {"ok": not self.errors, "errors": self.errors, "warnings": self.warnings, **self.info}
@@ -397,7 +403,7 @@ def check_table(d: dict, spec: dict, b: Bilan, fix: bool, rel: str) -> bool:
         b.info["derniere_mesure"] = newest.isoformat()
         lag = (today() - newest).days
         if spec.get("recent_within") and lag > spec["recent_within"]:
-            b.warn(f"mesure la plus récente vieille de {lag} jours : la source ne se met peut-être plus à jour")
+            b.arret(f"mesure la plus récente vieille de {lag} jours : la source ne se met peut-être plus à jour")
     return changed
 
 
@@ -422,7 +428,7 @@ def check_no2(d: dict, b: Bilan):
     if fin:
         b.info["derniere_mesure"] = fin.isoformat()
         if (today() - fin).days > 30:
-            b.warn(f"dernière orbite vieille de {(today() - fin).days} jours")
+            b.arret(f"dernière orbite vieille de {(today() - fin).days} jours : la source ne se met peut-être plus à jour")
 
 
 def check_other(name: str, d: dict, b: Bilan):
