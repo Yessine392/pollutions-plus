@@ -49,7 +49,8 @@ export async function SiseSection({ insee }: { insee: string }) {
           </p>
           <p className="mt-1 text-xs leading-relaxed text-white/60">
             Pire valeur sur {s.tfa.n} analyse{s.tfa.n > 1 ? "s" : ""}, la dernière le {jour(s.tfa.date)}. Aucune limite légale en France
-            (surveillance obligatoire en 2027) ; repère néerlandais : {fmt(s.tfaRepere, 1)} µg/L.
+            (recherche obligatoire à partir de 2027). Repère néerlandais : {fmt(s.tfaRepere, 1)} µg/L ; valeur sanitaire indicative retenue par
+            le ministère de la Santé : 60 µg/L.
           </p>
         </div>
       )}

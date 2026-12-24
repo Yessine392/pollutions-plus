@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Volet, { Titre } from "./carte/Volet";
 import type { Lecture } from "@/lib/releves";
+import Autour, { type AutourProps } from "./carte/Autour";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
 import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, EAU, type EauKey, eauKeys, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
@@ -79,7 +80,9 @@ function libParam(s: string) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-async function reverse(lat: number, lon: number): Promise<{ label: string; citycode: string } | null> {
+async function reverse(place: Place): Promise<{ label: string; citycode: string } | null> {
+  // la position de l'appareil ne part qu'arrondie : trois décimales, une centaine de mètres
+  const [lat, lon] = [place.lat, place.lon].map((v) => (place.appareil ? v.toFixed(3) : v));
   try {
     const res = await fetch(`https://data.geopf.fr/geocodage/reverse?lat=${lat}&lon=${lon}&limit=1`);
     const j = await res.json();
@@ -156,7 +159,9 @@ export default function PlaceCard({
   dc,
   onSite,
   lecture,
+  autour,
 }: {
+  autour?: AutourProps;
   /** ce que dit de cette commune la carte affichée */
   lecture?: (insee: string, lieu: { lon: number; lat: number }) => Lecture | null;
   onSite?: (s: Site) => void;
@@ -181,7 +186,7 @@ export default function PlaceCard({
       try {
         let code = place.citycode;
         if (!code) {
-          const r = await reverse(place.lat, place.lon);
+          const r = await reverse(place);
           if (r && alive) setLabel(r.label);
           code = r?.citycode;
         }
@@ -304,7 +309,8 @@ export default function PlaceCard({
 
   const lu = insee && lecture ? lecture(insee, place) : null;
   // la carte affichée ouvre la fiche : les autres sections se décalent d'un numéro
-  const num = (n: number) => String(n + (lu ? 1 : 0)).padStart(2, "0");
+  const proche = !!autour?.actif;
+  const num = (n: number) => String(n + (lu ? 1 : 0) + (proche ? 1 : 0)).padStart(2, "0");
 
   return (
     <Volet
@@ -327,7 +333,8 @@ export default function PlaceCard({
               <FollowButton code={insee} nom={nomCommune(label)} size="sm" />
             </div>
           )}
-          {onSite && (
+          {/* la vue satellite écrit le lieu dans l'adresse de la page : pas pour la position de l'appareil */}
+          {onSite && !place.appareil && (
             <button
               type="button"
               onClick={() => onSite({ nom: label, lat: place.lat, lon: place.lon, kind: "lieu" })}
@@ -362,13 +369,15 @@ export default function PlaceCard({
               />
             )}
           </div>
-          {resume && <p className="mt-3 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/80">{resume}</p>}
+          {/* les environs passent avant la phrase de résumé : elle les repousserait hors de l'écran du téléphone */}
+          {resume && !proche && <p className="mt-3 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/80">{resume}</p>}
         </>
       }
     >
+        {autour && <Autour n="01" stations={stations} {...autour} />}
         {lu && (
           <section data-testid="lecture-carte">
-            <Titre n="01" sur={lu.sur}>{lu.titre}</Titre>
+            <Titre n={proche ? "02" : "01"} sur={lu.sur}>{lu.titre}</Titre>
             <p className="flex flex-wrap items-baseline gap-x-2">
               <span className="pp-display pp-accent-text text-[1.7rem] leading-none">{lu.valeur}</span>
               <span className="text-sm text-white/75">{lu.unite}</span>
@@ -461,7 +470,7 @@ export default function PlaceCard({
                     </div>
                     <Bar ratio={ratio} color={waterColor(ratio)} />
                     <p className="mt-1 text-[11px] text-white/40">
-                      Dernière analyse le {new Date(s.lastDate).toLocaleDateString("fr-FR")} : {s.last > 0 ? `${fmt(s.last, 3)} ${w.unit}` : "non détecté"} · {s.n} analyses
+                      Dernière analyse le {new Date(s.lastDate).toLocaleDateString("fr-FR")} : {s.last > 0 ? `${fmt(s.last, 3)} ${w.unit}` : "non détecté"} · {s.n} analyse{s.n > 1 ? "s" : ""}
                       {w.repere && <> · trait fin : repère néerlandais de {fmt(w.limit, 1)} {w.unit}, pas de limite légale</>}
                     </p>
                   </li>
@@ -474,12 +483,12 @@ export default function PlaceCard({
               <p>
                 {sise.ncBact + sise.ncPc === 0 ? (
                   <>
-                    <span className="pp-num text-emerald-300">100 %</span> des {sise.n.toLocaleString("fr-FR")} prélèvements de l&apos;année jugés
+                    <span className="pp-num text-emerald-300">100 %</span> des {sise.n.toLocaleString("fr-FR")} prélèvements des 12 derniers mois jugés
                     conformes aux limites de qualité par l&apos;ARS.
                   </>
                 ) : (
                   <>
-                    <span className="pp-num text-amber-200">{sise.n.toLocaleString("fr-FR")}</span> prélèvements jugés par l&apos;ARS cette année,
+                    <span className="pp-num text-amber-200">{sise.n.toLocaleString("fr-FR")}</span> prélèvements jugés par l&apos;ARS sur 12 mois,
                     certains hors des limites de qualité.
                   </>
                 )}
@@ -524,7 +533,8 @@ export default function PlaceCard({
           </section>
         )}
 
-        {indus && (
+        {/* la liste des environs dit déjà les sites, un par un */}
+        {indus && !proche && (
           <section>
             <Titre n={num(4)} sur="Industrie">Les industriels autour</Titre>
             {neighbours.length === 0 ? (

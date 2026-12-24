@@ -737,6 +737,10 @@ button.pp-marker::after {
 .pp-popup .maplibregl-popup-content > strong:first-child + br {
   display: none;
 }
+/* un point d'« Autour de chez moi » sous le pointeur : les infobulles de la vue se taisent */
+.pp-survol-autour .pp-popup:not(.pp-popup-autour) {
+  display: none;
+}
 .pp-popup .maplibregl-popup-tip {
   display: none;
 }
