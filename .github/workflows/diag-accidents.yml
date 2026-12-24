@@ -1,0 +1,17 @@
+name: Diagnostic accidents (temporaire)
+on:
+  push:
+    branches: ["claude/project-thread-nw9dix"]
+    paths: ["scripts/diag_accidents.py"]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/diag_accidents.py
