@@ -42,6 +42,7 @@ import {
   zoneProps,
   zonesAutour,
 } from "@/lib/vueSite";
+import { usePiege } from "@/lib/usePiege";
 
 const STYLE: maplibregl.StyleSpecification = {
   version: 8,
@@ -139,6 +140,8 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
   const bRef = useRef<HTMLDivElement>(null);
   const mapA = useRef<MLMap | null>(null);
   const mapB = useRef<MLMap | null>(null);
+  const vueRef = useRef<HTMLDivElement>(null);
+  const visuelRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [pret, setPret] = useState(false);
 
@@ -162,6 +165,8 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
   const [commons, setCommons] = useState<PhotoCommons[] | null>(null);
   const [cams, setCams] = useState<WebcamsReponse | null>(null);
   const [visuel, setVisuel] = useState<Visuel | null>(null);
+  usePiege(vueRef);
+  usePiege(visuelRef, !!visuel);
   // tant qu'aucune date « avant » n'est choisie : la plus ancienne image fine, une fois les années IGN connues
   const avant = avantChoisi ?? (chargement.ign ? null : (paireParDefaut(epoques)?.[0] ?? null));
   const [copie, setCopie] = useState(false);
@@ -505,6 +510,7 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
 
   return (
     <div
+      ref={vueRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="pp-site-title"
@@ -858,13 +864,13 @@ export default function SiteView({ site, onClose }: { site: Site; onClose: () =>
       )}
 
       {visuel && (
-        <div role="dialog" aria-modal="true" aria-label={visuel.titre} className="pp-fade fixed inset-0 z-50 flex flex-col bg-black/92 p-3 sm:p-6" onClick={() => setVisuel(null)}>
+        <div ref={visuelRef} role="dialog" aria-modal="true" aria-label={visuel.titre} className="pp-fade fixed inset-0 z-50 flex flex-col bg-black/92 p-3 sm:p-6" onClick={() => setVisuel(null)}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{visuel.titre}</p>
               <p className="truncate text-[11px] text-white/60">{visuel.credit}</p>
             </div>
-            <button type="button" className={`${BTN} shrink-0 px-3 py-1 text-sm`} onClick={() => setVisuel(null)}>
+            <button type="button" autoFocus className={`${BTN} shrink-0 px-3 py-1 text-sm`} onClick={() => setVisuel(null)}>
               Fermer
             </button>
           </div>

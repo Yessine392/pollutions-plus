@@ -32,7 +32,7 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
             aria-label={c.label}
             title={c.label}
             onClick={() => !on && choisirTheme(c.t)}
-            className={`flex h-7 w-7 items-center justify-center rounded-full transition max-sm:h-8 max-sm:w-8 ${on ? "bg-white text-black max-sm:hidden" : "text-white/65 hover:text-white"}`}
+            className={`flex h-7 w-7 items-center justify-center rounded-full transition max-sm:h-11 max-sm:w-11 ${on ? "bg-white text-black max-sm:hidden" : "text-white/65 hover:text-white"}`}
           >
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               {c.icone}
