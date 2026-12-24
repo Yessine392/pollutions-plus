@@ -62,6 +62,8 @@ def problemes_fichiers(path):
 # Fichiers que chaque collecte réécrit, date « updated » comprise, à chaque passage réussi. Plusieurs collectes
 # continuent après une source en panne (continue-on-error) et finissent en vert : seule la date du fichier le trahit.
 # data-atmo n'y est pas : elle peut finir sans rien écrire, faute de journée complète (check_data.py la surveille).
+# data-pollens non plus : rien à écrire hors saison (check_data.py compte les semaines manquantes). data-air-fin écrit
+# sur sa propre branche.
 FICHIERS = {
     "data-artif.yml": ["artif", "artif-communes"],
     "data-chlordecone-nitrates.yml": ["chlordecone", "nitrates_zv"],
