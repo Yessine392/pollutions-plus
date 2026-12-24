@@ -267,6 +267,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "medicaments",
+    titre: "Médicaments dans les rivières",
+    quoi: "huit médicaments cherchés dans tous les grands bassins (metformine, paracétamol, oxazépam, carbamazépine, diclofénac, sulfaméthoxazole, ibuprofène, kétoprofène) : part des prélèvements où on les trouve et concentration moyenne, depuis trois ans",
+    source: "Hub'Eau, qualité des cours d'eau (agences de l'eau, OFB)",
+    url: "https://hubeau.eaufrance.fr/page/api-qualite-cours-deau",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 18",
+    maxDays: 45,
+  },
+  {
     file: "dechets",
     titre: "Décharges et incinérateurs",
     quoi: "méthane déclaré par les décharges et CO₂ déclaré par les incinérateurs, site par site et année par année depuis 2003",

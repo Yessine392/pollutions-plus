@@ -68,6 +68,7 @@ import PanneauBoutons from "./carte/PanneauBoutons";
 import { somme, totauxGes, ZOOM_EPCI } from "@/lib/ges";
 import { METAUX, bilanMetal, deMetal, fmtTeneur } from "@/lib/metaux";
 import { isMetal, ALGUES_FACTEUR, ALGUES_MILIEUX, BAIGNADE_Q, bruitClasses, BRUIT_TUILES, isBruit, isBruitNuit, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey, partsNiveau } from "@/lib/territoire";
+import { paliersMedic } from "@/lib/medicaments";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
 import { TROIS, bilan, encreGouttes, pire, teinte, type Bilan, type RobinetData } from "@/lib/gouttes";
@@ -1573,7 +1574,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : terrKey === "algues" ? "Ce que les rivières nourrissent en mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey === "niveau" ? "Insee, Ineris, Géorisques" : isBruit(terrKey) ? (isBruitNuit(terrKey) ? "Moyenne de 22 h à 6 h" : "Moyenne sur 24 heures") : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "medicaments" ? "Résidus de médicaments · rivières" : terrKey === "mines" ? "Ce que l'extraction a pu laisser" : terrKey === "algues" ? "Ce que les rivières nourrissent en mer" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1733,6 +1734,22 @@ export default function App() {
           valeur: non.toLocaleString("fr-FR"),
           unite: `stations non conformes en ${d.annee}`,
           contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
+        };
+      } else if (terrKey === "medicaments" && terrData.medicaments) {
+        const d = terrData.medicaments;
+        const [iN, iP] = ["n8", "parts"].map((c) => d.columns.indexOf(c));
+        const l = d.rows.filter((r) => r[iN] != null);
+        const avec = l.filter((r) => (r[iP] as number[]).some((p) => p > 0)).length;
+        titre = enVolume ? "Ce que nos rivières avalent" : "Des médicaments dans les rivières";
+        ligne = "Huit médicaments cherchés partout";
+        if (enVolume) {
+          codage = `Chaque bulle couvre 34 × 25 km. La couleur de la gélule dit combien des huit médicaments on trouve par prélèvement, sa taille leur quantité. Bulle vide : le plus souvent rien. Bulle opaque : analyses trop peu sensibles pour comparer. En approchant, chaque point de mesure a sa plaquette, une bulle par médicament.${fin}`;
+          legende = { stops: [], gauche: "", droite: "", paliers: paliersMedic() };
+        }
+        chiffre = {
+          valeur: `${Math.round((100 * avec) / l.length)}\u00a0%`,
+          unite: "des points de mesure ont au moins un médicament",
+          contexte: `sur ${l.length.toLocaleString("fr-FR")} comparables ; huit cherchés, du diabète à la douleur.`,
         };
       } else if (terrKey === "mines" && terrData.mines) {
         const d = terrData.mines;
@@ -2423,7 +2440,7 @@ export default function App() {
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.[0].mot ?? cartouche.legende.gauche}</span>
               <span className="flex h-1.5 flex-1 gap-px overflow-hidden rounded-full" style={cartouche.legende.paliers ? undefined : { background: `linear-gradient(90deg, ${cartouche.legende.stops.join(",")})` }}>
                 {cartouche.legende.paliers?.map((p) => (
-                  <span key={p.mot} className="flex-1" style={{ background: p.couleur }} />
+                  <span key={p.couleur} className="flex-1" style={{ background: p.couleur }} />
                 ))}
               </span>
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.at(-1)?.mot ?? cartouche.legende.droite}</span>
@@ -3582,7 +3599,9 @@ export default function App() {
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
               par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
               2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
-              jamais comptée comme conforme. Anciennes mines : titres miniers expirés du cadastre minier Camino, secteurs de déchets
+              jamais comptée comme conforme. Médicaments dans les rivières : huit molécules cherchées dans tous les grands bassins (Hub&apos;Eau),
+              comptées comme trouvées à partir du même seuil partout ; les analyses trop peu sensibles sont écartées, jamais lues comme des zéros.
+              Anciennes mines : titres miniers expirés du cadastre minier Camino, secteurs de déchets
               miniers classés par l&apos;État (inventaire de la directive 2006/21/CE, état 2024, placé à quelques kilomètres près) et
               sites d&apos;uranium de la base MIMAUSA de l&apos;ASNR. Ce classement dit un risque possible, pas une pollution mesurée.
               Niveau de vie : médiane de chaque commune (Insee, Filosofi), rapprochée du NO₂ de fond

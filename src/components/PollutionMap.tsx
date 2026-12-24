@@ -55,12 +55,13 @@ import { encre } from "@/lib/theme";
 import { AIDE_CLAVIER, clavierCarte } from "@/lib/clavierCarte";
 import { MetauxLayer } from "@/lib/metauxLayer";
 import { METAUX, couleeSous, coulees, type Coulee } from "@/lib/metaux";
-import { metauxHtml, addTerritoireLayers, bindTerritoirePopups, communeSous, gesHtml, rocchHtml, baignadeHtml, steuHtml, creuserMines, mineHtml, mineSous, alguesHtml, caseAlguesHtml, LIGNE_FICHE, LIGNE_FICHE_GES, syncTerritoire, maisonHtml } from "@/lib/territoireMap";
+import { metauxHtml, addTerritoireLayers, bindTerritoirePopups, communeSous, gesHtml, rocchHtml, baignadeHtml, steuHtml, creuserMines, mineHtml, mineSous, alguesHtml, caseAlguesHtml, LIGNE_FICHE, LIGNE_FICHE_GES, syncTerritoire, medicHtml, maisonHtml } from "@/lib/territoireMap";
+import { ligneMedic } from "@/lib/medicaments";
 import { syncPlateaux } from "@/lib/plateaux";
 import { adapterFinesse } from "@/lib/finesse";
 import { couleurCommune } from "@/lib/tableCommunes";
 import { VolumeLayer } from "@/lib/volumeLayer";
-import { VolumesPres, piedSurCarte, vueAlgues, vueArtif, vueBaignade, vueBilles, vueDechets, vueGes, vueLittoral, vueMaisons, vueMines, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
+import { VolumesPres, piedSurCarte, vueAlgues, vueArtif, vueBaignade, vueBilles, vueDechets, vueGes, vueLittoral, vueMedicaments, vueMaisons, vueMines, vueNappes, vuePesticides, vueSteu, type VuePres } from "@/lib/volumesPres";
 import { ZOOM_PRES, lisse } from "@/lib/volumes";
 import { STYLE_CARTO } from "@/lib/carto";
 import { sourcesCarte } from "@/lib/creditsCarte";
@@ -338,7 +339,7 @@ type Props = {
 };
 
 /** Couches du territoire dessinées en volume, sur fond clair comme sur fond foncé */
-const TERR_RENDU: Record<Exclude<(typeof EN_VOLUME)[number], "niveau">, RenduId> = { ges: "ges", pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu", mines: "mines", algues: "algues" };
+const TERR_RENDU: Record<Exclude<(typeof EN_VOLUME)[number], "niveau">, RenduId> = { ges: "ges", pesticides: "pesticides", artif: "artif", radon: "radon", baignade: "baignade", littoral: "littoral", nitrates: "zones", steu: "steu", medicaments: "medicaments", mines: "mines", algues: "algues" };
 
 // Strates de l'air : trois feuilles par palier de la légende ; la couleur est celle du milieu de la feuille
 function stratesAir(k: AirKey): Strates {
@@ -1048,7 +1049,7 @@ export default function PollutionMap({
     const { terrData: d, rivKey: k } = stateRef.current;
     const metal = couleeEn(e.lngLat);
     if (metal && d.metaux && !isAbsent(d.metaux)) return { quoi: "metaux", cle: String(d.metaux.rows[metal.ligne][0]) };
-    const couches = ["baignade", "rocch", "chlord", "steu", "dechets", "algues", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
+    const couches = ["baignade", "rocch", "chlord", "steu", "medic", "dechets", "algues", "riv-dots"].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
     const { x, y } = e.point;
     const autour = couches.length ? map.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], { layers: couches }) : [];
     const distance = (f: maplibregl.MapGeoJSONFeature) => map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]).dist(e.point);
@@ -1065,6 +1066,7 @@ export default function PollutionMap({
       if (f.layer.id === "chlord" && d.chlordecone && !isAbsent(d.chlordecone)) return { quoi: "chlordecone", cle: d.chlordecone.rows[i][0] };
       if (f.layer.id === "algues" && d.algues) return { quoi: "algues", cle: ligneAlgues(d.algues, i).code };
       if (f.layer.id === "steu" && d.steu) return { quoi: "steu", cle: ligneSteu(d.steu, i).code };
+      if (f.layer.id === "medic" && d.medicaments) return { quoi: "medicaments", cle: ligneMedic(d.medicaments, i).code };
       if (f.layer.id === "dechets" && d.dechets) return { quoi: "dechets", cle: ligneDechets(d.dechets, i).id };
     }
     if (d.mines && map.getLayer("mines-fill") && map.getLayoutProperty("mines-fill", "visibility") !== "none") {
@@ -1073,8 +1075,7 @@ export default function PollutionMap({
     }
     const point = colonneEn(map, e.lngLat.lng, e.lngLat.lat)?.point;
     if (point?.quoi === "baignade") return { quoi: "baignade", cle: cleBaignade(point.insee, point.nom) };
-    if (point?.quoi === "steu" || point?.quoi === "dechets") return { quoi: point.quoi, cle: point.code };
-    if (point?.quoi === "algues") return { quoi: "algues", cle: point.code };
+    if (point && "code" in point) return { quoi: point.quoi, cle: point.code };
     if (point && d.rocch && !isAbsent(d.rocch)) {
       // deux points portent le même nom : la position les départage
       const [lon, lat] = point.lonlat;
@@ -2383,7 +2384,7 @@ export default function PollutionMap({
             : st.airGrid && ((st.mode === "air" && st.scale === "points") || st.calques.includes("air"))
               ? sampleGridSmooth(st.airGrid, st.airKey, st.timeIdx, e.lngLat.lat, e.lngLat.lng)
               : null;
-        const sous = st.calques.length ? ["stations", "eau-dots", "riv-dots", "industrie", "sols", "baignade", "sis", "chlord", "steu", "mines-points", "algues"].filter((l) => map.getLayer(l)) : ["stations"];
+        const sous = st.calques.length ? ["stations", "eau-dots", "riv-dots", "industrie", "sols", "baignade", "sis", "chlord", "steu", "medic", "mines-points", "algues"].filter((l) => map.getLayer(l)) : ["stations"];
         if (v == null || map.queryRenderedFeatures(e.point, { layers: sous }).length) {
           el.style.opacity = "0";
           return;
@@ -2764,6 +2765,8 @@ export default function PollutionMap({
               ? [d.niveau_vie, () => vueMaisons(d.niveau_vie!, (g) => maisonHtml(d.niveau_vie!, g))]
             : rendu === "steu"
               ? [d.steu, () => vueSteu(d.steu!, (i) => steuHtml(d.steu!, i))]
+            : rendu === "medicaments"
+              ? [d.medicaments, () => vueMedicaments(d.medicaments!, (i) => medicHtml(d.medicaments!, i))]
             : rendu === "dechets"
               ? [d.dechets, () => vueDechets(d.dechets!, (i) => dechetsHtml(d.dechets!, i))]
             : rendu === "mines"
@@ -2790,6 +2793,7 @@ export default function PollutionMap({
     for (const id of ["baignade", "baignade-glow"]) cacher(id, rendu === "baignade");
     for (const id of ["rocch", "rocch-glow"]) cacher(id, rendu === "littoral");
     cacher("steu", rendu === "steu");
+    cacher("medic", rendu === "medicaments");
     cacher("dechets", rendu === "dechets");
     cacher("mines-points", rendu === "mines");
     creuserMines(map, rendu === "mines");

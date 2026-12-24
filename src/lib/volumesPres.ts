@@ -5,6 +5,7 @@ import type { Map as MLMap } from "maplibre-gl";
 import { communeEn } from "./communesTuiles.ts";
 import { INCLINAISON, RAYON_CHEMINEE, couleursDechets, hauteurCheminee, ligneDechets, parPeriode, quantite, rayonButte, terrasses, type DechetsData } from "./dechets.ts";
 import { mercX, mercY } from "./flowLayer.ts";
+import { MEDIC_CLASSES, MEDIC_NC, type MedicData, ligneMedic, medicClass, plaquette } from "./medicaments.ts";
 import { GES_SECTEURS, bouquet, mailleGes, rayonBallon, type GesData, type GesDep, type GesEpci } from "./ges.ts";
 import { ARTIF_BLOCS, BILLES, NAPPES_CREUX, PEST_PAPIER, PEST_SOMBRE, ZOOM_COLONNES, type NappeKey } from "./papier.ts";
 import { type Commune, type Groupe, numero, rassembler, tailleMaison } from "./maison.ts";
@@ -211,6 +212,38 @@ export function vueSteu(d: SteuData, bulle: (i: number) => string): VuePoints {
     bulle: (c) => bulle(c as number),
     releve: (c) => ({ quoi: "steu", cle: ligneSteu(d, c as number).code }),
     lots: () => [{ forme: "bassin", echelle: taille(1.1), donnees: new Float64Array(l.flatMap((p) => p.d)), cles: l.map((p) => p.i) }],
+  };
+}
+
+/** Une plaquette de huit gélules par point de mesure, sur sa place exacte ; les points non comparables passent derrière. */
+export function vueMedicaments(d: MedicData, bulle: (i: number) => string): VuePoints {
+  const teintes = MEDIC_CLASSES.map((c) => rgb(c.color));
+  const l = d.rows
+    .map((_, i) => {
+      const m = ligneMedic(d, i);
+      const c = medicClass(m.n8);
+      const [a, b, e, f] = plaquette(m);
+      const y = mercY(m.lat);
+      return { i, y, nc: c === MEDIC_NC, d: volume(mercX(m.lon), y, 1, 1, teintes[c], { angle: f, c0: [a, b, e] }) };
+    })
+    .sort((a, b) => Number(b.nc) - Number(a.nc) || a.y - b.y);
+  return {
+    genre: "points",
+    source: d,
+    bulle: (c) => bulle(c as number),
+    releve: (c) => ({ quoi: "medicaments", cle: ligneMedic(d, c as number).code }),
+    lots: () => [
+      {
+        forme: "plaquette",
+        // serrées à l'échelle d'une région, lisibles bulle par bulle à celle d'un département
+        echelle: (z) => {
+          const rayon = 17 + 17 * lisse(ZOOM_PRES[0], 9.4, z) + 34 * lisse(9.4, 13, z);
+          return { rayon, haut: rayon * 0.09 };
+        },
+        donnees: new Float64Array(l.flatMap((p) => p.d)),
+        cles: l.map((p) => p.i),
+      },
+    ],
   };
 }
 

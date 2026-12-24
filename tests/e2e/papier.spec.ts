@@ -54,6 +54,7 @@ const VOLUMES = [
   { p: "baignade", rendu: "baignade", titre: "Un collier de perles", site: "LAC D'AYDAT" },
   { p: "littoral", rendu: "littoral", titre: "Le littoral en éprouvettes", site: "Comprian" },
   { p: "steu", rendu: "steu", titre: "Que rejettent nos stations d'épuration ?", site: "AURILLAC (SOULEYRIE N°2)" },
+  { p: "medicaments", rendu: "medicaments", titre: "Ce que nos rivières avalent" },
   { p: "mines", rendu: "mines", titre: "Ce que la mine a laissé" },
   { p: "algues", rendu: "algues", titre: "Où s'échouent les algues vertes ?", site: "Golfe du Morbihan" },
   { p: "nitrates", rendu: "zones", titre: "La terre sous surveillance" },
