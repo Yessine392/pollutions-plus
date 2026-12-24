@@ -479,13 +479,16 @@ def perennes(series_by_station: dict, years: list[int], share=0.6):
 
 def pics_isoles(stat: dict) -> list[tuple]:
     """Déclarations IREP d'une seule année qui pèsent sur le total du pays sans rien qui les annonce ni les suive.
-    Écartée si elle dépasse 1 % du total national de l'année ET
+    Écartée si elle dépasse 3 % du total national de l'année ET
       - 10 fois la médiane et chacune des deux années déclarées voisines du même site, ou
-      - pour un site déclaré moins de quatre fois, tout ce que déclarent cette année-là les sites suivis.
+      - pour un site déclaré moins de quatre fois, 10 fois ses autres années s'il en a, et tout ce que
+        déclarent cette année-là les sites suivis. Jamais la dernière année : un nouveau déclarant n'a pas
+        encore d'historique, rien ne permet de trancher.
     Renvoie [(site, polluant, année, kg, médiane des autres années ou None)]."""
     out = []
     for k in PLAFOND_SITE:
         total, record = defaultdict(float), defaultdict(float)
+        derniere = max((y for d in stat.values() for y in d.get(k, {})), default="")
         for d in stat.values():
             ys = d.get(k, {})
             for y, q in ys.items():
@@ -495,7 +498,7 @@ def pics_isoles(stat: dict) -> list[tuple]:
         for sid, d in stat.items():
             ys = d.get(k, {})
             for y, q in ys.items():
-                if q <= 0.01 * total[y]:
+                if q <= 0.03 * total[y]:
                     continue
                 autres = [v for yy, v in ys.items() if yy != y and v > 0]
                 if len(autres) >= 3:
@@ -504,7 +507,7 @@ def pics_isoles(stat: dict) -> list[tuple]:
                     voisines = [ys[str(a)] for a in ([max(avant)] if avant else []) + ([min(apres)] if apres else [])]
                     isole = q > 10 * max([median(autres), *voisines])
                 else:
-                    isole = record[y] > 0 and q > record[y]
+                    isole = y != derniere and 0 < record[y] < q and (not autres or q > 10 * median(autres))
                 if isole:
                     out.append((sid, k, int(y), q, round(median(autres)) if autres else None))
     return out

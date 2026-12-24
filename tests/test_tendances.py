@@ -24,6 +24,12 @@ class Pics(unittest.TestCase):
         stat = {"orne": {"nox": {"2013": 33200}}, "b": serie(3000)}
         self.assertEqual([p[0] for p in pics_isoles(stat)], ["orne"])
 
+    def test_nouveau_declarant_garde(self):
+        self.assertEqual(pics_isoles({"neuf": {"nox": {"2019": 33200}}, "b": serie(3000)}), [])
+
+    def test_site_peu_suivi_mais_coherent_garde(self):
+        self.assertEqual(pics_isoles({"a": {"nox": {"2013": 5000, "2014": 4000}}, "b": serie(3000)}), [])
+
     def test_petit_site_isole_garde(self):
         self.assertEqual(pics_isoles({"a": {"nox": {"2013": 900}}, "b": serie(3000)}), [])
 
