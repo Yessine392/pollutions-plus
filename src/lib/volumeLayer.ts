@@ -33,7 +33,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : image, 5 : lien
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 6 : image, 7 : lien
 uniform float u_ombre;
 uniform int u_vise;
 uniform float u_passage;
@@ -50,10 +50,10 @@ void main() {
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   if (r < 0.3 || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   gl_Position = u_matrix * vec4(a_place.xy, 0.0, 1.0);
-  if (u_forme >= 4) {
+  if (u_forme == 6 || u_forme == 7) {
     vec4 bout = u_matrix * vec4(a_place.xy + a_c0.xy * (1.0 - u_passage), 0.0, 1.0);
     bout.xy += a_place.zw * u_ech.x * u_passage * 2.0 / u_ecran * bout.w;
-    if (u_forme == 4) {
+    if (u_forme == 6) {
       v_p = (q * 2.0 - 1.0) * ${MARGE_IMAGE};
       gl_Position = bout + vec4(v_p * r * 2.0 / u_ecran * bout.w, 0.0, 0.0);
       return;
@@ -289,7 +289,7 @@ void main() {
 }`;
 
 const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, image: FS_IMAGE, lien: FS_LIEN };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, image: 4, lien: 5 };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, image: 6, lien: 7 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_passage", "u_planche", "u_cases", "u_tour"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
