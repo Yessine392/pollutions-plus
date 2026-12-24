@@ -545,7 +545,7 @@ def check_other(name: str, d: dict, b: Bilan):
             v = [par[n] for n in sorted(par, key=int)]
             if not v or v[0] <= 0 or any(b2 > a for a, b2 in zip(v, v[1:])):
                 b.err(f"{couche} : surfaces absentes ou qui augmentent avec le niveau ({v})")
-        for couche in ("route-jour", "route-nuit", "rail-jour", "rail-nuit", "avion"):
+        for couche in ("route-jour", "route-nuit", "rail-jour", "rail-nuit", *(["avion"] if d["aerodromes"] else [])):
             for z in range(d["zmin"], d["zmax"] + 1):
                 if not any((DATA / "bruit" / couche / str(z)).glob("*/*.pbf")):
                     b.err(f"{couche} : aucune tuile au zoom {z}")

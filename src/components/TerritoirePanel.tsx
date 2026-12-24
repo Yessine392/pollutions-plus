@@ -231,6 +231,8 @@ export default function TerritoirePanel({
   }, [terrKey, data]);
 
   const leg = legend(terrKey, classes);
+  const bruit = data.bruit;
+  const avions = !!bruit && !isAbsent(bruit) && Object.keys(bruit.aerodromes).length > 0;
   const sources = t.files
     .flatMap((f) => {
       const d = data[f];
@@ -287,7 +289,7 @@ export default function TerritoirePanel({
       {isBruit(terrKey) && (
         <div className="space-y-1.5">
           <div className="pp-seg flex gap-1 rounded-xl p-0.5" role="group" aria-label="Source de bruit">
-            {(["bruit", "bruit-rail", "bruit-air"] as const).map((k) => {
+            {(["bruit", "bruit-rail", "bruit-air"] as const).filter((k) => k !== "bruit-air" || avions).map((k) => {
               const on = terrKey.replace("-nuit", "") === k;
               // la période choisie reste en passant des routes aux trains
               const cible = isBruitNuit(terrKey) && k !== "bruit-air" ? (`${k}-nuit` as BruitKey) : k;

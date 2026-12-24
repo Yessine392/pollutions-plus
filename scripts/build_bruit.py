@@ -238,6 +238,16 @@ def aerodromes():
     caps = ET.fromstring(lire(f"{WFS}?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetCapabilities"))
     noms = [e.text for e in caps.iter() if e.tag.endswith("}Name") and e.text and re.search(r"\bpeb|peb_|exposition_au_bruit", e.text, re.I)]
     print("Couches PEB :", noms, flush=True)
+    for service, url in {
+        "WFS": f"{WFS}?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetCapabilities",
+        "WMTS": "https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetCapabilities",
+        "WMS": "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities",
+    }.items():
+        try:
+            t = lire(url).decode("utf-8", "replace")
+            print(f"  {service}, noms DGAC ou bruit :", sorted(set(re.findall(r">([^<>]*(?:dgac|peb|bruit)[^<>]*)<", t, re.I)))[:40], flush=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f"  {service} : {exc}", flush=True)
     zones, n = collections.defaultdict(list), 0
     for nom in noms:
         debut = 0
@@ -279,6 +289,15 @@ def main():
             ancien["updated"] = aujourdhui
             json.dump(ancien, open(chemin, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
             return
+    # Les avions ne bloquent pas les routes et les trains : sans zones lisibles, le site n'affiche pas ce bouton
+    try:
+        peb = aerodromes()
+    except Exception as exc:  # noqa: BLE001
+        print(f"✗ aérodromes : {exc}", flush=True)
+        peb = {}
+    if len(peb.get("C", [])) < 100:
+        print("Plans d'exposition au bruit absents ou incomplets : couche avions non publiée.", flush=True)
+        peb = {}
     print(f"{len(res)} fichiers ; licence {jeu.get('license')}", flush=True)
 
     formes = {c: collections.defaultdict(list) for c in COUCHES}
@@ -309,16 +328,13 @@ def main():
     if echecs or len(deps["route-jour"]) < MIN_DEPS or len(deps["route-nuit"]) < MIN_DEPS:
         sys.exit("Collecte incomplète : rien n'est publié.")
 
-    peb = aerodromes()
-    if len(peb.get("C", [])) < 100:
-        sys.exit("Plans d'exposition au bruit incomplets : rien n'est publié.")
-
     shutil.rmtree(OUT, ignore_errors=True)
     travaux = []
     for z in range(ZMAX, ZMIN - 1, -1):
         for c in COUCHES:
             travaux.append((c, z, [(n, formes[c][n]) for n in sorted(formes[c], reverse=True)], "n"))
-        travaux.append(("avion", z, [(k, peb[k]) for k in "ABCD" if k in peb], "zone"))
+        if peb:
+            travaux.append(("avion", z, [(k, peb[k]) for k in "ABCD" if k in peb], "zone"))
     total, enfants = 0, []
     with cf.ProcessPoolExecutor() as pool:
         for nom, z, n, octets, pleines in pool.map(tuiler, travaux):
@@ -336,7 +352,7 @@ def main():
 
     json.dump(
         {
-            "source": "Cerema, cartes de bruit stratégiques 2022 ; DGAC, plans d'exposition au bruit",
+            "source": "Cerema, cartes de bruit stratégiques 2022" + (" ; DGAC, plans d'exposition au bruit" if peb else ""),
             "updated": aujourdhui,
             "empreinte": empreinte,
             "zmin": ZMIN,
