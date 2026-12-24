@@ -17,7 +17,7 @@ export default function Page() {
         <h1 className="pp-display text-[2.6rem] leading-[1.05] sm:text-5xl pp-display">Voir autrement</h1>
         <p className="mt-3 max-w-2xl text-white/60">
           Les mêmes données publiques que la carte, sous {VIZ.length} formes différentes. Chaque forme fait apparaître ce qu&apos;une autre cache : les masses, les
-          répartitions, les saisons, les évolutions, les croisements. Aucune valeur n&apos;est inventée : uniquement des sommes, des moyennes et des comptes.
+          répartitions, les saisons, les évolutions, les croisements. Aucune valeur n&apos;est inventée : uniquement des sommes, des moyennes, des médianes et des comptes.
         </p>
         <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {VIZ.map((v) => (
