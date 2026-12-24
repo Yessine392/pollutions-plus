@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Construit public/data/eau.json : pire valeur et dernière valeur mesurées sur 12 mois,
-par commune, pour les PFAS (somme de 20), les nitrates et le total des pesticides,
+"""Construit public/data/eau.json : pire valeur et dernière valeur mesurées sur les 12 derniers
+mois publiés, par commune, pour les PFAS (somme de 20), les nitrates et le total des pesticides,
 à partir de l'API Hub'Eau « Qualité de l'eau potable » (contrôle sanitaire des ARS).
 
 Bibliothèque standard uniquement. Lancé chaque mois par GitHub Actions.
@@ -82,9 +82,26 @@ def fetch_param(code, dept, date_min, date_max=None):
     return _fenetre(code, dept, debut, date_max or dt.date.today())
 
 
+# Les analyses arrivent dans Hub'Eau avec environ deux mois de retard : douze mois comptés depuis le jour de
+# la collecte n'en couvriraient que dix. On demande quatre mois de plus, puis on garde les douze mois qui
+# précèdent les dernières analyses publiées.
+MARGE = 120
+
+
+def debut_periode(par_jour):
+    """Premier jour des douze derniers mois publiés, d'après {jour: nombre d'analyses}. La fin est le jour où
+    99,5 % des analyses sont passées : quelques résultats en avance sur les autres ne décalent pas la période."""
+    reste = 0.995 * sum(par_jour.values())
+    for jour in sorted(par_jour):
+        reste -= par_jour[jour]
+        if reste <= 0:
+            break
+    return (dt.date.fromisoformat(jour) - dt.timedelta(days=364)).isoformat()
+
+
 def main():
     today = dt.date.today()
-    date_min = (today - dt.timedelta(days=365)).isoformat()
+    demande = (today - dt.timedelta(days=365 + MARGE)).isoformat()
 
     print("Communes (geo.api.gouv.fr)…")
     centres = {}
@@ -93,23 +110,38 @@ def main():
             lon, lat = c["centre"]["coordinates"]
             centres[c["code"]] = (c["nom"], round(lon, 4), round(lat, 4))
 
-    agg = {}  # code -> {"nom":..., key: [max, last, lastDate, n]}
+    analyses = {k: [] for k in PARAMS}  # (commune, valeur, jour)
+    noms = {}
+    par_jour = {}
     for key, code in PARAMS.items():
         for dept in DEPTS:
-            rows = fetch_param(code, dept, date_min)
+            rows = fetch_param(code, dept, demande)
             print(f"{key} {dept}: {len(rows)}")
             for r in rows:
                 cc = r.get("code_commune")
                 v = r.get("resultat_numerique")
                 d = (r.get("date_prelevement") or "")[:10]
-                if not cc or v is None:
+                if not cc or v is None or not d:
                     continue
-                a = agg.setdefault(cc, {"nom": r.get("nom_commune")})
-                s = a.setdefault(key, [0.0, 0.0, "", 0])
-                s[0] = max(s[0], v)
-                if d >= s[2]:
-                    s[1], s[2] = v, d
-                s[3] += 1
+                noms.setdefault(cc, r.get("nom_commune"))
+                analyses[key].append((cc, v, d))
+                par_jour[d] = par_jour.get(d, 0) + 1
+    if not par_jour:
+        raise SystemExit("aucune analyse reçue de Hub'Eau : on ne remplace rien")
+    date_min, date_max = max(debut_periode(par_jour), demande), max(par_jour)
+    print(f"Période : {date_min} au {date_max}")
+
+    agg = {}  # code -> {"nom":..., key: [max, last, lastDate, n]}
+    for key, liste in analyses.items():
+        for cc, v, d in liste:
+            if d < date_min:
+                continue
+            a = agg.setdefault(cc, {"nom": noms[cc]})
+            s = a.setdefault(key, [0.0, 0.0, "", 0])
+            s[0] = max(s[0], v)
+            if d >= s[2]:
+                s[1], s[2] = v, d
+            s[3] += 1
 
     out_rows = []
     for cc, a in agg.items():
@@ -124,7 +156,7 @@ def main():
 
     payload = {
         "updated": today.isoformat(),
-        "period": {"from": date_min, "to": today.isoformat()},
+        "period": {"from": date_min, "to": date_max},
         "source": "Hub'Eau, qualité de l'eau potable (contrôle sanitaire des ARS, ministère de la Santé), Licence Ouverte 2.0",
         "columns": ["code", "nom", "lon", "lat"]
         + [f"{k}_{f}" for k in PARAMS for f in ("max", "last", "date", "n")],

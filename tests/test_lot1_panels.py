@@ -1,7 +1,11 @@
 """Tests des correctifs du lot 1 (sans réseau) : collecte de l'eau sans troncature, veille de tous
 les workflows, signalement des erreurs du site. python -m unittest discover -s tests"""
+import contextlib
 import datetime as dt
+import io
+import json
 import sys
+import tempfile
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -63,6 +67,42 @@ class CollecteEau(unittest.TestCase):
         rows = build_eau.fetch_param("1340", "35", "2026-05-30", dt.date(2026, 6, 2))
         self.assertEqual(len(rows), 20000)
         self.assertEqual(len(build_eau.TRONQUES), 1)
+
+    def test_douze_mois_malgre_le_retard_de_publication(self):
+        """Une collecte de fin décembre, avec des analyses publiées jusqu'au 30 octobre, couvre bien douze mois."""
+        fin = dt.date(2026, 10, 30)
+        jours = {(fin - dt.timedelta(days=i)).isoformat(): 200 for i in range(426)}
+        debut = dt.date.fromisoformat(build_eau.debut_periode(jours))
+        self.assertTrue(364 <= (fin - debut).days <= 368, debut)
+        # un résultat isolé publié en avance ne raccourcit pas la période des autres
+        jours["2026-12-15"] = 1
+        self.assertLessEqual(build_eau.debut_periode(jours), "2025-10-31")
+
+    def test_la_collecte_garde_les_douze_derniers_mois_publies(self):
+        aujourd_hui = dt.date.today()
+        fin = aujourd_hui - dt.timedelta(days=60)
+        vieux = fin - dt.timedelta(days=400)
+        dans_la_marge = fin - dt.timedelta(days=350)  # hors de la fenêtre comptée depuis le jour de collecte
+
+        def faux(code, dept, debut, fin_=None):
+            if dept != "01":
+                return []
+            r = lambda j, v: {"code_commune": "01001", "nom_commune": "A", "resultat_numerique": v, "date_prelevement": j.isoformat()}  # noqa: E731
+            return [r(vieux, 99.0), r(dans_la_marge, 7.0), r(fin, 2.0)]
+
+        sauve = build_eau.fetch_param, build_eau.OUT
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                build_eau.fetch_param, build_eau.OUT = faux, Path(d) / "eau.json"
+                build_eau.get_json = lambda url: [{"code": "01001", "nom": "A", "centre": {"coordinates": [5, 46]}}]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    build_eau.main()
+                p = json.loads(build_eau.OUT.read_text())
+            finally:
+                build_eau.fetch_param, build_eau.OUT = sauve
+        self.assertEqual(p["period"]["to"], fin.isoformat())
+        ligne = dict(zip(p["columns"], p["rows"][0]))
+        self.assertEqual((ligne["no3_max"], ligne["no3_last"], ligne["no3_n"]), (7.0, 2.0, 2))
 
     def test_controle_signale_un_fichier_incomplet(self):
         b = check_data.Bilan("eau")

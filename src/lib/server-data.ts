@@ -221,6 +221,8 @@ export type Territoire = {
   riv_periode?: [string, string];
   ind: Record<string, number>;
   sols: number;
+  /** parmi eux, instruction clôturée (absent des fichiers antérieurs au 24 décembre 2026) */
+  sols_clos?: number;
   dc: number;
   topInd: [string, string, number][];
   topEau: [string, string, "pfas" | "no3" | "pest", number, number][];
