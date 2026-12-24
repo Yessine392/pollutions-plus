@@ -23,6 +23,7 @@ const VUES: { nom: string; url: string; centre: [number, number] }[] = [
   { nom: "anciennes mines", url: "/?vue=territoire&p=mines", centre: [3.94, 44.03] },
   { nom: "niveau de vie", url: "/?vue=territoire&p=niveau", centre: [2.35, 48.9] },
   { nom: "algues vertes", url: "/?vue=territoire&p=algues", centre: [-2.75, 48.6] },
+  { nom: "radioactivité", url: "/?vue=territoire&p=radio", centre: [-4.256, 48.455] },
 ];
 for (const { nom, url, centre } of VUES)
   test(`${nom} : les volumes restent de la région à la commune`, async ({ page }) => {

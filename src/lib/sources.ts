@@ -113,7 +113,10 @@ export type SourceId =
   | "airCommunes"
   | "algues"
   | "alguesGrille"
+  | "radio"
   | "atmo"
+  | "ammoniac"
+  | "pesticidesAir"
   | "feux"
   | "fumee"
   | "contours"
@@ -395,12 +398,33 @@ export const SOURCES: Record<SourceId, Source> = {
     licence: "lo2",
     mention: "DREAL Bretagne",
   },
+  radio: {
+    titre: "Radioactivité gamma ambiante mesurée par les balises Téléray",
+    producteur: "Autorité de sûreté nucléaire et de radioprotection (ASNR)",
+    url: "https://www.data.gouv.fr/datasets/6a68a0403419b8952afd95bc",
+    licence: "lo2",
+    mention: "ASNR, Téléray",
+  },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",
     producteur: "Atmo France et les associations régionales agréées de surveillance de la qualité de l'air (AASQA)",
     url: "https://www.data.gouv.fr/datasets/indice-de-la-qualite-de-lair-quotidien-par-commune-indice-atmo",
     licence: "odbl",
     mention: "Atmo France et AASQA, indice ATMO",
+  },
+  ammoniac: {
+    titre: "Émissions d'ammoniac de l'agriculture, sur la grille EMEP",
+    producteur: "EMEP/CEIP, d'après l'inventaire officiel de la France (Citepa)",
+    url: "https://www.ceip.at/the-emep-grid/gridded-emissions/nh3",
+    licence: "cc-by-4",
+    mention: "EMEP/CEIP, émissions d'ammoniac",
+  },
+  pesticidesAir: {
+    titre: "Pesticides mesurés dans l'air ambiant (base PhytAtmo)",
+    producteur: "Atmo France et les associations régionales agréées de surveillance de la qualité de l'air (AASQA)",
+    url: "https://www.data.gouv.fr/datasets/base-de-donnee-de-surveillance-de-pesticides-dans-l-air-par-les-aasqa-a-partir-de-2002",
+    licence: "odbl",
+    mention: "Atmo France et associations agréées de surveillance de la qualité de l'air, PhytAtmo",
   },
   feux: {
     titre: "Surfaces brûlées de plus de 100 hectares, vues par satellite",

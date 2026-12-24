@@ -672,7 +672,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         return null;
       }
     };
-    const cases = casesAutour(Object.fromEntries(["seveso", "industrie", "plastique", "datacenters", "sols", "sis", "rivieres", "nappes", "steu", "dechets", "baignade", "stations"].map((f) => [f, lire(f)])));
+    const cases = casesAutour(Object.fromEntries(["seveso", "industrie", "plastique", "datacenters", "sols", "sis", "rivieres", "nappes", "steu", "dechets", "radio", "baignade", "stations"].map((f) => [f, lire(f)])));
     rmSync(join(out, "autour"), { recursive: true, force: true });
     mkdirSync(join(out, "autour"), { recursive: true });
     const total = Object.entries(cases).reduce((n, [c, d]) => n + write(join("autour", `${c}.json`), d), 0);
