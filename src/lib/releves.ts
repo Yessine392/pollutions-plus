@@ -1,11 +1,11 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
 // du littoral, station d'épuration, ancienne mine, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
-import { contoursMines, type MinesData, type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN } from "./territoire.ts";
+import { contoursMines, type MinesData, type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN, NIVEAU_MOTS, NIVEAU_NO2, ligneNiveau, niveauBornes, niveauClasse } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "mines" | "nappe" | "riviere";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "steu" | "mines" | "nappe" | "riviere" | "metaux";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "mines", "nappe", "riviere"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "steu", "mines", "nappe", "riviere", "metaux"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -98,7 +98,7 @@ export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }
     return l ? { nom: String(l[n]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
   }
   if (r.quoi === "mines") return terr.mines ? trouverMine(terr.mines, r.cle) : null;
-  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : d.eaux;
+  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : r.quoi === "metaux" ? terr.metaux : d.eaux;
   if (!t || isAbsent(t)) return null;
   const [x, y] = [t.columns.indexOf("lon"), t.columns.indexOf("lat")];
   const rows = t.rows as unknown as Ligne[];
@@ -189,6 +189,24 @@ export function lectureCommune(key: TerrKey, d: TerrLayers, code: string, lieu: 
         ...(ha != null ? [`${part != null ? `${pc(part, 2)} de la commune` : "Consommés"} entre ${a} et ${b}${ha >= 1 ? `, soit ${fmtN(ha / FOOT_HA)} terrains de football` : ""}.`] : []),
         ...(ocs != null ? [`Sol déjà artificialisé : ${pc(ocs)}.`] : []),
         ...(imp != null ? [`Sol imperméabilisé : ${pc(imp)}.`] : []),
+      ],
+    };
+  }
+  if (key === "niveau" && d.niveau_vie) {
+    const n = d.niveau_vie;
+    const r = n.rows.find((l) => l[0] === code) ?? n.villes.find((l) => l[0] === code);
+    const base = { sur: "Niveau de vie et pollution", titre: "Ce que montre la maison" };
+    if (!r) return { ...base, valeur: "–", unite: "", lignes: ["L'Insee ne publie pas le niveau de vie de cette commune : trop peu d'habitants, ou hors de métropole."] };
+    const l = ligneNiveau(n, r);
+    return {
+      ...base,
+      valeur: `${fmtN(l.niveau)} €`,
+      unite: `par personne et par an, médiane ${n.annee}`,
+      lignes: [
+        `Groupe ${NIVEAU_MOTS[niveauClasse(n, l.niveau)]} : ${niveauBornes(n, niveauClasse(n, l.niveau))}.`,
+        `Mairie à ${l.seveso < 1 ? "moins de 1" : fmtN(l.seveso, l.seveso < 10 ? 1 : 0)} km du site Seveso le plus proche.`,
+        ...(l.no2 == null ? [] : [`Air : ${fmtN(l.no2, 1)} µg/m³ de NO₂ en moyenne ${n.annees_air.join("-")}, ${l.no2 > NIVEAU_NO2 ? "au-dessus" : "en dessous"} du repère de l'OMS (${NIVEAU_NO2}).`]),
+        "La moitié des habitants vit avec moins que la médiane, l'autre avec plus.",
       ],
     };
   }

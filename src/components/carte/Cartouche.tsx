@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EauKey } from "@/lib/pollutants";
 import LegendeGouttes from "./LegendeGouttes";
+import LegendeMaisons from "./LegendeMaisons";
 
 // Cartouche éditorial posé sur la carte, à la manière des « salles des cartes » de mapped.earth :
 //   un surtitre en capitales espacées, un grand titre en serif, une ligne en machine à écrire qui dit
@@ -30,6 +31,8 @@ export type CartoucheData = {
   } | null;
   /** Carte en gouttes : une ligne de légende par polluant */
   gouttes?: readonly EauKey[] | null;
+  /** Carte en maisons : sa légende, avec les bornes des groupes de niveau de vie */
+  maisons?: { bornes: number[]; clair: boolean } | null;
   /** Barre de répartition : la part de chaque plus gros émetteur, du plus grand au plus petit (somme ≤ 1) */
   parts?: { valeurs: number[]; texte: string } | null;
   aide: string;
@@ -170,6 +173,7 @@ export default function Cartouche({
       )}
       {data.parts && <Parts p={data.parts} />}
       {data.gouttes && <LegendeGouttes cles={data.gouttes} className="mt-3" />}
+      {data.maisons && <LegendeMaisons {...data.maisons} className="mt-3" />}
       {data.legende?.paliers ? (
         <Paliers l={data.legende} />
       ) : data.legende && (

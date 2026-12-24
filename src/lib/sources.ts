@@ -95,10 +95,13 @@ export type SourceId =
   | "sise"
   | "bruit"
   | "rocch"
+  | "metaux"
   | "steu"
   | "camino"
   | "ddie"
   | "mimausa"
+  | "niveauVie"
+  | "airCommunes"
   | "atmo"
   | "contours"
   | "reseau"
@@ -287,6 +290,13 @@ export const SOURCES: Record<SourceId, Source> = {
     licence: "cc-by-4",
     mention: "Ifremer, ROCCH (SEANOE)",
   },
+  metaux: {
+    titre: "Métaux mesurés dans les sols (réseau RMQS, campagne 2000-2009)",
+    producteur: "Gis Sol, INRAE Info&Sols (réseau de mesures de la qualité des sols)",
+    url: "https://geodata.inrae.fr/geonetwork/srv/api/records/26f6c739-8601-5849-94b5-f5fb06cb79ed",
+    licence: "lo2",
+    mention: "Gis Sol, RMQS, INRAE Info&Sols",
+  },
   steu: {
     titre: "Stations d'épuration : conformité des rejets, de l'équipement et de la collecte",
     producteur: "Ministère chargé de l'écologie, portail national de l'assainissement collectif",
@@ -314,6 +324,20 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://mimausabdd.asnr.fr",
     licence: "lo2",
     mention: "ASNR, MIMAUSA",
+  },
+  niveauVie: {
+    titre: "Niveau de vie médian par commune (Filosofi) et grille de densité",
+    producteur: "Insee",
+    url: "https://www.insee.fr/fr/metadonnees/source/serie/s1172",
+    licence: "lo2",
+    mention: "Insee, Filosofi",
+  },
+  airCommunes: {
+    titre: "Concentration de fond du dioxyde d'azote par commune",
+    producteur: "Ineris, via l'Ecolab (ministère de la Transition écologique)",
+    url: "https://www.data.gouv.fr/datasets/concentration-de-polluants-dans-lair",
+    licence: "lo2",
+    mention: "Ineris, air par commune",
   },
   atmo: {
     titre: "Indice ATMO officiel de la qualité de l'air par commune",

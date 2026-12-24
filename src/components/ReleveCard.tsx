@@ -24,7 +24,8 @@ import {
   qualifier,
   titresEn,
 } from "@/lib/releves";
-import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type MinesData, type TerrLayers, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
+import { METAUX, bilanMetal, depasse, fmtTeneur, mesureMetal } from "@/lib/metaux";
+import { METAUX_KEYS, isMetal, type MetalKey, type MetauxData, type TerrKey, BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type MinesData, type TerrLayers, CLASSES_MINE, MINERAIS, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
 import type { Site } from "@/lib/vueSite";
 import Volet, { Titre } from "./carte/Volet";
 import type { Place } from "./PollutionMap";
@@ -343,6 +344,41 @@ function Chlordecone({ d, i }: { d: ChlordData; i: number }) {
   );
 }
 
+function MetauxDuSol({ d, i, actif }: { d: MetauxData; i: number; actif: MetalKey }) {
+  const medianes = useMemo(() => new Map(METAUX_KEYS.map((k) => [k, bilanMetal(d, METAUX[k].id).mediane])), [d]);
+  return (
+    <section>
+      <Titre n="01" sur="Terre prélevée de 0 à 30 cm">
+        Huit métaux, face à la région
+      </Titre>
+      <ul className="space-y-4 text-sm">
+        {[actif, ...METAUX_KEYS.filter((k) => k !== actif)].map((k) => {
+          const v = mesureMetal(d, d.rows[i], METAUX[k].id);
+          const fort = depasse(v);
+          return (
+            <li key={k}>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-white/90">{METAUX[k].nom}</span>
+                <span className="pp-num text-white/80">{v.surf == null ? "pas de mesure" : `${fmtTeneur(v.surf)} mg/kg`}</span>
+              </div>
+              {v.surf != null && (
+                <>
+                  {v.seuil != null && <Jauge part={v.surf / v.seuil / 2} couleur={fort ? BAIGNADE_Q[2].color : "#8b93a1"} reperes={[0.5]} />}
+                  <p className="mt-1 text-[11px] leading-relaxed text-white/45">
+                    {v.seuil == null ? "Pas de repère publié pour cette région" : `${fort ? "Au-dessus de" : "Dans"} l'ordinaire de la région (jusqu'à ${fmtTeneur(v.seuil)})`} · médiane du pays {fmtTeneur(medianes.get(k)!)}
+                    {v.prof != null && ` · de 30 à 50 cm : ${fmtTeneur(v.prof)}`}
+                  </p>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-[11px] leading-relaxed text-white/45">Trait : limite haute habituelle, calculée sur les prélèvements situés à moins de 50 km. Ce n&apos;est pas une norme sanitaire.</p>
+    </section>
+  );
+}
+
 const AVIS = (v: 0 | 1 | null) => (v == null ? { mot: "sans avis", color: STEU_ETATS[3].color } : v ? { mot: "conforme", color: STEU_ETATS[0].color } : { mot: "non conforme", color: STEU_ETATS[1].color });
 /** Le portail remplit parfois le bassin versant avec le nom d'une agence de l'eau : il ne dit alors rien du rejet. */
 const AGENCE = /^(adour|artois|loire-bretagne|rhin-meuse|rhone-med|rmc$|seine-normandie)/i;
@@ -518,6 +554,7 @@ function TitreMinier({ d, i }: { d: MinesData; i: number }) {
 
 export default function ReleveCard({
   releve,
+  terrKey,
   trouve,
   terr,
   eaux,
@@ -528,6 +565,8 @@ export default function ReleveCard({
   onReleve,
 }: {
   releve: Releve;
+  /** couche du territoire affichée : le métal choisi passe en tête de sa fiche */
+  terrKey: TerrKey;
   trouve: Trouve;
   terr: TerrLayers;
   eaux: Tableau | null;
@@ -630,6 +669,43 @@ export default function ReleveCard({
             Ifremer, réseau ROCCH
           </a>
           , point {cle}. Dernière mesure publiée de chaque contaminant.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "metaux" && terr.metaux && !isAbsent(terr.metaux)) {
+    const d = terr.metaux;
+    const actif = isMetal(terrKey) ? terrKey : "metaux";
+    const m = METAUX[actif];
+    const v = mesureMetal(d, d.rows[ligne], m.id);
+    const x = v.surf != null && v.seuil ? v.surf / v.seuil : null;
+    return (
+      <Volet
+        surtitre="Prélèvement de sol"
+        titre={`Secteur de ${nom}`}
+        onClose={onClose}
+        entete={
+          <>
+            <p className="mt-1 text-sm text-white/60">
+              Entre {d.campagne[0]} et {d.campagne[1]}, une parcelle dans un carré de 16 km
+            </p>
+            <Etat couleur={depasse(v) ? m.vif : m.terne}>
+              {v.surf == null ? `${m.nom} non mesuré` : x == null ? `${m.nom} : pas de repère pour cette région` : x >= 1.5 ? `${m.nom} : ${fmt(x, x < 10 ? 1 : 0)} fois la limite haute habituelle de la région` : `${m.nom} : ${x > 1 ? "un peu au-dessus de" : "dans"} l'ordinaire de la région`}
+            </Etat>
+          </>
+        }
+      >
+        <MetauxDuSol d={d} i={ligne} actif={actif} />
+        <p className="text-xs leading-relaxed text-white/60">
+          L&apos;emplacement exact n&apos;est pas publié : le point est le centre du carré. La valeur vaut pour la parcelle prélevée, pas pour les communes autour. Une forte teneur peut venir de la roche, de l&apos;agriculture, d&apos;une mine ou d&apos;une usine ; la mesure seule ne le dit pas.
+        </p>
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Source :{" "}
+          <a className={lien} href={d.url} target="_blank" rel="noreferrer">
+            Gis Sol, réseau RMQS, INRAE
+          </a>
+          , prélèvement {cle}.
         </p>
       </Volet>
     );

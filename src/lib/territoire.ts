@@ -1,9 +1,11 @@
 // Vue « Territoire » : ce que le sol, l'agriculture et la géologie laissent autour de nous.
 // Aplats par commune (pesticides achetés, anciens sites industriels, radon) et points (baignade, SIS).
 // Fichiers construits par scripts/build_territoire.py, chargés seulement quand la vue est ouverte.
+import { MAISON } from "./maison.ts";
 import { couleurCommune } from "./tableCommunes.ts";
 
-export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "mines" | ArtifKey | LumKey | BruitKey | BivKey;
+export type TerrKey = "pesticides" | "casias" | "radon" | "baignade" | "nitrates" | "chlordecone" | "littoral" | "steu" | "mines" | "niveau" | ArtifKey | LumKey | BruitKey | MetalKey | BivKey;
+export type MetalKey = "metaux" | "metaux-pb" | "metaux-cd" | "metaux-hg" | "metaux-as" | "metaux-zn" | "metaux-ni" | "metaux-cr";
 export type BruitKey = "bruit" | "bruit-nuit" | "bruit-rail" | "bruit-rail-nuit";
 export type LumKey = "lumiere" | "lumiere-evol" | "lumiere-ext";
 export type ArtifKey = "artif" | "artif-ocs" | "artif-imp";
@@ -59,6 +61,62 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
       "Moules et huîtres filtrent l'eau de mer et concentrent ce qu'elle charrie. L'Ifremer y mesure chaque année plomb, mercure, cadmium, PCB, HAP, dioxines et, depuis 2023, des PFAS, sur une centaine de points de la côte. Couleur : cadmium ou plomb, le plus proche de son maximum autorisé pour la vente.",
     files: ["rocch"],
   },
+  metaux: {
+    label: "Cuivre dans les sols",
+    short: "Cuivre",
+    blurb:
+      "Le cuivre soigne la vigne depuis la fin du XIXe siècle (bouillie bordelaise) et reste dans la terre : les plus fortes teneurs se trouvent surtout dans les vignobles. À forte dose, il nuit aux vers de terre et aux microbes du sol.",
+    files: ["metaux"],
+  },
+  "metaux-pb": {
+    label: "Plomb dans les sols",
+    short: "Plomb",
+    blurb:
+      "Le plomb vient de la roche, mais aussi des usines, des mines et de l'essence plombée, interdite en 2000. La région parisienne et le Nord en portent la trace. C'est un toxique du système nerveux, surtout chez l'enfant.",
+    files: ["metaux"],
+  },
+  "metaux-cd": {
+    label: "Cadmium dans les sols",
+    short: "Cadmium",
+    blurb:
+      "Le cadmium passe du sol au blé et aux légumes, puis dans l'assiette. Dans le Jura, il vient surtout de la roche calcaire ; dans le Nord, des usines de métaux. Les engrais phosphatés en apportent aussi. Il est cancérogène et abîme les reins.",
+    files: ["metaux"],
+  },
+  "metaux-hg": {
+    label: "Mercure dans les sols",
+    short: "Mercure",
+    blurb:
+      "Le mercure s'évapore, voyage dans l'air et retombe. Les teneurs les plus fortes de la campagne se trouvent à Paris et à l'ouest de la capitale. C'est un toxique du système nerveux.",
+    files: ["metaux"],
+  },
+  "metaux-as": {
+    label: "Arsenic dans les sols",
+    short: "Arsenic",
+    blurb:
+      "L'arsenic vient d'abord des roches : le Massif central en contient beaucoup, et les anciennes mines en ont remonté. Il est cancérogène.",
+    files: ["metaux"],
+  },
+  "metaux-zn": {
+    label: "Zinc dans les sols",
+    short: "Zinc",
+    blurb:
+      "Le zinc est utile à petite dose. Les excès viennent de roches riches en minerai, des fonderies, des toitures et des lisiers.",
+    files: ["metaux"],
+  },
+  "metaux-ni": {
+    label: "Nickel dans les sols",
+    short: "Nickel",
+    blurb:
+      "Le nickel vient presque toujours de la roche. Les teneurs les plus fortes se trouvent sur les roches vertes de Corse et de Bretagne.",
+    files: ["metaux"],
+  },
+  "metaux-cr": {
+    label: "Chrome dans les sols",
+    short: "Chrome",
+    blurb:
+      "Le chrome vient presque toujours de la roche, comme le nickel, et se trouve aux mêmes endroits. La mesure porte sur le chrome total, pas sur sa forme la plus toxique (chrome VI).",
+    files: ["metaux"],
+  },
   steu: {
     label: "Stations d'épuration",
     short: "Épuration",
@@ -72,6 +130,13 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
     blurb:
       "Charbon, fer, plomb, or, uranium : les titres miniers aujourd'hui expirés, et ce que l'extraction a pu laisser. Un titre donnait le droit d'exploiter, il ne prouve ni que l'on a creusé ni que le sol est pollué. Les grands repères sont les 45 secteurs de déchets miniers classés par l'État selon le risque possible, pas selon une pollution mesurée.",
     files: ["mines"],
+  },
+  niveau: {
+    label: "Niveau de vie et pollution",
+    short: "Niveau de vie",
+    blurb:
+      "Qui vit à côté des usines, et qui respire l'air le plus chargé ? Chaque maison réunit trois données d'une commune : le niveau de vie médian de ses habitants, le NO₂ de son air et la distance de sa mairie au site Seveso le plus proche. Voir les deux ensemble ne dit pas que l'un cause l'autre.",
+    files: ["niveau_vie"],
   },
   bruit: {
     label: "Bruit des routes",
@@ -165,7 +230,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "mines"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "mines", "niveau"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
@@ -174,6 +239,8 @@ export const ARTIF_KEYS: ArtifKey[] = ["artif", "artif-ocs", "artif-imp"];
 export const isArtif = (k: TerrKey): k is ArtifKey => k.startsWith("artif");
 export const LUM_KEYS: LumKey[] = ["lumiere", "lumiere-evol", "lumiere-ext"];
 export const isLum = (k: TerrKey): k is LumKey => k.startsWith("lumiere");
+export const METAUX_KEYS: MetalKey[] = ["metaux", "metaux-pb", "metaux-cd", "metaux-hg", "metaux-as", "metaux-zn", "metaux-ni", "metaux-cr"];
+export const isMetal = (k: TerrKey): k is MetalKey => k.startsWith("metaux");
 export const BRUIT_KEYS: BruitKey[] = ["bruit", "bruit-nuit", "bruit-rail", "bruit-rail-nuit"];
 export const isBruit = (k: TerrKey): k is BruitKey => k.startsWith("bruit");
 export const isBruitNuit = (k: TerrKey) => isBruit(k) && k.endsWith("-nuit");
@@ -245,6 +312,59 @@ export const ROCCH_CLASSES: { max: number; label: string; color: string }[] = [
 ];
 export const ROCCH_NC = "#64748b";
 export const rocchClass = (r: number | null) => (r == null ? -1 : ROCCH_CLASSES.findIndex((c) => r <= c.max));
+
+/** Niveau de vie, air et sites Seveso par commune de métropole (scripts/build_niveau_vie.py). */
+export type NiveauData = {
+  source: string;
+  url: string;
+  updated: string;
+  annee: number;
+  annees_air: [number, number];
+  sites: number;
+  /** habitants des communes dont l'Insee ne publie pas le niveau de vie */
+  sans_niveau: number;
+  population: number;
+  /** limites des cinq groupes, qui comptent chacun un cinquième des habitants */
+  bornes: number[];
+  columns: string[];
+  rows: (string | number | null)[][];
+  /** Paris, Lyon et Marseille entiers : `rows` les donne par arrondissement */
+  villes: (string | number | null)[][];
+};
+/** Repères : NO₂ de l'OMS en moyenne annuelle (µg/m³), et distance à un site Seveso (km). */
+export const NIVEAU_NO2 = 10;
+export const NIVEAU_KM = 5;
+/** Toits des maisons et aplats de la version à plat, du plus modeste au plus aisé. */
+export const NIVEAU_COULEURS = [...MAISON.sombre.toits];
+export const NIVEAU_MOTS = ["le plus modeste", "modeste", "moyen", "aisé", "le plus aisé"];
+/** Groupe de niveau de vie, 0 (le plus modeste) à 4 (le plus aisé). */
+export const niveauClasse = (d: Pick<NiveauData, "bornes">, v: number) => d.bornes.filter((b) => v > b).length;
+export type LigneNiveau = { insee: string; nom: string; lon: number; lat: number; pop: number; niveau: number; no2: number | null; seveso: number; ville: 0 | 1 };
+export const ligneNiveau = (d: Pick<NiveauData, "columns">, r: NiveauData["rows"][number]) => Object.fromEntries(d.columns.map((c, k) => [c, r[k]])) as LigneNiveau;
+export type PartNiveau = { pop: number; usine: number; air: number };
+/** Habitants de chaque groupe, et part de ceux qui vivent près d'un site Seveso ou au-dessus du repère de l'air. */
+export function partsNiveau(d: NiveauData, garder: (l: LigneNiveau) => boolean = () => true): PartNiveau[] {
+  const g = [0, 1, 2, 3, 4].map(() => ({ pop: 0, usine: 0, air: 0 }));
+  for (const r of d.rows) {
+    const l = ligneNiveau(d, r);
+    if (!garder(l)) continue;
+    const c = g[niveauClasse(d, l.niveau)];
+    c.pop += l.pop;
+    if (l.seveso < NIVEAU_KM) c.usine += l.pop;
+    if ((l.no2 ?? 0) > NIVEAU_NO2) c.air += l.pop;
+  }
+  return g.map((c) => ({ pop: c.pop, usine: c.pop ? c.usine / c.pop : 0, air: c.pop ? c.air / c.pop : 0 }));
+}
+/** Bornes d'un groupe en toutes lettres : « moins de 22 830 € », « 22 830 à 24 640 € »… */
+export const niveauBornes = (d: Pick<NiveauData, "bornes">, k: number) => {
+  const e = (v: number) => v.toLocaleString("fr-FR");
+  const b = d.bornes;
+  return k === 0 ? `moins de ${e(b[0])} €` : k === 4 ? `plus de ${e(b[3])} €` : `${e(b[k - 1])} à ${e(b[k])} €`;
+};
+/** Métaux mesurés dans les sols (scripts/build_metaux.py), en mg/kg : par prélèvement [id, commune du centre de
+ * maille, lon, lat, col, lig de la grille de 16 km], puis pour chaque métal teneur de 0 à 30 cm, borne haute
+ * habituelle de la région, teneur de 30 à 50 cm. Lecture : lib/metaux.ts. */
+export type MetauxData = { source: string; url: string; updated: string; campagne: [number, number]; unite: string; columns: string[]; rows: (string | number | null)[][] };
 
 type Avis = 0 | 1 | null;
 /** Stations d'épuration de 2 000 équivalents-habitants (EH) et plus (scripts/build_steu.py). Avis de l'État :
@@ -349,10 +469,10 @@ export function contoursMines(d: MinesData): GeoJSON.Position[][][][] {
   return c;
 }
 
-export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "mines" | "bruit";
+export type TerrFile = "pesticides" | "casias" | "sis" | "radon" | "baignade" | "eau" | "nitrates_zv" | "chlordecone" | "artif" | "lumiere" | "rocch" | "steu" | "mines" | "bruit" | "metaux" | "niveau_vie";
 export type EauFile = { updated: string; source: string; columns: string[]; rows: (string | number | null)[][] };
 /** Fichiers récents : tant que la première collecte n'a pas tourné, le site reçoit { absent: true }. */
-export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "bruit"];
+export const NEW_FILES: TerrFile[] = ["nitrates_zv", "chlordecone", "artif", "lumiere", "rocch", "bruit", "metaux"];
 export type Absent = { absent: true };
 export const isAbsent = (d: unknown): d is Absent => !!d && (d as Absent).absent === true;
 export type PestData = { source: string; annee: number; updated: string; total?: [number, number, number]; columns: string[]; rows: [string, number, number, number, number, number, string[]][] };
@@ -433,9 +553,11 @@ export type TerrLayers = Partial<{
   artif: ArtifData | Absent;
   lumiere: LumData | Absent;
   rocch: RocchData | Absent;
+  metaux: MetauxData | Absent;
   bruit: BruitData | Absent;
   steu: SteuData;
   mines: MinesData;
+  niveau_vie: NiveauData;
 }>;
 
 // Chlordécone : classes du maximum mesuré (µg/L), repère 0,1 µg/L (limite de l'eau du robinet)
@@ -456,6 +578,7 @@ export function encresTerritoire(papier: boolean) {
   poser(RAMP, papier ? ["#f4ebd3", "#f1cf8c", "#eda85a", "#dd5a41", "#a3265a", "#3d0b3c"] : RAMP_SOMBRE);
   poser(ARTIF_RAMP, papier ? ["#e3e9d3", "#bcd09c", "#e4cd8c", "#dc9a5e", "#b4533f", "#5a2233"] : ARTIF_SOMBRE);
   (papier ? BIV_PAPIER : BIV_SOMBRE).forEach((l, i) => poser(BIV_COLORS[i], l));
+  poser(NIVEAU_COULEURS, MAISON[papier ? "clair" : "sombre"].toits);
   RADON_COLORS[1] = papier ? "rgba(120,110,90,0.10)" : "rgba(148,163,184,0.10)";
   // mêmes couleurs que les rendus (scripts/rendus), qui passent la main à ces couches en approchant
   RADON_COLORS[2] = papier ? "#e39c66" : "#c98a3e";
@@ -525,11 +648,16 @@ export function communeValues(key: TerrKey, d: TerrLayers): Map<string, number> 
   } else if (key === "radon") {
     if (!d.radon) return null;
     for (const [c, v] of Object.entries(d.radon.v)) m.set(c, v);
+  } else if (key === "niveau") {
+    if (!d.niveau_vie) return null;
+    const j = d.niveau_vie.columns.indexOf("niveau");
+    for (const r of [...d.niveau_vie.rows, ...d.niveau_vie.villes]) m.set(String(r[0]), r[j] as number);
   } else return null;
   return m;
 }
 
-export function classify(key: TerrKey, vals: Map<string, number>): Classes {
+export function classify(key: TerrKey, vals: Map<string, number>, d: TerrLayers): Classes {
+  if (key === "niveau") return { breaks: d.niveau_vie?.bornes ?? [], colors: NIVEAU_COULEURS, byCode: vals };
   if (key === "radon") return { breaks: [1, 2, 3], colors: [RADON_COLORS[1], RADON_COLORS[2], RADON_COLORS[3]], byCode: vals };
   if (key === "lumiere") return { breaks: LUM_BREAKS, colors: LUM_RAMP, byCode: vals };
   if (key === "lumiere-evol") return { breaks: EVOL_BREAKS, colors: EVOL_RAMP, byCode: vals };
@@ -669,8 +797,9 @@ export function paliersAPlat(key: (typeof EN_VOLUME)[number], d: TerrLayers): { 
   if (key === "steu") return STEU_ETATS.map((e) => ({ couleur: e.color, mot: e.mot, seuil: "" }));
   if (key === "mines") return MINERAIS.map((m) => ({ couleur: m.color, mot: m.mot, seuil: "" }));
   if (key === "nitrates") return [{ couleur: ZV_COLOR, mot: "zone vulnérable", seuil: "" }];
+  if (key === "niveau") return NIVEAU_COULEURS.map((couleur, k) => ({ couleur, mot: NIVEAU_MOTS[k], seuil: "" }));
   const v = communeValues(key, d);
-  const c = v && classify(key, v);
+  const c = v && classify(key, v, d);
   return c && c.colors.map((couleur, i) => ({ couleur, mot: "", seuil: i ? fmtN(c.breaks[i - 1], key === "artif" ? 2 : 0) : "" }));
 }
 
@@ -680,10 +809,12 @@ export function legend(key: TerrKey, c: Classes | null): { color: string; label:
   if (key === "littoral") return [...ROCCH_CLASSES.map((k) => ({ color: k.color, label: k.label })).reverse(), { color: ROCCH_NC, label: "cadmium et plomb non mesurés ou non comparables" }];
   if (key === "steu") return STEU_ETATS.map((e) => ({ color: e.color, label: e.label }));
   if (key === "mines") return MINERAIS.map((m) => ({ color: m.color, label: m.label }));
+  if (isMetal(key)) return [];
   if (isBruit(key)) return bruitClasses(key).map((c) => ({ color: c.color, label: c.label })).reverse();
   if (key === "radon") return ([3, 2, 1] as const).map((k) => ({ color: RADON_COLORS[k], label: `${k} · ${RADON_LABELS[k]}` }));
   if (key === "baignade") return [4, 3, 2, 1, 0].map((q) => ({ color: BAIGNADE_Q[q].color, label: BAIGNADE_Q[q].label }));
   if (key === "lumiere-ext") return PRATIQUE.map((p) => ({ color: p.color, label: p.label }));
+  if (key === "niveau") return c ? NIVEAU_COULEURS.map((color, k) => ({ color, label: `${NIVEAU_MOTS[k]} : ${niveauBornes({ bornes: c.breaks }, k)}` })) : [];
   if (key === "lumiere-evol")
     return EVOL_RAMP.map((color, j) => ({
       color,

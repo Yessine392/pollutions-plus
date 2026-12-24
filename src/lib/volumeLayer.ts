@@ -1,11 +1,15 @@
-// Colonnes, blocs, perles, éprouvettes, bassins et cristaux dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// Colonnes, blocs, perles, éprouvettes, bassins, cristaux et maisons dessinés en direct sur la carte graphique (WebGL2). Même regard que les
 // rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
-// vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom.
+// vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom ; seule la
+// maison, trop détaillée, vient d'une planche d'images (maison.ts).
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
+import { CADRE, MAISON, planche } from "./maison.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "bassin" | "cristal";
-/** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après */
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "maison" | "cristal";
+/** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après.
+ * Maison : la hauteur est sa taille avant et après (0 à 1) ; à la place des couleurs, son numéro sur la planche et son
+ * retard dans la vague d'apparition (0 à 1). */
 export const FLOTTANTS = 14;
 export type Lot = {
   forme: Forme;
@@ -27,11 +31,13 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 9 : cristal
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 5 : maison, 9 : cristal
 uniform float u_ombre;
 uniform int u_vise;
+uniform vec4 u_cadre;  // maison : cadre de son image, en rayons
 uniform vec2 u_tour;   // angle d'une face à la suivante : cosinus, sinus
 out vec2 v_p;
+out vec2 v_uv;         // maison : place dans son image
 flat out vec3 v_teinte;
 flat out vec4 v_f;     // rayon, angle, hauteur, éclairci
 flat out vec3 v_face;  // prisme : direction de la première face, demi-largeur
@@ -41,9 +47,20 @@ void main() {
   v_teinte = mix(a_c0, a_c1, u_ech.z);
   v_f = vec4(r, a_forme.y, h, gl_InstanceID == u_vise ? 1.0 : 0.0);
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  v_uv = q;
   if (r < 0.3 || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   gl_Position = u_matrix * vec4(a_place.xy, 0.0, 1.0);
   v_face = vec3(0.0);
+  if (u_forme == 5) {
+    // chaque maison pousse depuis son pied, à son tour
+    float t = clamp(u_ech.z * (1.0 + a_c0.y * 2.0) - a_c0.y * 2.0, 0.0, 1.0);
+    vec2 taille = a_forme.z > 0.5 ? vec2(1.0) : vec2(min(1.0, t * 1.6), t);
+    if (taille.y <= 0.0) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+    v_teinte = a_c0;
+    v_p = mix(u_cadre.xy, u_cadre.zw, q) * r * taille;
+    gl_Position.xy += v_p * 2.0 / u_ecran * gl_Position.w;
+    return;
+  }
   if (u_forme == 0) {
     vec2 f = vec2(cos(a_forme.y), sin(a_forme.y));
     v_face = vec3(f, 0.0);
@@ -298,9 +315,27 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, cristal: FS_CRISTAL };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, cristal: 9 };
-const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour"] as const;
+// Maison : son image dans la planche ; les bords, calculés à une autre taille, sont lissés par les niveaux de détail
+const FS_MAISON = `#version 300 es
+precision highp float;
+in vec2 v_p;
+flat in vec3 v_teinte;
+flat in vec4 v_f;
+in vec2 v_uv;
+uniform sampler2D u_planche;
+uniform float u_opacite;
+out vec4 o;
+void main() {
+  float n = floor(v_teinte.x + 0.5);
+  vec2 c = vec2(mod(n, 5.0) + v_uv.x, 3.0 - floor(n / 5.0) + v_uv.y) / vec2(5.0, 4.0);
+  o = texture(u_planche, c, -0.6);
+  o.rgb = mix(o.rgb, vec3(o.a), 0.24 * v_f.w);
+  o *= u_opacite;
+}`;
+
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, maison: FS_MAISON, cristal: FS_CRISTAL };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, maison: 5, cristal: 9 };
+const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour", "u_cadre", "u_planche"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
 
@@ -312,6 +347,7 @@ export class VolumeLayer implements CustomLayerInterface {
   dessines = 0;
   private map: MLMap | null = null;
   private progs: Partial<Record<Forme, Prog>> = {};
+  private planche: WebGLTexture | null = null;
   private echec = false;
   private lots: Charge[] = [];
   private aJeter: Charge[] = [];
@@ -332,6 +368,8 @@ export class VolumeLayer implements CustomLayerInterface {
   onRemove(_map: MLMap, gl: WebGL2RenderingContext) {
     this.jeter(gl, [...this.lots, ...this.aJeter]);
     for (const p of Object.values(this.progs)) gl.deleteProgram(p.p);
+    gl.deleteTexture(this.planche);
+    this.planche = null;
   }
   private jeter(gl: WebGL2RenderingContext, l: Charge[]) {
     for (const c of l) {
@@ -390,7 +428,8 @@ export class VolumeLayer implements CustomLayerInterface {
           continue;
         }
         if (Math.abs(dx) > r) continue;
-        const pris = lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
+        const pris =
+          lot.forme === "maison" ? dy > -r * 0.9 && dy < r * 1.05 : lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
         if (pris) return { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
       }
     }
@@ -410,6 +449,24 @@ export class VolumeLayer implements CustomLayerInterface {
     const p = compileProgram(gl, VS, SOURCES[f]);
     if (!p) return null;
     return (this.progs[f] = { p, loc: Object.fromEntries(UNIFORMES.map((u) => [u, gl.getUniformLocation(p, u)])) });
+  }
+  /** Planche des vingt maisons, dessinée une fois. */
+  private lierPlanche(gl: WebGL2RenderingContext) {
+    gl.activeTexture(gl.TEXTURE0);
+    if (this.planche) return gl.bindTexture(gl.TEXTURE_2D, this.planche);
+    const canvas = document.createElement("canvas");
+    planche(canvas, 110, MAISON[this.sombre ? "sombre" : "clair"]);
+    this.planche = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.planche);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
   private televerser(gl: WebGL2RenderingContext, c: Charge) {
     // places comptées depuis un point voisin : en simple précision, elles trembleraient de près
@@ -479,9 +536,14 @@ export class VolumeLayer implements CustomLayerInterface {
       gl.uniform1f(loc.u_opacite, opacite);
       gl.uniform1f(loc.u_etage, e.etage ?? 0);
       gl.uniform1i(loc.u_faces, l.faces ?? 6);
+      if (l.forme === "maison") {
+        this.lierPlanche(gl);
+        gl.uniform1i(loc.u_planche, 0);
+        gl.uniform4f(loc.u_cadre, CADRE.x0, CADRE.y0, CADRE.x1, CADRE.y1);
+      }
       const tour = (2 * Math.PI) / (l.faces ?? 6);
       gl.uniform2f(loc.u_tour, Math.cos(tour), Math.sin(tour));
-      for (const ombre of [1, 0]) {
+      for (const ombre of l.forme === "maison" ? [0] : [1, 0]) {
         gl.uniform1f(loc.u_ombre, ombre);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, l.n);
       }

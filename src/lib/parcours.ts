@@ -82,6 +82,7 @@ export function suites(vue: string, p: string): Lien[] {
       if (p === "baignade") return [L("/classements", "Classements")];
       if (p === "steu") return [L("/visualisations/calendrier", "Calendrier des rivières"), L("/tendances", "Tendances")];
       if (p === "mines") return [L("/recits/friches", "Récit : les friches"), L("/comprendre", "Repères santé")];
+      if (p === "niveau") return [L("/recits/niveau-de-vie", "Récit : qui vit à côté des usines ?"), L("/visualisations/essaim", "L'essaim des sites")];
       if (p === "chlordecone") return [L("/comprendre", "Repères santé")];
       return [L("/recits/pesticides", "Récit : les pesticides"), L("/visualisations/nuage", "Achats et rivières"), L("/visualisations/bulles", "Bulles par département")];
   }
@@ -93,6 +94,7 @@ export const CARTE_DE: Record<string, { href: string; label: string }> = {
   "/recits/pfas": { href: "/?vue=eau&p=pfas&echelle=communes", label: "Les PFAS, commune par commune" },
   "/recits/nitrates": { href: "/?vue=eau&p=no3&echelle=communes", label: "Les nitrates au robinet" },
   "/recits/pesticides": { href: "/?vue=territoire&p=pesticides", label: "Les pesticides achetés" },
+  "/recits/niveau-de-vie": { href: "/?vue=territoire&p=niveau", label: "Les maisons, commune par commune" },
   "/recits/friches": { href: "/?vue=territoire&p=casias", label: "Les anciens sites industriels" },
   "/recits/air-no2": { href: "/?vue=air&p=nitrogen_dioxide&sat=1", label: "Le NO₂, heure par heure" },
   "/visualisations/tuiles": { href: "/?vue=eau&p=no3&echelle=dep", label: "Les nitrates par département" },
