@@ -9,6 +9,8 @@ export type VueCreditee = {
   sat: boolean;
   /** Indice ATMO officiel en jetons */
   atmo: boolean;
+  /** Mer de brume : son relief vient des tuiles d'altitude, quel que soit le fond */
+  brume?: boolean;
   waterKey: string;
   nappes: boolean;
   /** Rivières qui s'écoulent (tracé HydroRIVERS) ou grands fleuves (tracé Natural Earth) */
@@ -69,6 +71,7 @@ export function sourcesCarte(v: VueCreditee): SourceId[] {
   }
   if (v.parcs) s.push("parcs");
   s.push("contours");
-  if (v.relief) s.push("relief");
+  if (v.relief || v.brume) s.push("relief");
+  if (v.brume) s.push("reliefPres");
   return [...new Set(s)];
 }
