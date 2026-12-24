@@ -236,6 +236,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "medicaments",
+    titre: "Médicaments dans les rivières",
+    quoi: "huit médicaments cherchés dans tous les grands bassins (metformine, paracétamol, oxazépam, carbamazépine, diclofénac, sulfaméthoxazole, ibuprofène, kétoprofène) : part des prélèvements où on les trouve et concentration moyenne, depuis trois ans",
+    source: "Hub'Eau, qualité des cours d'eau (agences de l'eau, OFB)",
+    url: "https://hubeau.eaufrance.fr/page/api-qualite-cours-deau",
+    licence: "Licence Ouverte 2.0",
+    rythme: "chaque mois, le 18",
+    maxDays: 45,
+  },
+  {
     file: "seveso",
     titre: "Établissements Seveso",
     quoi: "sites à risque d'accident majeur, seuil haut et seuil bas, avec leur position et leur état",

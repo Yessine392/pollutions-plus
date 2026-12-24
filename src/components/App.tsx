@@ -58,6 +58,7 @@ import { compterCarte } from "@/lib/audience";
 import TerritoirePanel from "./TerritoirePanel";
 import OutreMer from "./OutreMer";
 import PanneauBoutons from "./carte/PanneauBoutons";
+import { paliersMedic } from "@/lib/medicaments";
 import { BAIGNADE_Q, STEU_ETATS, steuEtat, ligneSteu, NEW_FILES, isVolume, paliersAPlat, ROCCH_CLASSES, TERR, encresTerritoire, isAbsent, isLum, rocchRatio, type TerrLayers, type TerrFile, type TerrKey } from "@/lib/territoire";
 import type { EauData, IndusData, Mode, Parc, Place, RubansData, Scale, Station, TerrVals } from "./PollutionMap";
 import type { ReseauCarte } from "@/lib/rivers";
@@ -1443,7 +1444,7 @@ export default function App() {
         };
     } else {
       titre = TERR[terrKey].label;
-      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
+      ligne = terrKey.startsWith("bruit") ? "Cartes de bruit stratégiques · Lden" : terrKey === "littoral" ? "Ce que la mer dépose dans les coquillages" : terrKey === "steu" ? "Ce que l'épuration rend aux rivières" : terrKey === "medicaments" ? "Résidus de médicaments · rivières" : isLum(terrKey) ? "Satellite VIIRS · cœur de nuit" : "Ce que le sol garde en mémoire";
       codage = TERR[terrKey].blurb;
       const pest = terrData.pesticides;
       const lum = terrData.lumiere;
@@ -1574,6 +1575,22 @@ export default function App() {
           valeur: non.toLocaleString("fr-FR"),
           unite: `stations non conformes en ${d.annee}`,
           contexte: `sur ${d.rows.length.toLocaleString("fr-FR")}, outre-mer compris ; ${etats.filter((e) => e === 2).length.toLocaleString("fr-FR")} l'étaient déjà l'année d'avant.`,
+        };
+      } else if (terrKey === "medicaments" && terrData.medicaments) {
+        const d = terrData.medicaments;
+        const [iN, iP] = ["n8", "parts"].map((c) => d.columns.indexOf(c));
+        const l = d.rows.filter((r) => r[iN] != null);
+        const avec = l.filter((r) => (r[iP] as number[]).some((p) => p > 0)).length;
+        titre = enVolume ? "Ce que nos rivières avalent" : "Des médicaments dans les rivières";
+        ligne = `Huit médicaments · prélèvements ${d.debut.slice(0, 4)}-${d.fin.slice(0, 4)}`;
+        if (enVolume) {
+          codage = `Chaque bulle couvre 34 × 25 km. La couleur de la gélule dit combien des huit médicaments on trouve par prélèvement, sa taille leur quantité. Bulle vide : le plus souvent rien. Bulle opaque : analyses trop peu sensibles pour comparer. En approchant, chaque point de mesure a sa plaquette, une bulle par médicament.${fin}`;
+          legende = { stops: [], gauche: "", droite: "", paliers: paliersMedic() };
+        }
+        chiffre = {
+          valeur: `${Math.round((100 * avec) / l.length)}\u00a0%`,
+          unite: "des points de mesure ont au moins un médicament",
+          contexte: `sur ${l.length.toLocaleString("fr-FR")} comparables ; huit cherchés, du diabète à la douleur.`,
         };
       } else if (terrKey === "nitrates" && terrData.nitrates_zv && !isAbsent(terrData.nitrates_zv)) {
         const { km2 } = terrData.nitrates_zv;
@@ -2156,7 +2173,7 @@ export default function App() {
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.[0].mot ?? cartouche.legende.gauche}</span>
               <span className="flex h-1.5 flex-1 gap-px overflow-hidden rounded-full" style={cartouche.legende.paliers ? undefined : { background: `linear-gradient(90deg, ${cartouche.legende.stops.join(",")})` }}>
                 {cartouche.legende.paliers?.map((p) => (
-                  <span key={p.mot} className="flex-1" style={{ background: p.couleur }} />
+                  <span key={p.couleur} className="flex-1" style={{ background: p.couleur }} />
                 ))}
               </span>
               <span className="max-w-[30%] truncate">{cartouche.legende.paliers?.at(-1)?.mot ?? cartouche.legende.droite}</span>
@@ -3246,7 +3263,8 @@ export default function App() {
               national de l&apos;artificialisation), et part du sol artificialisé ou imperméabilisé selon l&apos;OCS GE de l&apos;IGN, agrégée
               par commune par Mon Diagnostic Artificialisation. Stations d&apos;épuration : avis annuel de l&apos;État sur les stations de
               2 000 équivalents-habitants et plus (portail national de l&apos;assainissement collectif). Une station sans avis n&apos;est
-              jamais comptée comme conforme.
+              jamais comptée comme conforme. Médicaments dans les rivières : huit molécules cherchées dans tous les grands bassins (Hub&apos;Eau),
+              comptées comme trouvées à partir du même seuil partout ; les analyses trop peu sensibles sont écartées, jamais lues comme des zéros.
             </p>
             <p className="mb-3">
               <strong className="text-white">Agrégats et rendus.</strong> Aucune valeur n&apos;est inventée. Les vues Communes, Maille,

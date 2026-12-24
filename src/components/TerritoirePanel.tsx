@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import type { Place } from "./PollutionMap";
 import { encrePapier } from "@/lib/pollutants";
+import { MEDIC_CLASSES, fmtMedic, ligneMedic, medicClass } from "@/lib/medicaments";
 import { BRUIT_BANDES, BRUIT_KEYS, BRUIT_OMS, isBruit, rocchClass, rocchRatio, ROCCH_CLASSES, ANTILLES, ARTIF_KEYS, ARTIF_RAMP, LUM_KEYS, LUM_RAMP, isLum, BAIGNADE_Q, BIV_COLORS, BIV_KEYS, FOOT_HA, TERR, type ArtifData, type TerrLayers, type TerrKey, bivariate, chlordClass, CHLORD_CLASSES, STEU_ETATS, ligneSteu, steuEtat, classify, communeValues, fmtKg, isAbsent, isArtif, isBiv, legend, terrKeys } from "@/lib/territoire";
 
 const fmt = (v: number) => v.toLocaleString("fr-FR");
@@ -221,6 +222,21 @@ export default function TerritoirePanel({
           .sort((a, b) => (b.s.charge ?? 0) - (a.s.charge ?? 0))
           .slice(0, 6)
           .map(({ s }) => ({ key: s.code, label: s.commune, value: `${fmt(s.charge ?? 0)} EH`, color: STEU_ETATS[2].color, releve: { quoi: "steu", cle: s.code } as Releve })),
+      };
+    }
+    if (terrKey === "medicaments" && data.medicaments) {
+      const d = data.medicaments;
+      const l = d.rows.map((_, i) => ligneMedic(d, i));
+      const ok = l.filter((m) => m.n8 != null);
+      const { norme } = d;
+      return {
+        big: `${fmt(norme.depassent)} sur ${fmt(norme.points)}`,
+        text: `points de mesure dépassaient en ${norme.annee} la future norme européenne du diclofénac, un anti-inflammatoire. ${fmt(ok.length)} points se comparent entre eux ; ${fmt(l.length - ok.length)} autres ont des analyses trop peu sensibles ou incomplètes.`,
+        topTitle: "Le plus de médicaments par prélèvement",
+        top: ok
+          .sort((a, b) => b.n8! - a.n8! || b.total! - a.total!)
+          .slice(0, 6)
+          .map((m) => ({ key: m.code, label: m.nom, value: `${m.n8!.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} · ${fmtMedic(m.total!)}`, color: MEDIC_CLASSES[medicClass(m.n8)].color, releve: { quoi: "medicaments", cle: m.code } as Releve })),
       };
     }
     if (terrKey === "baignade" && data.baignade) {
@@ -439,6 +455,16 @@ export default function TerritoirePanel({
           ne sont pas dessinées : le portail de l&apos;État dit leurs données bien moins fiables. Données :{" "}
           <a className="underline decoration-white/20 hover:text-white/70" href={data.steu.url} target="_blank" rel="noreferrer">
             portail national de l&apos;assainissement collectif
+          </a>
+          .
+        </p>
+      )}
+      {terrKey === "medicaments" && data.medicaments && (
+        <p className="text-[11px] leading-relaxed text-white/40">
+          Cliquez sur un point pour le détail des huit médicaments : {data.medicaments.molecules.map(([, nom, usage]) => `${nom.toLowerCase()} (${usage})`).join(", ")}. Ce sont les seuls cherchés dans tous
+          les grands bassins : d&apos;autres circulent aussi. Un médicament est compté à partir du même seuil partout. Données :{" "}
+          <a className="underline decoration-white/20 hover:text-white/70" href="https://hubeau.eaufrance.fr/page/api-qualite-cours-deau" target="_blank" rel="noreferrer">
+            Hub&apos;Eau, qualité des cours d&apos;eau
           </a>
           .
         </p>

@@ -23,6 +23,7 @@ import {
   pageBaignade,
   qualifier,
 } from "@/lib/releves";
+import { MEDIC_CLASSES, type Medic, type MedicData, fmtMedic, ligneMedic, medicClass, medicVoisins } from "@/lib/medicaments";
 import { BAIGNADE_Q, CHLORD_CLASSES, ROCCH_CLASSES, ROCCH_NC, type ChlordData, type RocchData, type Steu, type SteuData, type TerrLayers, STEU_ETATS, ligneSteu, steuEtat, chlordClass, isAbsent, rocchClass, rocchRatio, teneurHumide } from "@/lib/territoire";
 import type { Site } from "@/lib/vueSite";
 import Volet, { Titre } from "./carte/Volet";
@@ -422,6 +423,82 @@ function Station({ d, s }: { d: SteuData; s: Steu }) {
   );
 }
 
+function Medicaments({ d, m, onReleve }: { d: MedicData; m: Medic; onReleve: (r: Releve) => void }) {
+  const couleur = MEDIC_CLASSES[medicClass(m.n8)].color;
+  const flous = m.parts.filter((p) => p === -1).length;
+  const [annee, moyenne] = m.diclofenac_an ?? [];
+  const proches = useMemo(() => medicVoisins(d, m), [d, m]);
+  const { norme } = d;
+  return (
+    <>
+      <section>
+        <Titre n="01" sur={`Prélèvements depuis ${d.debut.slice(0, 4)}`}>
+          Médicament par médicament
+        </Titre>
+        <ul className="space-y-3 text-sm">
+          {d.molecules.map(([code, nom, usage], i) => {
+            const [part, conc, n] = [m.parts[i], m.conc[i], m.mesures[i]];
+            const compare = part != null && part >= 0;
+            return (
+              <li key={code}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 text-white/90">
+                    {nom} <span className="text-xs text-white/45">{usage}</span>
+                  </span>
+                  <span className="pp-num shrink-0 text-white/80">{compare ? `${part} %` : part == null ? (n ? "trop peu cherché" : "pas cherché") : "analyse trop peu sensible"}</span>
+                </div>
+                {compare && <Jauge part={part / 100} couleur={part ? couleur : "transparent"} reperes={[]} />}
+                {compare && (
+                  <p className="mt-1 text-[11px] text-white/45">
+                    {conc ? `${fmtMedic(conc)} en moyenne, ` : ""}
+                    {n} prélèvement{n > 1 ? "s" : ""}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-3 text-[11px] leading-relaxed text-white/45">
+          Barre : part des prélèvements où le médicament est trouvé, à partir de 0,02 µg/L (0,05 pour le paracétamol). Dans la moyenne, un médicament non mesurable compte pour zéro.
+          {flous > 0 && " « Analyse trop peu sensible » : le laboratoire ne voit pas les petites quantités, ce n'est donc pas la preuve d'une eau propre."}
+        </p>
+      </section>
+      {annee != null && moyenne != null && (
+        <section>
+          <Titre n="02" sur={`Diclofénac · moyenne de ${annee}`}>
+            {moyenne > norme.max ? "Au-dessus" : "En dessous"} de la future norme européenne
+          </Titre>
+          <Jauge part={moyenne / (norme.max * 2)} couleur={moyenne > norme.max ? MEDIC_CLASSES[5].color : couleur} reperes={[0.5]} />
+          <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+            {fmtMedic(moyenne)}, pour une norme de {norme.max.toLocaleString("fr-FR")} µg/L en moyenne annuelle (le trait, {norme.texte}). Elle protège la vie de la rivière et s&apos;appliquera à
+            partir de décembre 2027, pour un bon état visé en 2039.
+          </p>
+        </section>
+      )}
+      {proches.length > 0 && (
+        <section>
+          <Titre n={annee != null ? "03" : "02"} sur="À moins de 20 km">
+            Les points de mesure voisins
+          </Titre>
+          <ul className="space-y-1">
+            {proches.map((v) => (
+              <li key={v.m.code}>
+                <button type="button" className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-white/5" onClick={() => onReleve({ quoi: "medicaments", cle: v.m.code })}>
+                  <span className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: MEDIC_CLASSES[medicClass(v.m.n8)].color }} aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate text-white/85">{nomPropre(v.m.nom)}</span>
+                  <span className="pp-num shrink-0 text-xs text-white/50">
+                    {v.m.n8 == null ? "non comparable" : `${v.m.n8.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} sur 8`} · {Math.max(1, Math.round(v.km))} km
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
 export default function ReleveCard({
   releve,
   trouve,
@@ -568,6 +645,41 @@ export default function ReleveCard({
             portail national de l&apos;assainissement collectif
           </a>
           , ministère chargé de l&apos;écologie, station {cle}.
+        </p>
+      </Volet>
+    );
+  }
+
+  if (quoi === "medicaments" && terr.medicaments) {
+    const d = terr.medicaments;
+    const m = ligneMedic(d, ligne);
+    return (
+      <Volet
+        surtitre="Médicaments dans la rivière"
+        titre={nomPropre(nom)}
+        onClose={onClose}
+        entete={
+          <>
+            <Etat couleur={MEDIC_CLASSES[medicClass(m.n8)].color}>
+              {m.n8 == null ? (
+                "Analyses trop peu sensibles ou incomplètes pour comparer ce point aux autres"
+              ) : (
+                <>
+                  <strong>{m.n8.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}</strong> médicament{m.n8 >= 2 ? "s" : ""} sur 8 en moyenne par prélèvement
+                </>
+              )}
+            </Etat>
+            {boutons(ici)}
+          </>
+        }
+      >
+        <Medicaments d={d} m={m} onReleve={onReleve} />
+        <p className="border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/45">
+          Dernier prélèvement : {jour(m.date)}. Source : Hub&apos;Eau, qualité des cours d&apos;eau. Toutes les analyses de ce point sont sur{" "}
+          <a className={lien} href="https://naiades.eaufrance.fr/" target="_blank" rel="noreferrer">
+            Naïades
+          </a>{" "}
+          avec son code : <span className="pp-num select-all">{cle}</span>
         </p>
       </Volet>
     );

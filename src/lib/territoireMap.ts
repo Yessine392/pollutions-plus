@@ -4,12 +4,13 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
+import { MEDIC_CLASSES, type MedicData, fmtMedic, ligneMedic, medicClass, plusTrouvees } from "./medicaments.ts";
 import { espece, ligneBaignade } from "./releves.ts";
 import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, STEU_ETATS, ligneSteu, steuEtat, type SteuData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
-const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu"];
-const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", ...BRUIT_KEYS]; // couches sans aplat communal
+const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "medic"];
+const POINT_KEYS: TerrKey[] = ["baignade", "nitrates", "chlordecone", "littoral", "steu", "medicaments", ...BRUIT_KEYS]; // couches sans aplat communal
 
 /** Ajoute les couches (masquées) ; à appeler une fois le style chargé. Les sources vectorielles
  * « communes-fr » (tuiles statiques du site, jusqu'au zoom 8) et « communes » (tuiles IGN) existent déjà. */
@@ -212,6 +213,7 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     pointsBefore,
   );
   ajouterSteu(map, pointsBefore);
+  ajouterMedic(map, pointsBefore);
 }
 
 /** Stations d'épuration : un disque par station, d'aire et de couleur parlantes, sous les bassins en volume. */
@@ -231,6 +233,28 @@ function ajouterSteu(map: maplibregl.Map, avant: string | undefined) {
         "circle-opacity": 0.92,
         "circle-stroke-color": encrePapier() ? "rgba(255,253,248,0.9)" : "rgba(5,8,14,0.85)",
         "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.4, 10, 1],
+      },
+    },
+    avant,
+  );
+}
+
+/** Médicaments : un disque par point de mesure ; les plus chargés devant, les points non comparables derrière. */
+function ajouterMedic(map: maplibregl.Map, avant: string | undefined) {
+  map.addSource("medic", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const taille = (nc: number, base: number, pas: number) => ["case", ["==", ["get", "c"], 6], nc, ["+", base, ["*", pas, ["get", "c"]]]];
+  map.addLayer(
+    {
+      id: "medic",
+      type: "circle",
+      source: "medic",
+      layout: { visibility: "none", "circle-sort-key": ["%", ["+", ["get", "c"], 1], 7] },
+      paint: {
+        "circle-color": ["match", ["get", "c"], ...MEDIC_CLASSES.slice(0, 6).flatMap((c, i) => [i, c.color]), MEDIC_CLASSES[6].color] as unknown as maplibregl.ExpressionSpecification,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, taille(0.9, 1.4, 0.3), 10, taille(4, 5.5, 0.9)] as unknown as maplibregl.ExpressionSpecification,
+        "circle-opacity": 0.92,
+        "circle-stroke-color": encrePapier() ? "rgba(40,60,80,0.45)" : "rgba(5,8,14,0.85)",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0.3, 10, 1],
       },
     },
     avant,
@@ -438,7 +462,13 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const i = Number(e.features?.[0]?.properties?.i);
     if (d?.rows[i]) show(e, steuHtml(d, i));
   });
-  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch", "steu"])
+  map.on("mousemove", "medic", (e) => {
+    if (pied(e.point)) return void popup.remove();
+    const d = get().data.medicaments;
+    const i = Number(e.features?.[0]?.properties?.i);
+    if (d?.rows[i]) show(e, medicHtml(d, i));
+  });
+  for (const l of ["baignade", "sis", "chlord", "zv-fill", "rocch", "steu", "medic"])
     map.on("mouseleave", l, () => {
       map.getCanvas().style.cursor = "";
       popup.remove();
@@ -464,6 +494,21 @@ export function steuHtml(d: SteuData, i: number) {
     `<div style="font-weight:600">${esc(s.nom)}</div>${ligne(esc(s.commune))}` +
     `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${e.color}"></span> Rejets en ${d.annee} : <b>${e.label}</b></div>` +
     ligne(s.charge ? `Reçoit jusqu'à la pollution de ${fmtN(s.charge)} habitants` : `Taille : ${fmtN(s.capacite)} équivalents-habitants`) +
+    LIGNE_FICHE
+  );
+}
+
+/** Bulle d'un point de mesure des médicaments. */
+export function medicHtml(d: MedicData, i: number) {
+  const m = ligneMedic(d, i);
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  const l = plusTrouvees(d, m);
+  return (
+    `<div style="font-weight:600">${esc(m.nom)}</div>` +
+    `<div style="font-size:12px;margin-top:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:${MEDIC_CLASSES[medicClass(m.n8)].color}"></span> ${
+      m.n8 == null ? "Analyses trop peu sensibles ou incomplètes pour comparer" : `<b>${fmtN(m.n8, 1)}</b> médicament${m.n8 >= 2 ? "s" : ""} sur 8 par prélèvement · ${fmtMedic(m.total ?? 0)}`
+    }</div>` +
+    (l.length ? ligne(`Le plus souvent : ${l.join(", ")}`) : m.n8 === 0 ? ligne("Aucun des huit n'a été trouvé") : "") +
     LIGNE_FICHE
   );
 }
@@ -529,6 +574,7 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
   for (const l of ["chlord", "chlord-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "chlordecone" ? "visible" : "none");
   for (const l of ["rocch", "rocch-glow"]) map.setLayoutProperty(l, "visibility", st.active && st.key === "littoral" ? "visible" : "none");
   map.setLayoutProperty("steu", "visibility", st.active && st.key === "steu" ? "visible" : "none");
+  map.setLayoutProperty("medic", "visibility", st.active && st.key === "medicaments" ? "visible" : "none");
   for (const k of BRUIT_KEYS) if (map.getLayer(`bruit-${k}`)) map.setLayoutProperty(`bruit-${k}`, "visibility", st.active && st.key === k ? "visible" : "none");
   if (!st.active) return;
   const seen = done.get(map) ?? new Set<object>();
@@ -576,6 +622,17 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
       features: ep.rows.map((_, i) => {
         const s = ligneSteu(ep, i);
         return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { i, e: steuEtat(s), t: Math.cbrt(s.charge ?? s.capacite) } };
+      }),
+    });
+  }
+  const md = st.data.medicaments;
+  if (md && !seen.has(md)) {
+    seen.add(md);
+    (map.getSource("medic") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: md.rows.map((_, i) => {
+        const m = ligneMedic(md, i);
+        return { type: "Feature", geometry: { type: "Point", coordinates: [m.lon, m.lat] }, properties: { i, c: medicClass(m.n8) } };
       }),
     });
   }

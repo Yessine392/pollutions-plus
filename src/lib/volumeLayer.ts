@@ -1,10 +1,10 @@
-// Colonnes, blocs, perles, éprouvettes et bassins dessinés en direct sur la carte graphique (WebGL2). Même regard que les
+// Colonnes, blocs, perles, éprouvettes, bassins et plaquettes dessinés en direct sur la carte graphique (WebGL2). Même regard que les
 // rendus Blender : le pied reste à sa place sur la carte, le volume monte vers le haut de l'écran, la lumière
 // vient du nord-ouest. Chaque volume est une forme exacte calculée au pixel, donc nette à tout zoom.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 
-export type Forme = "prisme" | "boule" | "tube" | "bassin";
+export type Forme = "prisme" | "boule" | "tube" | "bassin" | "plaquette";
 /** Quatorze nombres par volume : place (Mercator), écart (px), rayon, angle, hauteur avant et après, couleurs avant et après */
 export const FLOTTANTS = 14;
 export type Lot = {
@@ -27,16 +27,18 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : plaquette
 uniform float u_ombre;
 uniform int u_vise;
 out vec2 v_p;
 flat out vec3 v_teinte;
+flat out vec3 v_c0;    // plaquette : six de ses huit bulles, les deux autres dans l'angle
 flat out vec4 v_f;     // rayon, angle, hauteur, éclairci
 void main() {
   float r = a_forme.x * u_ech.x;
   float h = mix(a_forme.z, a_forme.w, u_ech.z) * u_ech.y;
-  v_teinte = mix(a_c0, a_c1, u_ech.z);
+  v_teinte = u_forme == 4 ? a_c1 : mix(a_c0, a_c1, u_ech.z);
+  v_c0 = a_c0;
   v_f = vec4(r, a_forme.y, h, gl_InstanceID == u_vise ? 1.0 : 0.0);
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   if (r < 0.3 || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
@@ -229,8 +231,81 @@ void main() {
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
-const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3 };
+// Plaquette de médicaments : huit bulles en deux rangs, deux par nombre (bulle, medicaments.ts). Chaque gélule a la taille
+// de ce qu'on a trouvé ; bulle vide : rien ; bulle pleine et grise : analyse trop peu sensible ; pas de bulle : pas cherchée.
+const FS_PLAQUETTE = `${COMMUN}
+flat in vec3 v_c0;
+float boite(vec2 p, vec2 b, float c) { vec2 q = abs(p) - b + c; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - c; }
+float pilule(vec2 p, float l, float r) { return length(vec2(max(abs(p.x) - l, 0.0), p.y)) - r; }
+void main() {
+  float r = v_f.x, h = v_f.z;
+  vec2 dim = vec2(r, r * 0.46);
+  if (u_ombre > 0.5) {
+    ombre((1.0 - smoothstep(-r * 0.05, r * 0.07 + 1.5, boite(v_p - vec2(0.5, -0.5) * (h + r * 0.03), dim, r * 0.1))) * mix(0.34, 0.6, u_sombre));
+    return;
+  }
+  vec2 p = v_p - vec2(0.0, h);
+  float dessus = boite(p, dim, r * 0.1);
+  float a = clamp(0.5 - boite(v_p - vec2(0.0, h * 0.5), dim + vec2(0.0, h * 0.5), r * 0.1), 0.0, 1.0);
+  if (a <= 0.0) discard;
+  const vec2 LUM = vec2(-0.86, 0.5);
+  float net = smoothstep(20.0, 40.0, r);
+  vec3 alu = mix(vec3(0.75, 0.79, 0.825), vec3(0.33, 0.39, 0.50), u_sombre);
+  // l'aluminium : un reflet en travers, un gaufrage en losanges quand il se voit
+  vec3 c = alu * (1.0 + 0.10 * sin(dot(p, vec2(0.8, 0.6)) / r * 3.1 + 0.8));
+  vec2 g = fract(vec2(p.x + p.y, p.x - p.y) / (r * 0.075)) - 0.5;
+  c *= 1.0 + 0.10 * net * (max(abs(g.x), abs(g.y)) - 0.38);
+  c = mix(c, c + 0.35 * (1.0 - c), smoothstep(-1.6, -0.2, dessus) * step(0.0, dot(p, LUM)));
+  c = mix(alu * 0.55, c, clamp(0.5 - dessus, 0.0, 1.0));
+  // la bulle de cette case
+  vec2 pas = vec2(r * 0.475, r * 0.43);
+  vec2 k = clamp(floor(vec2(p.x / pas.x + 2.0, 1.0 - p.y / pas.y)), vec2(0.0), vec2(3.0, 1.0));
+  vec2 q = p - vec2((k.x - 1.5) * pas.x, (0.5 - k.y) * pas.y);
+  float i = k.y * 4.0 + k.x;
+  float deux = i < 1.5 ? v_c0.x : i < 3.5 ? v_c0.y : i < 5.5 ? v_c0.z : v_f.y;
+  float code = mod(i, 2.0) < 0.5 ? floor(deux / 64.0) : mod(deux, 64.0);
+  if (code < 61.5 || code > 62.5) {
+    float rb = r * 0.158, l = r * 0.058;
+    float b = pilule(q, l, rb);
+    float dedans = clamp(0.5 - b, 0.0, 1.0);
+    vec2 n = vec2(sign(q.x) * max(abs(q.x) - l, 0.0), q.y) / rb;
+    // collerette pressée dans la feuille
+    c *= 1.0 - 0.26 * (1.0 - smoothstep(0.0, r * 0.035 + 0.8, b)) * (0.6 - 0.6 * dot(normalize(n + 1e-4), LUM));
+    if (code > 62.5) {
+      vec3 plein = mix(vec3(0.79, 0.77, 0.73), vec3(0.50, 0.54, 0.62), u_sombre) * (0.93 + 0.20 * dot(n, LUM));
+      c = mix(c, plein, dedans);
+    } else {
+      c = mix(c, alu * (0.80 - 0.10 * dot(n, LUM)), dedans * 0.8);
+      if (code > 0.5) {
+        float s = code / 61.0;
+        float rg = rb * 0.90 * s, lg = (l + rb * 0.10) * s;
+        // en dessous d'un pixel et demi, la gélule garde de quoi se voir
+        rg = max(rg, 1.1); lg = max(lg, 0.4);
+        c *= 1.0 - 0.35 * dedans * (1.0 - smoothstep(-rg * 0.3, rg * 0.5, pilule(q - vec2(0.3, -0.45) * rg, lg, rg)));
+        float d = pilule(q, lg, rg);
+        vec2 m = vec2(sign(q.x) * max(abs(q.x) - lg, 0.0), q.y) / rg;
+        float z = sqrt(max(0.0, 1.0 - dot(m, m)));
+        float jour = max(0.0, dot(vec3(m, z), normalize(vec3(-0.58, 0.55, 0.62))));
+        vec3 blanc = mix(vec3(0.985, 0.98, 0.96), vec3(0.89, 0.91, 0.95), u_sombre);
+        vec3 gel = mix(v_teinte, blanc, clamp(q.x + 0.5, 0.0, 1.0)) * (0.62 + 0.46 * jour);
+        gel *= 1.0 - 0.25 * net * (1.0 - smoothstep(0.4, 1.3, abs(q.x)));
+        gel = mix(gel, vec3(1.0), 0.75 * pow(jour, 40.0) * smoothstep(3.0, 6.0, rg));
+        c = mix(c, gel, clamp(0.5 - d, 0.0, 1.0));
+      }
+      // le plastique : un liseré et un reflet au nord-ouest
+      float bordB = smoothstep(0.72, 1.0, length(n));
+      c = mix(c, vec3(1.0), dedans * bordB * (0.16 + 0.34 * max(0.0, dot(n, LUM))) * mix(1.0, 0.6, u_sombre));
+      float eclat = 1.0 - smoothstep(0.05, 0.13, abs(length(n - vec2(0.0, -0.18)) - 0.78));
+      c = mix(c, vec3(1.0), dedans * net * eclat * smoothstep(0.35, 0.8, n.y) * step(abs(q.x), l + rb * 0.25) * mix(0.55, 0.35, u_sombre));
+    }
+  }
+  c = mix(c, vec3(1.0), 0.18 * v_f.w);
+  a *= u_opacite;
+  o = vec4(clamp(c, 0.0, 1.0) * a, a);
+}`;
+
+const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, plaquette: FS_PLAQUETTE };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, plaquette: 4 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
@@ -314,7 +389,7 @@ export class VolumeLayer implements CustomLayerInterface {
         const dx = px - x;
         if (Math.abs(dx) > r) continue;
         const dy = y - py; // vers le haut
-        const pris = lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
+        const pris = lot.forme === "boule" ? Math.hypot(dx, dy - haut * 0.51) <= r : lot.forme === "plaquette" ? Math.abs(dy - haut) <= r * 0.46 : haut > 0 && Math.hypot(dx, dy - Math.max(0, Math.min(haut, dy))) <= r * 0.95;
         if (pris) return { cle: lot.cles?.[i], lot: l, i, pied: { x, y } };
       }
     }

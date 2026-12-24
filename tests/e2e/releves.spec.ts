@@ -105,3 +105,21 @@ for (const plat of [false, true])
     await expect(fiche.getByRole("heading", { level: 2 })).toHaveText(/aurillac/i, { timeout: 30_000 });
     expect(errors).toEqual([]);
   });
+
+for (const plat of [false, true])
+  test(`médicaments : un clic ouvre les huit molécules du point${plat ? ", à plat aussi" : ""}`, async ({ page, request }) => {
+    const d: { columns: string[]; rows: [string, string, number, number, ...unknown[]][] } = await (await request.get("/data/medicaments.json")).json();
+    // le point comparable le plus isolé des autres
+    const loin = (r: (typeof d.rows)[number]) => Math.min(...d.rows.filter((o) => o !== r).map((o) => Math.hypot(o[2] - r[2], o[3] - r[3])));
+    const r = d.rows.filter((l) => l[4] != null && (l[4] as number) >= 1 && l[2] > -5 && l[3] > 41).sort((a, b) => loin(b) - loin(a))[0];
+    const errors = await open(page, `/?vue=territoire&p=medicaments${plat ? "&plat=1" : ""}`);
+    await aller(page, [r[2], r[3]], 10.5);
+    const fiche = await cliquer(page, [r[2], r[3]], plat ? 0 : 4);
+    await expect(fiche).toContainText("sur 8 en moyenne par prélèvement");
+    await expect(fiche.locator("li").filter({ hasText: "Metformine" })).toContainText("diabète");
+    await expect(fiche).toContainText(r[0]);
+    await expect(page).toHaveURL(/releve=medicaments/);
+    await page.reload();
+    await expect(fiche).toContainText(r[0], { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });

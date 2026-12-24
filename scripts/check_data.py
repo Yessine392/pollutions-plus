@@ -216,6 +216,17 @@ SPECS: dict[str, dict] = {
         "values": {"capacite": (2e7, 9e6), "charge": (2e7, 9e6)},
         "max_age": MENSUEL,
     },
+    # Médicaments dans les rivières (scripts/build_medicaments.py) : huit molécules, trois ans et plus
+    "medicaments": {
+        "keys": ["source", "updated", "debut", "fin", "molecules", "norme", "columns", "rows"],
+        "columns": ["code", "nom", "lon", "lat", "n8", "total", "parts", "conc", "mesures", "date", "diclofenac_an"],
+        "min_rows": 3000,
+        # total des huit moyennes, µg/L ; au-delà de 20, une rivière qui n'est presque que de l'eau usée
+        "values": {"n8": (8, None), "total": (1000, 20)},
+        "dates": ["date"],
+        "date_max_age": 1500,
+        "max_age": MENSUEL,
+    },
     # Séries longues (scripts/build_tendances.py)
     "tendances/france": {"keys": ["source", "updated", "noms", "indicateurs"], "max_age": MENSUEL},
     # Réseau hydrographique (scripts/build_reseau.py, collecte annuelle) : tracé stable, jamais « périmé »
