@@ -3,9 +3,11 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Connexion } from "@/components/suivi/Connexion";
+import { AlertesSuivi } from "@/components/suivi/AlertesSuivi";
 import { Rafraichir } from "@/components/suivi/Rafraichir";
 import { TableauSuivi } from "@/components/suivi/TableauSuivi";
 import ThemeToggle from "@/components/theme/ThemeToggle";
+import { etatPush } from "@/lib/push";
 import { nomsCommunes } from "@/lib/server-data";
 import { chiffres, estConnecte, suiviPret, type Suivi } from "@/lib/suivi";
 import { PERIODES, lirePeriode } from "@/lib/suivi-core";
@@ -25,6 +27,11 @@ async function Contenu({ searchParams }: { searchParams: PageProps<"/suivi">["se
     console.error("suivi", e);
     return <p className="pp-card mt-10 p-5 text-white/70">La base de données ne répond pas. Rechargez la page dans un instant.</p>;
   }
+  // les visites restent lisibles même si l'état des alertes ne l'est pas
+  const push = await etatPush().catch((e) => {
+    console.error("suivi push", e);
+    return null;
+  });
   const codes = [...s.pages, ...s.entrees].flatMap((p) => /^\/(?:integrer\/)?commune\/([0-9AB]{5})$/.exec(p.cle)?.[1] ?? []);
   return (
     <>
@@ -50,6 +57,7 @@ async function Contenu({ searchParams }: { searchParams: PageProps<"/suivi">["se
         </form>
       </div>
       <TableauSuivi s={s} jours={jours} communes={await nomsCommunes([...new Set(codes)].sort())} />
+      {push && <AlertesSuivi e={push} />}
     </>
   );
 }

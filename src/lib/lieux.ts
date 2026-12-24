@@ -2,7 +2,7 @@
 // « Mes lieux » : communes suivies et réglages des alertes, gardés dans le navigateur (aucun compte, rien n'est envoyé).
 // Une copie est rangée dans le cache du service worker pour qu'il puisse vérifier les alertes en arrière-plan.
 import { useSyncExternalStore } from "react";
-import { notifiable, type Alerte, type Types } from "@/lib/alertes-core";
+import { messages, notifiable, type Alerte, type Types } from "@/lib/alertes-core";
 
 export type Lieu = { code: string; nom: string };
 export type Reglages = { notif: boolean; types: Types; push?: boolean };
@@ -47,16 +47,17 @@ export function getReglages(): Reglages {
 }
 
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
+/** Le serveur doit connaître les lieux de l'abonné et les alertes déjà vues à l'écran (envois regroupés). */
+function planifierEnvoi() {
+  clearTimeout(pushTimer);
+  if (getReglages().push) pushTimer = setTimeout(() => void envoyerAbonnement(), 800);
+}
 function emit() {
   lieuxSnap = null;
   regSnap = null;
   window.dispatchEvent(new Event(EVENT));
   void syncSw();
-  // le serveur doit connaître les nouveaux lieux de l'abonné
-  if (getReglages().push) {
-    clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => void envoyerAbonnement(), 800);
-  }
+  planifierEnvoi();
 }
 
 function subscribe(cb: () => void) {
@@ -160,23 +161,15 @@ export function notificationsSupported() {
   return typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator;
 }
 
-/** Montre les alertes pas encore vues (au plus trois, puis un récapitulatif). Renvoie le nombre de nouvelles alertes. */
+/** Montre les alertes pas encore vues (une notification par commune). Renvoie le nombre de nouvelles alertes. */
 export async function notifierNouvelles(alertes: Alerte[]): Promise<number> {
   const seen = new Set(await vues());
   const fresh = alertes.filter((a) => notifiable(a) && !seen.has(a.id));
   if (!fresh.length) return 0;
   if (notificationsSupported() && Notification.permission === "granted") {
     const reg = await navigator.serviceWorker.ready;
-    const shown = fresh.slice(0, 3);
-    for (const a of shown)
-      await reg.showNotification(a.titre, { body: a.texte, tag: a.id, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url: a.lien } });
-    if (fresh.length > shown.length)
-      await reg.showNotification(`Pollutions+ : ${fresh.length - shown.length} autres alertes`, {
-        body: "Ouvrez « Mes lieux » pour tout voir.",
-        tag: "pp-recap",
-        icon: "/icons/icon-192.png",
-        data: { url: "/mes-lieux" },
-      });
+    for (const m of messages(fresh))
+      await reg.showNotification(m.title, { body: m.body, tag: m.tag, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url: m.url } });
   }
   await setVues([...seen, ...fresh.map((a) => a.id)]);
   return fresh.length;
@@ -196,6 +189,7 @@ export async function activerNotifications(): Promise<NotificationPermission | "
 
 export function desactiverNotifications() {
   setReglages({ notif: false, push: false });
+  localStorage.removeItem(PUSH_MAJ);
   void desabonnerPush();
   void navigator.serviceWorker?.ready
     .then((reg) => (reg as ServiceWorkerRegistration & { periodicSync?: { unregister(t: string): Promise<void> } }).periodicSync?.unregister("pp-alertes"))
@@ -221,16 +215,20 @@ export async function registerPeriodic(): Promise<boolean> {
 export async function marquerVues(alertes: Alerte[]) {
   const seen = await vues();
   const add = alertes.filter((a) => notifiable(a) && !seen.includes(a.id)).map((a) => a.id);
-  if (add.length) await setVues([...seen, ...add]);
+  if (!add.length) return;
+  await setVues([...seen, ...add]);
+  planifierEnvoi();
 }
 
 // ── Vraies notifications (Web Push), quand le serveur est configuré ────────
 
-let infoPush: Promise<{ actif: boolean; cle: string | null }> | null = null;
+/** `joint` : le serveur a répondu (une panne de réseau ne veut pas dire que le service est coupé). */
+type InfoPush = { actif: boolean; cle: string | null; joint: boolean };
+let infoPush: Promise<InfoPush> | null = null;
 export function pushInfo() {
   infoPush ??= fetch("/api/push")
-    .then((r) => (r.ok ? r.json() : { actif: false, cle: null }))
-    .catch(() => ({ actif: false, cle: null }));
+    .then(async (r) => (r.ok ? { ...(await r.json()), joint: true } : { actif: false, cle: null, joint: false }))
+    .catch(() => ({ actif: false, cle: null, joint: false }));
   return infoPush;
 }
 
@@ -240,16 +238,43 @@ function cleBinaire(b64: string) {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
+const PUSH_MAJ = "pp-push-maj";
+/** Une fois par jour suffit pour confirmer l'abonnement : chaque envoi réveille la base de données. */
+export function pushAConfirmer() {
+  return !getReglages().push || Date.now() - Number(localStorage.getItem(PUSH_MAJ) ?? 0) > 24 * 3600 * 1000;
+}
+
+/** Notification d'essai, envoyée par le serveur à ce seul appareil. */
+export async function essaiPush(): Promise<"ok" | "attendre" | "erreur"> {
+  try {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (!sub) return "erreur";
+    const res = await fetch("/api/push/essai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: sub.toJSON() }) });
+    return res.ok ? "ok" : res.status === 429 ? "attendre" : "erreur";
+  } catch {
+    return "erreur";
+  }
+}
+
 /** Abonne l'appareil aux notifications envoyées par le serveur. Renvoie false si le serveur ou le navigateur ne le permet pas. */
 export async function abonnerPush(): Promise<boolean> {
   try {
     const info = await pushInfo();
+    // service coupé côté serveur : l'appareil reprend ses propres vérifications
+    if (info.joint && !info.actif && getReglages().push) setReglages({ push: false });
     if (!info.actif || !info.cle || !("PushManager" in window)) return false;
     const reg = await navigator.serviceWorker.ready;
-    const sub =
-      (await reg.pushManager.getSubscription()) ??
-      (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cleBinaire(info.cle) }));
+    const cle = cleBinaire(info.cle);
+    let sub = await reg.pushManager.getSubscription();
+    // abonnement pris avec une ancienne clé du serveur : il ne recevrait plus rien
+    const prise = sub?.options.applicationServerKey;
+    if (sub && prise && String(new Uint8Array(prise)) !== String(cle)) {
+      await sub.unsubscribe();
+      sub = null;
+    }
+    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cle });
     const ok = await envoyerAbonnement(sub);
+    if (ok) localStorage.setItem(PUSH_MAJ, String(Date.now()));
     if (ok && !getReglages().push) setReglages({ push: true });
     return ok;
   } catch {
@@ -278,8 +303,9 @@ async function desabonnerPush() {
   try {
     const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
     if (!sub) return;
-    await fetch("/api/push", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+    // d'abord sur l'appareil : même si le serveur ne répond pas, plus rien n'arrive
     await sub.unsubscribe();
+    await fetch("/api/push", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
   } catch {
     /* rien */
   }

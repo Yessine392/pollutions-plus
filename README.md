@@ -47,10 +47,13 @@ node scripts/mesure_vues.mjs        # banc de mesure des vues (site lancé sur l
 
 ## Déploiement
 
-Projet Next.js standard : importer le dépôt dans Vercel. Le site s'affiche sans aucune variable d'environnement ; le suivi des visites en demande deux :
+Projet Next.js standard : importer le dépôt dans Vercel. Le site s'affiche sans aucune variable d'environnement ; le suivi des visites et les notifications en demandent trois :
 
 - `DATABASE_URL` : base Postgres Neon. Les tables `obs_*` se créent seules au premier usage.
 - `SUIVI_MOT_DE_PASSE` : mot de passe du tableau de bord privé `/suivi`, 12 caractères au moins. Le changer ferme toutes les sessions ouvertes.
+- `CRON_SECRET` : texte au hasard de 16 caractères au moins, pour les notifications d'alerte de « Mes lieux » (voir plus bas).
+
+Notifications (`src/lib/push.ts`) : dès que `DATABASE_URL` et `CRON_SECRET` sont définies, la page « Mes lieux » propose les vraies notifications, et Vercel appelle `/api/push/envoyer` cinq fois par jour (`crons` de `vercel.json`) en joignant lui-même `CRON_SECRET`. Les clés VAPID et les tables `push_*` se créent seules. Rien ne part entre 22 h et 7 h. Le nombre d'abonnés et le dernier passage se lisent en bas de `/suivi`. Le même `CRON_SECRET` posé en secret GitHub permet en plus à la veille de lire les erreurs du site.
 
 Le plan gratuit de Vercel limite le nombre de déploiements par jour, et un déploiement ignoré compte quand même. `vercel.json` coupe donc les déploiements automatiques des branches `claude/**` : seules `main` et les branches créées à la main produisent un déploiement. Les branches de travail sont vérifiées par la CI GitHub à la place.
 

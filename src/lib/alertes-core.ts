@@ -150,7 +150,8 @@ export function resumeJours(h: Hourly): Jour[] {
       const v = moyenne ? xs.reduce((a, b) => a + b, 0) / xs.length : Math.max(...xs);
       values[k] = Math.round(v * 10) / 10;
     }
-    out.push({ date, values });
+    // un jour au-delà de l'horizon de prévision n'a aucune valeur : on ne l'affiche pas
+    if (Object.values(values).some((v) => v != null)) out.push({ date, values });
   }
   return out;
 }
@@ -167,7 +168,8 @@ export function alertesAir(code: string, commune: string, jours: Jour[], today: 
       const tres = v > s.tresMauvais;
       const stat = s.mode === "moyenne" ? "en moyenne sur la journée" : "au plus haut de la journée";
       out.push({
-        id: `${code}-air-${k}-${j.date}`,
+        // passer de « mauvais » à « très mauvais » est une nouvelle alerte
+        id: `${code}-air-${k}-${j.date}${tres ? "-alerte" : ""}`,
         code,
         commune,
         kind: "air",
@@ -214,7 +216,13 @@ export function frDate(iso: string, weekday = false): string {
 /** Codes INSEE valides, sans doublon, au plus `max`. */
 export function parseCodes(raw: string | null | undefined, max = 20): string[] {
   const out: string[] = [];
-  for (const c of decodeURIComponent(raw ?? "").split(/[,\s]+/)) {
+  let s = raw ?? "";
+  try {
+    s = decodeURIComponent(s);
+  } catch {
+    /* « % » isolé dans l'adresse : lu tel quel */
+  }
+  for (const c of s.split(/[,\s]+/)) {
     const v = c.trim().toUpperCase();
     if (/^(\d{5}|2[AB]\d{3})$/.test(v) && !out.includes(v)) out.push(v);
     if (out.length >= max) break;
@@ -231,6 +239,55 @@ export function parseTypes(raw: string | null | undefined): Types {
 
 /** Faut-il notifier ? L'eau seulement si la dernière analyse dépasse ; l'air et les pollens dès la vigilance. */
 export const notifiable = (a: Pick<Alerte, "level" | "kind">) => a.level === "alerte" || a.kind !== "eau";
+
+export type Message = { title: string; body: string; url: string; tag: string; ids: string[] };
+
+/** Notifications à montrer : une seule par commune, trois communes au plus, puis un récapitulatif. */
+export function messages(fresh: Alerte[]): Message[] {
+  const parCommune = new Map<string, Alerte[]>();
+  for (const a of trierAlertes(fresh)) parCommune.set(a.code, [...(parCommune.get(a.code) ?? []), a]);
+  const groupes = [...parCommune.values()];
+  const out = groupes.slice(0, 3).map((g): Message => {
+    // dans l'ordre du temps : l'eau déjà analysée, aujourd'hui, puis les jours suivants
+    g.sort((x, y) => x.date.localeCompare(y.date));
+    const [a] = g;
+    const ids = g.map((x) => x.id);
+    if (g.length === 1) return { title: a.titre, body: a.texte, url: a.lien, tag: a.id, ids };
+    const sujets = g.map((x) => {
+      const s = x.titre.replace(`${x.commune} : `, "");
+      return s[0].toUpperCase() + s.slice(1);
+    });
+    const reste = sujets.length - 4;
+    const body = sujets.slice(0, 4).join(". ") + (reste > 0 ? `. Et ${reste} autre${reste > 1 ? "s" : ""}.` : ".");
+    return { title: `${a.commune} : ${g.length} alertes`, body, url: `/commune/${a.code}#alertes`, tag: a.id, ids };
+  });
+  const autres = groupes.slice(3).flat();
+  if (autres.length)
+    out.push({
+      title: `Pollutions+ : ${autres.length} autre${autres.length > 1 ? "s" : ""} alerte${autres.length > 1 ? "s" : ""}`,
+      body: "Ouvrez « Mes lieux » pour tout voir.",
+      url: "/mes-lieux",
+      tag: "pp-recap",
+      ids: autres.map((a) => a.id),
+    });
+  return out;
+}
+
+/** Alertes déjà montrées à garder en mémoire : celles des jours passés (air, pollens) ne reviendront plus. */
+export function purgerVues(ids: string[], today: string): string[] {
+  return [...new Set(ids)]
+    .filter((id) => {
+      const m = /-(?:air|pollen)-\w+-(\d{4}-\d{2}-\d{2})/.exec(id);
+      return !m || m[1] >= today;
+    })
+    .slice(-400);
+}
+
+/** Entre 22 h et 7 h (heure de Paris), aucun téléphone ne sonne. */
+export function heureSilence(now = new Date()): boolean {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hourCycle: "h23" }).format(now));
+  return h < 7 || h >= 22;
+}
 
 /** Services de notification des navigateurs : le serveur n'envoie rien ailleurs. */
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /\.notify\.windows\.com$/, /^push\.services\.mozilla\.com$/];

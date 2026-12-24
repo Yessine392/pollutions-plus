@@ -106,7 +106,7 @@ self.addEventListener("periodicsync", (e) => {
   if (e.tag === "pp-alertes") e.waitUntil(verifierAlertes().catch(() => {}));
 });
 
-// Notifications envoyées par un serveur (Web Push), si elles sont activées un jour : { title, body, url, tag }
+// Notifications envoyées par le serveur (Web Push, src/lib/push.ts) : { title, body, url, tag }
 self.addEventListener("push", (e) => {
   let d = {};
   try {

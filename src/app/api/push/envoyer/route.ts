@@ -1,10 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
 import { connection } from "next/server";
-import { envoyerAlertes, pushConfig } from "@/lib/push";
+import { envoyerAlertes, pushActif } from "@/lib/push";
 
-// Envoi des nouvelles alertes à tous les abonnés. Appelé toutes les deux heures par .github/workflows/alertes-push.yml
-// (le plan gratuit de Vercel limite ses propres tâches planifiées à une par jour). Protégé par CRON_SECRET.
-export const maxDuration = 60;
+// Envoi des nouvelles alertes à tous les abonnés. Appelé par les tâches planifiées de Vercel (vercel.json) : l'offre
+// gratuite en permet cent, à condition que chacune ne passe qu'une fois par jour, d'où cinq lignes pour cinq passages.
+// Protégé par CRON_SECRET, que Vercel joint de lui-même à ses appels.
+export const maxDuration = 300;
 
 function autorise(req: Request) {
   const secret = process.env.CRON_SECRET;
@@ -18,14 +19,14 @@ function autorise(req: Request) {
 async function run(req: Request) {
   await connection();
   if (!autorise(req)) return Response.json({ error: "Non autorisé" }, { status: 401 });
-  if (!pushConfig()) return Response.json({ error: "Notifications push non configurées" }, { status: 503 });
+  if (!pushActif()) return Response.json({ error: "Notifications push non configurées" }, { status: 503 });
   try {
     const r = await envoyerAlertes();
     console.log("alertes push", r);
     return Response.json(r, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("alertes push", e);
-    return Response.json({ error: String(e) }, { status: 500 });
+    return Response.json({ error: "Tournée interrompue, voir les journaux" }, { status: 500 });
   }
 }
 
