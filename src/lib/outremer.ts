@@ -41,6 +41,23 @@ export function calerHeures(local: AirGrid, times: string[]): AirGrid | null {
   };
 }
 
+/** Emprises des départements (mêmes que scripts/check_data.py), pour compter ce qui y est mesuré. */
+const BOITES: Record<string, Emprise> = {
+  "971": [-61.9, 15.8, -60.8, 16.6],
+  "972": [-61.3, 14.3, -60.7, 15],
+  "973": [-54.7, 2, -51.5, 6],
+  "974": [55.1, -21.5, 55.9, -20.8],
+  "976": [44.9, -13.1, 45.4, -12.5],
+};
+type Tableau = { columns: string[]; rows: (string | number | null)[][] };
+/** Une station au moins a-t-elle analysé ce paramètre sur le territoire ? */
+export function stationsIci(d: Tableau | null, dep: string | null, cle: string): boolean {
+  const b = dep && BOITES[dep];
+  if (!d || !b) return true;
+  const [x, y, n] = ["lon", "lat", `${cle}_n`].map((c) => d.columns.indexOf(c));
+  return d.rows.some((r) => !!r[n] && +r[x]! >= b[0] && +r[y]! >= b[1] && +r[x]! <= b[2] && +r[y]! <= b[3]);
+}
+
 type Boite = { code: string; bbox: Emprise };
 /** Territoire au centre de la carte : celui qui contient le point, sinon le plus proche à 1,2° près. */
 export function territoireEn<T extends Boite>(lon: number, lat: number, list: T[]): T | null {
@@ -55,7 +72,7 @@ export function territoireEn<T extends Boite>(lon: number, lat: number, list: T[
   return mieux;
 }
 
-export type VueCarte = { mode: string; terrKey: string; airKey: string; pollen: boolean; sat: boolean; satLocal: boolean; atmo: boolean; rubans: boolean };
+export type VueCarte = { mode: string; terrKey: string; airKey: string; pollen: boolean; sat: boolean; satLocal: boolean; atmo: boolean; rubans: boolean; stations: boolean };
 
 /** Ce qu'il faut savoir de la vue en cours sur ce territoire ; null quand elle s'y lit comme en métropole. */
 export function noteOutremer(dep: string, v: VueCarte): string | null {
@@ -66,6 +83,7 @@ export function noteOutremer(dep: string, v: VueCarte): string | null {
     if (v.pollen) return "Pas de prévision de pollens ici : le modèle européen s'arrête à l'Europe.";
     return "Modèle mondial Copernicus, mailles de 45 km : une tendance à l'échelle de l'île ou du littoral. Les points sont les stations de mesure.";
   }
+  if (v.mode === "rivieres" && !v.stations) return "Aucune analyse publiée ici pour cette mesure sur les 24 derniers mois. Essayez une autre mesure dans le panneau.";
   if (v.mode === "rivieres" && v.rubans) return "Le tracé des cours d'eau ne couvre que la métropole : ici, chaque point est une station de mesure.";
   if (v.mode === "territoire") {
     if (v.terrKey === "nitrates") return "Aucune zone à montrer ici : la délimitation publiée par le Sandre que nous utilisons ne couvre que la métropole.";

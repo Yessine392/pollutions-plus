@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { calerHeures, grilleZone, noteOutremer, territoireEn, zoneAirDe, ZONES_AIR } from "../src/lib/outremer.ts";
+import { calerHeures, grilleZone, noteOutremer, stationsIci, territoireEn, zoneAirDe, ZONES_AIR } from "../src/lib/outremer.ts";
 
 const lire = (f: string) => JSON.parse(readFileSync(new URL(`../public/data/${f}`, import.meta.url), "utf8"));
 const DROM = ["971", "972", "973", "974", "976"];
@@ -43,12 +43,19 @@ test("une grille locale se cale sur les heures de la frise", () => {
 });
 
 test("une couche vide outre-mer le dit", () => {
-  const v = { mode: "territoire", terrKey: "nitrates", airKey: "ozone", pollen: false, sat: false, satLocal: false, atmo: false, rubans: false };
+  const v = { mode: "territoire", terrKey: "nitrates", airKey: "ozone", pollen: false, sat: false, satLocal: false, atmo: false, rubans: false, stations: true };
   assert.match(noteOutremer("974", v)!, /métropole/);
   assert.equal(noteOutremer("fx", v), null);
   assert.equal(noteOutremer("974", { ...v, terrKey: "radon" }), null);
   assert.equal(noteOutremer("971", { ...v, terrKey: "chlordecone" }), null);
   assert.ok(noteOutremer("974", { ...v, terrKey: "chlordecone" }));
+});
+
+test("une mesure jamais faite sur le territoire est signalée", () => {
+  const d = { columns: ["code", "nom", "lon", "lat", "no3_n"], rows: [["a", "A", 55.5, -21, 3], ["b", "B", -61, 14.6, 0]] };
+  assert.equal(stationsIci(d, "974", "no3"), true);
+  assert.equal(stationsIci(d, "972", "no3"), false);
+  assert.equal(stationsIci(d, "fx", "no3"), true);
 });
 
 test("les bilans des cinq départements comptent leur eau du robinet, et la grille de tuiles garde la forme du pays", () => {

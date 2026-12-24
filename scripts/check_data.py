@@ -403,6 +403,9 @@ def check_no2(d: dict, b: Bilan):
     b.info["rows"] = len(ok)
     if share < 0.2:
         b.err(f"seulement {share:.0%} des mailles renseignées")
+    for zone, z in d.get("outremer", {}).items():
+        if len(z["values"]) != len(z["lats"]) * len(z["lons"]) or any(v < -1 or v > 5000 for v in z["values"]):
+            b.err(f"grille d'outre-mer incohérente : {zone}")
     fin = parse_date(d.get("fin"))
     if fin:
         b.info["derniere_mesure"] = fin.isoformat()

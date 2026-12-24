@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSwipe } from "@/lib/useSwipe";
 import { type AirGrid, expandZeros, sampleGridSmooth } from "@/lib/grid";
-import { type ZoneAir, calerHeures, noteOutremer, zoneAirDe } from "@/lib/outremer";
+import { type ZoneAir, calerHeures, noteOutremer, stationsIci, zoneAirDe } from "@/lib/outremer";
 import {
   fmt,
   AIR,
@@ -1817,7 +1817,7 @@ export default function App() {
         onIci={setIci}
         note={
           ici && !anim && !site
-            ? noteOutremer(ici, { mode, terrKey, airKey, pollen: !!AIR[airKey].pollen, sat: showSat, satLocal: !!satLocal, atmo: !!atmoVu, rubans: scale === "rubans" })
+            ? noteOutremer(ici, { mode, terrKey, airKey, pollen: !!AIR[airKey].pollen, sat: showSat, satLocal: !!satLocal, atmo: !!atmoVu, rubans: scale === "rubans", stations: stationsIci(rivData, ici, rivKey) })
             : null
         }
       />
