@@ -14,7 +14,7 @@
 // - plateaux-radon.json : contour des ensembles de communes en potentiel radon 2 et 3, pour leur falaise vue de près.
 // - reseau.json : le réseau hydrographique détaillé (geo/reseau.json, HydroRIVERS) avec, pour chaque
 //   tronçon et chaque paramètre suivi en rivière, la moyenne de la station la plus proche le long du
-//   réseau (jusqu'à PORTEE_KM en amont ou en aval), rapportée au repère, et la distance à cette station.
+//   cours d'eau, à défaut du réseau (jusqu'à PORTEE_KM en amont ou en aval), rapportée au repère, et la distance à cette station.
 //
 // Usage : node scripts/build_carte.mjs [dossier public/data]
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -111,15 +111,18 @@ const kmBetween = (a, b) => {
   return Math.hypot((a[0] - b[0]) * 111.32 * k, (a[1] - b[1]) * 110.57);
 };
 
+/** Accents mal décodés à la source (« Lã©Ourã© », « Ã  » pour « à »). */
+const reparer = (t) => t.replace(/[Ãã]([\u0080-\u00bf])/g, (_, c) => String.fromCharCode(c.charCodeAt(0) + 0x40)).replace(/ Ã(?= )/g, " à");
+
 /** Nom de cours d'eau tiré du libellé d'une station Hub'Eau (« La Loire à Orléans 2 » → « Loire »). */
 export function nomStation(label) {
   if (typeof label !== "string") return null;
-  let t = label
+  let t = reparer(label)
     .replace(/\s+/g, " ")
     .trim()
-    .split(/ (?:À|A|Au Niveau De|Au Niveau Du|Au Lieu-Dit|Au|Aux|En Amont De|En Amont Du|En Aval De|En Aval Du|Amont|Aval|Sur La Commune De|Sur|Près De|Pres De|Dans|Prise|Station|Pont) |\(| - | – |,/i)[0]
+    .split(/ (?:À|A|Au Niveau De|Au Niveau Du|Au Lieu-Dit|Au|Aux|En Amont De|En Amont Du|En Aval De|En Aval Du|Amont|Aval|Sur La Commune De|Sur|Entre|Près De|Pres De|Dans|Prise|Station|Pont) |\(| - | – |,/i)[0]
     .trim();
-  t = t.replace(/^(?:Le|La|Les|L')\s*/i, "").replace(/ (?:Canalis[ée]e?|Amont|Aval|Rive (?:Droite|Gauche))$/i, "").replace(/^(?:Rau|Rui|Rss)\.? /i, "Ruisseau ");
+  t = t.replace(/^(?:(?:Le|La|Les|L)\s+|L['’]\s*)/i, "").replace(/ (?:Canalis[ée]e?|Amont|Aval|Rive (?:Droite|Gauche))$/i, "").replace(/^(?:Rau|Rui|Rss|R)\.? /i, "Ruisseau ");
   if (t.length < 2 || /^(?:Prise|Puits|Forage|Source|Captage|Retenue|Lac|Barrage|Station|Canal Edf)\b/i.test(t) || /\d/.test(t)) return null;
   // petits mots en minuscules sauf en tête
   return t
@@ -130,6 +133,38 @@ export function nomStation(label) {
 // formes accentuées des grands cours d'eau (les libellés de stations les écrivent souvent sans accents)
 const ACCENTS = ["Rhône", "Saône", "Isère", "Ariège", "Hérault", "Vézère", "Sèvre Niortaise", "Sèvre Nantaise", "Aisne", "Corrèze", "Lèze", "Gère", "Drôme", "Thérain", "Orne", "Bièvre", "Vègre", "Sèvre", "Hière", "Arrêt-Darré", "Baïse", "Gélise", "Hyères", "Ève", "Têt", "Allière", "Brèche", "Méouge", "Odet", "Élorn", "Liane"];
 const cle = (nom) => nom.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]+/g, " ").trim();
+
+// fossés, plans d'eau et cours d'eau sans nom à la source : jamais le cours d'eau du réseau s'il a un autre nom
+const INCONNU = "?";
+const SANS_NOM = /toponyme inconnu|^\*|^(?:le |la |l')?(?:foss[ée] |cours d'eau num|lac |[ée]tang |base )/i;
+/** Le nom réduit à ce qui distingue un cours d'eau d'un autre (« La Vieille Loire » et « Loire » → « loire »). */
+const nomCompare = (label) => {
+  const nom = nomStation(label);
+  if (typeof label === "string" && SANS_NOM.test(label)) return INCONNU;
+  if (!nom) return "";
+  const net = cle(nom)
+    .replace(/ sur .*/, "")
+    .replace(/\b(?:ruisseau|rau|ru|riviere|fleuve|bras|vieux|vieille|ancien|ancienne|canalisee?|rive|droite|gauche|le|la|les|l|de|du|des|d)\b/g, " ")
+    .replace(/ +/g, " ")
+    .trim();
+  return net || (/^ruisseau\b/i.test(nom) ? INCONNU : "");
+};
+/** Une lettre de plus, de moins ou changée (« Thouet » et « Touet »). */
+const uneLettre = (a, b) => {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+};
+/** Deux libellés désignent-ils le même cours d'eau ? Un canal n'est jamais la rivière qu'il longe. */
+export function memeCours(a, b) {
+  if (!a || !b || a === INCONNU || b === INCONNU) return false;
+  if (a === b) return true;
+  const [ma, mb] = [a.split(" "), b.split(" ")];
+  if (ma.includes("canal") !== mb.includes("canal")) return false;
+  if (ma.every((m) => mb.includes(m)) || mb.every((m) => ma.includes(m))) return true;
+  return Math.min(a.length, b.length) >= 6 && uneLettre(a, b);
+}
 
 /**
  * Découpe le réseau en cours d'eau : en remontant depuis chaque embouchure, le tronçon amont au plus
@@ -209,6 +244,65 @@ export function coursEau(tr, index, len, rows, accroche, iNom) {
   return { cours, coursDe: Array.from(coursDe) };
 }
 
+/**
+ * Rattache chaque station à un tronçon en vérifiant le nom du cours d'eau. Le réseau ne porte pas de noms et ignore
+ * les bassins de moins de 50 km² : le tronçon le plus proche d'un ruisseau est souvent le fleuve où il se jette.
+ *
+ * `proches[s]` : [tronçon, distance en km] des cours d'eau à portée de la station, le premier est le choix par la
+ * distance. Le nom d'un cours, à un endroit donné, est celui que portent le plus de stations à moins de FENETRE_KM ;
+ * un cours peut changer de nom en route (le plus porté à moins de PRES_KM, ou sur tout le cours, compte aussi).
+ * Une station va, dans l'ordre : au cours à portée qui porte son nom ; au plus proche si rien ne le contredit (dont les
+ * prises d'eau, sans nom de cours) ; à un cours voisin sans nom connu, sauf un ruisseau ou un canal, que le réseau n'a
+ * sans doute pas ; sinon nulle part (-1).
+ */
+export function rattacherParNom(tr, len, coursDe, proches, libelles) {
+  const noms = libelles.map(nomCompare);
+  const FENETRE_KM = 60;
+  const PRES_KM = 15;
+  const VOISIN_KM = 0.7; // le tracé est précis à 500 m environ
+  // position de chaque tronçon le long de son cours, en km depuis l'embouchure
+  const pos = tr.map((t, i) => t[2] + len[i] / 2);
+  const parCours = new Map();
+  proches.forEach((l, s) => {
+    if (!l.length || !noms[s] || noms[s] === INCONNU) return;
+    const c = coursDe[l[0][0]];
+    if (!parCours.has(c)) parCours.set(c, []);
+    parCours.get(c).push({ s, nom: noms[s], i: l[0][0], x: pos[l[0][0]] });
+  });
+  // noms portés autour d'un tronçon par les autres stations, du plus au moins fréquent : [nom, endroits, stations]
+  // (trois stations d'un même ruisseau au même confluent ne comptent qu'une fois)
+  const nomsLocaux = (i, sauf, rayon) => {
+    const groupes = [];
+    for (const o of parCours.get(coursDe[i]) ?? []) {
+      if (o.s === sauf || Math.abs(o.x - pos[i]) > rayon) continue;
+      const g = groupes.find((g) => memeCours(g[0], o.nom));
+      if (g) {
+        g[1].add(o.i);
+        g[2]++;
+      } else groupes.push([o.nom, new Set([o.i]), 1]);
+    }
+    return groupes.map(([n, e, nb]) => [n, e.size, nb]).sort((a, b) => b[1] - a[1]);
+  };
+  const enTete = (groupes, nom, min = 1) => groupes.some((g) => g[1] >= Math.max(min, groupes[0][1]) && memeCours(g[0], nom));
+  return proches.map((l, s) => {
+    if (!l.length) return -1;
+    const nom = noms[s];
+    if (!nom) return l[0][0];
+    const locaux = l.map(([i]) => nomsLocaux(i, s, FENETRE_KM));
+    const meme = l.find(([i], k) => enTete(locaux[k], nom) || enTete(nomsLocaux(i, s, PRES_KM), nom, 2) || enTete(nomsLocaux(i, s, Infinity), nom, 2));
+    if (meme) return meme[0];
+    // une seule station d'un autre nom ne suffit pas à contredire, sauf sur un cours d'eau important
+    const contredit = (k) => {
+      const nb = locaux[k][0]?.[2] ?? 0;
+      return nb >= 2 || (nb === 1 && tr[l[k][0]][3] > 5);
+    };
+    if (!contredit(0)) return l[0][0];
+    if (nom === INCONNU || /^(?:le |la |l')?(?:ruisseau|rau|ru|rui|rss|r|canal)\b/i.test(libelles[s])) return -1;
+    const k = l.findIndex(([, d], k) => k > 0 && d <= VOISIN_KM && !locaux[k].length);
+    return k > 0 ? l[k][0] : -1;
+  });
+}
+
 /** Le réseau coloré par les stations de rivière : voir l'en-tête. */
 export function reseauCarte(reseau, riv) {
   const tr = reseau.troncons;
@@ -246,10 +340,11 @@ export function reseauCarte(reseau, riv) {
   };
   const c = riv.columns;
   const cols = { lon: c.indexOf("lon"), lat: c.indexOf("lat"), nom: c.indexOf("nom") };
-  // chaque station est accrochée une fois au tronçon le plus proche (ou -1)
-  const accroche = riv.rows.map((r) => {
+  // cours d'eau à portée de chaque station : le tronçon le plus proche, puis ceux des autres cours par distance
+  const portee = riv.rows.map((r) => {
     const p = [r[cols.lon], r[cols.lat]];
-    if (typeof p[0] !== "number" || typeof p[1] !== "number") return -1;
+    if (typeof p[0] !== "number" || typeof p[1] !== "number") return [];
+    const vus = new Map();
     let best = ACCROCHE_KM;
     let bi = -1;
     const cx = Math.floor(p[0] / 0.05), cy = Math.floor(p[1] / 0.05);
@@ -259,6 +354,7 @@ export function reseauCarte(reseau, riv) {
           const q = pts[i];
           for (let s = 0; s < q.length - 1; s++) {
             const d = segDist(p, q[s], q[s + 1]);
+            if (d < Math.min(ACCROCHE_KM, vus.get(i) ?? Infinity)) vus.set(i, d);
             // à distance presque égale, le plus gros cours d'eau l'emporte (stations sur les confluences)
             if (d < best - 0.2 || (d < best + 0.2 && bi >= 0 && tr[i][3] > tr[bi][3] && d < ACCROCHE_KM)) {
               best = Math.min(best, d);
@@ -266,9 +362,19 @@ export function reseauCarte(reseau, riv) {
             }
           }
         }
-    return bi;
+    if (bi < 0) return [];
+    return [[bi, vus.get(bi)], ...[...vus].filter(([i]) => i !== bi).sort((a, b) => a[1] - b[1])];
   });
-  const { cours, coursDe } = coursEau(tr, index, len, riv.rows, accroche, cols.nom);
+  // le découpage en cours d'eau suit les noms des stations, et le tri des stations suit le découpage : deux passages
+  const decouper = (accroche) => coursEau(tr, index, len, riv.rows, accroche, cols.nom);
+  const libelles = riv.rows.map((r) => r[cols.nom]);
+  let accroche = portee.map((l) => l[0]?.[0] ?? -1);
+  for (let passage = 0; passage < 2; passage++) {
+    const { coursDe } = decouper(accroche);
+    const proches = portee.map((l) => l.filter(([i], k) => l.findIndex(([j]) => coursDe[j] === coursDe[i]) === k));
+    accroche = rattacherParNom(tr, len, coursDe, proches, libelles);
+  }
+  const { cours, coursDe } = decouper(accroche);
   const out = tr.map((t, i) => [t[4], t[2], t[3], Math.round(len[i] * 10) / 10, coursDe[i]]);
   for (const k of RIV_KEYS) {
     const iMoy = c.indexOf(`${k}_moy`);
@@ -290,7 +396,9 @@ export function reseauCarte(reseau, riv) {
         parCours.set(ci, a);
       });
     for (const [ci, [nb, tot, over]] of parCours) cours[ci][k] = [nb, Math.round((tot / nb) * 1000) / 1000, over];
-    // propagation le long du réseau : la station la plus proche (Dijkstra multi-sources, tas simple)
+    // propagation le long du réseau : la station la plus proche (Dijkstra multi-sources, tas simple), d'abord sans
+    // quitter le cours d'eau, puis d'un cours à l'autre pour ce qui reste. Un affluent ne colore jamais un cours
+    // d'eau au débit plus de deux fois supérieur : il n'y pèse presque rien.
     const dist = new Float64Array(n).fill(Infinity);
     const val = new Float64Array(n).fill(-1);
     const heap = [];
@@ -328,18 +436,27 @@ export function reseauCarte(reseau, riv) {
         val[i] = sum[i] / cnt[i];
         push(0, i);
       }
-    while (heap.length) {
-      const [d, i] = pop();
-      if (d > dist[i]) continue;
-      for (const [j, w] of voisins[i]) {
-        const nd = d + w;
-        if (nd <= PORTEE_KM && nd < dist[j]) {
-          dist[j] = nd;
-          val[j] = val[i];
-          push(nd, j);
+    const debitSource = new Float64Array(n); // débit du tronçon qui porte la mesure
+    for (let i = 0; i < n; i++) if (cnt[i]) debitSource[i] = tr[i][3];
+    const etendre = (permis) => {
+      while (heap.length) {
+        const [d, i] = pop();
+        if (d > dist[i]) continue;
+        for (const [j, w] of voisins[i]) {
+          const nd = d + w;
+          if (nd <= PORTEE_KM && nd < dist[j] && permis(i, j)) {
+            dist[j] = nd;
+            val[j] = val[i];
+            debitSource[j] = debitSource[i];
+            push(nd, j);
+          }
         }
       }
-    }
+    };
+    etendre((i, j) => coursDe[i] === coursDe[j]);
+    const propre = Uint8Array.from(val, (v) => (v >= 0 ? 1 : 0));
+    for (let i = 0; i < n; i++) if (propre[i]) push(dist[i], i);
+    etendre((i, j) => !propre[j] && tr[j][3] <= 2 * debitSource[i]);
     for (let i = 0; i < n; i++) out[i].push(val[i] < 0 ? -1 : Math.round(val[i] * 1000) / 1000, dist[i] === Infinity ? -1 : Math.round(dist[i]));
   }
   return {
@@ -528,7 +645,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         return null;
       }
     };
-    const cases = casesAutour(Object.fromEntries(["seveso", "industrie", "plastique", "datacenters", "sols", "sis", "rivieres", "nappes", "steu", "baignade", "stations"].map((f) => [f, lire(f)])));
+    const cases = casesAutour(Object.fromEntries(["seveso", "industrie", "plastique", "datacenters", "sols", "sis", "rivieres", "nappes", "steu", "dechets", "baignade", "stations"].map((f) => [f, lire(f)])));
     rmSync(join(out, "autour"), { recursive: true, force: true });
     mkdirSync(join(out, "autour"), { recursive: true });
     const total = Object.entries(cases).reduce((n, [c, d]) => n + write(join("autour", `${c}.json`), d), 0);

@@ -49,6 +49,8 @@ test("une couche vide outre-mer le dit", () => {
   assert.equal(noteOutremer("974", { ...v, terrKey: "radon" }), null);
   assert.equal(noteOutremer("971", { ...v, terrKey: "chlordecone" }), null);
   assert.ok(noteOutremer("974", { ...v, terrKey: "chlordecone" }));
+  assert.match(noteOutremer("971", { ...v, terrKey: "medicaments" })!, /Aucun point/);
+  assert.equal(noteOutremer("972", { ...v, terrKey: "medicaments" }), null);
 });
 
 test("une mesure jamais faite sur le territoire est signalée", () => {
