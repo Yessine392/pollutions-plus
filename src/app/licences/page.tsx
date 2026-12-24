@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/licences" },
 };
 
-const ORDRE: LicenceId[] = ["lo2", "odbl", "copernicus", "cc-by-4", "hydrosheds", "barpi", "carto"];
+const ORDRE = Object.keys(LICENCES) as LicenceId[];
 
 export default function Page() {
   const ids = Object.keys(SOURCES) as SourceId[];
@@ -22,8 +22,9 @@ export default function Page() {
         <p className="text-[11px] uppercase tracking-[0.2em] text-teal-300/80">Réutilisation</p>
         <h1 className="mt-1 pp-display text-[2.6rem] leading-[1.05] sm:text-5xl">Sources et licences</h1>
         <p className="mt-4 max-w-2xl text-white/65">
-          Pollutions+ n&apos;invente aucune donnée : tout vient de producteurs publics et d&apos;OpenStreetMap, sous des licences ouvertes.
-          Vous pouvez reprendre nos chiffres, notre API et nos cartes à intégrer, y compris dans un média ou un rapport, à condition de
+          Pollutions+ n&apos;invente aucune donnée : tout vient de producteurs publics et de projets ouverts comme OpenStreetMap, presque
+          toujours sous une licence ouverte. Les exceptions sont indiquées : la base ARIA et certaines images satellite sont réservées aux
+          usages non commerciaux. Vous pouvez reprendre nos chiffres, notre API et nos cartes à intégrer, y compris dans un média ou un rapport, à condition de
           citer les sources. Voici lesquelles et comment. Le site lui-même, son code et ses visuels sont protégés.
         </p>
 
@@ -130,8 +131,10 @@ export default function Page() {
           <h2 className="mb-2 text-xl font-semibold text-white">Sources écartées</h2>
           <p>
             Certaines sources populaires ne sont pas utilisées parce que leur licence interdit la mise en cache ou la rediffusion (indices
-            de qualité de l&apos;air de WAQI ou IQAir), ou n&apos;autorise pas un usage libre (recensements sous CC BY-NC). Pollutions+ s&apos;en
-            tient aux données réutilisables par tous.
+            de qualité de l&apos;air de WAQI ou IQAir), ou n&apos;autorise pas un usage libre (recensements sous CC BY-NC). Pollutions+ les
+            écarte. Deux sources réservées aux usages non commerciaux restent affichées et signalées comme telles : les accidents de la base
+            ARIA et les mosaïques Sentinel-2 d&apos;EOX. L&apos;API gratuite d&apos;Open-Meteo est elle aussi réservée à un usage non
+            commercial ; ses données, elles, sont sous CC BY 4.0.
           </p>
         </section>
 
@@ -149,13 +152,19 @@ export default function Page() {
         </section>
 
         <section className="mt-12 text-sm leading-relaxed text-white/60">
-          <h2 className="mb-2 text-xl font-semibold text-white">Vue satellite d&apos;un site</h2>
+          <h2 className="mb-2 text-xl font-semibold text-white">Images satellite et fonds de carte</h2>
           <p>
             Les images sont lues directement chez leurs producteurs, à l&apos;affichage, sans copie sur ce site : orthophotographies de
             l&apos;IGN (Géoplateforme, Licence Ouverte 2.0), imagerie et archives Wayback d&apos;Esri (Esri, Vantor, Earthstar
-            Geographics), mosaïques Sentinel-2 cloudless d&apos;EOX (CC BY-NC-SA 4.0, données Copernicus Sentinel modifiées), images HLS
+            Geographics et la communauté des utilisateurs SIG, conditions d&apos;Esri), mosaïques EOxCloudless d&apos;EOX (CC BY-NC-SA 4.0,
+            usage non commercial, données Copernicus Sentinel modifiées), images HLS
             de la NASA (GIBS, données Copernicus Sentinel-2 et Landsat), bâtiments de la BD TOPO (IGN), photos de rue Panoramax (licence
             indiquée sur chaque photo), photos Wikimedia Commons (auteur et licence sur chaque photo) et webcams fournies par Windy.com.
+          </p>
+          <p className="mt-2">
+            Les autres fonds au choix gardent la mention de leur auteur sur la carte : Plan IGN, cartes d&apos;état-major et de Cassini (IGN,
+            BnF), OSM France et OpenTopoMap (© les contributeurs d&apos;OpenStreetMap, style OpenTopoMap sous CC BY-SA), carte géologique du
+            BRGM, Corine Land Cover (Copernicus), Terrain Light (EOX) et Black Marble (NASA).
           </p>
         </section>
       </div>

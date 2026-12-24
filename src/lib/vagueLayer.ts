@@ -17,6 +17,9 @@ const ATTENTE_MS = { ouverture: 3500, changement: 1800 };
 const DUREE_MS = { ordinateur: 1700, telephone: 1300 };
 /** Une image lente ne fait pas sauter la vague : elle avance au plus d'autant */
 const PAS_MAX_MS = 48;
+/** Un appareil qui met plus de temps à dessiner chaque image, plusieurs fois de suite, montre la carte tout de suite */
+const LENT_MS = 100;
+const LENTES_MAX = 4;
 /** Écart de zoom au-delà duquel la photo d'avant ne vaut plus rien */
 const ZOOM_ECART = 1.2;
 
@@ -159,7 +162,7 @@ function depuis(m: ArrayLike<number>, x: number, y: number): Float32Array {
 
 export class VagueLayer {
   etat: "repos" | "attente" | "vague" = "repos";
-  /** vagues jouées jusqu'au bout (tests, débogage) */
+  /** passages terminés, abrégés ou non (tests, débogage) */
   jouees = 0;
   readonly fond: CustomLayerInterface;
   readonly dessus: CustomLayerInterface & { vague: VagueLayer };
@@ -179,6 +182,7 @@ export class VagueLayer {
   private avancee = 0;
   private derniere = 0;
   private duree = 0;
+  private lentes = 0;
   private minuteur: ReturnType<typeof setTimeout> | undefined;
   private readonly pret: () => boolean;
   private readonly voulue: () => boolean;
@@ -241,6 +245,7 @@ export class VagueLayer {
     this.etat = "attente";
     this.images = 0;
     this.avancee = 0;
+    this.lentes = 0;
     this.pavage(map);
     // les volumes et l'animation temporelle s'ajoutent au sommet : la vague repasse devant
     if (map.getLayersOrder().at(-1) !== "vague") map.moveLayer("vague");
@@ -353,7 +358,12 @@ export class VagueLayer {
     this.images++;
     if (this.etat === "vague") {
       const t = performance.now();
-      if (this.derniere) this.avancee += Math.min(PAS_MAX_MS, t - this.derniere) / this.duree;
+      if (this.derniere) {
+        const ecart = t - this.derniere;
+        this.avancee += Math.min(PAS_MAX_MS, ecart) / this.duree;
+        this.lentes = ecart > LENT_MS ? this.lentes + 1 : 0;
+        if (this.lentes >= LENTES_MAX) this.avancee = 1;
+      }
       this.derniere = t;
     }
     if (this.avancee >= 1 || Math.abs(map.getZoom() - g.zoom) > ZOOM_ECART) {

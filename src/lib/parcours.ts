@@ -17,7 +17,7 @@ export const SECTIONS: { titre: string; liens: Lien[] }[] = [
   {
     titre: "Explorer",
     liens: [
-      { href: "/classements", label: "Classements", note: "Les départements, du meilleur au pire" },
+      { href: "/classements", label: "Classements", note: "Les départements, du plus exposé au moins exposé" },
       { href: "/territoires", label: "Territoires", note: "Régions et départements, puis leurs communes" },
       { href: "/tendances", label: "Tendances", note: "Vingt-cinq ans de mesures" },
       { href: "/historique", label: "Historique", note: "L'air jour par jour, archivé chaque matin" },
@@ -76,10 +76,16 @@ export function suites(vue: string, p: string): Lien[] {
     case "industrie":
       return [L("/visualisations/essaim", "L'essaim des sites"), L("/visualisations/mosaique", "La mosaïque des rejets"), L("/visualisations/fleuve", "Vingt ans de rejets")];
     case "territoire":
+      if (p === "ges") return [L("/visualisations/fleuve", "Vingt ans de rejets"), L("/visualisations/mosaique", "La mosaïque des rejets"), L("/tendances", "Tendances")];
       if (p === "casias") return [L("/recits/friches", "Récit : les friches"), L("/visualisations/bulles", "Bulles par département")];
       if (p === "radon") return [L("/comprendre", "Repères santé : le radon")];
       if (p === "nitrates") return [L("/recits/nitrates", "Récit : les nitrates"), L("/tendances", "Tendances")];
       if (p === "baignade") return [L("/classements", "Classements")];
+      if (p === "steu") return [L("/visualisations/calendrier", "Calendrier des rivières"), L("/tendances", "Tendances")];
+      if (p === "medicaments") return [L("/visualisations/calendrier", "Calendrier des rivières"), L("/recits/pfas", "Récit : les PFAS")];
+      if (p === "mines") return [L("/recits/friches", "Récit : les friches"), L("/comprendre", "Repères santé")];
+      if (p === "niveau") return [L("/recits/niveau-de-vie", "Récit : qui vit à côté des usines ?"), L("/visualisations/essaim", "L'essaim des sites")];
+      if (p === "algues") return [L("/recits/nitrates", "Récit : les nitrates"), L("/tendances", "Tendances")];
       if (p === "chlordecone") return [L("/comprendre", "Repères santé")];
       return [L("/recits/pesticides", "Récit : les pesticides"), L("/visualisations/nuage", "Achats et rivières"), L("/visualisations/bulles", "Bulles par département")];
   }
@@ -91,6 +97,7 @@ export const CARTE_DE: Record<string, { href: string; label: string }> = {
   "/recits/pfas": { href: "/?vue=eau&p=pfas&echelle=communes", label: "Les PFAS, commune par commune" },
   "/recits/nitrates": { href: "/?vue=eau&p=no3&echelle=communes", label: "Les nitrates au robinet" },
   "/recits/pesticides": { href: "/?vue=territoire&p=pesticides", label: "Les pesticides achetés" },
+  "/recits/niveau-de-vie": { href: "/?vue=territoire&p=niveau", label: "Les maisons, commune par commune" },
   "/recits/friches": { href: "/?vue=territoire&p=casias", label: "Les anciens sites industriels" },
   "/recits/air-no2": { href: "/?vue=air&p=nitrogen_dioxide&sat=1", label: "Le NO₂, heure par heure" },
   "/visualisations/tuiles": { href: "/?vue=eau&p=no3&echelle=dep", label: "Les nitrates par département" },

@@ -6,7 +6,7 @@ import { territoiresIndex } from "@/lib/server-data";
 
 const title = "Pollution par région et par département en France · Pollutions+";
 const description =
-  "Le bilan des pollutions de chaque région et de chaque département de France métropolitaine : eau du robinet (PFAS, nitrates, pesticides), rivières, nappes, rejets industriels et sols pollués, puis la fiche de chaque commune.";
+  "Le bilan des pollutions de chaque région et de chaque département de France, outre-mer compris : eau du robinet (PFAS, nitrates, pesticides), rivières, nappes, rejets industriels et sols pollués, puis la fiche de chaque commune.";
 
 export const metadata: Metadata = {
   title,
@@ -53,7 +53,7 @@ export default async function Page() {
               <ul className="mt-3 space-y-1 text-sm">
                 {r.deps.map((d) => (
                   <li key={d.code} className="flex items-baseline gap-2">
-                    <span className="w-6 tabular-nums text-white/60">{d.code}</span>
+                    <span className="w-7 tabular-nums text-white/60">{d.code}</span>
                     <Link href={`/territoire/dep/${d.code}`} className="flex-1 text-white/80 hover:text-white hover:underline">
                       {d.nom}
                     </Link>

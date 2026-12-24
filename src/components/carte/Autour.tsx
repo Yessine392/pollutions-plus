@@ -120,7 +120,7 @@ export default function Autour({ n, stations, ...a }: AutourProps & { n: string;
           {alertes > 0 && (
             <p className="mt-2.5 flex items-center gap-1.5 text-xs text-white/65">
               <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full border-2 border-[#d81e45]" />
-              {alertes.toLocaleString("fr-FR")} cerclé{alertes > 1 ? "s" : ""} de rouge : Seveso seuil haut, mesure au-dessus du repère ou baignade insuffisante.
+              {alertes.toLocaleString("fr-FR")} cerclé{alertes > 1 ? "s" : ""} de rouge : Seveso seuil haut, mesure au-dessus du repère, station d&apos;épuration non conforme ou baignade insuffisante.
             </p>
           )}
 
@@ -195,7 +195,7 @@ function Ligne({ p, ouvert, station, onChoisi, onSite, onReleve }: { p: PointAut
               )}
               {p.releve && (
                 <button type="button" className={action} onClick={() => onReleve(p.releve!, p.polluant)}>
-                  Tous ses relevés
+                  {p.cat === "epuration" || p.cat === "industrie" ? "Voir sa fiche" : "Tous ses relevés"}
                 </button>
               )}
             </p>

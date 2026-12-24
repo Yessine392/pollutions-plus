@@ -3,12 +3,15 @@
 // et c'est le navigateur qui calcule les distances. L'adresse ou la position n'est jamais envoyée au site.
 import { distKm } from "./coupe.ts";
 import { RIVER, type RiverKey, fmt, fmtMass, isMg, riverKeys } from "./pollutants.ts";
+import { nomMilieu } from "./rejets.ts";
 import { PLAST_LABEL, type PlastCat } from "./plastique.ts";
+import { mentionPosition } from "./positions.ts";
 import { type Releve, cleBaignade, jour } from "./releves.ts";
+import { STEU_ETATS, steuEtat } from "./territoire.ts";
 import type { Site } from "./vueSite.ts";
 
-export type CatAutour = "industrie" | "sols" | "riviere" | "nappe" | "baignade" | "air";
-export const CATS_AUTOUR: CatAutour[] = ["industrie", "sols", "riviere", "nappe", "baignade", "air"];
+export type CatAutour = "industrie" | "sols" | "riviere" | "nappe" | "epuration" | "baignade" | "air";
+export const CATS_AUTOUR: CatAutour[] = ["industrie", "sols", "riviere", "nappe", "epuration", "baignade", "air"];
 
 /** Couleurs lisibles sur le papier clair comme sur le fond de nuit, avec un liseré blanc sur la carte */
 export const CAT: Record<CatAutour, { label: string; un: string; plusieurs: string; couleur: string }> = {
@@ -16,6 +19,7 @@ export const CAT: Record<CatAutour, { label: string; un: string; plusieurs: stri
   sols: { label: "Sols pollués", un: "sol pollué", plusieurs: "sols pollués", couleur: "#a16a1c" },
   riviere: { label: "Rivières", un: "point de mesure en rivière", plusieurs: "points de mesure en rivière", couleur: "#0e97b5" },
   nappe: { label: "Nappes", un: "point de mesure en nappe", plusieurs: "points de mesure en nappe", couleur: "#3b63d8" },
+  epuration: { label: "Épuration", un: "station d'épuration", plusieurs: "stations d'épuration", couleur: "#c2417c" },
   baignade: { label: "Baignade", un: "eau de baignade", plusieurs: "eaux de baignade", couleur: "#17a673" },
   air: { label: "Air", un: "station de mesure de l'air", plusieurs: "stations de mesure de l'air", couleur: "#8b5cd6" },
 };
@@ -123,28 +127,31 @@ function eau(l: unknown[], milieu: "riv" | "nap"): Detail {
   };
 }
 
+const position = (precis: unknown) => [mentionPosition(precis)].filter((m) => m !== null);
+
 function decrire(cat: CatAutour, l: unknown[]): Detail {
   const [nom, lon, lat] = l as [string, number, number];
   if (cat === "riviere") return eau(l, "riv");
   if (cat === "nappe") return eau(l, "nap");
   if (cat === "industrie") {
-    const [, , , commune, seveso, plastique, data, activite, rejets, accidents, precis] = l as [string, number, number, string | null, string | null, PlastCat | null, number, string | null, [string, string, number][] | null, number, number];
-    const quoi = [seveso && `Seveso seuil ${seveso}`, rejets && "rejets déclarés", plastique && PLAST_LABEL[plastique].toLowerCase(), data && "centre de données"].filter(Boolean) as string[];
+    const [, , , commune, seveso, plastique, data, activite, rejets, accidents, precis, dechets] = l as [string, number, number, string | null, string | null, PlastCat | null, number, string | null, [string, string, number][] | null, number, number, ["d" | "i", string] | null];
+    const quoi = [dechets && (dechets[0] === "d" ? "décharge" : "incinérateur"), seveso && `Seveso seuil ${seveso}`, rejets && "rejets déclarés", plastique && PLAST_LABEL[plastique].toLowerCase(), data && "centre de données"].filter(Boolean) as string[];
     return {
       resume: maj(quoi.join(", ") || "site industriel"),
       lignes: [
         ...(commune ? [data ? `Exploitant : ${commune}` : commune] : []),
         ...(activite ? [maj(activite)] : []),
-        ...(rejets?.length ? [`Rejets déclarés sur un an : ${rejets.map(([m, p, q]) => `${p.replace(/\s*\(.*$/, "")} ${fmtMass(q)} (${m})`).join(", ")}.`] : []),
+        ...(rejets?.length ? [`Rejets déclarés sur un an : ${rejets.map(([m, p, q]) => `${p.replace(/\s*\(.*$/, "")} ${fmtMass(q)} (${nomMilieu(m)})`).join(", ")}.`] : []),
         ...(accidents ? [`${accidents} accident${accidents > 1 ? "s" : ""} ou incident${accidents > 1 ? "s" : ""} dans la base ARIA.`] : []),
-        ...(precis ? [] : ["Position approximative : le centre de la commune."]),
+        ...position(precis),
       ],
       alerte: seveso === "haut" ? "Seveso seuil haut" : null,
+      ...(dechets ? { releve: { quoi: "dechets" as const, cle: dechets[1] } } : {}),
       site: { nom, lat, lon, kind: seveso ? "seveso" : rejets ? "industrie" : plastique ? "plastique" : "datacenter", details: [commune, quoi[0] && maj(quoi[0])].filter(Boolean) as string[] },
     };
   }
   if (cat === "sols") {
-    const [, , , commune, statut, polluants, sis] = l as [string, number, number, string | null, string | null, string[], number];
+    const [, , , commune, statut, polluants, sis, precis] = l as [string, number, number, string | null, string | null, string[], number, number?];
     return {
       resume: polluants.length ? polluants.slice(0, 3).join(", ") : statut ? `Instruction ${statut.toLowerCase()}` : "Secteur d'information sur les sols",
       lignes: [
@@ -152,16 +159,31 @@ function decrire(cat: CatAutour, l: unknown[]): Detail {
         ...(polluants.length > 3 ? [`Polluants cités : ${polluants.join(", ")}.`] : []),
         ...(statut ? [`Instruction de l'administration : ${statut.toLowerCase()}.`] : []),
         ...(sis ? ["Secteur d'information sur les sols : à signaler à l'acheteur ou au locataire du terrain."] : []),
+        ...position(precis),
       ],
       alerte: null,
       site: { nom, lat, lon, kind: statut ? "sol" : "sis", details: statut ? [`instruction ${statut.toLowerCase()}`] : [] },
     };
   }
+  if (cat === "epuration") {
+    const [, , , commune, code, perf, perf_avant, charge, capacite, annee] = l as [string, number, number, string, string, 0 | 1 | null, 0 | 1 | null, number | null, number, number];
+    const etat = steuEtat({ perf, perf_avant });
+    return {
+      resume: `Rejets en ${annee} : ${STEU_ETATS[etat].label}`,
+      lignes: [
+        commune,
+        charge ? `Reçoit jusqu'à la pollution de ${fmt(charge)} habitants.` : `Taille : ${fmt(capacite)} équivalents-habitants.`,
+        ...(etat === 1 || etat === 2 ? ["« Non conforme » peut aussi vouloir dire que le suivi était incomplet."] : []),
+      ],
+      alerte: etat === 1 || etat === 2 ? "non conforme" : null,
+      releve: { quoi: "steu", cle: code },
+    };
+  }
   if (cat === "baignade") {
-    const [, , , commune, insee, milieu, q] = l as [string, number, number, string, string, string, number];
+    const [, , , commune, insee, milieu, q, precis] = l as [string, number, number, string, string, string, number, number?];
     return {
       resume: `${QUALITE[q] ?? QUALITE[0]}, ${milieu === "mer" ? "eau de mer" : "eau douce"}`,
-      lignes: [commune, "Dernier classement publié par le ministère de la Santé."],
+      lignes: [commune, "Dernier classement publié par le ministère de la Santé.", ...position(precis)],
       alerte: q === 1 ? "qualité insuffisante" : null,
       releve: { quoi: "baignade", cle: cleBaignade(insee, nom) },
     };

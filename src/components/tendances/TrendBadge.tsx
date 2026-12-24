@@ -3,7 +3,7 @@ import { phrase, variationTotale, type Tendance } from "@/lib/tendance";
 const STYLE = {
   baisse: { cls: "bg-teal-400/12 text-teal-200 ring-teal-300/25", arrow: "↘", mot: "En baisse" },
   hausse: { cls: "bg-rose-500/12 text-rose-200 ring-rose-400/30", arrow: "↗", mot: "En hausse" },
-  stable: { cls: "bg-white/6 text-white/70 ring-white/12", arrow: "→", mot: "Stable" },
+  stable: { cls: "bg-white/6 text-white/70 ring-white/12", arrow: "→", mot: "Sans évolution nette" },
   court: { cls: "bg-white/4 text-white/45 ring-white/8", arrow: "·", mot: "Série courte" },
 } as const;
 
@@ -22,11 +22,11 @@ export function TrendBadge({ t, unite, compact }: { t: Tendance; unite?: string;
       <span aria-hidden="true">{st.arrow}</span>
       {st.mot}
       {!compact && (t.sens === "hausse" || t.sens === "baisse") && t.penteRel != null && (
-        <span className="pp-num font-normal opacity-80">{nf1.format(t.penteRel)} %/an</span>
+        <span className="pp-num font-normal">{nf1.format(t.penteRel)} %/an</span>
       )}
       {!compact && (t.sens === "hausse" || t.sens === "baisse") && tot != null && (
-        <span className="pp-num font-normal opacity-60">
-          · {nf0.format(tot)} % depuis {t.debut}
+        <span className="pp-num font-normal">
+          · {nf0.format(tot)} % entre {t.bouts!.de.join("-")} et {t.bouts!.a.join("-")}
         </span>
       )}
     </span>
