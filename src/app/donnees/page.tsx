@@ -158,7 +158,7 @@ const JEUX: Jeu[] = [
   {
     file: "baignade",
     titre: "Eaux de baignade",
-    quoi: "dernier classement sanitaire des sites de baignade surveillés",
+    quoi: "dernier classement sanitaire des sites de baignade surveillés, et chaque prélèvement de leurs quatre dernières saisons",
     source: "Ministère de la Santé (ARS), via data.gouv.fr",
     url: "https://www.data.gouv.fr/datasets/qualite-des-sites-de-baignade-1",
     licence: "Licence Ouverte 2.0",

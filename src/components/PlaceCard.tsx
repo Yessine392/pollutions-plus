@@ -1,7 +1,8 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { useSwipe } from "@/lib/useSwipe";
+import { useEffect, useState } from "react";
+import Volet, { Titre } from "./carte/Volet";
+import type { Lecture } from "@/lib/releves";
 import { type AirGrid, sampleGridSmooth as sampleGrid } from "@/lib/grid";
 import { AIR, airKeys, RIVER, type RiverKey, isMg, riverKeys, WATER, EAU, type EauKey, eauKeys, type WaterKey, fmt, fmtMass, normalizeCommune, waterColor, WATER_STEPS } from "@/lib/pollutants";
 import type { EauData, IndusData, Place, Station } from "./PollutionMap";
@@ -126,20 +127,6 @@ function Spark({ series, who, nowIdx }: { series: number[]; who: number; nowIdx:
   );
 }
 
-/** Intertitre éditorial : numéro et surtitre en machine à écrire, titre en serif, filet fin. */
-function Titre({ n, sur, children }: { n: string; sur: string; children: ReactNode }) {
-  return (
-    <h3 className={`mb-3 ${n === "01" ? "" : "border-t border-white/10 pt-3"}`}>
-      <span className="pp-eyebrow block">
-        <span className="text-white/35">{n}</span> · {sur}
-      </span>
-      <span className="mt-1 block font-[family-name:var(--font-serif)] text-[1.2rem] font-semibold leading-tight tracking-[-0.01em] text-white/95">
-        {children}
-      </span>
-    </h3>
-  );
-}
-
 function Verdict({ label, level }: { label: string; level: 0 | 1 | 2 | null }) {
   const st =
     level == null
@@ -168,7 +155,10 @@ export default function PlaceCard({
   sols,
   dc,
   onSite,
+  lecture,
 }: {
+  /** ce que dit de cette commune la carte affichée */
+  lecture?: (insee: string, lieu: { lon: number; lat: number }) => Lecture | null;
   onSite?: (s: Site) => void;
   sols: EauData | null;
   dc: EauData | null;
@@ -185,26 +175,6 @@ export default function PlaceCard({
   const [water, setWater] = useState<Record<EauKey, WaterStat | null> | null>(null);
   const [sise, setSise] = useState<Sise | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
-  // Téléphone : volet du bas, mi-hauteur ou plein écran, à glisser du doigt
-  const [full, setFull] = useState(false);
-  const swipe = useSwipe({
-    onUp: () => setFull(true),
-    onDown: () => (full ? setFull(false) : onClose()),
-    onTap: () => setFull((f) => !f),
-  });
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    // Lecteurs d'écran et clavier : la fiche qui s'ouvre prend le focus
-    titleRef.current?.focus({ preventScroll: true });
-  }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("[aria-modal='true']")) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -332,29 +302,17 @@ export default function PlaceCard({
     return `Ici, ${t}.`;
   })();
 
+  const lu = insee && lecture ? lecture(insee, place) : null;
+  // la carte affichée ouvre la fiche : les autres sections se décalent d'un numéro
+  const num = (n: number) => String(n + (lu ? 1 : 0)).padStart(2, "0");
+
   return (
-    <aside
-      aria-labelledby="pp-place-title"
-      className={`glass pp-panel pp-slide-right pointer-events-auto flex w-full flex-col overflow-hidden rounded-3xl max-sm:[background:var(--pp-bg-2)]! max-sm:fixed! max-sm:inset-x-2 max-sm:bottom-2 max-sm:z-20 max-sm:w-auto sm:max-h-full sm:w-[380px] ${
-        full ? "max-sm:h-[calc(100dvh-1rem)]" : "max-sm:max-h-[52dvh]"
-      } ${swipe.dragging ? "" : "transition-[height,max-height,transform] duration-300"}`}
-      style={swipe.dragging ? { transform: `translateY(${Math.max(full ? 0 : -40, swipe.dy)}px)` } : undefined}
-    >
-      <button
-        type="button"
-        {...swipe.handlers}
-        aria-label={full ? "Réduire la fiche" : "Agrandir la fiche"}
-        aria-expanded={full}
-        className="flex h-6 w-full shrink-0 touch-none items-center justify-center sm:hidden"
-      >
-        <span className="h-1 w-10 rounded-full bg-white/30" />
-      </button>
-      <header className="flex items-start justify-between gap-3 border-b border-white/10 p-5 max-sm:pt-1">
-        <div>
-          <p className="pp-eyebrow">Mon environnement</p>
-          <h2 id="pp-place-title" ref={titleRef} tabIndex={-1} className="pp-display mt-1 text-[1.9rem] leading-[1.05] outline-none">
-            {label}
-          </h2>
+    <Volet
+      surtitre="Mon environnement"
+      titre={label}
+      onClose={onClose}
+      entete={
+        <>
           {insee && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               <a
@@ -405,15 +363,25 @@ export default function PlaceCard({
             )}
           </div>
           {resume && <p className="mt-3 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-white/80">{resume}</p>}
-        </div>
-        <button onClick={onClose} className="-m-1 rounded-full p-2.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Fermer la fiche">
-          <span aria-hidden="true">✕</span>
-        </button>
-      </header>
-
-      <div className="space-y-6 overflow-y-auto overscroll-contain p-5">
+        </>
+      }
+    >
+        {lu && (
+          <section data-testid="lecture-carte">
+            <Titre n="01" sur={lu.sur}>{lu.titre}</Titre>
+            <p className="flex flex-wrap items-baseline gap-x-2">
+              <span className="pp-display pp-accent-text text-[1.7rem] leading-none">{lu.valeur}</span>
+              <span className="text-sm text-white/75">{lu.unite}</span>
+            </p>
+            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-white/65">
+              {lu.lignes.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section>
-          <Titre n="01" sur="Air">L&apos;air que vous respirez</Titre>
+          <Titre n={num(1)} sur="Air">L&apos;air que vous respirez</Titre>
           <ul className="space-y-3">
             {air.map(({ k, now, peak, expo, series }) => {
               const ratio = (expo ?? 0) / AIR[k].who;
@@ -464,7 +432,7 @@ export default function PlaceCard({
         </section>
 
         <section>
-          <Titre n="02" sur="Eau du robinet">L&apos;eau que vous buvez</Titre>
+          <Titre n={num(2)} sur="Eau du robinet">L&apos;eau que vous buvez</Titre>
           {state === "loading" && <p className="text-sm text-white/50">Lecture du contrôle sanitaire…</p>}
           {state === "error" && <p className="text-sm text-white/50">Données indisponibles pour ce lieu.</p>}
           {state === "ok" && water && (
@@ -534,7 +502,7 @@ export default function PlaceCard({
 
         {river && (
           <section>
-            <Titre n="03" sur="Rivière">La rivière la plus proche</Titre>
+            <Titre n={num(3)} sur="Rivière">La rivière la plus proche</Titre>
             <p className="mb-2 text-sm text-white/80">
               {river.nom} <span className="text-white/40">· {fmt(river.d, 1)} km</span>
             </p>
@@ -558,7 +526,7 @@ export default function PlaceCard({
 
         {indus && (
           <section>
-            <Titre n="04" sur="Industrie">Les industriels autour</Titre>
+            <Titre n={num(4)} sur="Industrie">Les industriels autour</Titre>
             {neighbours.length === 0 ? (
               <p className="text-sm text-white/50">Aucun site déclarant des rejets dans un rayon de 10 km.</p>
             ) : (
@@ -656,7 +624,6 @@ export default function PlaceCard({
             )}
           </section>
         )}
-      </div>
-    </aside>
+    </Volet>
   );
 }

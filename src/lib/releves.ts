@@ -1,0 +1,209 @@
+// Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
+// du littoral, nappe, rivière, chlordécone). Ici la lecture des fichiers, sans carte ni React ; l'affichage
+// est dans components/ReleveCard.tsx.
+import { type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN } from "./territoire.ts";
+
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "nappe" | "riviere";
+export type Releve = { quoi: Quoi; cle: string };
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "nappe", "riviere"];
+
+/** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
+export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
+export function releveDepuisParam(p: string | null): Releve | null {
+  const i = p?.indexOf(":") ?? -1;
+  const quoi = QUOI.find((q) => q === p?.slice(0, i));
+  return quoi && p!.length > i + 1 ? { quoi, cle: p!.slice(i + 1) } : null;
+}
+
+type Ligne = (string | number | null)[];
+export type Tableau = { columns: string[]; rows: Ligne[]; source?: string; updated?: string | null; debut?: string };
+
+/** Clé d'un site de baignade, la même que scripts/build_territoire.py (cle_site) : aucun code dans le fichier de la carte. */
+export const cleBaignade = (insee: string, nom: string) =>
+  `${insee}|${nom
+    .normalize("NFD")
+    .replace(/[^\x00-\x7f]/g, "")
+    .toLowerCase()
+    .replace(/[\s_]+/g, " ")
+    .trim()}`;
+/** Fichier des relevés d'un site : un par département, trois chiffres outre-mer. */
+export const fichierBaignade = (cle: string) => `/data/baignade/${cle.slice(0, cle.startsWith("97") ? 3 : 2)}.json`;
+
+/** Un prélèvement : date, entérocoques, E. coli (négatifs sous la limite de détection), moment (STATUTS). */
+export type Prelevement = [string, number, number, 0 | 1 | 2 | 3];
+export type SiteBaignade = { eau: Eau; id: string | null; q: Record<string, number>; p: Record<string, Prelevement[]>; e: [string, string, string | null][] };
+export type FichierBaignade = { updated: string; saisons: number[]; sites: Record<string, SiteBaignade> };
+export const MOMENTS = ["", "avant la saison", "pendant une pollution passagère", "fin d'une pollution passagère"];
+
+/** Limites d'un prélèvement (germes pour 100 mL) affichées par le ministère : bon/moyen, puis moyen/mauvais. */
+export const LIMITES_BAIGNADE = { mer: { ent: [100, 370], esch: [100, 1000] }, douce: { ent: [100, 660], esch: [100, 1800] } } as const;
+export type Eau = keyof typeof LIMITES_BAIGNADE;
+/** 0 bon, 1 moyen, 2 mauvais : le pire des deux germes. */
+export function qualifier(eau: Eau, ent: number, esch: number): 0 | 1 | 2 {
+  const l = LIMITES_BAIGNADE[eau];
+  const n = (v: number, [a, b]: readonly [number, number]) => (v > b ? 2 : v > a ? 1 : 0);
+  return Math.max(n(ent, l.ent), n(esch, l.esch)) as 0 | 1 | 2;
+}
+/** Avant la saison 2025, le fichier écrit 15 pour « 15 ou moins » : la limite de détection n'y est pas distinguée. */
+export const germes = (v: number, saison: number) => (v < 0 ? `< ${-v}` : v === 15 && saison < 2025 ? "≤ 15" : v.toLocaleString("fr-FR"));
+
+export const pageBaignade = (id: string, annee: number) => `https://baignades.sante.gouv.fr/baignades/consultSite.do?dptddass=${id.slice(0, 3)}&site=${id}&annee=${annee}&plv=all`;
+
+const ESPECES: [RegExp, string][] = [
+  [/mytilus/i, "Moules"],
+  [/gigas|crassostrea|ostrea|magallana/i, "Huîtres"],
+  [/ruditapes/i, "Palourdes"],
+  [/cerastoderma/i, "Coques"],
+  [/donax/i, "Tellines"],
+  [/crepidula/i, "Crépidules"],
+  [/spisula/i, "Spisules"],
+];
+export const espece = (latin: string) => ESPECES.find(([r]) => r.test(latin))?.[1] ?? latin;
+
+/** Familles des contaminants mesurés dans les coquillages, hors métaux. */
+export function familleRocch(code: string): string | null {
+  if (/^(PF|FOSA|GENX|ADONA|HFPO)/i.test(code)) return "PFAS";
+  if (/^CB\d/.test(code)) return "PCB";
+  if (/^PCD[DF]/.test(code)) return "Dioxines et furanes";
+  if (/^(BZ|CHRYSEN)/.test(code)) return "Hydrocarbures (HAP)";
+  return code === "MS%" ? null : "Autres";
+}
+
+export type Mesure = { max: number; moy: number | null; n: number; nq: number; date: string | null };
+export function mesureEau(d: Tableau, r: Ligne, k: string): Mesure | null {
+  const v = (s: string) => r[d.columns.indexOf(`${k}_${s}`)] ?? null;
+  const n = Number(v("n") ?? 0);
+  return n ? { max: Number(v("max") ?? 0), moy: v("moy") as number | null, n, nq: Number(v("nq") ?? 0), date: v("date") as string | null } : null;
+}
+
+/** Points d'eau publiés à la même position (la moitié des nappes, jusqu'à 29) : un seul reçoit le clic, le plus chargé d'abord. */
+export function memeEndroit(d: Tableau, i: number, k: string): { cle: string; nom: string; max: number | null }[] {
+  const [, , lon, lat] = d.rows[i];
+  return d.rows
+    .filter((r) => r[2] === lon && r[3] === lat)
+    .map((r) => ({ cle: String(r[0]), nom: String(r[1]), max: mesureEau(d, r, k)?.max ?? null }))
+    .sort((a, b) => (b.max ?? -1) - (a.max ?? -1));
+}
+
+export type Trouve = { nom: string; lon: number; lat: number; ligne: number };
+/** Le point de la carte que désigne une fiche, ou null s'il n'est pas (encore) dans les données chargées. */
+export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null }): Trouve | null {
+  const { terr } = d;
+  if (r.quoi === "baignade") {
+    const b = terr.baignade;
+    if (!b) return null;
+    const [n, i, x, y] = ["nom", "insee", "lon", "lat"].map((c) => b.columns.indexOf(c));
+    const ligne = b.rows.findIndex((l) => cleBaignade(String(l[i]), String(l[n])) === r.cle);
+    const l = b.rows[ligne];
+    return l ? { nom: String(l[n]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
+  }
+  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : d.eaux;
+  if (!t || isAbsent(t)) return null;
+  const [x, y] = [t.columns.indexOf("lon"), t.columns.indexOf("lat")];
+  const rows = t.rows as unknown as Ligne[];
+  const ligne = rows.findIndex((l) => l[0] === r.cle);
+  const l = rows[ligne];
+  return l ? { nom: String(l[1]), lon: Number(l[x]), lat: Number(l[y]), ligne } : null;
+}
+
+export const ligneBaignade = (d: PointsData, i: number) => Object.fromEntries(d.columns.map((c, k) => [c, d.rows[i][k]])) as Record<"nom" | "commune" | "insee" | "eau", string> & { qualite: number };
+
+/** Ce que dit d'une commune la carte affichée : en tête de la fiche du lieu, avant l'air et l'eau. */
+export type Lecture = { sur: string; titre: string; valeur: string; unite: string; lignes: string[] };
+const dansAnneau = (x: number, y: number, a: GeoJSON.Position[]) => {
+  let dedans = false;
+  for (let i = 0, j = a.length - 1; i < a.length; j = i++) {
+    const [[xi, yi], [xj, yj]] = [a[i], a[j]];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) dedans = !dedans;
+  }
+  return dedans;
+};
+const dansZone = (g: GeoJSON.Geometry, x: number, y: number) =>
+  (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []).some(([bord, ...trous]) => dansAnneau(x, y, bord) && !trous.some((t) => dansAnneau(x, y, t)));
+
+export function lectureCommune(key: TerrKey, d: TerrLayers, code: string, lieu: { lon: number; lat: number }): Lecture | null {
+  const pc = (v: number, n = 1) => `${fmtN(v, n)} %`;
+  if (key === "pesticides" && d.pesticides && !isAbsent(d.pesticides)) {
+    const p = d.pesticides;
+    const r = p.rows.find((l) => l[6].includes(code));
+    const base = { sur: "Pesticides achetés", titre: "Ce que montre la colonne" };
+    if (!r) return { ...base, valeur: "–", unite: "", lignes: [`Aucun achat publié en ${p.annee} : secret statistique, ou aucune déclaration.`] };
+    const rang = p.rows.filter((l) => l[1] > r[1]).length + 1;
+    return {
+      ...base,
+      valeur: fmtN(r[1]),
+      unite: "kg par km²",
+      lignes: [
+        `${fmtKg(r[2])} de substances actives achetées en ${p.annee} au code postal ${r[0].replace(/\+/g, ", ")}${r[6].length > 1 ? `, partagé par ${r[6].length} communes` : ""}.`,
+        ...(r[3] ? [`Dont ${fmtKg(r[3])} classées cancérogènes, mutagènes ou toxiques pour la reproduction.`] : []),
+        ...(r[4] ? [`Dont ${fmtKg(r[4])} de glyphosate.`] : []),
+        `${rang === 1 ? "1er" : `${fmtN(rang)}e`} sur ${fmtN(p.rows.length)} codes postaux, du plus chargé au moins chargé.`,
+      ],
+    };
+  }
+  if (isArtif(key) && d.artif && !isAbsent(d.artif)) {
+    const [ha, part, ocs, imp] = d.artif.v[code] ?? [];
+    if (ha == null && ocs == null) return null;
+    const [a, b] = d.artif.periode;
+    return {
+      sur: "Artificialisation",
+      titre: "Le sol consommé",
+      valeur: ha == null ? "–" : fmtN(ha, ha < 10 ? 1 : 0),
+      unite: `hectares depuis ${a}`,
+      lignes: [
+        ...(ha != null ? [`${part != null ? `${pc(part, 2)} de la commune` : "Consommés"} entre ${a} et ${b}${ha >= 1 ? `, soit ${fmtN(ha / FOOT_HA)} terrains de football` : ""}.`] : []),
+        ...(ocs != null ? [`Sol déjà artificialisé : ${pc(ocs)}.`] : []),
+        ...(imp != null ? [`Sol imperméabilisé : ${pc(imp)}.`] : []),
+      ],
+    };
+  }
+  if (key === "radon" && d.radon) {
+    const v = d.radon.v[code];
+    if (!v) return null;
+    return {
+      sur: "Radon",
+      titre: "Ce que dégage la roche",
+      valeur: String(v),
+      unite: `sur 3 · potentiel ${RADON_LABELS[v].toLowerCase()}`,
+      lignes: [v === 3 ? "Une mesure du radon est recommandée dans les logements." : "Le niveau d'un logement dépend aussi de son aération et de ses fondations.", "C'est un classement de la commune, pas une mesure."],
+    };
+  }
+  if (key === "nitrates" && d.nitrates_zv && !isAbsent(d.nitrates_zv)) {
+    const z = d.nitrates_zv.features.find((f) => dansZone(f.geometry, lieu.lon, lieu.lat))?.properties;
+    return {
+      sur: "Zones vulnérables aux nitrates",
+      titre: "Le classement de ce lieu",
+      valeur: z ? "Classé" : "Hors zone",
+      unite: z ? `bassin ${z.bassin}` : "",
+      lignes: z
+        ? ["L'épandage d'engrais azotés y est encadré par un programme d'action obligatoire.", ...(z.maj ? [`Délimitation mise à jour le ${jour(String(z.maj))}.`] : [])]
+        : ["Aucun programme d'action obligatoire contre les nitrates à cet endroit."],
+    };
+  }
+  if (isLum(key) && d.lumiere && !isAbsent(d.lumiere)) {
+    const r = d.lumiere.v[code];
+    if (!r || r[0] == null) return null;
+    const { annees } = d.lumiere;
+    return {
+      sur: "Lumière la nuit",
+      titre: "Ce que la commune envoie au ciel",
+      valeur: fmtN(r[0], r[0] < 10 ? 2 : 1),
+      unite: `nW/cm²/sr en ${annees[annees.length - 1]}`,
+      lignes: [...(r[1] != null ? [`${r[1] > 0 ? "+" : "−"}${fmtN(Math.abs(r[1]))} % depuis ${annees[0]}.`] : []), ...(PRATIQUE[r[2]] ? [`Éclairage public : ${PRATIQUE[r[2]].label.toLowerCase()}.`] : [])],
+    };
+  }
+  if (key === "casias" && d.casias) {
+    const [n, , km2] = d.casias.v[code] ?? [0, 0, 0];
+    return {
+      sur: "Anciens sites industriels",
+      titre: "Ce que le sol a porté",
+      valeur: fmtN(n),
+      unite: n > 1 ? "anciens sites recensés" : "ancien site recensé",
+      lignes: [...(n && km2 ? [`Soit ${fmtN(n / km2, 2)} par km².`] : []), "Un site recensé n'est pas forcément pollué."],
+    };
+  }
+  return null;
+}
+
+/** 2025-08-04 → 04/08/2025 */
+export const jour = (t: string) => t.slice(0, 10).split("-").reverse().join("/");

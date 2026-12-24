@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "0 5 10 * *" # le 10 de chaque mois
   workflow_dispatch:
+    inputs:
+      couches:
+        description: "Couches à collecter (vide : toutes), par exemple « baignade releves »"
+        default: ""
   push:
     branches: [main]
     paths: ["scripts/build_territoire.py", ".github/workflows/data-territoire.yml"]
@@ -25,17 +29,21 @@ jobs:
         with:
           python-version: "3.12"
       # chaque couche est indépendante : une source en panne n'empêche pas d'écrire les autres
-      - run: python scripts/build_territoire.py
+      - run: python scripts/build_territoire.py $COUCHES
+        env:
+          COUCHES: ${{ inputs.couches }}
         continue-on-error: true
       - name: Contrôle qualité (rien n'est publié en cas d'erreur)
         run: |
           ONLY=$(for f in radon casias sis baignade pesticides; do [ -f "public/data/$f.json" ] && printf "%s," "$f"; done)
           [ -z "$ONLY" ] || python scripts/check_data.py --fix --only "${ONLY%,}"
+          [ ! -d public/data/baignade ] || python scripts/check_data.py --only baignade-releves
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"
           git config user.email "actions@users.noreply.github.com"
           for f in radon casias sis baignade pesticides; do [ -f "public/data/$f.json" ] && git add "public/data/$f.json"; done
+          [ ! -d public/data/baignade ] || git add -A public/data/baignade
           git diff --cached --quiet || git commit -m "Données territoire : mise à jour $(date +%Y-%m-%d)"
           # un autre fichier a pu être publié entre-temps ; en cas de conflit, la collecte la plus récente l'emporte
           for essai in 1 2 3 4 5; do

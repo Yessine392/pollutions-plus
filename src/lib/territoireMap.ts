@@ -4,6 +4,7 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
+import { espece, ligneBaignade } from "./releves.ts";
 import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
@@ -355,15 +356,11 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     popup.remove();
   });
   map.on("mousemove", "baignade", (e) => {
-    const p = e.features?.[0]?.properties;
-    if (!p) return;
-    const q = BAIGNADE_Q[Number(p.q)] ?? BAIGNADE_Q[0];
-    show(
-      e,
-      `<div style="font-weight:600">${esc(String(p.nom))}</div>` +
-        line(`${esc(String(p.commune))} · ${p.eau === "mer" ? "eau de mer" : "eau douce"}`) +
-        line(`Qualité : <b style="color:${q.color}">${q.label}</b>`),
-    );
+    const d = get().data.baignade;
+    const i = Number(e.features?.[0]?.properties?.i);
+    // un volume répond lui-même, sur toute sa hauteur
+    if (pied(e.point)) return void popup.remove();
+    if (d?.rows[i]) show(e, baignadeHtml(d, i));
   });
   map.on("mousemove", "sis", (e) => {
     const p = e.features?.[0]?.properties;
@@ -388,7 +385,8 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
           : line(`Jamais quantifiée en ${fmtN(n)} analyse${n > 1 ? "s" : ""}`)) +
         line(`Dernière analyse : ${date.split("-").reverse().join("/")}${dernier != null && nq ? ` (${dernier > 0 ? fmtUg(dernier) : "non quantifiée"})` : ""}`) +
         yearBars(d.annees, annuel, d.limite) +
-        `<div style="opacity:.5;font-size:10px">maximum par année · pointillés : 0,1 µg/L</div>`,
+        `<div style="opacity:.5;font-size:10px">maximum par année · pointillés : 0,1 µg/L</div>` +
+        LIGNE_FICHE,
     );
   });
   map.on("mousemove", "zv-fill", (e) => {
@@ -403,6 +401,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     );
   });
   map.on("mousemove", "rocch", (e) => {
+    if (pied(e.point)) return void popup.remove();
     const p = e.features?.[0]?.properties;
     const d = get().data.rocch;
     if (!p || !d || isAbsent(d)) return;
@@ -416,9 +415,19 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     });
 }
 
+export const LIGNE_FICHE = `<div style="opacity:.55;font-size:10.5px;margin-top:5px">Cliquer : la fiche des relevés</div>`;
+
+/** Bulle d'une eau de baignade. */
+export function baignadeHtml(d: PointsData, i: number) {
+  const { nom, commune, eau, qualite } = ligneBaignade(d, i);
+  const q = BAIGNADE_Q[qualite] ?? BAIGNADE_Q[0];
+  const ligne = (t: string) => `<div style="opacity:.8;font-size:12px;margin-top:2px">${t}</div>`;
+  return `<div style="font-weight:600">${esc(nom)}</div>${ligne(`${esc(commune)} · ${eau === "mer" ? "eau de mer" : "eau douce"}`)}${ligne(`Qualité : <b style="color:${q.color}">${q.label}</b>`)}${LIGNE_FICHE}`;
+}
+
 /** Bulle d'un point ROCCH : métaux réglementés face au maximum autorisé, puis les autres familles mesurées. */
 export function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
-  const [, nom, , , espece, date, mes] = r;
+  const [, nom, , , especeLatine, date, mes] = r;
   const ratio = rocchRatio(d, mes);
   const c = rocchClass(ratio);
   const col = c < 0 ? ROCCH_NC : ROCCH_CLASSES[c].color;
@@ -434,23 +443,24 @@ export function rocchHtml(d: RocchData, r: RocchData["rows"][number]) {
     .join("");
   const autres = Object.keys(mes).filter((k) => !(k in d.seuils));
   const pfas = autres.filter((k) => /^(PF|FOSA|GENX|ADONA|HFPO)/i.test(k));
-  const espTxt = espece ? `${/mytilus/i.test(espece) ? "Moules" : /gigas|crassostrea|ostrea|magallana/i.test(espece) ? "Huîtres" : esc(espece)} · ` : "";
+  const espTxt = especeLatine ? `${esc(espece(especeLatine))} · ` : "";
   return (
     `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:${col}">Coquillages · ROCCH</div>` +
     `<div style="font-weight:600">${esc(nom)}</div>` +
     `<div style="opacity:.75;font-size:12px">${espTxt}prélevés le ${date.split("-").reverse().join("/")}</div>` +
     metaux +
-    (autres.length ? `<div style="opacity:.65;font-size:11px;margin-top:5px">Aussi mesurés : ${autres.length} autres contaminants${pfas.length ? `, dont ${pfas.length} PFAS` : ""}.</div>` : "")
+    (autres.length ? `<div style="opacity:.65;font-size:11px;margin-top:5px">Aussi mesurés : ${autres.length} autres contaminants${pfas.length ? `, dont ${pfas.length} PFAS` : ""}.</div>` : "") +
+    LIGNE_FICHE
   );
 }
 
-function pointsGeoJSON(d: PointsData | undefined, props: (r: (string | number)[]) => Record<string, string | number>): GeoJSON.FeatureCollection {
+function pointsGeoJSON(d: PointsData | undefined, props: (r: (string | number)[], i: number) => Record<string, string | number>): GeoJSON.FeatureCollection {
   if (!d) return { type: "FeatureCollection", features: [] };
   const iLon = d.columns.indexOf("lon");
   const iLat = d.columns.indexOf("lat");
   return {
     type: "FeatureCollection",
-    features: d.rows.map((r) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r[iLon] as number, r[iLat] as number] }, properties: props(r) })),
+    features: d.rows.map((r, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: [r[iLon] as number, r[iLat] as number] }, properties: props(r, i) })),
   };
 }
 
@@ -484,7 +494,7 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
     seen.add(b);
     const c = b.columns;
     (map.getSource("baignade") as GeoJSONSource | undefined)?.setData(
-      pointsGeoJSON(b, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")], eau: r[c.indexOf("eau")], q: r[c.indexOf("qualite")] })),
+      pointsGeoJSON(b, (r, i) => ({ i, q: r[c.indexOf("qualite")] })),
     );
   }
   const s = st.data.sis;

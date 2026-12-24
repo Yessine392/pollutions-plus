@@ -1,5 +1,6 @@
 "use client";
 
+import { type Releve, cleBaignade } from "@/lib/releves";
 import { margesTelephone } from "@/lib/panneau";
 import { useEffect, useMemo, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
@@ -15,11 +16,16 @@ export default function TerritoirePanel({
   setTerrKey,
   data,
   onPick,
+  onReleve,
+  volume,
 }: {
   terrKey: TerrKey;
   setTerrKey: (k: TerrKey) => void;
   data: TerrLayers;
   onPick: (p: Place) => void;
+  onReleve: (r: Releve) => void;
+  /** Choix entre la carte en volume et sa version à plat ; null quand la couche n'en a qu'une */
+  volume: { on: boolean; set: (v: boolean) => void } | null;
 }) {
   const t = TERR[terrKey];
   const absent = t.files.some((f) => isAbsent(data[f]));
@@ -175,7 +181,7 @@ export default function TerritoirePanel({
             label: r[1],
             value: `${fmtV(r[5])} µg/L`,
             color: CHLORD_CLASSES[chlordClass(r[5], r[8])].color,
-            place: { label: r[1], lat: r[4], lon: r[3] },
+            releve: { quoi: "chlordecone", cle: r[0] } as Releve,
           })),
       };
     }
@@ -197,7 +203,7 @@ export default function TerritoirePanel({
             label: r[1],
             value: `${nf((ratio ?? 0) * 100)} % du max.`,
             color: ROCCH_CLASSES[Math.max(0, rocchClass(ratio))].color,
-            place: { label: r[1], lat: r[3], lon: r[2] },
+            releve: { quoi: "littoral", cle: r[0] } as Releve,
           })),
       };
     }
@@ -209,7 +215,6 @@ export default function TerritoirePanel({
       const iN = c.indexOf("nom");
       const iCom = c.indexOf("commune");
       const iLon = c.indexOf("lon");
-      const iLat = c.indexOf("lat");
       return {
         big: fmt(bad.length),
         text: `sites de baignade classés en qualité insuffisante, sur ${fmt(rows.length)} surveillés. ${fmt(rows.filter((r) => r[iQ] === 4).length)} sont excellents.`,
@@ -218,7 +223,7 @@ export default function TerritoirePanel({
           key: `${r[iN]}${r[iLon]}`,
           label: `${String(r[iN]).toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (m) => m.toUpperCase())}`,
           value: String(r[iCom]),
-          place: { label: String(r[iCom]), lat: r[iLat] as number, lon: r[iLon] as number, citycode: String(r[c.indexOf("insee")]) },
+          releve: { quoi: "baignade", cle: cleBaignade(String(r[c.indexOf("insee")]), String(r[iN])) } as Releve,
         })),
       };
     }
@@ -288,6 +293,18 @@ export default function TerritoirePanel({
           ))}
         </div>
       )}
+      {volume && (
+        <div className="flex items-center gap-2 text-[11px]">
+          <span className="pp-eyebrow">Carte</span>
+          <div className="pp-seg flex flex-1 gap-1 rounded-xl p-0.5" role="group" aria-label="Représentation de la carte">
+            {([true, false] as const).map((v) => (
+              <button key={String(v)} onClick={() => volume.set(v)} data-active={volume.on === v} aria-pressed={volume.on === v} className="pp-seg-btn flex-1 rounded-lg px-1.5 py-1.5">
+                {v ? "En volume" : "À plat"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <p className="text-xs leading-relaxed text-white/65">{t.blurb}</p>
       {isBruit(terrKey) && <BruitLegende k={terrKey} />}
       {absent ? (
@@ -328,6 +345,7 @@ export default function TerritoirePanel({
           <ol className="space-y-0.5">
             {stat.top.map((r) => {
               const pl = (r as { place?: Place }).place;
+              const fiche = (r as { releve?: Releve }).releve;
               const href = (r as { href?: string }).href;
               if (href)
                 return (
@@ -341,8 +359,8 @@ export default function TerritoirePanel({
               return (
                 <li key={r.key}>
                   <button
-                    disabled={!pl}
-                    onClick={() => pl && onPick(pl)}
+                    disabled={!pl && !fiche}
+                    onClick={() => (fiche ? onReleve(fiche) : pl && onPick(pl))}
                     className="flex w-full items-baseline gap-2 pp-row rounded-lg px-2 py-1 text-left text-xs"
                   >
                     <span className="flex-1 truncate text-white/80">{r.label}</span>
@@ -382,12 +400,12 @@ export default function TerritoirePanel({
       )}
       {terrKey === "baignade" && (
         <p className="text-[11px] text-white/40">
-          Points agrandis : qualité {BAIGNADE_Q[2].label.toLowerCase()} ou {BAIGNADE_Q[1].label.toLowerCase()}. Survolez un point pour le détail.
+          Points agrandis : qualité {BAIGNADE_Q[2].label.toLowerCase()} ou {BAIGNADE_Q[1].label.toLowerCase()}. Cliquez sur un point pour tous ses prélèvements.
         </p>
       )}
       {terrKey === "littoral" && (
         <p className="text-[11px] leading-relaxed text-white/40">
-          Survolez un point pour ses métaux et le nombre d&apos;autres contaminants mesurés (PCB, HAP, dioxines, PFAS). Les mesures
+          Cliquez sur un point pour ses métaux et le nombre d&apos;autres contaminants mesurés (PCB, HAP, dioxines, PFAS). Les mesures
           faites au poids sec sont ramenées au poids frais avec la matière sèche du même point. Le mercure n&apos;entre pas dans la
           comparaison : son unité publiée ne dit pas de quel poids il s&apos;agit. Le maximum autorisé
           s&apos;applique aux coquillages vendus : un dépassement déclenche le déclassement ou la fermeture de la zone de production, pas
@@ -400,7 +418,7 @@ export default function TerritoirePanel({
       )}
       {terrKey === "chlordecone" && (
         <p className="text-[11px] leading-relaxed text-white/40">
-          Points cerclés de blanc : eaux souterraines. Survolez un point pour l&apos;évolution année par année. Les sols contaminés eux-mêmes ne sont pas encore publiés en données ouvertes à l&apos;échelle des deux îles.
+          Points cerclés de blanc : eaux souterraines. Cliquez sur un point pour l&apos;évolution année par année. Les sols contaminés eux-mêmes ne sont pas encore publiés en données ouvertes à l&apos;échelle des deux îles.
         </p>
       )}
       {sources.length > 0 && (

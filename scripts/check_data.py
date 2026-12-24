@@ -617,6 +617,50 @@ def check_geo(rel: str, minimum: int) -> Bilan:
     return b
 
 
+RELEVES = "baignade-releves"  # un fichier par département dans public/data/baignade
+
+
+def check_releves(stale_is_error: bool) -> Bilan:
+    b = Bilan(RELEVES)
+    fichiers = sorted((DATA / "baignade").glob("*.json"))
+    if not fichiers:
+        b.warn("fichiers absents (première collecte à venir)")
+        return b
+    sites = releves = eleves = 0
+    dates = []
+    for f in fichiers:
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            dates.append(parse_date(d["updated"]))
+            for cle, s in d["sites"].items():
+                sites += 1
+                if any(q not in range(5) for q in s["q"].values()):
+                    b.err(f"{f.name} {cle} : classement inconnu")
+                for jour, ent, esch, statut in [x for saison in s["p"].values() for x in saison]:
+                    releves += 1
+                    j = parse_date(jour)
+                    if j is None or j > today() or statut not in range(4):
+                        b.err(f"{f.name} {cle} : prélèvement illisible ({jour}, {statut})")
+                    # les laboratoires comptent rarement au-delà de quelques dizaines de milliers de germes
+                    eleves += max(abs(ent), abs(esch)) > 100_000
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            b.err(f"{f.name} illisible : {exc!r}")
+    b.info["rows"] = sites
+    if sites < 2500:
+        b.err(f"{sites} sites seulement (plancher 2500)")
+    if releves < 20 * sites:
+        b.err(f"{releves} prélèvements seulement pour {sites} sites")
+    if eleves:
+        b.warn(f"{eleves} prélèvements au-dessus de 100 000 germes")
+    dates = [x for x in dates if x]
+    if dates:
+        b.info["updated"] = min(dates).isoformat()
+        age = (today() - min(dates)).days
+        if age > MENSUEL:
+            (b.err if stale_is_error else b.warn)(f"relevés vieux de {age} jours")
+    return b
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--only", help="noms de fichiers séparés par des virgules (sans .json)")
@@ -629,14 +673,15 @@ def main(argv=None) -> int:
     geo = list(GEO)
     if a.only:
         wanted = [x.strip() for x in a.only.split(",") if x.strip()]
-        unknown = [x for x in wanted if x not in SPECS and x not in GEO]
+        unknown = [x for x in wanted if x not in SPECS and x not in GEO and x != RELEVES]
         if unknown:
             print("inconnu :", ", ".join(unknown), file=sys.stderr)
             return 2
         names = [x for x in names if x in wanted]
         geo = [x for x in geo if x in wanted]
+    releves = not a.only or RELEVES in wanted
 
-    bilans = [check_dataset(n, a.fix, a.stale_is_error) for n in names] + [check_geo(g, GEO[g]) for g in geo]
+    bilans = [check_dataset(n, a.fix, a.stale_is_error) for n in names] + [check_geo(g, GEO[g]) for g in geo] + ([check_releves(a.stale_is_error)] if releves else [])
     n_err = 0
     for b in bilans:
         state = "ERREUR" if b.errors else ("attention" if b.warnings else "ok")

@@ -94,6 +94,7 @@ function Paliers({ l }: { l: NonNullable<CartoucheData["legende"]> }) {
 export default function Cartouche({
   data,
   relief,
+  aPlat,
   coupe,
   frise = false,
   panneauFerme = false,
@@ -105,6 +106,8 @@ export default function Cartouche({
   panneauFerme?: boolean;
   /** Bouton « Relief » : seulement quand des aplats par territoire sont affichés */
   relief?: { on: boolean; onToggle: () => void } | null;
+  /** Bouton « À plat » : la version sans volumes des cartes du territoire */
+  aPlat?: { on: boolean; onToggle: () => void } | null;
   /** Bouton « Coupe » : tracer une ligne et lire le profil des valeurs le long de celle-ci */
   coupe?: { on: boolean; onToggle: () => void } | null;
 }) {
@@ -182,6 +185,22 @@ export default function Cartouche({
               <path d="M8 14V8M12 16V6M16 11V4" />
             </svg>
             Relief
+          </button>
+        )}
+        {aPlat && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={aPlat.on}
+            onClick={aPlat.onToggle}
+            className="pp-cartouche-btn pointer-events-auto"
+            data-active={aPlat.on}
+            title="Voir la même carte sans volumes, à plat"
+          >
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 7l9 5-9 5-9-5z" />
+            </svg>
+            À plat
           </button>
         )}
         {coupe && (
