@@ -64,7 +64,7 @@ export function solsPollues({ sols, sis }) {
       if (sisOn) deja[6] = 1;
       return;
     }
-    const l = [g("nom"), g("lon"), g("lat"), g("commune"), sisOn ? null : g("statut"), sisOn ? [] : (g("polluants") ?? []), sisOn ? 1 : 0];
+    const l = [g("nom"), g("lon"), g("lat"), g("commune"), sisOn ? null : g("statut"), sisOn ? [] : (g("polluants") ?? []), sisOn ? 1 : 0, g("precis") ?? 1];
     parCode.set(code, l);
     vus.set(endroit, l);
   };
@@ -97,7 +97,7 @@ export function casesAutour(d) {
     sols: solsPollues(d),
     riviere: stationsEau(d.rivieres, ["no3", "gly", "ampa"]),
     nappe: stationsEau(d.nappes, ["nno3", "ades", "npfas"]),
-    baignade: rangees(d.baignade).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("insee"), g("eau"), g("qualite")]),
+    baignade: rangees(d.baignade).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("insee"), g("eau"), g("qualite"), g("precis") ?? 1]),
     air: rangees(d.stations).map((g) => [g("nom"), g("lon"), g("lat"), g("commune"), g("code"), g("influence")]),
   };
   const cases = {};

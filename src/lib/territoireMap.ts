@@ -4,6 +4,7 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { colonnesLisibles } from "./papier.ts";
 import { encrePapier } from "./pollutants.ts";
+import { cernerApprox, positionHTML } from "./positions.ts";
 import { espece, ligneBaignade } from "./releves.ts";
 import { BRUIT_KEYS, bruitTiles, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv } from "./territoire";
 
@@ -100,6 +101,8 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
     },
     pointsBefore,
   );
+
+  cernerApprox(map, ["baignade", "sis"], encrePapier() ? "#1b2430" : "#f6f8fc");
 
   // Zones vulnérables aux nitrates : voile couleur de blé et liseré, sous les libellés
   map.addSource("nitrates_zv", { type: "geojson", data: empty, tolerance: 0.6 });
@@ -360,12 +363,12 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
     const i = Number(e.features?.[0]?.properties?.i);
     // un volume répond lui-même, sur toute sa hauteur
     if (pied(e.point)) return void popup.remove();
-    if (d?.rows[i]) show(e, baignadeHtml(d, i));
+    if (d?.rows[i]) show(e, baignadeHtml(d, i) + positionHTML(d.rows[i][d.columns.indexOf("precis")]));
   });
   map.on("mousemove", "sis", (e) => {
     const p = e.features?.[0]?.properties;
     if (!p) return;
-    show(e, `<div style="font-weight:600">${esc(String(p.nom))}</div>` + line(`${esc(String(p.commune))} · secteur d'information sur les sols : étude de sol obligatoire avant de construire`));
+    show(e, `<div style="font-weight:600">${esc(String(p.nom))}</div>` + line(`${esc(String(p.commune))} · secteur d'information sur les sols : étude de sol obligatoire avant de construire`) + positionHTML(p.precis));
   });
   map.on("mousemove", "chlord", (e) => {
     const p = e.features?.[0]?.properties;
@@ -494,14 +497,14 @@ export function syncTerritoire(map: maplibregl.Map, st: State & { sol?: boolean 
     seen.add(b);
     const c = b.columns;
     (map.getSource("baignade") as GeoJSONSource | undefined)?.setData(
-      pointsGeoJSON(b, (r, i) => ({ i, q: r[c.indexOf("qualite")] })),
+      pointsGeoJSON(b, (r, i) => ({ i, q: r[c.indexOf("qualite")], precis: r[c.indexOf("precis")] ?? 1 })),
     );
   }
   const s = st.data.sis;
   if (s && !seen.has(s)) {
     seen.add(s);
     const c = s.columns;
-    (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")] })));
+    (map.getSource("sis") as GeoJSONSource | undefined)?.setData(pointsGeoJSON(s, (r) => ({ nom: r[c.indexOf("nom")], commune: r[c.indexOf("commune")], precis: r[c.indexOf("precis")] ?? 1 })));
   }
   const zv = st.data.nitrates_zv;
   if (zv && !isAbsent(zv) && !seen.has(zv)) {

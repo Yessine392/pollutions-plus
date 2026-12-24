@@ -394,6 +394,12 @@ export default async function Page() {
           affichées telles que publiées par la source. Aucune valeur n&apos;est corrigée ni inventée.
         </p>
         <p>
+          La position des usines, des sols pollués et des eaux de baignade est comparée au contour de la commune déclarée et, pour les
+          usines, à un second registre officiel. Un point mal placé n&apos;est déplacé que si un registre officiel ou l&apos;adresse déclarée
+          donne mieux. Quand rien ne permet de trancher, un cercle en pointillés entoure le point de près et sa bulle dit pourquoi la
+          position est approximative.
+        </p>
+        <p>
           Chaque jour, une veille automatique vérifie que les collectes mensuelles ont bien tourné et que les flux en direct répondent. En
           cas de problème, un signalement est ouvert sur{" "}
           <a

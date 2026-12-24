@@ -77,7 +77,7 @@ export default function TerritoirePanel({
       const v = Object.values(data.casias.v);
       return {
         big: fmt(data.casias.total),
-        text: `anciens sites industriels et activités de service recensés dans ${fmt(v.length)} communes.${data.sis ? ` Et ${fmt(data.sis.rows.length)} secteurs d'information sur les sols (points jaunes), où une étude de sol est obligatoire avant de construire.` : ""}`,
+        text: `anciens sites industriels et activités de service recensés dans ${fmt(v.length)} communes.${data.sis ? ` Et ${fmt(data.sis.total ?? data.sis.rows.length)} secteurs d'information sur les sols (points jaunes), où une étude de sol est obligatoire avant de construire.` : ""}`,
         topTitle: "Communes qui en comptent le plus",
         top: [] as { key: string; label: string; value: string }[],
       };
@@ -335,7 +335,7 @@ export default function TerritoirePanel({
           {terrKey === "casias" && data.sis && (
             <li className="flex items-center gap-2 text-[11px] text-white/65">
               <span className="ml-1.5 h-2.5 w-2.5 shrink-0 rounded-full border border-orange-900 bg-amber-200" />
-              <span className="ml-1.5">secteur d&apos;information sur les sols</span>
+              <span className="ml-1.5">secteur d&apos;information sur les sols (cerclé de pointillés : position approximative)</span>
             </li>
           )}
         </ul>

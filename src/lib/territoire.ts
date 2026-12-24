@@ -290,7 +290,8 @@ export const FOOT_HA = 0.714;
 export type TerrLayers = Partial<{
   pesticides: PestData;
   casias: CasiasData;
-  sis: PointsData;
+  /** total : nombre de secteurs, un secteur ayant une ligne par commune */
+  sis: PointsData & { total?: number };
   radon: RadonData;
   baignade: PointsData;
   eau: EauFile;
