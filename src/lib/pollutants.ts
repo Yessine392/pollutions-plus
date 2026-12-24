@@ -428,7 +428,7 @@ export function bassinStats(riv: { columns: string[]; rows: (string | number | n
 // NO2 vu du satellite (Sentinel-5P) : colonne troposphérique moyenne, en µmol/m². Pas de seuil sanitaire :
 // c'est une quantité intégrée sur toute la hauteur de l'air, pas une concentration respirée.
 export const SAT_BANDS = [0, 20, 40, 70, 110, 160, 250];
-export type SatData = { debut: string; fin: string; jours: number; lats: number[]; lons: number[]; values: number[]; updated: string };
+export type SatData = { debut: string; fin: string; jours: number; lats: number[]; lons: number[]; values: number[]; updated: string; outremer?: Record<string, Pick<SatData, "debut" | "fin" | "jours" | "lats" | "lons" | "values">> };
 
 export function satColor(v: number): [number, number, number] {
   const b = SAT_BANDS;

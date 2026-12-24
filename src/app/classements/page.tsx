@@ -27,7 +27,7 @@ function Liste({ titre, sous, items, unit, digits }: { titre: string; sous: stri
             <li key={x.code} className="flex items-baseline justify-between gap-3">
               <Link href={`/commune/${x.code}`} className="truncate hover:text-teal-300">
                 <span className="mr-2 tabular-nums text-white/35">{i + 1}</span>
-                {x.nom} <span className="text-white/30">{x.code.slice(0, 2)}</span>
+                {x.nom} <span className="text-white/30">{x.code.startsWith("97") ? x.code.slice(0, 3) : x.code.slice(0, 2)}</span>
               </Link>
               <span className="shrink-0 tabular-nums text-rose-300">
                 {fmt(x.v, digits)} {unit}

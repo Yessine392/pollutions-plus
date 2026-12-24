@@ -104,8 +104,7 @@ def main():
                 if len(month) == 7:
                     mois["fr"].setdefault("fr", {})
                     add_month("fr", "fr", key, month, val)
-                    if len(d) == 2:
-                        add_month("dep", d, key, month, val)
+                    add_month("dep", d, key, month, val)
                     if sc[:2] in BASSINS:
                         add_month("bassin", sc[:2], key, month, val)
         print(f"{key} ({code}) : {total} analyses")
