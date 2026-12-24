@@ -1,0 +1,25 @@
+name: "Données (décharges et incinérateurs, registre IREP)"
+
+on:
+  push:
+    branches: ["claude/project-thread-xkw0ce"]
+    paths: [".github/workflows/data-dechets.yml", "scripts/build_dechets.py"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          mkdir irep && cd irep
+          for y in $(seq 2016 2025); do curl -sSf -m 300 -o $y.zip https://files.georisques.fr/irep/$y.zip & done; wait
+          for y in $(seq 2016 2025); do mkdir $y; unzip -q -j $y.zip -d $y || true; rm -f $y.zip; ls -l $y; done
+          rm -f */*rod_dechets* */*rod_d_chets*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: irep
+          path: irep
+          retention-days: 3
