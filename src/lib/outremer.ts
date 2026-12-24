@@ -83,14 +83,17 @@ export function territoireEn<T extends Boite>(lon: number, lat: number, list: T[
   return mieux;
 }
 
-export type VueCarte = { mode: string; terrKey: string; airKey: string; pollen: boolean; sat: boolean; satLocal: boolean; airLocal: boolean; atmo: boolean; rubans: boolean; stations: boolean; retard: string | null };
+export type VueCarte = { mode: string; terrKey: string; airKey: string; pollen: boolean; sat: boolean; /** plus forte colonne de NO₂ du satellite sur le territoire (µmol/m²) */ satMax: number | null; airLocal: boolean; atmo: boolean; rubans: boolean; stations: boolean; retard: string | null };
 
 /** Ce qu'il faut savoir de la vue en cours sur ce territoire ; null quand elle s'y lit comme en métropole. */
 export function noteOutremer(dep: string, v: VueCarte): string | null {
   if (!PAR_DEP[dep]) return null;
   if (v.mode === "air") {
     if (v.atmo) return null;
-    if (v.sat) return v.satLocal ? null : "La moyenne satellite de ce territoire n'est pas encore calculée.";
+    if (v.sat)
+      return v.satMax == null
+        ? "La moyenne satellite de ce territoire n'est pas encore calculée."
+        : `Au plus ${v.satMax} µmol/m² dans ce secteur en moyenne sur un mois${v.satMax < 22 ? " : c'est peu, la carte y reste dans sa teinte la plus claire" : ""}.`;
     if (v.pollen) return "Pas de prévision de pollens ici : le modèle européen s'arrête à l'Europe.";
     return !v.airLocal ? null : "Modèle mondial Copernicus, mailles de 45 km : une tendance à l'échelle de l'île ou du littoral. Les points sont les stations de mesure.";
   }
