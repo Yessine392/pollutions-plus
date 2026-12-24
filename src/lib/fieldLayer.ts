@@ -298,8 +298,7 @@ export class FieldLayer implements CustomLayerInterface {
     const lat = map.getCenter().lat;
     const mPerCssPx = (40075016.7 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** z);
     const sigmaPx = Math.max(this.minPx, (this.radiusKm * 1000) / mPerCssPx);
-    const cssW = gl.drawingBufferWidth / (window.devicePixelRatio || 1);
-    const cssH = gl.drawingBufferHeight / (window.devicePixelRatio || 1);
+    const { clientWidth: cssW, clientHeight: cssH } = map.getCanvas();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, this.size[0], this.size[1]);
     gl.disable(gl.DEPTH_TEST);

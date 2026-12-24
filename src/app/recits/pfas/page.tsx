@@ -181,7 +181,10 @@ export default async function Page() {
           </div>
           <p className="mt-5 text-xs text-white/40">
             Sources : Hub&apos;Eau, contrôle sanitaire de l&apos;eau potable (ARS) et qualité des nappes (ADES), registre IREP. Données de{" "}
-            {n(d.testees)} communes et {n(d.napN)} points d&apos;eau souterraine.
+            {n(d.testees)} communes et {n(d.napN)} points d&apos;eau souterraine.{" "}
+            <a href="/licences" className="underline decoration-white/20 underline-offset-2 hover:text-white">
+              Licences
+            </a>
           </p>
         </>
       ),

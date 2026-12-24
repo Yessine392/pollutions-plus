@@ -3,7 +3,7 @@
 // le volume se lit sans incliner la carte. De loin des carreaux de 22 km, de près la maille de l'inventaire, puis
 // ses divisions : le gonflement garde ainsi la même allure à tous les zooms.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
-import { type Bache, type Carreau, bosse, carreauEn, emprise, teinteAmmoniac } from "./ammoniac.ts";
+import { type Bache, type Carreau, bosse, carreauEn, centreCarreau, emprise, teinteAmmoniac } from "./ammoniac.ts";
 import { compileProgram, mercX, mercY } from "./flowLayer.ts";
 import { type MasqueFrance, textureMasque } from "./franceMask.ts";
 
@@ -198,6 +198,12 @@ export class BacheLayer implements CustomLayerInterface {
       if (bosse(u, v) * c.dens * HAUTEUR * PENTE * cote * (this.plat ? 0 : 1) >= d) return c;
     }
     return null;
+  }
+
+  /** Centres (lon, lat) des carreaux dessinés, pour la carte au clavier. */
+  centres(): [number, number][] {
+    if (!this.visible || !this.drawn || !this.bache) return [];
+    return [...(this.taille === 3 ? this.bache.grands : this.bache.petits).values()].map(centreCarreau);
   }
 
   private init(gl: WebGL2RenderingContext): boolean {

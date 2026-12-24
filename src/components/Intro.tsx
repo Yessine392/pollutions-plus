@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { usePiege } from "@/lib/usePiege";
 
 export type IntroChoice = "air" | "eau" | "rivieres" | "industrie";
 
@@ -108,10 +109,14 @@ export default function Intro({
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const boite = useRef<HTMLDivElement>(null);
+  usePiege(boite, open);
+
   if (!open) return null;
 
   return (
     <div
+      ref={boite}
       role="dialog"
       aria-modal="true"
       aria-label="Bienvenue sur Pollutions+"

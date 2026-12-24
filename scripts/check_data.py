@@ -22,6 +22,7 @@ et on ajoute la date « updated » aux fichiers qui n'en ont pas.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import json
 import subprocess
@@ -100,7 +101,8 @@ SPECS: dict[str, dict] = {
     },
     "industrie": {
         "keys": ["source", "annee", "unites", "columns", "rows"],
-        "columns": ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas"],
+        "columns": ["id", "nom", "commune", "activite", "lon", "lat", "co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas",
+                    "nair", "neau", "nstation", "metaux_station", "pfas_station", "top"],
         "min_rows": 1500,
         "values": {k: (1e12, None) for k in ("co2", "nox", "so2", "pm10", "nh3", "cov", "metaux", "pfas")},
         "max_age": MENSUEL,
@@ -121,10 +123,14 @@ SPECS: dict[str, dict] = {
     # trois passages par jour, mais une journée n'est publiée qu'une fois presque toutes les régions présentes
     "ammoniac": {"keys": ["source", "url", "updated", "annee", "pas", "bat", "champs", "km2", "departements", "mailles"], "max_age": MENSUEL},
     "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
+    # rien de nouveau hors saison (d'octobre à février) : la fraîcheur est vérifiée semaine par semaine plus bas
+    "pollens": {"keys": ["source", "updated", "annee", "debut", "semaines", "especes", "seuils", "points", "niveaux", "jours"], "max_age": 400},
     "territoires": {"keys": ["dep"], "max_age": MENSUEL},
     "rivieres_mois": {"keys": ["months", "refs", "fr", "dep"], "max_age": MENSUEL},
     "rubans": {"keys": ["source", "fleuves", "troncons"], "max_age": MENSUEL},
     "parcs": {"keys": ["source", "parcs"], "max_age": MENSUEL},
+    # tuiles dans public/data/bruit, vérifiées chaque mois mais recalculées seulement si la source change
+    "bruit": {"keys": ["source", "updated", "empreinte", "zmin", "zmax", "departements", "km2"], "max_age": MENSUEL},
     # Vue Territoire (scripts/build_territoire.py). Pour une couche dont la première collecte n'a pas encore
     # tourné, ajouter « "nouveau": True » (fichier absent = avertissement), à retirer ensuite.
     "baignade": {
@@ -161,6 +167,8 @@ SPECS: dict[str, dict] = {
     },
     "nitrates_zv": {"keys": ["type", "source", "updated", "km2", "features"], "max_age": MENSUEL},
     "radon": {"keys": ["source", "updated", "v"], "max_age": MENSUEL},
+    # Toutes les communes et leurs anciens codes (scripts/build_communes.py)
+    "communes": {"keys": ["source", "updated", "v", "anciens"], "max_age": MENSUEL},
     # Artificialisation des sols (scripts/build_artif.py) : millésimes annuels, collecte mensuelle
     "artif": {"keys": ["source", "updated", "periode", "columns", "france", "v"], "max_age": MENSUEL},
     "artif-communes": {"keys": ["source", "updated", "annees", "columns", "france", "dep", "v"], "max_age": MENSUEL},
@@ -191,13 +199,14 @@ SPECS: dict[str, dict] = {
     # Contrôle sanitaire complet (scripts/build_sise.py) : conformité par commune et TFA
     "sise": {
         "keys": ["source", "updated", "period", "tfa_repere", "columns", "france", "rows"],
-        "columns": ["code", "nom", "lon", "lat", "n", "nc_bact", "nc_pc", "derniere", "derniere_nc", "tfa_max", "tfa_last", "tfa_date", "tfa_n", "params_nc"],
+        "columns": ["code", "nom", "lon", "lat", "n", "nc_bact", "nc_pc", "derniere", "derniere_nc", "tfa_max", "tfa_last", "tfa_date", "tfa_n", "params_nc", "derog"],
         "min_rows": 20000,
         # TFA : 13 µg/L mesurés à Moussac (Gard) en 2025 ; exceptionnel au-delà de 30
         "values": {"tfa_max": (10000, 30), "tfa_last": (10000, 30)},
         "dates": ["derniere", "tfa_date"],
         "date_max_age": 450,
         "max_age": MENSUEL,
+        "recent_within": 120,
     },
     # Contaminants des coquillages (scripts/build_rocch.py) : Ifremer, un fichier par année
     "rocch": {
@@ -246,6 +255,11 @@ class Bilan:
 
     def warn(self, msg: str):
         self.warnings.append(msg)
+
+    def arret(self, msg: str):
+        """La collecte tourne mais ne ramène plus rien de neuf : simple avertissement ici, signalé par la veille."""
+        self.warn(msg)
+        self.info.setdefault("a_l_arret", []).append(msg)
 
     def as_dict(self):
         return {"ok": not self.errors, "errors": self.errors, "warnings": self.warnings, **self.info}
@@ -395,7 +409,7 @@ def check_table(d: dict, spec: dict, b: Bilan, fix: bool, rel: str) -> bool:
         b.info["derniere_mesure"] = newest.isoformat()
         lag = (today() - newest).days
         if spec.get("recent_within") and lag > spec["recent_within"]:
-            b.warn(f"mesure la plus récente vieille de {lag} jours : la source ne se met peut-être plus à jour")
+            b.arret(f"mesure la plus récente vieille de {lag} jours : la source ne se met peut-être plus à jour")
     return changed
 
 
@@ -420,7 +434,7 @@ def check_no2(d: dict, b: Bilan):
     if fin:
         b.info["derniere_mesure"] = fin.isoformat()
         if (today() - fin).days > 30:
-            b.warn(f"dernière orbite vieille de {(today() - fin).days} jours")
+            b.arret(f"dernière orbite vieille de {(today() - fin).days} jours : la source ne se met peut-être plus à jour")
 
 
 def check_other(name: str, d: dict, b: Bilan):
@@ -440,6 +454,13 @@ def check_other(name: str, d: dict, b: Bilan):
         b.info["rows"] = len(d.get("troncons", []))
         if len(d.get("fleuves", [])) < 20:
             b.err(f"{len(d.get('fleuves', []))} cours d'eau seulement")
+    elif name == "communes":
+        v = d.get("v", {})
+        b.info["rows"] = len(v)
+        if len(v) < 34000:
+            b.err(f"{len(v)} communes seulement")
+        if any(new not in v for new in d.get("anciens", {}).values()):
+            b.err("ancien code dirigé vers une commune absente de la liste")
     elif name in ("casias", "radon"):
         v = d.get("v", {})
         b.info["rows"] = len(v)
@@ -567,6 +588,40 @@ def check_other(name: str, d: dict, b: Bilan):
             b.err("valeur négative")
         if not 500_000 <= d["km2"] <= 600_000:
             b.err(f"{d['km2']} km² de terre")
+    elif name == "pollens":
+        pts, ne, ns = d["points"], len(d["especes"]), d["semaines"]
+        niveaux, jours = (base64.b64decode(d[k]) for k in ("niveaux", "jours"))
+        n = len(pts)
+        b.info["rows"] = n
+        if n < 1000:
+            b.err(f"{n} fleurs seulement (1 201 attendues)")
+        if len(niveaux) != n * ne * ns or len(jours) != n * ne * ns:
+            b.err("tableaux incohérents avec le nombre de points")
+            return
+        if any(not en_france(p[0], p[1]) for p in pts):
+            b.err("des points hors de France")
+        if max(jours) > 7:
+            b.err("plus de sept jours dans une semaine")
+        # semaines entièrement passées depuis plus de trois semaines : elles doivent être lues presque partout
+        dues = min(ns, max(0, (today() - parse_date(d["debut"])).days // 7 - 3))
+        trous = sum(niveaux[p * ne * ns + s] == 255 for p in range(n) for s in range(dues))
+        if trous > 0.02 * n * dues:
+            b.warn(f"{trous / (n * dues):.0%} des semaines passées restent à lire")
+        if dues == ns and max(v for v in niveaux if v != 255) < 60:
+            b.err("aucun pollen sur toute une saison")
+    elif name == "bruit":
+        b.info["rows"] = len(d["departements"].get("route-jour", []))
+        for couche in ("route-jour", "route-nuit"):
+            if len(d["departements"].get(couche, [])) < 85:
+                b.err(f"{couche} : {len(d['departements'].get(couche, []))} départements seulement")
+        for couche, par in d["km2"].items():
+            v = [par[n] for n in sorted(par, key=int)]
+            if not v or v[0] <= 0 or any(b2 > a for a, b2 in zip(v, v[1:])):
+                b.err(f"{couche} : surfaces absentes ou qui augmentent avec le niveau ({v})")
+        for couche in ("route-jour", "route-nuit", "rail-jour", "rail-nuit"):
+            for z in range(d["zmin"], d["zmax"] + 1):
+                if not any((DATA / "bruit" / couche / str(z)).glob("*/*.pbf")):
+                    b.err(f"{couche} : aucune tuile au zoom {z}")
     elif name == "parcs":
         b.info["rows"] = len(d.get("parcs", []))
         if len(d.get("parcs", [])) < 40:
