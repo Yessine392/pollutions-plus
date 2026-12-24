@@ -445,7 +445,7 @@ function Medicaments({ d, m, onReleve }: { d: MedicData; m: Medic; onReleve: (r:
                   <span className="min-w-0 text-white/90">
                     {nom} <span className="text-xs text-white/45">{usage}</span>
                   </span>
-                  <span className="pp-num shrink-0 text-white/80">{compare ? `${part} %` : part == null ? (n ? "trop peu cherché" : "pas cherché") : "analyse trop peu sensible"}</span>
+                  <span className={compare ? "pp-num shrink-0 text-white/80" : "shrink-0 text-xs text-white/55"}>{compare ? `${part}\u00a0%` : part == null ? (n ? "trop peu cherché" : "pas cherché") : "analyse trop peu sensible"}</span>
                 </div>
                 {compare && <Jauge part={part / 100} couleur={part ? couleur : "transparent"} reperes={[]} />}
                 {compare && (
