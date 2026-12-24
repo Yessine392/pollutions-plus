@@ -31,7 +31,7 @@ layout(location=3) in vec3 a_c1;
 uniform mat4 u_matrix;
 uniform vec2 u_ecran;
 uniform vec3 u_ech;    // pixels par unité de rayon, de hauteur, part de la transition
-uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 4 : maison
+uniform int u_forme;   // 0 : prisme, 1 : boule, 2 : tube, 3 : bassin, 5 : maison
 uniform float u_ombre;
 uniform int u_vise;
 uniform vec4 u_cadre;  // maison : cadre de son image, en rayons
@@ -51,7 +51,7 @@ void main() {
   if (r < 0.3 || (u_forme == 0 && h <= 0.0)) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
   gl_Position = u_matrix * vec4(a_place.xy, 0.0, 1.0);
   v_face = vec3(0.0);
-  if (u_forme == 4) {
+  if (u_forme == 5) {
     // chaque maison pousse depuis son pied, à son tour
     float t = clamp(u_ech.z * (1.0 + a_c0.y * 2.0) - a_c0.y * 2.0, 0.0, 1.0);
     vec2 taille = a_forme.z > 0.5 ? vec2(1.0) : vec2(min(1.0, t * 1.6), t);
@@ -283,7 +283,7 @@ void main() {
 }`;
 
 const SOURCES: Record<Forme, string> = { prisme: FS_PRISME, boule: FS_BOULE, tube: FS_TUBE, bassin: FS_BASSIN, maison: FS_MAISON };
-const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, maison: 4 };
+const NUMERO: Record<Forme, number> = { prisme: 0, boule: 1, tube: 2, bassin: 3, maison: 5 };
 const UNIFORMES = ["u_matrix", "u_ecran", "u_ech", "u_forme", "u_ombre", "u_vise", "u_sombre", "u_opacite", "u_etage", "u_faces", "u_tour", "u_cadre", "u_planche"] as const;
 type Prog = { p: WebGLProgram; loc: Record<string, WebGLUniformLocation | null> };
 type Charge = Lot & { n: number; vao: WebGLVertexArrayObject | null; vbo: WebGLBuffer | null };
