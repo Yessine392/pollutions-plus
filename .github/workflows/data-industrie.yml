@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["scripts/build_industrie.py", "scripts/build_sols.py", "scripts/positions.py", "scripts/build_datacenters.py", ".github/workflows/data-industrie.yml"]
+    paths: ["scripts/build_industrie.py", "scripts/build_rejets_eau.py", "scripts/build_sols.py", "scripts/positions.py", "scripts/build_datacenters.py", ".github/workflows/data-industrie.yml"]
 
 permissions:
   contents: write
@@ -27,16 +27,17 @@ jobs:
       - run: python scripts/build_industrie.py
       # positions recoupées avec le registre des installations classées : en cas d'échec, rien n'est publié
       - run: python scripts/positions.py industrie
+      - run: python scripts/build_rejets_eau.py
       - run: python scripts/build_sols.py
       - run: python scripts/build_datacenters.py
       - run: python scripts/build_territoires.py
       - name: Contrôle qualité (rien n'est publié en cas d'erreur)
-        run: python scripts/check_data.py --fix --only industrie,sols,datacenters,territoires
+        run: python scripts/check_data.py --fix --only industrie,rejets_eau,sols,datacenters,territoires
       - name: Commit
         run: |
           git config user.name "pollutions-plus-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add public/data/industrie.json public/data/sols.json public/data/datacenters.json public/data/territoires.json
+          git add public/data/industrie.json public/data/rejets_eau.json public/data/sols.json public/data/datacenters.json public/data/territoires.json
           git diff --cached --quiet || git commit -m "Données industrie : mise à jour $(date +%Y-%m-%d)"
           # un autre fichier a pu être publié entre-temps ; en cas de conflit, la collecte la plus récente l'emporte
           for essai in 1 2 3 4 5; do
