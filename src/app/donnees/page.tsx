@@ -117,6 +117,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "lyon",
+    titre: "Lyon rue par rue",
+    quoi: "air et bruit de nuit calculés tous les 10 m, stations, sols signalés, relief et hauteur de 50 815 immeubles",
+    source: "Atmo Auvergne-Rhône-Alpes, Métropole de Lyon, Acoucité, Géorisques, IGN",
+    url: "https://www.data.gouv.fr/datasets/cartes-annuelles-2025",
+    licence: "ODbL (air), Licence Ouverte 2.0 (le reste)",
+    rythme: "une fois par an, à la main",
+    maxDays: 400,
+  },
+  {
     file: "atmo",
     titre: "Indice ATMO officiel",
     quoi: "indice de chaque commune et classe de cinq polluants, résumés par mailles de 12 km",

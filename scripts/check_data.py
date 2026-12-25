@@ -24,7 +24,9 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime as dt
+import gzip
 import json
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -124,6 +126,8 @@ SPECS: dict[str, dict] = {
     "no2_sat": {"keys": ["source", "updated", "debut", "fin", "unite", "lats", "lons", "values"], "max_age": HEBDO},
     # trois passages par jour, mais une journée n'est publiée qu'une fois presque toutes les régions présentes
     "ammoniac": {"keys": ["source", "url", "updated", "annee", "pas", "bat", "champs", "km2", "departements", "mailles"], "max_age": MENSUEL},
+    # relancé à la main une fois par an (scripts/build_lyon.py)
+    "lyon": {"keys": ["source", "updated", "annee", "centre", "emprise", "pas", "immeubles", "chiffres", "stations", "secteurs", "rues"], "max_age": 400},
     "voisins": {"keys": ["source", "updated", "annee", "baignade", "ecart", "pays", "niveaux", "villes"], "max_age": MENSUEL},
     "voisins-fin": {"keys": ["source", "updated", "annee", "niveaux"], "max_age": MENSUEL},
     "atmo": {"keys": ["source", "updated", "total", "pas", "cases", "jours"], "max_age": 2},
@@ -688,6 +692,24 @@ def check_other(name: str, d: dict, b: Bilan):
                 b.err(f"{j.get('date')} : {len(m)} classes pour {n} mailles, ou classe inconnue")
             if j.get("communes", 0) < 25000 or sum(j.get("classes", [])) != j.get("communes"):
                 b.err(f"{j.get('date')} : {j.get('communes')} communes, ou comptes incohérents")
+    elif name == "lyon":
+        b.info["rows"] = d["immeubles"]
+        if d["immeubles"] < 40_000:
+            b.err(f"{d['immeubles']} immeubles, attendu environ 50 000")
+        o, s, e, n = d["emprise"]
+        for quoi in ("stations", "secteurs"):
+            dehors = [x["nom"] for x in d[quoi] if not (o <= x["x"] <= e and s <= x["y"] <= n)]
+            if dehors or not d[quoi]:
+                b.err(f"{quoi} : liste vide ou points hors du cadre {dehors[:3]}")
+        if not 5 <= d["chiffres"]["no2_min"] <= 30:
+            b.err(f"minimum de NO2 à {d['chiffres']['no2_min']} µg/m³")
+        # la ville elle-même : en-tête de huit nombres, sept blocs aux tailles annoncées
+        brut = gzip.decompress((DATA / "lyon" / "ville.bin").read_bytes())
+        tete = struct.unpack_from("<8I", brut)
+        cases = {k: round((e - o) / p) * round((n - s) / p) for k, p in d["pas"].items()}
+        attendu = [cases["sol"] * 2, cases["champ"], cases["champ"], *[cases["masque"]] * 3]
+        if list(tete[:6]) != attendu or 32 + sum(tete[:7]) != len(brut) or tete[7] != d["immeubles"]:
+            b.err("ville.bin ne correspond pas à lyon.json : relancer scripts/build_lyon.py")
     elif name in ("voisins", "voisins-fin"):
         niveaux = d["niveaux"]
         nb = [sum(len(l[3]) for l in n["lignes"]) for n in niveaux]

@@ -1548,6 +1548,124 @@ main:is([data-atmo], [data-moulins]) .pp-annot-txt {
   opacity: 1;
 }
 
+/* Lyon rue par rue : noms, stations et parcelles posés sur la ville en 3D */
+.pp-app .pp-lyon .maplibregl-ctrl-bottom-right {
+  z-index: 1;
+  right: 0;
+  bottom: env(safe-area-inset-bottom);
+}
+.pp-lyon-mot {
+  --halo: var(--pp-bg);
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  will-change: transform;
+}
+.pp-lyon-mot[hidden] {
+  display: none;
+}
+.pp-lyon-quartier,
+.pp-lyon-rue {
+  pointer-events: none;
+  text-shadow:
+    0 0 3px var(--halo),
+    0 0 6px var(--halo),
+    0 0 10px var(--halo);
+}
+.pp-lyon-quartier {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 15px;
+  font-weight: 600;
+  font-style: italic;
+}
+.pp-lyon-rue {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.pp-lyon-station,
+.pp-lyon-parcelle {
+  pointer-events: auto;
+  cursor: pointer;
+}
+/* pastille ronde sur une tige : une mesure, là où tout le reste est calculé */
+.pp-lyon-station {
+  display: flex;
+  height: 40px;
+  width: 40px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-top: -14px;
+  border-radius: 9999px;
+  border: 2px solid rgb(var(--accent));
+  background: var(--pp-bg);
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.pp-lyon-station small {
+  margin-top: 1px;
+  font-size: 9px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+.pp-lyon-station::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  height: 16px;
+  width: 2px;
+  background: rgb(var(--accent));
+}
+.pp-lyon-parcelle {
+  height: 24px;
+  width: 24px;
+}
+.pp-lyon-parcelle::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  rotate: 45deg;
+  border-radius: 3px;
+  border: 2px solid var(--pp-bg);
+  background: rgb(var(--accent));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.pp-lyon-station:focus-visible,
+.pp-lyon-parcelle:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 3px;
+}
+
+/* Entrée vers cette ville, sur la carte de France */
+.pp-ville {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 9999px;
+  padding: 5px 11px;
+  background: var(--pp-bg);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow:
+    0 0 0 1px rgba(127, 127, 127, 0.35),
+    0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.pp-ville::before {
+  content: "";
+  height: 8px;
+  width: 8px;
+  border-radius: 9999px;
+  background: #d8361f;
+}
+.pp-ville[hidden] {
+  display: none;
+}
+
 /* La France et ses voisins : filtres de la légende, noms de villes et barres de baignade */
 .pp-filtre {
   display: grid;
