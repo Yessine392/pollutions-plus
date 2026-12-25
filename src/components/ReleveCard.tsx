@@ -1,5 +1,7 @@
 "use client";
 // Fiche d'un point de mesure cliqué sur la carte : ce qu'on y a relevé, face aux limites, avec la source.
+import UsineFiche from "./UsineFiche";
+import type { Registre } from "@/lib/usines";
 import { periodeStation } from "@/lib/outremer";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { fmtTonnes, GES_SECTEURS, partsGes, rangGes, somme, territoireGes, type GesData, type GesDep, type GesEpci } from "@/lib/ges";
@@ -1219,6 +1221,7 @@ export default function ReleveCard({
   trouve,
   terr,
   eaux,
+  indus,
   masses,
   nh3,
   azote,
@@ -1235,6 +1238,7 @@ export default function ReleveCard({
   trouve: Trouve;
   terr: TerrLayers;
   eaux: Tableau | null;
+  indus: Registre | null;
   masses: Masses | null;
   nh3: { d: Ammoniac; bache: Bache } | null;
   azote: { d: Azote; lichens: Lichens } | null;
@@ -1264,6 +1268,8 @@ export default function ReleveCard({
     </div>
   );
   const ici: Place = { label: "Point sur la carte", lat, lon };
+
+  if (quoi === "usine" && indus) return <UsineFiche d={indus} i={ligne} eau={terr.rejets_eau ?? null} nom={nomPropre(nom)} boutons={boutons(ici)} onClose={onClose} />;
 
   if (quoi === "ammoniac" && nh3) return <AmmoniacFiche d={nh3.d} bache={nh3.bache} cle={cle} boutons={boutons(ici)} onClose={onClose} />;
   if (quoi === "azote" && azote) return <AzoteFiche d={azote.d} lichens={azote.lichens} cle={cle} boutons={boutons(ici)} onClose={onClose} />;

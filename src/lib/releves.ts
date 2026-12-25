@@ -1,18 +1,19 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
-// du littoral, déchets d'une plage, station d'épuration, maille de mer, médicaments, ancienne mine, décharge ou incinérateur, algues vertes, balise de radioactivité, nappe, rivière, chlordécone) ou un carreau de la carte de l'ammoniac, un lichen de celle de l'azote. Ici la lecture des fichiers, sans carte ni React ; l'affichage
+// du littoral, déchets d'une plage, station d'épuration, maille de mer, médicaments, ancienne mine, décharge ou incinérateur, usine, algues vertes, balise de radioactivité, nappe, rivière, chlordécone) ou un carreau de la carte de l'ammoniac, un lichen de celle de l'azote. Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
 import { ligneEvolution, rangEvolution } from "./evolution.ts";
 import type { Masses } from "./nappesNommees.ts";
 import { type Ammoniac, type Bache, carreauDe, centreCarreau } from "./ammoniac.ts";
 import type { Azote, Lichens } from "./azote.ts";
+import type { Registre } from "./usines.ts";
 import type { PesticidesAir } from "./moulins.ts";
 import { centreMaille, ligneNavires, nomMaille } from "./navires.ts";
 import { epciParCommune, fmtTonnes, GES_SECTEURS, partsGes, somme, territoireGes } from "./ges.ts";
 import { contoursMines, type MinesData, type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN, NIVEAU_MOTS, NIVEAU_NO2, ligneNiveau, niveauBornes, niveauClasse } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "navires" | "medicaments" | "dechets" | "mines" | "algues" | "radio" | "nappe" | "masse" | "riviere" | "metaux" | "evolution" | "ges" | "feu" | "pesticides-air" | "ammoniac" | "azote";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "navires" | "medicaments" | "dechets" | "usine" | "mines" | "algues" | "radio" | "nappe" | "masse" | "riviere" | "metaux" | "evolution" | "ges" | "feu" | "pesticides-air" | "ammoniac" | "azote";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "navires", "medicaments", "dechets", "mines", "algues", "radio", "nappe", "masse", "riviere", "metaux", "evolution", "ges", "feu", "pesticides-air", "ammoniac", "azote"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "navires", "medicaments", "dechets", "usine", "mines", "algues", "radio", "nappe", "masse", "riviere", "metaux", "evolution", "ges", "feu", "pesticides-air", "ammoniac", "azote"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -119,7 +120,7 @@ export function memeEndroit(d: Tableau, i: number, k: string): { cle: string; no
 
 export type Trouve = { nom: string; lon: number; lat: number; ligne: number; /** approche au moins jusque-là (9,5 sinon) */ zoomMin?: number };
 /** Le point de la carte que désigne une fiche, ou null s'il n'est pas (encore) dans les données chargées. */
-export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; masses?: Masses | null; air?: PesticidesAir | null; nh3?: { d: Ammoniac; bache: Bache } | null; azote?: { d: Azote; lichens: Lichens } | null }): Trouve | null {
+export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; masses?: Masses | null; air?: PesticidesAir | null; nh3?: { d: Ammoniac; bache: Bache } | null; azote?: { d: Azote; lichens: Lichens } | null; indus?: Registre | null }): Trouve | null {
   if (r.quoi === "feu") return null; // les feux ont leur propre fichier (feux.ts)
   if (r.quoi === "ammoniac") {
     const c = d.nh3 && carreauDe(d.nh3.bache, r.cle);
@@ -170,7 +171,7 @@ export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; 
     return { nom, lon, lat, ligne };
   }
   if (r.quoi === "mines") return terr.mines ? trouverMine(terr.mines, r.cle) : null;
-  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : r.quoi === "plages" ? terr.plages : r.quoi === "medicaments" ? terr.medicaments : r.quoi === "dechets" ? terr.dechets : r.quoi === "metaux" ? terr.metaux : r.quoi === "algues" ? terr.algues : r.quoi === "radio" ? terr.radio : d.eaux;
+  const t = r.quoi === "littoral" ? terr.rocch : r.quoi === "chlordecone" ? terr.chlordecone : r.quoi === "steu" ? terr.steu : r.quoi === "plages" ? terr.plages : r.quoi === "medicaments" ? terr.medicaments : r.quoi === "dechets" ? terr.dechets : r.quoi === "metaux" ? terr.metaux : r.quoi === "usine" ? (d.indus as Tableau | null | undefined) : r.quoi === "algues" ? terr.algues : r.quoi === "radio" ? terr.radio : d.eaux;
   if (!t || isAbsent(t)) return null;
   const [x, y] = [t.columns.indexOf("lon"), t.columns.indexOf("lat")];
   const rows = t.rows as unknown as Ligne[];

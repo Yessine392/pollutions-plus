@@ -283,6 +283,14 @@ SPECS: dict[str, dict] = {
         "min_rows": 320,
         "max_age": MENSUEL,
     },
+    # Rejets d'usines directement dans l'eau (scripts/build_rejets_eau.py) : refait avec industrie.json
+    "rejets_eau": {
+        "keys": ["source", "annee", "seuil_t", "total_t", "papier", "columns", "rows", "tuyaux", "updated"],
+        "columns": ["id", "nom", "commune", "activite", "lon", "lat", "t", "riviere", "mer", "cumul", "mgl"],
+        "min_rows": 25,
+        "values": {"t": (15000, None), "cumul": (30000, None)},
+        "max_age": MENSUEL,
+    },
     # Anciennes mines (scripts/build_mines.py) : titres expirés, déchets miniers classés, sites d'uranium
     "mines": {"keys": ["source", "updated", "km2", "part", "substances", "titres", "secteurs", "uranium"], "max_age": MENSUEL},
     # Niveau de vie, air et sites Seveso par commune (scripts/build_niveau_vie.py) : un millésime Insee par an

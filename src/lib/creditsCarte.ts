@@ -31,6 +31,8 @@ export type VueCreditee = {
   plastique: boolean;
   /** Décharges et incinérateurs, seuls sur la carte : les autres sites de la vue Industrie sont masqués */
   dechets?: boolean;
+  /** Vannes ou poids des usines, seuls sur la carte eux aussi */
+  usines?: "vannes" | "poids" | null;
   parcs: boolean;
   /** Le relief calculé pour le site est sous les données (fonds papier, sombre et clair) */
   relief: boolean;
@@ -90,6 +92,7 @@ export function sourcesCarte(v: VueCreditee): SourceId[] {
       if (v.nappes && v.nappesNommees) s.push("contoursNappes");
       if (!v.nappes && v.trace) s.push(v.trace === "reseau" ? "reseau" : "traceFleuves");
     } else if (m === "industrie" && v.dechets) s.push("dechets");
+    else if (m === "industrie" && v.usines) s.push("industrie", ...(v.usines === "vannes" ? (["reseau"] as const) : []));
     else if (m === "industrie") {
       s.push("industrie");
       if (v.sols) s.push("sols");
