@@ -121,9 +121,16 @@ export type SourceId =
   | "radio"
   | "atmo"
   | "ammoniac"
+<<<<<<< HEAD
   | "azote"
   | "azoteStations"
   | "corine"
+=======
+  | "airLyon"
+  | "bruitLyon"
+  | "microsLyon"
+  | "bdTopo"
+>>>>>>> origin/main
   | "satpm"
   | "aee_stations"
   | "eurostat"
@@ -459,6 +466,7 @@ export const SOURCES: Record<SourceId, Source> = {
     licence: "cc-by-4",
     mention: "EMEP/CEIP, émissions d'ammoniac",
   },
+<<<<<<< HEAD
   azote: {
     titre: "Dépôts d'azote et de soufre calculés par le modèle EMEP MSC-W",
     producteur: "Institut météorologique norvégien (MET Norway), programme EMEP",
@@ -479,6 +487,35 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://land.copernicus.eu/en/products/corine-land-cover/clc2018",
     licence: "copernicus-terres",
     mention: "CORINE Land Cover 2018",
+=======
+  airLyon: {
+    titre: "Dioxyde d'azote à Lyon, carte annuelle au pas de 10 m",
+    producteur: "Atmo Auvergne-Rhône-Alpes",
+    url: "https://www.data.gouv.fr/datasets/cartes-annuelles-2025",
+    licence: "odbl",
+    mention: "Atmo Auvergne-Rhône-Alpes, cartes annuelles",
+  },
+  bruitLyon: {
+    titre: "Bruit routier de nuit à Lyon, carte stratégique au pas de 10 m",
+    producteur: "Métropole de Lyon",
+    url: "https://www.data.gouv.fr/datasets/bruit-routier-2022-ln-de-la-metropole-de-lyon",
+    licence: "lo2",
+    mention: "Métropole de Lyon, cartes de bruit 2022",
+  },
+  microsLyon: {
+    titre: "Bruit mesuré à Lyon par l'observatoire acoustique",
+    producteur: "Acoucité et Métropole de Lyon",
+    url: "https://data.grandlyon.com/",
+    licence: "lo2",
+    mention: "Acoucité, observatoire du bruit",
+  },
+  bdTopo: {
+    titre: "Immeubles, rues, ponts et relief (BD TOPO, RGE ALTI, Base Adresse Nationale)",
+    producteur: "IGN et partenaires de la Base Adresse Nationale",
+    url: "https://geoservices.ign.fr/bdtopo",
+    licence: "lo2",
+    mention: "IGN, BD TOPO et RGE ALTI",
+>>>>>>> origin/main
   },
   pesticidesAir: {
     titre: "Pesticides mesurés dans l'air ambiant (base PhytAtmo)",
@@ -608,7 +645,7 @@ export function credits(ids: SourceId[]) {
     licences: licences.map((l) => ({ id: l, ...LICENCES[l] })),
     ...(licences.includes("odbl")
       ? {
-          odbl: "Une partie de ces données est sous licence ODbL (OpenStreetMap, indice ATMO) : si vous rediffusez une base qui les contient, elle doit rester sous ODbL et citer sa source.",
+          odbl: "Une partie de ces données est sous licence ODbL (OpenStreetMap, indice ATMO, air de Lyon) : si vous rediffusez une base qui les contient, elle doit rester sous ODbL et citer sa source.",
         }
       : {}),
   };

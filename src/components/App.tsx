@@ -79,6 +79,7 @@ import LegendeGouttes from "./carte/LegendeGouttes";
 import AmmoniacPanneau from "./carte/AmmoniacPanneau";
 import AzotePanneau from "./carte/AzotePanneau";
 import AtmoPanneau from "./carte/AtmoPanneau";
+import { type Couche, coucheDepuisParam } from "@/lib/lyon";
 import { type Ammoniac, carreaux, centreCarreau, css as teinteCss, parKm2, partBat, pct, sommets, teinteAmmoniac, PARTS } from "@/lib/ammoniac";
 import { type Azote, cssRvb, dose, kg as kgHa, lichens, partAmmoniac, sommetsAzote, teinteClasse } from "@/lib/azote";
 import MoulinsPanneau from "./carte/MoulinsPanneau";
@@ -117,6 +118,7 @@ import { usePiege } from "@/lib/usePiege";
 
 const PollutionMap = dynamic(() => import("./PollutionMap"), { ssr: false });
 const SiteView = dynamic(() => import("./site/SiteView"), { ssr: false });
+const LyonVue = dynamic(() => import("./carte/LyonVue"), { ssr: false });
 const Animation = dynamic(() => import("./animation/Animation"), { ssr: false });
 
 const PLAT_KEY = "pp-a-plat";
@@ -595,6 +597,8 @@ export default function App() {
   const retourAutour = useRef<Place | null>(null);
   // vue satellite d'un site (usine, sol pollué…) ouverte par-dessus la carte
   const [site, setSite] = useState<Site | null>(null);
+  // Lyon rue par rue, ouverte par-dessus la carte de France
+  const [lyon, setLyon] = useState<Couche | null>(null);
   const [about, setAbout] = useState(false);
   // mode « Animer dans le temps » : séries annuelles rejouées sur la carte (src/components/animation)
   const [anim, setAnim] = useState(false);
@@ -2482,6 +2486,7 @@ export default function App() {
       if (vue === "industrie" && (fs === "buvard" || fs === "briques")) setFormeSel(fs);
       const sq = siteFromQuery(q);
       if (sq) setSite(sq);
+      setLyon(coucheDepuisParam(q.get("lyon")));
     }, 0);
     return () => clearTimeout(t);
   }, []);
@@ -2493,7 +2498,8 @@ export default function App() {
     q.set("p", mode === "air" ? (pollenOn && pollensTous ? "pollens" : airKey) : ensemble ? "tous" : mode === "eau" ? waterKey : mode === "rivieres" ? rivKey : mode === "territoire" ? terrKey : indusKey);
     if (scale !== defaultScale) q.set("echelle", scale);
     if (showParcs) q.set("parcs", "1");
-    if (platOk && aPlat) q.set("plat", "1");
+    if ((platOk || lyon) && aPlat) q.set("plat", "1");
+    if (lyon) q.set("lyon", lyon);
     if (dechets) q.set("dechets", "1");
     if (usines) q.set("usines", usines);
     if (formeSites) q.set("sites", formeSites);
@@ -2526,12 +2532,20 @@ export default function App() {
       }
     }
     window.history.replaceState(null, "", `?${q}`);
+<<<<<<< HEAD
     compterCarte(q.get("vue") ?? "", showAtmo && mode === "air" ? "atmo" : showNh3 && mode === "air" ? "ammoniac" : showAzote && mode === "air" ? "azote" : showMoulins && mode === "air" ? "pesticides-air" : showFeux && mode === "air" ? "feux" : (q.get("p") ?? ""));
+=======
+    compterCarte(q.get("vue") ?? "", lyon ? "lyon" : showAtmo && mode === "air" ? "atmo" : showNh3 && mode === "air" ? "ammoniac" : showMoulins && mode === "air" ? "pesticides-air" : showFeux && mode === "air" ? "feux" : (q.get("p") ?? ""));
+>>>>>>> origin/main
     // les autres pages proposent « Retour à la carte » vers cette vue exacte
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.appareil ? undefined : place?.label }));
     } catch {}
+<<<<<<< HEAD
   }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showNh3, showAzote, showMoulins, showFeux, feuxDate, calquesParam, anim, platOk, aPlat, dechets, usines, formeSites, pollenOn, pollensTous, releve, releveTrouve, releveFeu]);
+=======
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showNh3, showMoulins, showFeux, feuxDate, calquesParam, anim, platOk, aPlat, dechets, usines, formeSites, pollenOn, pollensTous, releve, releveTrouve, releveFeu, lyon]);
+>>>>>>> origin/main
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;
@@ -2626,6 +2640,7 @@ export default function App() {
         showSat={showSat}
         atmo={atmoCarte}
         onAtmoFail={() => setSansAtmo(true)}
+        onLyon={mode === "air" && scale === "points" && !anim ? () => setLyon("air") : undefined}
         nh3={nh3Vu?.bache ?? null}
         onNh3Fail={() => setSansNh3(true)}
         azote={azVu?.lichens ?? null}
@@ -2709,6 +2724,7 @@ export default function App() {
         />
       )}
       {site && <SiteView key={`${site.lat},${site.lon}`} site={site} onClose={() => setSite(null)} />}
+      {lyon && <LyonVue couche={lyon} onCouche={setLyon} plat={aPlat} onPlat={setAPlat} sombre={theme === "sombre"} onClose={() => setLyon(null)} />}
       {scale === "tiles" && terrList && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center pp-fade bg-[color-mix(in_srgb,var(--pp-bg)_85%,transparent)] p-3 backdrop-blur-sm max-sm:pb-[calc(var(--pp-bas)+3.25rem)] max-sm:pt-[72px] sm:pl-[var(--pp-gauche)] sm:pb-24">
           <div
@@ -3339,6 +3355,15 @@ export default function App() {
                 <span className="text-white/40">{showFeux ? "masquer" : "afficher"}</span>
               </button>
               {showFeux && <FeuxPanneau feux={feux} sans={sansFeux} plat={aPlat} onPlat={setAPlat} onFeu={(f) => onReleve({ quoi: "feu", cle: String(f.id) })} />}
+              <button
+                onClick={() => setLyon("air")}
+                aria-haspopup="dialog"
+                className="pp-toggle flex w-full items-center gap-3 rounded-2xl bg-white/5 px-4 py-2.5 text-left text-xs ring-1 ring-white/10 transition"
+              >
+                <span className="h-3 w-3 shrink-0 rounded-full bg-[#d8361f]" />
+                <span className="flex-1 text-white/80">Lyon rue par rue, immeuble par immeuble</span>
+                <span className="text-white/40">ouvrir</span>
+              </button>
               <div className="flex flex-wrap gap-1.5">
                 {airKeys(false).map((k) => (
                   <Pill key={k} active={airKey === k && !showAtmo && !showNh3 && !showAzote && !showFeux && !showMoulins} onClick={() => choisirAir(k)}>

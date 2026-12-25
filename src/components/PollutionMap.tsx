@@ -361,9 +361,14 @@ type Props = {
   /** ammoniac de l'agriculture, en bâche gonflée ; null : la carte des concentrations */
   nh3?: Bache | null;
   onNh3Fail?: () => void;
+<<<<<<< HEAD
   /** azote déposé sur les bois, en lichens ; null : la carte des concentrations */
   azote?: Lichens | null;
   onAzoteFail?: () => void;
+=======
+  /** ouvre Lyon rue par rue ; absent : pas d'entrée sur la carte */
+  onLyon?: () => void;
+>>>>>>> origin/main
   /** pesticides mesurés dans l'air, un moulin par lieu ; null : la carte des concentrations */
   moulins?: { lieux: LieuAir[]; aPlat: boolean } | null;
   onMoulinsFail?: () => void;
@@ -984,8 +989,12 @@ export default function PollutionMap({
   onAtmoFail,
   nh3 = null,
   onNh3Fail,
+<<<<<<< HEAD
   azote = null,
   onAzoteFail,
+=======
+  onLyon,
+>>>>>>> origin/main
   moulins = null,
   onMoulinsFail,
   feux = null,
@@ -1065,8 +1074,13 @@ export default function PollutionMap({
   onAtmoFailRef.current = onAtmoFail;
   const onNh3FailRef = useRef(onNh3Fail);
   onNh3FailRef.current = onNh3Fail;
+<<<<<<< HEAD
   const onAzoteFailRef = useRef(onAzoteFail);
   onAzoteFailRef.current = onAzoteFail;
+=======
+  const onLyonRef = useRef(onLyon);
+  onLyonRef.current = onLyon;
+>>>>>>> origin/main
   const onMoulinsFailRef = useRef(onMoulinsFail);
   onMoulinsFailRef.current = onMoulinsFail;
   const fumeeRef = useRef<FumeeLayer | null>(null);
@@ -4454,6 +4468,30 @@ export default function PollutionMap({
     const offset: [number, number] = [0, window.innerWidth < 640 ? -window.innerHeight * 0.2 : 0];
     map.flyTo({ center: [repere.lon, repere.lat], zoom: repere.zoom != null ? Math.min(Math.max(map.getZoom(), 6), repere.zoom) : Math.max(map.getZoom(), repere.zoomMin ?? 9.5), offset, speed: 1.4, curve: 1.6 });
   }, [repere]);
+
+  // Vue Air, en approchant de Lyon : l'entrée vers la ville rue par rue
+  const lyonOuvert = !!onLyon;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !lyonOuvert) return;
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "pp-ville";
+    el.textContent = "Lyon en 3D";
+    el.addEventListener("click", (e) => {
+      e.stopPropagation(); // sinon la carte choisirait aussi un point
+      onLyonRef.current?.();
+    });
+    const m = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -14] }).setLngLat([4.835, 45.758]).addTo(map);
+    el.setAttribute("aria-label", "Ouvrir Lyon en 3D, rue par rue");
+    const voir = () => (el.hidden = map.getZoom() < 7);
+    voir();
+    map.on("zoom", voir);
+    return () => {
+      map.off("zoom", voir);
+      m.remove();
+    };
+  }, [lyonOuvert]);
 
   // Autour de chez moi : le cercle et ses points, puis le cadrage quand le lieu ou le rayon change
   useEffect(() => {
