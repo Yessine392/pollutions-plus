@@ -26,12 +26,17 @@ for (const [largeur, hauteur] of [
     await page.setViewportSize({ width: largeur, height: hauteur });
     const errors = await open(page, "/?vue=territoire&p=plages");
     const c = page.getByRole("complementary", { name: "Ce que montre la carte" });
-    await expect(c.locator(".pp-palier-mot").first()).toBeVisible();
+    await expect(c.getByRole("heading", { name: "Ce que la mer nous rend" })).toBeVisible();
+    await expect(c.getByRole("listitem").first()).toBeVisible();
     await expect.poll(() => page.evaluate(() => !!window.__carte && !window.__carte.isMoving())).toBe(true);
     const pointe = await page.evaluate(() => window.__carte!.project([-4.8, 48.4]).x + window.__carte!.getCanvas().getBoundingClientRect().left);
-    for (const boite of await c.locator(".pp-cartouche-num, .pp-palier-mot").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().right))) expect(boite).toBeLessThan(pointe);
-    // un mot simple tient sur une ligne
-    for (const lignes of await c.locator(".pp-palier-mot").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))) expect(lignes).toBeLessThan(1.5);
+    const droites = await c.locator(".pp-cartouche-num, li").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().right));
+    expect(Math.max(...droites)).toBeLessThan(pointe);
+    // six marches nommées, de « très faible » à « extrême » : chaque mot tient sur une ligne
+    await page.goto("/?vue=air&p=no2");
+    const mots = c.locator(".pp-palier-mot");
+    await expect(mots).toHaveCount(6);
+    expect(await mots.last().evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))).toBeLessThan(1.5);
     expect(errors).toEqual([]);
   });
 
