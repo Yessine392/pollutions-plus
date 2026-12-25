@@ -702,6 +702,10 @@ button.pp-marker::after {
   pointer-events: none;
 }
 
+/* une infobulle ouverte près du bord reste au-dessus des sources et des boutons : son lien doit se cliquer */
+.maplibregl-popup {
+  z-index: 3;
+}
 .pp-popup .maplibregl-popup-content {
   background: linear-gradient(165deg, rgba(20, 26, 42, 0.95), rgba(9, 12, 22, 0.94));
   backdrop-filter: blur(12px);
