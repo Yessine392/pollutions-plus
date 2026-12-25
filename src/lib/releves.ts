@@ -1,18 +1,19 @@
 // Fiche d'un relevé : ce que l'on ouvre en cliquant sur un point de mesure de la carte (eau de baignade, coquillages
-// du littoral, déchets d'une plage, station d'épuration, maille de mer, médicaments, ancienne mine, décharge ou incinérateur, usine, algues vertes, balise de radioactivité, nappe, rivière, chlordécone) ou un carreau de la carte de l'ammoniac. Ici la lecture des fichiers, sans carte ni React ; l'affichage
+// du littoral, déchets d'une plage, station d'épuration, maille de mer, médicaments, ancienne mine, décharge ou incinérateur, usine, algues vertes, balise de radioactivité, nappe, rivière, chlordécone) ou un carreau de la carte de l'ammoniac, un lichen de celle de l'azote. Ici la lecture des fichiers, sans carte ni React ; l'affichage
 // est dans components/ReleveCard.tsx.
 import { ligneEvolution, rangEvolution } from "./evolution.ts";
 import type { Masses } from "./nappesNommees.ts";
 import { type Ammoniac, type Bache, carreauDe, centreCarreau } from "./ammoniac.ts";
+import type { Azote, Lichens } from "./azote.ts";
 import type { Registre } from "./usines.ts";
 import type { PesticidesAir } from "./moulins.ts";
 import { centreMaille, ligneNavires, nomMaille } from "./navires.ts";
 import { epciParCommune, fmtTonnes, GES_SECTEURS, partsGes, somme, territoireGes } from "./ges.ts";
 import { contoursMines, type MinesData, type PointsData, type TerrKey, type TerrLayers, FOOT_HA, RADON_LABELS, isAbsent, isArtif, isLum, PRATIQUE, fmtKg, fmtN, NIVEAU_MOTS, NIVEAU_NO2, ligneNiveau, niveauBornes, niveauClasse } from "./territoire.ts";
 
-export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "navires" | "medicaments" | "dechets" | "usine" | "mines" | "algues" | "radio" | "nappe" | "masse" | "riviere" | "metaux" | "evolution" | "ges" | "feu" | "pesticides-air" | "ammoniac";
+export type Quoi = "baignade" | "littoral" | "chlordecone" | "plages" | "steu" | "navires" | "medicaments" | "dechets" | "usine" | "mines" | "algues" | "radio" | "nappe" | "masse" | "riviere" | "metaux" | "evolution" | "ges" | "feu" | "pesticides-air" | "ammoniac" | "azote";
 export type Releve = { quoi: Quoi; cle: string };
-const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "navires", "medicaments", "dechets", "usine", "mines", "algues", "radio", "nappe", "masse", "riviere", "metaux", "evolution", "ges", "feu", "pesticides-air", "ammoniac"];
+const QUOI: Quoi[] = ["baignade", "littoral", "chlordecone", "plages", "steu", "navires", "medicaments", "dechets", "usine", "mines", "algues", "radio", "nappe", "masse", "riviere", "metaux", "evolution", "ges", "feu", "pesticides-air", "ammoniac", "azote"];
 
 /** ?releve=baignade:33009|plage pereire : lien partageable vers une fiche. */
 export const releveVersParam = (r: Releve) => `${r.quoi}:${r.cle}`;
@@ -119,13 +120,17 @@ export function memeEndroit(d: Tableau, i: number, k: string): { cle: string; no
 
 export type Trouve = { nom: string; lon: number; lat: number; ligne: number; /** approche au moins jusque-là (9,5 sinon) */ zoomMin?: number };
 /** Le point de la carte que désigne une fiche, ou null s'il n'est pas (encore) dans les données chargées. */
-export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; masses?: Masses | null; air?: PesticidesAir | null; nh3?: { d: Ammoniac; bache: Bache } | null; indus?: Registre | null }): Trouve | null {
+export function trouver(r: Releve, d: { terr: TerrLayers; eaux: Tableau | null; masses?: Masses | null; air?: PesticidesAir | null; nh3?: { d: Ammoniac; bache: Bache } | null; azote?: { d: Azote; lichens: Lichens } | null; indus?: Registre | null }): Trouve | null {
   if (r.quoi === "feu") return null; // les feux ont leur propre fichier (feux.ts)
   if (r.quoi === "ammoniac") {
     const c = d.nh3 && carreauDe(d.nh3.bache, r.cle);
     if (!c) return null;
     const [lon, lat] = centreCarreau(c);
     return { nom: d.nh3!.d.departements[c.dep].nom, lon, lat, ligne: c.dep, zoomMin: c.l === 3 ? 6.8 : 8.2 };
+  }
+  if (r.quoi === "azote") {
+    const l = d.azote?.lichens.parCle.get(r.cle);
+    return l ? { nom: d.azote!.d.departements[l.dep].nom, lon: l.lon, lat: l.lat, ligne: l.dep, zoomMin: r.cle.startsWith("m") ? 8.6 : 6.6 } : null;
   }
   const { terr } = d;
   if (r.quoi === "masse") {
