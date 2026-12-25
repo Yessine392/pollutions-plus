@@ -117,6 +117,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "lyon",
+    titre: "Lyon rue par rue",
+    quoi: "air et bruit de nuit calculés tous les 10 m, stations, sols signalés, relief et hauteur de 50 815 immeubles",
+    source: "Atmo Auvergne-Rhône-Alpes, Métropole de Lyon, Acoucité, Géorisques, IGN",
+    url: "https://www.data.gouv.fr/datasets/cartes-annuelles-2025",
+    licence: "ODbL (air), Licence Ouverte 2.0 (le reste)",
+    rythme: "une fois par an, à la main",
+    maxDays: 400,
+  },
+  {
     file: "atmo",
     titre: "Indice ATMO officiel",
     quoi: "indice de chaque commune et classe de cinq polluants, résumés par mailles de 12 km",
@@ -334,6 +344,16 @@ const JEUX: Jeu[] = [
     url: "https://hubeau.eaufrance.fr/page/api-qualite-cours-deau",
     licence: "Licence Ouverte 2.0",
     rythme: "chaque mois, le 18",
+    maxDays: 45,
+  },
+  {
+    file: "rejets_eau",
+    titre: "Rejets d'usines directement dans l'eau",
+    quoi: "demande chimique en oxygène (DCO) déclarée par les usines qui rejettent directement en rivière ou en mer, à partir de 150 tonnes par an, et cumul le long des cours d'eau",
+    source: "Géorisques, registre des émissions polluantes (IREP) ; tracé et débit moyen : HydroRIVERS",
+    url: "https://www.georisques.gouv.fr/risques/registre-des-emissions-polluantes",
+    licence: "Licence Ouverte 2.0 (registre) ; licence HydroSHEDS (tracé et débit)",
+    rythme: "chaque mois, le 6 (déclarations annuelles)",
     maxDays: 45,
   },
   {
