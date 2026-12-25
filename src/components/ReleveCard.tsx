@@ -34,6 +34,8 @@ import { MINI_POINTS, teinteEau, type Masses } from "@/lib/nappesNommees";
 import type { NappeKey } from "@/lib/papier";
 import type { Ammoniac, Bache } from "@/lib/ammoniac";
 import AmmoniacFiche from "./carte/AmmoniacFiche";
+import type { Azote, Lichens } from "@/lib/azote";
+import AzoteFiche from "./carte/AzoteFiche";
 import { type NaviresData, densite, densiteFr, rang, teinteNavires, tonnesFr, total, tropBas } from "@/lib/navires";
 import { MEDIC_CLASSES, type Medic, type MedicData, fmtMedic, ligneMedic, medicClass, medicVoisins } from "@/lib/medicaments";
 import { cssEcart, ecart, type EvolutionData, fmtEcart, ligneEvolution, type LigneEvolution, motEcart, nomPoint } from "@/lib/evolution";
@@ -1222,6 +1224,7 @@ export default function ReleveCard({
   indus,
   masses,
   nh3,
+  azote,
   air,
   rivKey,
   onClose,
@@ -1238,6 +1241,7 @@ export default function ReleveCard({
   indus: Registre | null;
   masses: Masses | null;
   nh3: { d: Ammoniac; bache: Bache } | null;
+  azote: { d: Azote; lichens: Lichens } | null;
   air?: PesticidesAir | null;
   rivKey: RiverKey;
   onClose: () => void;
@@ -1268,6 +1272,7 @@ export default function ReleveCard({
   if (quoi === "usine" && indus) return <UsineFiche d={indus} i={ligne} eau={terr.rejets_eau ?? null} nom={nomPropre(nom)} boutons={boutons(ici)} onClose={onClose} />;
 
   if (quoi === "ammoniac" && nh3) return <AmmoniacFiche d={nh3.d} bache={nh3.bache} cle={cle} boutons={boutons(ici)} onClose={onClose} />;
+  if (quoi === "azote" && azote) return <AzoteFiche d={azote.d} lichens={azote.lichens} cle={cle} boutons={boutons(ici)} onClose={onClose} />;
   if (quoi === "pesticides-air" && air) {
     const l = air.lieux[ligne];
     return <FicheMoulin l={l} source={air.source} onClose={onClose} boutons={boutons({ label: l.nom, lat, lon, citycode: l.insee ?? undefined })} />;
