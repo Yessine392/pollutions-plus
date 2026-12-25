@@ -91,8 +91,8 @@ function tient(p: { mot: string }[], largeur: number) {
 
 function Paliers({ l }: { l: NonNullable<CartoucheData["legende"]> }) {
   const p = l.paliers!;
-  // des familles, pas des marches : au-delà de sept, chaque nom à côté de sa couleur
-  if (p.length > 7 && p.every((x) => x.mot && !x.seuil))
+  // des familles, pas des marches : à partir de sept, chaque nom à côté de sa couleur
+  if (p.length > 6 && p.every((x) => x.mot && !x.seuil))
     return (
       <ul className="mt-3 grid w-[288px] max-w-full grid-cols-2 xl:grid-cols-3 gap-x-3 gap-y-1.5">
         {p.map((x) => (

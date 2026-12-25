@@ -295,7 +295,7 @@ export const TERR: Record<TerrKey, { label: string; short: string; blurb: string
   },
 };
 /** Couches dessinées en volume sur les deux fonds du site ; leur version à plat reste au choix du visiteur */
-export const EN_VOLUME = ["ges", "pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "navires", "plages", "medicaments", "mines", "niveau", "algues", "radio"] as const satisfies TerrKey[];
+export const EN_VOLUME = ["ges", "pesticides", "artif", "radon", "baignade", "littoral", "nitrates", "steu", "navires", "plages", "medicaments", "mines", "niveau", "algues", "radio", "casias", "x-pest", "lumiere-ext"] as const satisfies TerrKey[];
 export const isVolume = (k: TerrKey): k is (typeof EN_VOLUME)[number] => (EN_VOLUME as readonly TerrKey[]).includes(k);
 export const terrKeys = Object.keys(TERR) as TerrKey[];
 export const BIV_KEYS: BivKey[] = ["x-pest", "x-no3", "x-pfas"];
