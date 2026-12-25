@@ -361,14 +361,11 @@ type Props = {
   /** ammoniac de l'agriculture, en bâche gonflée ; null : la carte des concentrations */
   nh3?: Bache | null;
   onNh3Fail?: () => void;
-<<<<<<< HEAD
   /** azote déposé sur les bois, en lichens ; null : la carte des concentrations */
   azote?: Lichens | null;
   onAzoteFail?: () => void;
-=======
   /** ouvre Lyon rue par rue ; absent : pas d'entrée sur la carte */
   onLyon?: () => void;
->>>>>>> origin/main
   /** pesticides mesurés dans l'air, un moulin par lieu ; null : la carte des concentrations */
   moulins?: { lieux: LieuAir[]; aPlat: boolean } | null;
   onMoulinsFail?: () => void;
@@ -989,12 +986,9 @@ export default function PollutionMap({
   onAtmoFail,
   nh3 = null,
   onNh3Fail,
-<<<<<<< HEAD
   azote = null,
   onAzoteFail,
-=======
   onLyon,
->>>>>>> origin/main
   moulins = null,
   onMoulinsFail,
   feux = null,
@@ -1074,13 +1068,10 @@ export default function PollutionMap({
   onAtmoFailRef.current = onAtmoFail;
   const onNh3FailRef = useRef(onNh3Fail);
   onNh3FailRef.current = onNh3Fail;
-<<<<<<< HEAD
   const onAzoteFailRef = useRef(onAzoteFail);
   onAzoteFailRef.current = onAzoteFail;
-=======
   const onLyonRef = useRef(onLyon);
   onLyonRef.current = onLyon;
->>>>>>> origin/main
   const onMoulinsFailRef = useRef(onMoulinsFail);
   onMoulinsFailRef.current = onMoulinsFail;
   const fumeeRef = useRef<FumeeLayer | null>(null);

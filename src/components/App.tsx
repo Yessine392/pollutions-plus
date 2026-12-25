@@ -2532,20 +2532,12 @@ export default function App() {
       }
     }
     window.history.replaceState(null, "", `?${q}`);
-<<<<<<< HEAD
-    compterCarte(q.get("vue") ?? "", showAtmo && mode === "air" ? "atmo" : showNh3 && mode === "air" ? "ammoniac" : showAzote && mode === "air" ? "azote" : showMoulins && mode === "air" ? "pesticides-air" : showFeux && mode === "air" ? "feux" : (q.get("p") ?? ""));
-=======
-    compterCarte(q.get("vue") ?? "", lyon ? "lyon" : showAtmo && mode === "air" ? "atmo" : showNh3 && mode === "air" ? "ammoniac" : showMoulins && mode === "air" ? "pesticides-air" : showFeux && mode === "air" ? "feux" : (q.get("p") ?? ""));
->>>>>>> origin/main
+    compterCarte(q.get("vue") ?? "", lyon ? "lyon" : showAtmo && mode === "air" ? "atmo" : showNh3 && mode === "air" ? "ammoniac" : showAzote && mode === "air" ? "azote" : showMoulins && mode === "air" ? "pesticides-air" : showFeux && mode === "air" ? "feux" : (q.get("p") ?? ""));
     // les autres pages proposent « Retour à la carte » vers cette vue exacte
     try {
       sessionStorage.setItem(CARTE_KEY, JSON.stringify({ q: q.toString(), vue: q.get("vue"), lieu: place?.appareil ? undefined : place?.label }));
     } catch {}
-<<<<<<< HEAD
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showNh3, showAzote, showMoulins, showFeux, feuxDate, calquesParam, anim, platOk, aPlat, dechets, usines, formeSites, pollenOn, pollensTous, releve, releveTrouve, releveFeu]);
-=======
-  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showNh3, showMoulins, showFeux, feuxDate, calquesParam, anim, platOk, aPlat, dechets, usines, formeSites, pollenOn, pollensTous, releve, releveTrouve, releveFeu, lyon]);
->>>>>>> origin/main
+  }, [mode, airKey, waterKey, ensemble, indusKey, rivKey, terrKey, place, autourOn, rayon, site, scale, defaultScale, showParcs, showSat, showAtmo, showNh3, showAzote, showMoulins, showFeux, feuxDate, calquesParam, anim, platOk, aPlat, dechets, usines, formeSites, pollenOn, pollensTous, releve, releveTrouve, releveFeu, lyon]);
   const a = AIR[airKey];
   const w = EAU[waterKey];
   const vueUrl = mode === "rivieres" && milieu === "nap" ? "nappes" : mode;

@@ -121,16 +121,13 @@ export type SourceId =
   | "radio"
   | "atmo"
   | "ammoniac"
-<<<<<<< HEAD
   | "azote"
   | "azoteStations"
   | "corine"
-=======
   | "airLyon"
   | "bruitLyon"
   | "microsLyon"
   | "bdTopo"
->>>>>>> origin/main
   | "satpm"
   | "aee_stations"
   | "eurostat"
@@ -466,7 +463,6 @@ export const SOURCES: Record<SourceId, Source> = {
     licence: "cc-by-4",
     mention: "EMEP/CEIP, émissions d'ammoniac",
   },
-<<<<<<< HEAD
   azote: {
     titre: "Dépôts d'azote et de soufre calculés par le modèle EMEP MSC-W",
     producteur: "Institut météorologique norvégien (MET Norway), programme EMEP",
@@ -487,7 +483,7 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://land.copernicus.eu/en/products/corine-land-cover/clc2018",
     licence: "copernicus-terres",
     mention: "CORINE Land Cover 2018",
-=======
+  },
   airLyon: {
     titre: "Dioxyde d'azote à Lyon, carte annuelle au pas de 10 m",
     producteur: "Atmo Auvergne-Rhône-Alpes",
@@ -515,7 +511,6 @@ export const SOURCES: Record<SourceId, Source> = {
     url: "https://geoservices.ign.fr/bdtopo",
     licence: "lo2",
     mention: "IGN, BD TOPO et RGE ALTI",
->>>>>>> origin/main
   },
   pesticidesAir: {
     titre: "Pesticides mesurés dans l'air ambiant (base PhytAtmo)",

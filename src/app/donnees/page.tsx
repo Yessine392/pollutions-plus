@@ -117,7 +117,6 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
-<<<<<<< HEAD
     file: "azote",
     titre: "Azote qui retombe sur les bois",
     quoi: "calcul des kilos d'azote déposés par hectare sur les feuillus, les résineux, les plans d'eau et les pelouses, par mailles de 0,1°, en métropole, et évolution depuis 1990 ; comparaison à neuf stations de pluie",
@@ -126,7 +125,8 @@ const JEUX: Jeu[] = [
     licence: "CC BY 4.0 ; Copernicus",
     rythme: "chaque mois, le 24 (un millésime par an)",
     maxDays: 45,
-=======
+  },
+  {
     file: "lyon",
     titre: "Lyon rue par rue",
     quoi: "air et bruit de nuit calculés tous les 10 m, stations, sols signalés, relief et hauteur de 50 815 immeubles",
@@ -135,7 +135,6 @@ const JEUX: Jeu[] = [
     licence: "ODbL (air), Licence Ouverte 2.0 (le reste)",
     rythme: "une fois par an, à la main",
     maxDays: 400,
->>>>>>> origin/main
   },
   {
     file: "atmo",
