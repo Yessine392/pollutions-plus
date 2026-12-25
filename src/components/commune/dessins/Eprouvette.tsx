@@ -6,7 +6,8 @@ const HAUT = 1.6; // le verre contient 1,6 fois la limite
 const [Y0, Y1] = [186, 24];
 const y = (r: number) => Y0 - (Math.min(HAUT, Math.max(0, r)) / HAUT) * (Y0 - Y1);
 
-export function Eprouvette({ ratio, dernier, id, mot = "limite", className = "", label }: { ratio: number | null; dernier?: number | null; id: string; mot?: string; className?: string; label: string }) {
+/** `depasse` : limite dépassée selon l'ARS, sans valeur publiée. Le verre est hachuré au-delà de la limite, sans hauteur à lire. */
+export function Eprouvette({ ratio, dernier, depasse = false, id, mot = "limite", className = "", label }: { ratio: number | null; dernier?: number | null; depasse?: boolean; id: string; mot?: string; className?: string; label: string }) {
   const plein = ratio != null && ratio > HAUT;
   const n = plein ? 18 : y(ratio ?? 0);
   const c = ratio == null ? "transparent" : `var(--pp-palier-${palierEau(ratio)})`;
@@ -23,10 +24,16 @@ export function Eprouvette({ ratio, dernier, id, mot = "limite", className = "",
           <stop offset="0.45" stopColor="#fff" stopOpacity="0" />
           <stop offset="1" stopColor="#000" stopOpacity="0.26" />
         </linearGradient>
+        {depasse && (
+          <pattern id={`hachures-${id}`} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width={3} height={7} fill="var(--pp-palier-3)" />
+          </pattern>
+        )}
       </defs>
       <ellipse cx={38} cy={192} rx={20} ry={3.5} fill="#000" opacity={0.14} />
       <path d={`${verre}Z`} fill="var(--color-white)" fillOpacity={0.05} />
       <g clipPath={`url(#verre-${id})`}>
+        {depasse && <rect x={15} y={y(1.25)} width={40} height={200 - y(1.25)} fill={`url(#hachures-${id})`} opacity={0.75} />}
         {ratio != null && ratio > 0 && (
           <>
             <rect x={15} y={n} width={40} height={200 - n} fill={c} />

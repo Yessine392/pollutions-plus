@@ -14,7 +14,7 @@ import { teinteRampe } from "./volumes.ts";
 import { METAUX, depasse, fmtTeneur, mesureMetal, pxParKm, type Coulee } from "./metaux.ts";
 import { ecart, fmtEcart, type EvolutionData, type LigneEvolution, milieuEvolution, motEcart, nomPoint, PORTEE_KM, rayonPlat, teinteEcart, type Vise } from "./evolution.ts";
 import { encre } from "./theme.ts";
-import { EVOLUTION_KEYS, isEvolution, type EvolutionKey, METAUX_KEYS, isMetal, type MetalKey, type MetauxData, BRUIT_KEYS, BRUIT_TUILES, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ALGUES_MILIEUX, ligneAlgues, type AlguesData, type AlguesGrille, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, RADIO_RAMPE, ligneRadio, radioSol, type RadioData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv, type LigneNiveau, type NiveauData, ligneNiveau, niveauClasse, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, NIVEAU_NO2 } from "./territoire";
+import { EVOLUTION_KEYS, isEvolution, type EvolutionKey, METAUX_KEYS, isMetal, type MetalKey, type MetauxData, BRUIT_KEYS, BRUIT_TUILES, BRUIT_ZOOM_VRAI, bruitClasses, BRUIT_OMS, type BruitKey, isBruitNuit, ROCCH_CLASSES, ROCCH_NC, rocchClass, rocchRatio, teneurHumide, type RocchData, ALGUES_MILIEUX, ligneAlgues, type AlguesData, type AlguesGrille, STEU_ETATS, ligneSteu, steuEtat, type SteuData, CLASSES_MINE, MINERAIS, contoursMines, type MinesData, RADIO_RAMPE, ligneRadio, radioSol, type RadioData, ARTIF_RAMP, EVOL_RAMP, FOOT_HA, isArtif, isLum, LUM_RAMP, PRATIQUE, BAIGNADE_Q, BIV_COLORS, CHLORD_CLASSES, ZV_COLOR, chlordClass, isAbsent, type Biv, type PestData, type PointsData, RADON_LABELS, type TerrKey, type TerrLayers, bivExprs, bivariate, classify, comCode, communeValues, esc, fillExprs, fmtKg, fmtN, isBiv, type LigneNiveau, type NiveauData, ligneNiveau, niveauClasse, NIVEAU_COULEURS, NIVEAU_KM, NIVEAU_MOTS, NIVEAU_NO2 } from "./territoire";
 
 const FILL_LAYERS = ["tc-fill-fr", "tc-fill", "tc-line"];
 const POINT_LAYERS = ["baignade-glow", "baignade", "sis", "chlord-glow", "chlord", "rocch-glow", "rocch", "steu", "plages", "medic", "mines-points", "algues", "radio"];
@@ -171,13 +171,14 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
   );
 
   // Bruit : tuiles vectorielles du site, une source par carte. Une couche masquée ne demande aucune tuile.
+  // Jusqu'au zoom 8, chaque point porte le niveau dépassé sur un dixième du carré de 850 m qui l'entoure (scripts/bruit_loin.py).
   for (const k of BRUIT_KEYS) {
     const classes = bruitClasses(k);
     const couleur = ["match", ["get", "n"], ...classes.flatMap((c) => [c.cle, c.color]), "rgba(0,0,0,0)"] as unknown as maplibregl.ExpressionSpecification;
     map.addSource(`bruit-${k}`, {
       type: "vector",
       tiles: [`${window.location.origin}/data/bruit/${BRUIT_TUILES[k]}/{z}/{x}/{y}.pbf`],
-      minzoom: 5,
+      minzoom: 3,
       maxzoom: 10,
       attribution: "Cerema, DRIEAT, cartes de bruit stratégiques 2022",
     });
@@ -187,7 +188,6 @@ export function addTerritoireLayers(map: maplibregl.Map, beforeId: string | unde
         type: "fill",
         source: `bruit-${k}`,
         "source-layer": "bruit",
-        minzoom: 5,
         layout: { visibility: "none", "fill-sort-key": ["match", ["get", "n"], ...classes.flatMap((c, i) => [c.cle, i]), 0] as unknown as maplibregl.ExpressionSpecification },
         // de près, le plan ou la photo doit rester lisible sous la couleur
         paint: { "fill-color": couleur, "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.92, 12, 0.72, 15, 0.55] },
@@ -506,7 +506,7 @@ export function bindTerritoirePopups(map: maplibregl.Map, get: () => State, pied
       // là où deux bandes se touchent, la plus forte
       const classes = bruitClasses(k);
       const i = Math.max(...(e.features ?? []).map((f) => classes.findIndex((c) => c.cle === f.properties.n)));
-      if (i >= 0) show(e, bruitHtml(k, i));
+      if (i >= 0) show(e, bruitHtml(k, i, map.getZoom() < BRUIT_ZOOM_VRAI));
     });
     map.on("mouseleave", `bruit-${k}`, () => {
       map.getCanvas().style.cursor = "";
@@ -919,13 +919,14 @@ export function evolutionHtml(d: EvolutionData, vu: Vise, k: EvolutionKey) {
 }
 
 /** Bulle d'une carte de bruit : le niveau à cet endroit, comparé au repère de l'OMS. */
-function bruitHtml(k: BruitKey, i: number) {
+function bruitHtml(k: BruitKey, i: number, loin: boolean) {
   const c = bruitClasses(k)[i];
   const quoi = `${k.startsWith("bruit-rail") ? "Trains" : "Routes"} · ${isBruitNuit(k) ? "la nuit, de 22 h à 6 h" : "moyenne sur 24 heures"}`;
   return (
     `<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.75">${quoi}</div>` +
     `<div style="font-weight:600"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:${c.color}"></span>${c.label}</div>` +
-    `<div style="opacity:.8;font-size:12px;margin-top:2px">Repère de l'OMS : ${BRUIT_OMS[k]} dB</div>`
+    `<div style="opacity:.8;font-size:12px;margin-top:2px">Repère de l'OMS : ${BRUIT_OMS[k]} dB</div>` +
+    (loin ? `<div style="opacity:.8;font-size:12px;margin-top:2px">Vue d'ensemble : niveau dépassé sur un dixième des environs. Zoomez pour voir chaque bande.</div>` : "")
   );
 }
 

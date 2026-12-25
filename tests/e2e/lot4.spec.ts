@@ -32,6 +32,16 @@ test("Territoire : le bruit des routes et des trains, de jour et de nuit", async
   expect(errors).toEqual([]);
 });
 
+test("Territoire : la carte du bruit se dessine dès l'ouverture, avec plusieurs niveaux", async ({ page }) => {
+  await page.setViewportSize({ width: 1086, height: 622 });
+  const errors = await open(page, "/?vue=territoire&p=bruit");
+  await expectDrawn(page, ["bruit-bruit"]);
+  expect(await page.evaluate(() => window.__carte!.getZoom())).toBeLessThan(5);
+  const niveaux = await page.evaluate(() => [...new Set((window.__carte!.queryRenderedFeatures({ layers: ["bruit-bruit"] }) as { properties: { n: number } }[]).map((f) => f.properties.n))]);
+  expect(niveaux.length).toBeGreaterThanOrEqual(4);
+  expect(errors).toEqual([]);
+});
+
 test("Territoire : l'ancien lien du bruit des industries ouvre les routes", async ({ page }) => {
   await open(page, "/?vue=territoire&p=bruit-ind");
   await expect(page.getByRole("group", { name: "Source de bruit" }).getByRole("button", { name: "Routes", exact: true })).toHaveAttribute("aria-pressed", "true");

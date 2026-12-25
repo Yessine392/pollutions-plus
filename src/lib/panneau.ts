@@ -7,6 +7,14 @@ export const panneauMasque = () => !!document.querySelector('main[data-menu="fer
 /** Marge gauche d'un cadrage de la carte : le panneau s'il est ouvert, sinon une simple respiration. */
 export const margeGauche = (telephone = 30, ouvert = 420) => (window.innerWidth < 640 ? telephone : panneauMasque() ? 60 : ouvert);
 
+/** Marge gauche pour cadrer la France entière : après le panneau, le cartouche (Cartouche.tsx) ne doit pas couvrir l'ouest du pays. */
+export function margePays(menuFerme: boolean) {
+  const w = window.innerWidth;
+  const panneau = menuFerme ? 28 : 400;
+  if (w < 1024) return panneau; // cartouche réduit, en bas
+  return panneau + (w >= 1536 ? 380 : w >= 1280 ? 310 : 215);
+}
+
 /**
  * Téléphone : place prise en haut par la barre de recherche et en bas par le volet des réglages (ouvert ou
  * non) et la frise, plafonnée pour toujours laisser de quoi cadrer.

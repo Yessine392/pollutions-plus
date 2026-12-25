@@ -185,7 +185,7 @@ export function LegendeDix({ c, serre = false }: { c: CarteDix; serre?: boolean 
       </ul>
       <p className={`${serre ? "mt-2.5" : "mt-4"} text-white/55`}>Teinte des communes : leur eau du robinet, pire analyse sur 12 mois.</p>
       <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-white/70">
-        {[...EAU, { v: "nul", t: "pas d'analyse" }].map((e) => (
+        {[...EAU, { v: "nul", t: "pas mesurée ici" }].map((e) => (
           <li key={e.v} className="flex items-center gap-1.5">
             <span aria-hidden="true" className="h-[0.8em] w-[0.8em] rounded-[2px] ring-1 ring-white/15" style={{ background: `var(--pp-palier-${e.v})` }} />
             {e.t}

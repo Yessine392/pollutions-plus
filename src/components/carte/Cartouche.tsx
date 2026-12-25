@@ -82,12 +82,19 @@ function Parts({ p }: { p: NonNullable<CartoucheData["parts"]> }) {
   );
 }
 
+/** Le plus long mot tient-il dans une colonne ? Au-delà, la légende passe en liste : un mot coupé (« éclat-s ») ne se lit pas. */
+const LETTRE = 5.2; // chasse de la police à 9,5 px, espacement compris
+function tient(p: { mot: string }[], largeur: number) {
+  const long = Math.max(...p.flatMap((x) => x.mot.split(/[\s\u00ad-]/)).map((m) => m.length));
+  return long * LETTRE <= (largeur - 3 * (p.length - 1)) / p.length;
+}
+
 function Paliers({ l }: { l: NonNullable<CartoucheData["legende"]> }) {
   const p = l.paliers!;
   // des familles, pas des marches : à partir de sept, chaque nom à côté de sa couleur
   if (p.length > 6 && p.every((x) => x.mot && !x.seuil))
     return (
-      <ul className="mt-3 grid w-[288px] max-w-full grid-cols-3 gap-x-3 gap-y-1.5">
+      <ul className="mt-3 grid w-[288px] max-w-full grid-cols-2 xl:grid-cols-3 gap-x-3 gap-y-1.5">
         {p.map((x) => (
           <li key={x.mot} className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-white/80">
             <span className="h-2.5 w-2.5 shrink-0 rounded-[2px] ring-1 ring-black/20" style={{ background: x.couleur }} aria-hidden="true" />
@@ -96,9 +103,12 @@ function Paliers({ l }: { l: NonNullable<CartoucheData["legende"]> }) {
         ))}
       </ul>
     );
+  const largeur = p.length > 4 ? 288 : 236;
+  // le cartouche fait 220 px de large sous 1280 px (voir plus bas)
+  const liste = !tient(p, largeur) ? "toujours" : !tient(p, 220) ? "etroit" : undefined;
   return (
-    <div className="pp-paliers mt-3 max-w-full" style={{ width: p.length > 4 ? 288 : 236 }}>
-      <div className="flex gap-[3px]">
+    <div className="pp-paliers mt-3 max-w-full" style={{ width: largeur }} data-liste={liste}>
+      <div className="pp-paliers-rang flex gap-[3px]">
         {p.map((x, i) => (
           <div key={i} className="pp-palier min-w-0 flex-1" data-actif={l.actif === i || undefined}>
             <span className="pp-palier-seuil">{x.seuil}</span>
@@ -142,7 +152,7 @@ export default function Cartouche({
       <p className="pp-display mt-0.5 text-[19px] leading-[1.05] text-white">{data.titre}</p>
       {data.chiffre && (
         <p className="mt-1 flex items-baseline gap-1.5">
-          <span className="pp-display pp-cartouche-num text-[20px] leading-none">{data.chiffre.compteur != null ? <Compteur valeur={data.chiffre.compteur} /> : data.chiffre.valeur}</span>
+          <span className="pp-display pp-cartouche-num whitespace-nowrap text-[20px] leading-none">{data.chiffre.compteur != null ? <Compteur valeur={data.chiffre.compteur} /> : data.chiffre.valeur}</span>
           <span className="text-[11px] leading-tight text-white/75">{data.chiffre.unite}</span>
         </p>
       )}
@@ -163,7 +173,7 @@ export default function Cartouche({
           className="pp-fade mt-4 flex items-baseline gap-2"
           data-compteur={data.chiffre.compteur != null || undefined}
         >
-          <span className="pp-display pp-cartouche-num text-[28px] leading-none 2xl:text-[34px]">
+          <span className="pp-display pp-cartouche-num whitespace-nowrap text-[28px] leading-none 2xl:text-[34px]">
             {data.chiffre.compteur != null ? <Compteur valeur={data.chiffre.compteur} /> : data.chiffre.valeur}
           </span>
           <span className="text-[13px] text-white/75">{data.chiffre.unite}</span>

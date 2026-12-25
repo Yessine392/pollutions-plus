@@ -42,7 +42,7 @@ export default function RecitMap({ etape, couches, grille, rendus }: { etape: Et
         container: ref.current,
         style: STYLE_CARTO,
         center: etape.vue.center,
-        zoom: etape.vue.zoom - mobileShift(),
+        zoom: etape.vue.zoom - recul(),
         interactive: false,
         attributionControl: { compact: true, ...(sources.length ? { customAttribution: creditsHtml(sources) } : {}) },
       });
@@ -54,6 +54,7 @@ export default function RecitMap({ etape, couches, grille, rendus }: { etape: Et
     mapRef.current = map;
     let cancelled = false;
     map.on("load", async () => {
+      nomsLisibles(map);
       if (rendus?.length) poserRendus(map, rendus);
       // Grille satellite sous les points, sous les libellés du fond
       if (grille) {
@@ -68,6 +69,8 @@ export default function RecitMap({ etape, couches, grille, rendus }: { etape: Et
           );
         }
       }
+      // les points passent sous les noms de lieux, qui restent lisibles même quand ils couvrent le pays
+      const noms = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
       for (const c of couches) {
         const t = c.taille ?? 1;
         map.addSource(c.id, { type: "geojson", data: fc(c.pts) });
@@ -83,7 +86,7 @@ export default function RecitMap({ etape, couches, grille, rendus }: { etape: Et
             "circle-blur": 1,
             "circle-opacity-transition": { duration: 900 },
           },
-        });
+        }, noms);
         map.addLayer({
           id: c.id,
           type: "circle",
@@ -106,7 +109,7 @@ export default function RecitMap({ etape, couches, grille, rendus }: { etape: Et
             "circle-stroke-opacity": 0,
             "circle-stroke-opacity-transition": { duration: 900 },
           },
-        });
+        }, noms);
       }
       ready.current = true;
       apply(map, last.current, couches, false);
@@ -129,7 +132,7 @@ export default function RecitMap({ etape, couches, grille, rendus }: { etape: Et
   }, [etape, couches]);
 
   return (
-    <div className="absolute inset-0">
+    <div className="pp-recit-carte absolute inset-0">
       <div ref={ref} className="h-full w-full" />
     </div>
   );
@@ -137,7 +140,7 @@ export default function RecitMap({ etape, couches, grille, rendus }: { etape: Et
 
 function apply(map: maplibregl.Map, e: Etape, couches: Couche[], anim: boolean) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const cam = { center: e.vue.center, zoom: e.vue.zoom - mobileShift(), padding: cardPadding() };
+  const cam = { center: e.vue.center, zoom: e.vue.zoom - recul(), padding: cardPadding() };
   if (anim && !reduce) map.flyTo({ ...cam, duration: 2200, essential: false });
   else map.jumpTo(cam);
   for (const c of couches) {
@@ -160,6 +163,17 @@ function apply(map: maplibregl.Map, e: Etape, couches: Couche[], anim: boolean) 
 const RENDUS: Rendu[] = ["nuit", "artif-sombre"];
 const SOURCE_RENDU = { nuit: "lumiere", "artif-sombre": "artif" } as const satisfies Record<Rendu, SourceId>;
 
+/** Les noms du fond sont gris et fins : sur les lumières ou les points, il leur faut du blanc et un contour franc. */
+function nomsLisibles(map: maplibregl.Map) {
+  for (const l of map.getStyle().layers) {
+    if (l.type !== "symbol" || !l.layout?.["text-field"]) continue;
+    map.setPaintProperty(l.id, "text-color", "#f4f6fb");
+    map.setPaintProperty(l.id, "text-halo-color", NUIT);
+    map.setPaintProperty(l.id, "text-halo-width", 2);
+    map.setPaintProperty(l.id, "text-halo-blur", 0.5);
+  }
+}
+
 /** Un fond uni, de la couleur du bord des rendus, puis les rendus : le fond de carte disparaît dessous, ses noms restent dessus. */
 function poserRendus(map: maplibregl.Map, rendus: Rendu[]) {
   const noms = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
@@ -175,7 +189,7 @@ function poserRendus(map: maplibregl.Map, rendus: Rendu[]) {
 function etiqueter(map: maplibregl.Map, e: Etape, avant: maplibregl.Marker[]) {
   avant.forEach((m) => m.remove());
   // places à l'arrivée du vol, en pixels
-  const monde = 512 * 2 ** (e.vue.zoom - mobileShift());
+  const monde = 512 * 2 ** (e.vue.zoom - recul());
   const place = ([lon, lat]: Repere) => [(lon / 360) * monde, (-mercY(lat) / (2 * Math.PI)) * monde];
   const posees: Repere[] = [];
   for (const r of e.reperes ?? []) {
@@ -200,15 +214,19 @@ function etiqueter(map: maplibregl.Map, e: Etape, avant: maplibregl.Marker[]) {
 
 // Sur grand écran, le texte occupe la gauche : on centre la carte sur la partie visible ; ailleurs, le texte monte
 // du bas, donc la carte se tient dans le haut de l'écran
+const TEXTE = 500; // bord droit du bloc de texte, marge comprise (Recit.tsx)
+const LARGEUR_PAYS = 660; // la France au zoom des vues d'ensemble, en pixels
 function cardPadding() {
   const w = window.innerWidth;
-  if (w >= 1024) return { left: Math.min(520, w * 0.4), top: 0, right: 0, bottom: 0 };
+  if (w >= 1024) return { left: TEXTE, top: 0, right: 0, bottom: 0 };
   return { left: 0, top: 0, right: 0, bottom: window.innerHeight * 0.3 };
 }
 
-// Sur téléphone, on recule d'un cran pour que la France tienne en largeur
-function mobileShift() {
-  return window.innerWidth < 640 ? 1.1 : 0;
+// On recule pour que la France tienne en largeur : d'un cran sur téléphone, un peu à côté du texte sur un petit ordinateur
+function recul() {
+  const w = window.innerWidth;
+  if (w < 640) return 1.1;
+  return w >= 1024 ? Math.max(0, Math.log2(LARGEUR_PAYS / (w - TEXTE))) : 0;
 }
 
 // ── Grille satellite → image ─────────────────────────────────────────────

@@ -80,7 +80,7 @@ test("accords : pluriel des groupes de mots et article des communes", async () =
 
 const sise = (o: Partial<NonNullable<QueFaireInput["s"]["sise"]>>) => ({
   n: 100, ncBact: 0, ncPc: 0, derog: 0, derniere: "2026-10-01", derniereNc: null, tfa: null, tfaRepere: 2.2,
-  paramsNc: [] as [string, number][], period: { from: "2025-11-01", to: "2026-10-31" }, updated: "2026-12-24", url: "", ...o,
+  paramsNc: [] as [string, number][], depasse: { pfas: 0, no3: 0, pest: 0 }, period: { from: "2025-11-01", to: "2026-10-31" }, updated: "2026-12-24", url: "", ...o,
 });
 const bonne = { pfas: null, no3: stat(20), pest: null };
 

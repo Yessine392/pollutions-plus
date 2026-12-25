@@ -31,9 +31,9 @@ export function Recit({ blocs, couches, grille, rendus, accent = "bg-teal-300" }
       <div className="sticky top-0 h-dvh w-full">
         <RecitMap etape={blocs[i].etape} couches={couches} grille={grille} rendus={rendus} />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0f17]/80 via-transparent to-transparent" />
-        <div className="absolute bottom-4 right-4 flex gap-1.5" aria-hidden>
+        <div className="absolute right-4 top-1/2 hidden -translate-y-1/2 sm:flex flex-col gap-1.5" aria-hidden>
           {blocs.map((_, k) => (
-            <span key={k} className={`h-1.5 rounded-full transition-all ${k === i ? `w-6 ${accent}` : "w-1.5 bg-white/30"}`} />
+            <span key={k} className={`w-1.5 rounded-full transition-all ${k === i ? `h-6 ${accent}` : "h-1.5 bg-white/30"}`} />
           ))}
         </div>
       </div>

@@ -80,7 +80,8 @@ async function Card({ params, searchParams }: P) {
           <div className="grid grid-cols-3 gap-2">
             {(Object.keys(WATER) as WaterKey[]).map((k) => {
               const e = s.eau[k];
-              const over = !!e && e.max > WATER[k].limit;
+              const ars = e ? 0 : (s.sise?.depasse[k] ?? 0);
+              const over = ars > 0 || (!!e && e.max > WATER[k].limit);
               return (
                 <div key={k} className={`rounded-xl p-2.5 ring-1 ${over ? "bg-rose-500/10 ring-rose-400/30" : "bg-white/5 ring-white/10"}`}>
                   <p className="text-[10px] uppercase tracking-wider text-white/50">{WATER[k].short}</p>
@@ -88,7 +89,7 @@ async function Card({ params, searchParams }: P) {
                     {!e ? "–" : e.max > 0 ? fmt(e.max, k === "no3" ? 1 : 3) : "non détecté"}
                     {e && e.max > 0 && <span className="text-[10px] font-normal text-white/50"> {WATER[k].unit}</span>}
                   </p>
-                  <p className="text-[10px] text-white/45">{!e ? "pas d'analyse" : over ? "au-dessus de la limite" : `limite ${fmt(WATER[k].limit, 3)}`}</p>
+                  <p className="text-[10px] text-white/45">{ars ? "limite dépassée selon l'ARS" : !e ? "pas mesuré ici" : over ? "au-dessus de la limite" : `limite ${fmt(WATER[k].limit, 3)}`}</p>
                 </div>
               );
             })}

@@ -77,7 +77,9 @@ export function RecitMaisons({ blocs, parts }: { blocs: BlocMaisons[]; parts: Pa
       polices.titre = st.getPropertyValue("--font-serif") || "serif";
       polices.texte = st.fontFamily;
       // à côté du texte sur grand écran, au-dessus sur téléphone
-      cadre = l >= 900 ? { x: Math.min(540, l * 0.42), y: 84, l: l - Math.min(540, l * 0.42) - 48, h: h - 196 } : { x: 14, y: 96, l: l - 40, h: h * 0.44 - 96 };
+      const texte = refs.current[0]?.firstElementChild?.getBoundingClientRect().right ?? 488;
+      const x = texte - c.getBoundingClientRect().left + 28;
+      cadre = l >= 900 ? { x, y: 84, l: l - x - 48, h: h - 196 } : { x: 14, y: 96, l: l - 40, h: h * 0.44 - 96 };
       feuille = null;
     };
     const sprites = (r: number) => {
@@ -192,7 +194,7 @@ export function RecitMaisons({ blocs, parts }: { blocs: BlocMaisons[]; parts: Pa
           if (v !== null) {
             ctx.textAlign = "left";
             ctx.font = `600 ${petit ? 11 : 15}px ${polices.titre}`;
-            ctx.fillText(v ? "En ville" : "À la campagne", l[0].x, Math.min(...l.map((b) => b.y)) - (petit ? 27 : 46));
+            ctx.fillText(v ? "En ville" : "À la campagne", l[0].x, l[0].y - (petit ? 27 : 46));
             ctx.font = `600 ${petit ? 10.5 : 13}px ${polices.texte}`;
           }
         }
@@ -296,7 +298,7 @@ export function RecitMaisons({ blocs, parts }: { blocs: BlocMaisons[]; parts: Pa
             }}
             className="flex min-h-dvh items-end px-4 pb-20 pt-[52dvh] min-[900px]:items-center min-[900px]:px-10 min-[900px]:py-24"
           >
-            <div className={`pointer-events-auto w-full max-w-md rounded-3xl bg-[color-mix(in_srgb,var(--pp-bg)_90%,transparent)] p-5 ring-1 ring-white/10 backdrop-blur-md transition-opacity duration-500 sm:p-7 ${k === i ? "opacity-100" : "opacity-40"}`}>
+            <div className={`pointer-events-auto w-full max-w-md rounded-3xl min-[900px]:max-[1200px]:max-w-sm bg-[color-mix(in_srgb,var(--pp-bg)_90%,transparent)] p-5 ring-1 ring-white/10 backdrop-blur-md transition-opacity duration-500 sm:p-7 ${k === i ? "opacity-100" : "opacity-40"}`}>
               {b.contenu}
             </div>
           </section>

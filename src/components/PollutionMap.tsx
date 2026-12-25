@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 import { reprendreCadrage } from "@/lib/cadrage";
 import FondsPanel from "./FondsPanel";
 import { IconePleinEcran } from "./carte/PanneauBoutons";
-import { margeGauche, margesTelephone } from "@/lib/panneau";
+import { margeGauche, margePays, margesTelephone, panneauMasque } from "@/lib/panneau";
 import { encreStation, iconeRejet, precisionEau, versStation } from "@/lib/rejets";
 import { Echelle } from "@/lib/echelle";
 import * as maplibregl from "maplibre-gl";
@@ -255,10 +255,9 @@ const margeHaut = (st: { mode: Mode; terrKey: TerrKey; aPlat: boolean }) => (st.
 function cadrage(menuFerme = false, top = 40): { center: [number, number]; zoom: number } | { bounds: [number, number, number, number]; fitBoundsOptions: maplibregl.FitBoundsOptions } {
   const w = window.innerWidth;
   if (w < 640) return { bounds: [-5.2, 41.3, 9.6, 51.1], fitBoundsOptions: { padding: { ...margesTelephone(), left: 6, right: 6 } } };
-  const large = w >= 1280;
   return {
     bounds: [-5.2, 41.3, 9.6, 51.1],
-    fitBoundsOptions: { padding: { left: (large ? 480 : 400) - (menuFerme ? 160 : 0), right: large ? 30 : 60, top, bottom: Math.min(110, window.innerHeight * 0.13) } },
+    fitBoundsOptions: { padding: { left: margePays(menuFerme), right: 60, top, bottom: Math.min(110, window.innerHeight * 0.13) } },
   };
 }
 
@@ -4078,11 +4077,11 @@ export default function PollutionMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !surNavires) return;
-    const pays = cadrage();
+    const pays = cadrage(panneauMasque());
     const zoom = "bounds" in pays ? map.cameraForBounds(pays.bounds, pays.fitBoundsOptions)?.zoom : pays.zoom;
     if (zoom == null || Math.abs(map.getZoom() - zoom) > 0.15) return;
     // à droite, les boutons de la carte ne doivent pas couvrir la Corse
-    const marges = { padding: window.innerWidth < 640 ? { ...margesTelephone(), left: 6, right: 6 } : { left: margeGauche(), right: 70, top: 40, bottom: 60 } };
+    const marges = { padding: window.innerWidth < 640 ? { ...margesTelephone(), left: 6, right: 6 } : { left: margePays(panneauMasque()), right: 70, top: 40, bottom: 60 } };
     map.fitBounds(EMPRISE_MERS, { ...marges, duration: 900 });
     return () => {
       // en partant, on rend le cadrage du pays si la vue n'a pas bougé

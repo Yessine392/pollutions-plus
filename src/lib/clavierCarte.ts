@@ -84,9 +84,12 @@ export function clavierCarte(map: MLMap, lire: () => string, dessines: (a: Pt, b
     const fiche = document.querySelector("aside[aria-labelledby=pp-place-title]")?.getBoundingClientRect();
     return { x0: gauche, x1: fiche ? Math.max(gauche + 80, fiche.left - r.left) : r.width, y0: 0, y1: r.height };
   };
+  /** Milieu de ce qui se voit, à droite du cartouche : c'est là que le pays se cadre (margePays, panneau.ts). */
   const centre = (): Pt => {
     const l = libre();
-    return { x: (l.x0 + l.x1) / 2, y: (l.y0 + l.y1) / 2 };
+    const cartouche = document.querySelector("aside.pp-cartouche")?.getBoundingClientRect();
+    const x0 = cartouche?.width ? Math.min(l.x1 - 80, cartouche.right - toile.getBoundingClientRect().left) : l.x0;
+    return { x: (x0 + l.x1) / 2, y: (l.y0 + l.y1) / 2 };
   };
 
   const points = (a: Pt, b: Pt): Pt[] => {
@@ -132,7 +135,7 @@ export function clavierCarte(map: MLMap, lire: () => string, dessines: (a: Pt, b
     // le rappel des touches se pose en bas, au-dessus de la frise des heures ou de la coupe s'il y en a une
     const cadre = toile.getBoundingClientRect();
     const bas = [...document.querySelectorAll(".pp-frise, .pp-coupe")].map((e) => cadre.bottom - e.getBoundingClientRect().top);
-    aide.style.left = `${c.x}px`;
+    aide.style.left = `${(l.x0 + l.x1) / 2}px`;
     aide.style.bottom = `${Math.max(12, cadre.height - l.y1, ...bas) + 12}px`;
     const p = parDistance(points({ x: c.x - ACCROCHE, y: c.y - ACCROCHE }, { x: c.x + ACCROCHE, y: c.y + ACCROCHE }), c)[0];
     poser(p && p.x > l.x0 && p.x < l.x1 && Math.hypot(p.x - c.x, p.y - c.y) <= ACCROCHE ? p : c);
