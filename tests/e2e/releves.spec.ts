@@ -227,6 +227,36 @@ test("décharges et incinérateurs : le bouton remplace les autres sites, un pol
   expect(errors).toEqual([]);
 });
 
+for (const vue of ["vannes", "poids"])
+  for (const plat of [false, true])
+    test(`usines, ${vue} : un clic ouvre la fiche${plat ? ", à plat aussi" : ""}`, async ({ page }) => {
+      const errors = await open(page, `/?vue=industrie&usines=${vue}${plat ? "&plat=1" : ""}`);
+      // papeterie de Saillat : le plus gros rejet dans la Vienne, et un seul poids, l'azote
+      const place: [number, number] = [0.8226, 45.8713];
+      await aller(page, place, 10);
+      const fiche = await cliquer(page, place, plat ? 0 : 4);
+      await expect(fiche).toContainText("4 600 t de matières polluantes".replace("4 600", (4600).toLocaleString("fr-FR")));
+      await expect(fiche).toContainText("Oxydes d'azote");
+      await expect(page).toHaveURL(new RegExp(`usines=${vue}.*releve=usine`));
+      expect(errors).toEqual([]);
+    });
+
+test("vannes et poids : l'un remplace l'autre, un polluant ramène tous les sites", async ({ page }) => {
+  const errors = await open(page, "/?vue=industrie&p=co2");
+  const visible = (l: string) => page.evaluate((id) => window.__carte?.getLayer(id) && window.__carte.getLayoutProperty(id, "visibility"), l);
+  await page.getByTestId("usines-vannes").click();
+  await expect(page.getByRole("heading", { name: "Ce que les usines versent à la rivière" })).toBeVisible();
+  await expect.poll(() => visible("tuyaux")).toBe("visible");
+  await expect.poll(() => visible("industrie")).toBe("none");
+  await page.getByTestId("usines-poids").click();
+  await expect(page.getByRole("heading", { name: "Le poids des usines dans l'air" })).toBeVisible();
+  await expect.poll(() => visible("tuyaux")).toBe("none");
+  await page.getByRole("button", { name: "NOx", exact: true }).click();
+  await expect.poll(() => visible("usines")).toBe("none");
+  await expect.poll(() => visible("industrie")).toBe("visible");
+  expect(errors).toEqual([]);
+});
+
 for (const [mode, zoom, plat] of [["en cristaux, de près", 10, false], ["de loin, sur l'image", 7, false], ["à plat", 10, true]] as const)
   test(`anciennes mines : un clic ouvre la fiche du secteur, ${mode}`, async ({ page, request }) => {
     const { secteurs } = (await (await request.get("/data/mines.json")).json()) as { secteurs: Points };

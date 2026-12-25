@@ -17,6 +17,7 @@ aussi là-bas (`volumes.ts`), sinon le passage de l'un à l'autre se voit.
 | `dechets.py` | `dechets/`, `dechets-sombre/`, `dechets.json` (site et silhouette de chaque butte et cheminée) | `dechets.json` |
 | `steu.py` | `steu/`, `steu-sombre/`, `steu.json` (station et silhouette de chaque bassin) | `steu.json` |
 | `plages.py` (objets : `laisse.py`) | `plages/`, `plages-sombre/`, `plages.json` (place, famille et tirage de chaque objet) ; avec `objets` : `objets-plages.webp` et `objets-plages-sombre.webp`, les mêmes objets pour le dessin de près | `plages.json` |
+| `usines.py` | `objets-usines.webp` et `objets-usines-sombre.webp` : le volant de vanne et les cinq poids des usines, posés en direct à tous les zooms (vue Industrie) ; rien à refaire quand les données changent | aucune |
 | `medicaments.py` | `medicaments/`, `medicaments-sombre/`, `medicaments.json` (valeurs, points et contour de chaque alvéole) | `medicaments.json` |
 | `mines.py` | `mines/`, `mines-sombre/` (géodes des anciens titres miniers, gerbes des déchets classés) | `mines.json` |
 | `algues.py` | `algues/`, `algues-sombre/`, `algues.json` (secteur et contour de chaque feuille) | `algues.json`, `carte/reseau.json` |

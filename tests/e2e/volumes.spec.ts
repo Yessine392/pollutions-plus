@@ -20,6 +20,8 @@ const VUES: { nom: string; url: string; centre: [number, number] }[] = [
   { nom: "stations d'épuration", url: "/?vue=territoire&p=steu", centre: [2.35, 48.8] },
   { nom: "médicaments", url: "/?vue=territoire&p=medicaments", centre: [3.06, 50.6] },
   { nom: "décharges et incinérateurs", url: "/?vue=industrie&dechets=1", centre: [2.75, 48.95] },
+  { nom: "vannes des usines", url: "/?vue=industrie&usines=vannes", centre: [0.82, 45.87] },
+  { nom: "poids des usines", url: "/?vue=industrie&usines=poids", centre: [4.92, 43.45] },
   { nom: "anciennes mines", url: "/?vue=territoire&p=mines", centre: [3.94, 44.03] },
   { nom: "niveau de vie", url: "/?vue=territoire&p=niveau", centre: [2.35, 48.9] },
   { nom: "algues vertes", url: "/?vue=territoire&p=algues", centre: [-2.75, 48.6] },

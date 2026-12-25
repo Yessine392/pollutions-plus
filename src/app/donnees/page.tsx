@@ -337,6 +337,16 @@ const JEUX: Jeu[] = [
     maxDays: 45,
   },
   {
+    file: "rejets_eau",
+    titre: "Rejets d'usines directement dans l'eau",
+    quoi: "demande chimique en oxygène (DCO) déclarée par les usines qui rejettent directement en rivière ou en mer, à partir de 150 tonnes par an, et cumul le long des cours d'eau",
+    source: "Géorisques, registre des émissions polluantes (IREP) ; tracé et débit moyen : HydroRIVERS",
+    url: "https://www.georisques.gouv.fr/risques/registre-des-emissions-polluantes",
+    licence: "Licence Ouverte 2.0 (registre) ; licence HydroSHEDS (tracé et débit)",
+    rythme: "chaque mois, le 6 (déclarations annuelles)",
+    maxDays: 45,
+  },
+  {
     file: "dechets",
     titre: "Décharges et incinérateurs",
     quoi: "méthane déclaré par les décharges et CO₂ déclaré par les incinérateurs, site par site et année par année depuis 2003",
